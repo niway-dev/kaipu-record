@@ -18,6 +18,7 @@ export const FLAG_NAMES = [
   "image-text",
   "timeline-levels",
   "zoom-filmstrip",
+  "synced-workspaces",
 ] as const;
 export type FlagName = (typeof FLAG_NAMES)[number];
 
@@ -61,6 +62,11 @@ export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   // own time when the timeline is zoomed in. On by default on macOS, off elsewhere until validated;
   // with it off the filmstrip is the 24 frames per file it always was.
   "zoom-filmstrip": { default: false, darwin: true },
+  // Synced workspaces (NIW2-912, ADR 0069): every surface that names a cloud provider (the
+  // "Synced by <provider>" label, the provider as a workspace's location) shows only with this
+  // on. The safety rules (staging outside the folder, no hard links, no implicit reads of an
+  // evicted file) and the neutral "Not downloaded" and delete guards run whatever it says.
+  "synced-workspaces": false,
 };
 
 /** The code default of `name` on `platform` (a `process.platform`-style string, or none). */
