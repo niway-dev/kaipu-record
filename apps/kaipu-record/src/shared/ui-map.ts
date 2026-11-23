@@ -191,7 +191,8 @@ export const UI_MAP = {
       preview: {
         states: ["video", "image", "imageHover", "gif", "unavailable", "notDownloaded"],
       },
-      actions: { states: ["recording", "screenshot", "gif", "cloudOnly"] },
+      // notDownloaded: the provider offloaded the file, so Edit video and Open file are disabled.
+      actions: { states: ["recording", "screenshot", "gif", "cloudOnly", "notDownloaded"] },
       // The Transcribe action beside Edit video (NIW2-818), icon and word, where the engine runs; the
       // states are the same looks as on a Library card.
       transcribe: {
