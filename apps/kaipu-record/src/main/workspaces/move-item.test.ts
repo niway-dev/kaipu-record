@@ -1256,8 +1256,8 @@ describe("a failure after the commit never reports a finished move that is not (
             },
           },
         }),
-      );
-      await chmod(src.directory, 0o700);
+        // Restored even when the move throws: a read-only folder would break the cleanup.
+      ).finally(() => chmod(src.directory, 0o700));
 
       expect(outcome).toMatchObject({ ok: true, id: "Demo", keptOriginal: "source-changed" });
       expect(await readFile(join(src.directory, "Demo.mp4"))).toEqual(item.media);
@@ -1455,8 +1455,8 @@ describe("healing deletes the source only against what the journal recorded (NIW
             },
           },
         }),
-      );
-      await chmod(meta, 0o700);
+        // Restored even when the move throws: a read-only folder would break the cleanup.
+      ).finally(() => chmod(meta, 0o700));
 
       expect(outcome).toMatchObject({ ok: true, keptOriginal: "source-changed" });
       expect(await stat(join(meta, "Demo.json"))).toBeTruthy();
@@ -1937,8 +1937,8 @@ describe("review findings on a move (PR 479)", () => {
             },
           },
         }),
-      );
-      await chmod(journalDir, 0o700);
+        // Restored even when the move throws: a read-only folder would break the cleanup.
+      ).finally(() => chmod(journalDir, 0o700));
       expect(outcome).toEqual({
         ok: true,
         id: "Demo",
