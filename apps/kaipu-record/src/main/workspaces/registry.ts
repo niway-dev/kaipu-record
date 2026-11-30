@@ -248,7 +248,7 @@ export class WorkspaceRegistry {
         const known = this.connectionPaths.get(entry.path);
         if (known !== undefined) return { id: entry.id, path: known };
         const resolved = (await connectionEntries([entry], this.env.home))[0]!;
-        this.connectionPaths.set(entry.path, resolved.path);
+        if (resolved.resolved) this.connectionPaths.set(entry.path, resolved.path);
         return resolved;
       }),
     );
@@ -817,6 +817,7 @@ export class WorkspaceRegistry {
    * gets a new id. Does not switch.
    */
   async add(path: string): Promise<AddOutcome> {
+    await this.connectionEntries([{ id: "", path }]);
     if (this.readOnly) return { ok: false, reason: "read-only" };
     const known = this.key.entries.find((e) => samePath(e.path, path));
     if (known) return { ok: true, entry: known, created: false };
@@ -923,7 +924,8 @@ export class WorkspaceRegistry {
     const checked = await this.checkRelocate(id, path);
     if (!checked.ok) return checked;
     const resolved = (await connectionEntries([{ id, path }], this.env.home))[0]!;
-    this.connectionPaths.set(path, resolved.path);
+    const cachedBefore = this.connectionPaths.get(path);
+    if (resolved.resolved) this.connectionPaths.set(path, resolved.path);
     try {
       await this.update(
         (key) => {
@@ -944,6 +946,8 @@ export class WorkspaceRegistry {
         { mirrorVault: id === this.key.activeId },
       );
     } catch {
+      if (cachedBefore === undefined) this.connectionPaths.delete(path);
+      else this.connectionPaths.set(path, cachedBefore);
       return { ok: false, reason: "not-writable" };
     }
     const entry = this.get(id);
@@ -1030,7 +1034,10 @@ export class WorkspaceRegistry {
       preferences.workspaces = this.key;
       this.connections = reconcileConnections(
         this.connections,
-        await this.connectionEntries(),
+        this.key.entries.map((entry) => ({
+          id: entry.id,
+          path: this.connectionPaths.get(entry.path) ?? entry.path,
+        })),
         this.env.home,
       );
       preferences["workspaceConnections"] = this.connections;

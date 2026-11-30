@@ -66,17 +66,19 @@ export function reconcileConnections(
 export async function connectionEntries(
   entries: readonly { id: string; path: string }[],
   home = homedir(),
-): Promise<{ id: string; path: string }[]> {
+): Promise<{ id: string; path: string; resolved: boolean }[]> {
   const canonicalHome = await withTimeout(realpath(home), 2_000, home);
   return Promise.all(
     entries.map(async (entry) => {
-      if (connectionOfPath(entry.path, home)) return { id: entry.id, path: entry.path };
-      const resolved = await withTimeout(realpath(entry.path), 2_000, entry.path);
+      if (connectionOfPath(entry.path, home))
+        return { id: entry.id, path: entry.path, resolved: true };
+      const resolved = await withTimeout<string | null>(realpath(entry.path), 2_000, null);
+      if (resolved === null) return { id: entry.id, path: entry.path, resolved: false };
       const path =
         resolved === canonicalHome || resolved.startsWith(`${canonicalHome}/`)
           ? join(home, relative(canonicalHome, resolved))
           : resolved;
-      return { id: entry.id, path };
+      return { id: entry.id, path, resolved: true };
     }),
   );
 }
