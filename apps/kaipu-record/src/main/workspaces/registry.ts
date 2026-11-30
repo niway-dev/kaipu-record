@@ -241,7 +241,7 @@ export class WorkspaceRegistry {
 
   /** Resolve each registered path once per launch, not while every preferences write holds locks. */
   private async connectionEntries(
-    entries = this.key.entries,
+    entries: readonly { id: string; path: string }[] = this.key.entries,
   ): Promise<{ id: string; path: string }[]> {
     return Promise.all(
       entries.map(async (entry) => {
