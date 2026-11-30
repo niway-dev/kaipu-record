@@ -28,7 +28,13 @@ export function connectionOfPath(path: string, home = homedir()): WorkspaceConne
       account = root.slice(root.lastIndexOf("/") + 1);
     }
   }
-  return { provider, account, folder: relative(root, absolute), labelProvider, cloudFolderFeatures: false };
+  return {
+    provider,
+    account,
+    folder: relative(root, absolute),
+    labelProvider,
+    cloudFolderFeatures: false,
+  };
 }
 
 export function sameConnection(a: WorkspaceConnection, b: WorkspaceConnection): boolean {
@@ -41,7 +47,7 @@ export function reconcileConnections(
   entries: readonly { id: string; path: string }[],
   home = homedir(),
 ): Record<string, WorkspaceConnection> {
-  const records = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const records = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const result: Record<string, WorkspaceConnection> = {};
   for (const entry of entries) {
     const detected = connectionOfPath(entry.path, home);
@@ -49,7 +55,8 @@ export function reconcileConnections(
     const old = records[entry.id] as WorkspaceConnection | undefined;
     result[entry.id] = {
       ...detected,
-      cloudFolderFeatures: !!old && sameConnection(old, detected) && old.cloudFolderFeatures === true,
+      cloudFolderFeatures:
+        !!old && sameConnection(old, detected) && old.cloudFolderFeatures === true,
     };
   }
   return result;

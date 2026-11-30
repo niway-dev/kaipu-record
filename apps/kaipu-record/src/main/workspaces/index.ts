@@ -472,7 +472,10 @@ async function listState(): Promise<WorkspacesState> {
           },
         );
         const current = reg.get(id) ?? entry;
-        return { ...toWorkspaceView(current, availability, count, device, syncStates.of(current)), connection: reg.connection(current.id) };
+        return {
+          ...toWorkspaceView(current, availability, count, device, syncStates.of(current)),
+          connection: reg.connection(current.id),
+        };
       }),
   );
   const { activeId, hintDismissedAt } = reg.state;
@@ -657,10 +660,16 @@ async function createWorkspace(input: unknown): Promise<WorkspaceCreateResult> {
 
 async function editWorkspace(input: unknown): Promise<WorkspaceEditResult> {
   const reg = requireRegistry();
-  const { id, name, color, cloudFolderFeatures } = (input ?? {}) as { id?: unknown; name?: unknown; color?: unknown; cloudFolderFeatures?: unknown };
+  const { id, name, color, cloudFolderFeatures } = (input ?? {}) as {
+    id?: unknown;
+    name?: unknown;
+    color?: unknown;
+    cloudFolderFeatures?: unknown;
+  };
   if (typeof id !== "string") return { ok: false, reason: "unknown" };
   if (typeof cloudFolderFeatures === "boolean") {
-    if (!await reg.setCloudFolderFeatures(id, cloudFolderFeatures)) return { ok: false, reason: "not-writable" };
+    if (!(await reg.setCloudFolderFeatures(id, cloudFolderFeatures)))
+      return { ok: false, reason: "not-writable" };
   }
   const outcome = await reg.edit(id, {
     ...(typeof name === "string" ? { name } : {}),
