@@ -422,7 +422,10 @@ export function linuxWindowsDeps(
         console.warn(`[screenshot] portal unavailable (${shot.reason}); using desktopCapturer`);
         return base.getSources(options);
       }
-      return desktopImageToSources(await decode(shot.png), await base.getDisplays());
+      const sources = desktopImageToSources(await decode(shot.png), await base.getDisplays());
+      if (sources.length > 0) return sources;
+      console.warn("[screenshot] portal image decoded empty; using desktopCapturer");
+      return base.getSources(options);
     },
   };
 }
