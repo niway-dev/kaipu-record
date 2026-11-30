@@ -8,7 +8,7 @@ description: "Proposal: connect a workspace to a specific folder of a specific c
 > **Status: 🔵 Proposed** (2026-11-22). Direction agreed with the owner in conversation; the design PR
 > is pending the owner's go. Design:
 > [Synced workspaces](/specs/2026-11-22-synced-workspaces-design/) · ADRs
-> [0068](/architecture/decisions/0068-a-workspace-is-the-root-and-accounts-are-optional-connections/)
+> [0070](/architecture/decisions/0070-a-workspace-is-the-root-and-accounts-are-optional-connections/)
 > and
 > [0069](/architecture/decisions/0069-kaipu-syncs-through-the-providers-own-client-and-evicts-never-deletes/)
 > · Linear [NIW2-912](https://linear.app/niway/issue/NIW2-912). Flag: `synced-workspaces`.
