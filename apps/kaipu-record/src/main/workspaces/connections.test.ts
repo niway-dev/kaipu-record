@@ -129,3 +129,20 @@ it("does not mark a missing alias as a successful resolution", async () => {
   const [entry] = await connectionEntries([{ id: "a", path: "/nonexistent-kaipu-alias" }]);
   expect(entry?.resolved).toBe(false);
 });
+
+it("classifies the canonical target even when an alias itself looks like a provider path", async () => {
+  const root = await mkdtemp(join(tmpdir(), "kaipu-root-alias-"));
+  try {
+    const local = join(root, "local");
+    const parent = join(root, "Library/CloudStorage/GoogleDrive-me/My Drive");
+    await mkdir(local);
+    await mkdir(parent, { recursive: true });
+    const alias = join(parent, "assets");
+    await symlink(local, alias);
+    const { connectionEntries } = await import("./connections");
+    const entries = await connectionEntries([{ id: "a", path: alias }], root);
+    expect(reconcileConnections({}, entries, root)).toEqual({});
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
