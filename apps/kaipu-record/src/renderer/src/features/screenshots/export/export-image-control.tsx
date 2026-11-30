@@ -11,6 +11,7 @@ import {
   QUALITY_MAX,
   QUALITY_MIN,
   QUALITY_STEP,
+  exportLosesDetail,
   flattensTransparency,
   isLossy,
   planExport,
@@ -46,9 +47,11 @@ interface ExportImageControlProps {
   onSettingsChange(settings: ImageExportSettings): void;
   /**
    * The scale at which no added image loses pixels (`neededExportScale`, 1 when none does).
-   * Maximum quality exports at it; above 1 the other rows warn about the loss.
+   * Maximum quality exports at it; any export planned below it warns about the loss.
    */
   neededScale: number;
+  /** The needed scale had to be capped, so even Maximum quality loses some detail. */
+  neededLimited: boolean;
   /** The export frame's 1× size (what the export box shows), or null while it is unknown. */
   frame: { w: number; h: number } | null;
   /** The beautify background: JPEG over "None" has transparent areas to flatten. */
@@ -72,12 +75,14 @@ interface ExportImageControlProps {
 /**
  * The editor's image exporter (NIW2-852, canvas mode): a button that opens a small popover with
  * purpose-named rows (Recommended, Maximum quality, For web, Light), a collapsed Advanced section
- * (Format, Quality, Scale), the resulting pixel size, the real file size and Export. Settings are remembered by the page, so the next open starts where this one ended.
+ * (Format, Quality, Scale), the resulting pixel size, the real file size and Export. Settings are
+ * remembered by the page, so the next open starts where this one ended.
  */
 export function ExportImageControl({
   settings,
   onSettingsChange,
   neededScale,
+  neededLimited,
   frame,
   bg,
   open,
@@ -171,9 +176,12 @@ export function ExportImageControl({
   };
   const rows: readonly (NamedPresetId | "custom")[] =
     preset === "custom" ? [...NAMED_PRESETS, "custom"] : NAMED_PRESETS;
-  // Some images would be drawn with fewer pixels than they have, and the chosen row does not
-  // keep them: say so, and let the person pick the row that does.
-  const showDetailHint = neededScale > 1 && preset !== "maximum";
+  // Some images would be drawn with fewer pixels than they have: say so when this export, as
+  // planned, ends below the needed scale (any row), and let the person pick Maximum. When the
+  // needed scale itself was capped, even Maximum loses some, and there is nothing to pick.
+  const losesDetail = frame !== null && exportLosesDetail(frame.w, frame.h, settings, neededScale);
+  const showDetailHint = losesDetail || neededLimited;
+  const hintIsAction = losesDetail;
 
   return (
     <div
@@ -202,7 +210,12 @@ export function ExportImageControl({
             <div className={styles.rows} role="radiogroup" aria-label={t("exportPresetLabel")}>
               {rows.map((id) => {
                 const active = preset === id;
-                const facts = id === "custom" ? undefined : ROW_FACTS[id];
+                const facts =
+                  id === "custom"
+                    ? undefined
+                    : ROW_FACTS[id]?.filter(
+                        (f) => !(f.key === "exportFactNoLoss" && neededLimited),
+                      );
                 return (
                   <div
                     key={id}
@@ -251,24 +264,30 @@ export function ExportImageControl({
               })}
             </div>
 
-            {showDetailHint && (
-              <button
-                {...uiArea("editorImage.exportDetailHint")}
-                type="button"
-                className={styles.detailHint}
-                onClick={() => onSettingsChange(settingsForPreset("maximum"))}
-              >
-                <TriangleAlert size={13} strokeWidth={2} aria-hidden />
-                {t("exportDetailHint")}
-              </button>
-            )}
+            {showDetailHint &&
+              (hintIsAction ? (
+                <button
+                  {...uiArea("editorImage.exportDetailHint")}
+                  type="button"
+                  className={styles.detailHint}
+                  onClick={() => onSettingsChange(settingsForPreset("maximum"))}
+                >
+                  <TriangleAlert size={13} strokeWidth={2} aria-hidden />
+                  {t("exportDetailHint")}
+                </button>
+              ) : (
+                <p {...uiArea("editorImage.exportDetailHint")} className={styles.detailHint}>
+                  <TriangleAlert size={13} strokeWidth={2} aria-hidden />
+                  {t("exportDetailLimited")}
+                </p>
+              ))}
 
             <div {...uiArea("editorImage.exportAdvanced")} className={styles.advanced}>
               <button
                 type="button"
                 className={styles.disclosure}
                 aria-expanded={advancedOpen}
-                aria-controls="export-advanced-body"
+                aria-controls={advancedOpen ? "export-advanced-body" : undefined}
                 onClick={() => setAdvancedOpen(!advancedOpen)}
               >
                 <ChevronRight size={14} aria-hidden />
@@ -344,6 +363,16 @@ export function ExportImageControl({
                           <span className={styles.value}>{`${scale}×`}</span>
                         </button>
                       ))}
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={settings.scale === "max"}
+                        className={styles.scaleOption}
+                        onClick={() => onSettingsChange(withChange(settings, { scale: "max" }))}
+                      >
+                        <span>{t("exportScaleMax")}</span>
+                        <span className={styles.value}>{`${neededScale}×`}</span>
+                      </button>
                     </div>
                   </div>
                 </div>

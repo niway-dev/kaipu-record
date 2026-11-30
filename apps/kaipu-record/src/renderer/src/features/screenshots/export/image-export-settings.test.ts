@@ -5,6 +5,8 @@ import {
   extensionFor,
   flattensTransparency,
   mimeTypeFor,
+  exportLosesDetail,
+  neededExport,
   neededExportScale,
   planExport,
   presetOf,
@@ -303,5 +305,55 @@ describe("neededExportScale", () => {
 
   it("ignores a base enlarged beyond native", () => {
     expect(needed([], { x: 0, y: 0, scale: 2 })).toBe(1);
+  });
+});
+
+describe("neededExport limited", () => {
+  const base = { width: 1000, height: 500 };
+  const img = (placedW: number, nativeW: number): Annotation => ({
+    id: "i",
+    kind: "image",
+    assetId: "a",
+    x: 0,
+    y: 0,
+    w: placedW / base.width,
+    h: 100 / base.height,
+    pixelWidth: nativeW,
+    pixelHeight: (100 * nativeW) / placedW,
+  });
+  const run = (a: Annotation[], f = { w: 1000, h: 500 }) =>
+    neededExport({ annotations: a }, base, f);
+
+  it("is not limited for a normal 2x", () => {
+    expect(run([img(400, 800)])).toEqual({ scale: 2, limited: false });
+  });
+
+  it("is limited when the ratio is above the 4x ceiling", () => {
+    expect(run([img(100, 1000)])).toEqual({ scale: 4, limited: true });
+  });
+
+  it("is limited when a huge frame clamps the raster", () => {
+    expect(run([img(400, 1600)], { w: 5000, h: 3000 })).toEqual({ scale: 1, limited: true });
+  });
+});
+
+describe("exportLosesDetail", () => {
+  const rec = settingsForPreset("recommended");
+  it("is true when the planned scale is below the needed one", () => {
+    expect(exportLosesDetail(1000, 500, rec, 2)).toBe(true);
+  });
+  it("is false for Maximum, and for Maximum edited to WebP", () => {
+    const max = settingsForPreset("maximum");
+    expect(exportLosesDetail(1000, 500, max, 2)).toBe(false);
+    expect(exportLosesDetail(1000, 500, withChange(max, { format: "webp" }), 2)).toBe(false);
+  });
+  it("is false for a custom 2x when 2 is needed", () => {
+    expect(exportLosesDetail(1000, 500, withChange(rec, { scale: 2 }), 2)).toBe(false);
+  });
+  it("is true when the maxSide cap shrinks the output below the need", () => {
+    expect(exportLosesDetail(4000, 2000, settingsForPreset("web"), 2)).toBe(true);
+  });
+  it("is false when nothing is needed", () => {
+    expect(exportLosesDetail(1000, 500, rec, 1)).toBe(false);
   });
 });

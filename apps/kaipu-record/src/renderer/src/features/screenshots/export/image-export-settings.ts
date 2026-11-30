@@ -185,6 +185,26 @@ export function planExport(
   };
 }
 
+/**
+ * Whether exporting with `settings` loses detail: the scale it ends up at (after the raster
+ * clamp and the longest-side cap) is below `neededScale`. Pure, exported for tests.
+ */
+export function exportLosesDetail(
+  frameW: number,
+  frameH: number,
+  settings: ImageExportSettings,
+  neededScale: number,
+): boolean {
+  const wanted = settings.scale === "max" ? neededScale : settings.scale;
+  const rasterScale = clampRasterScale(Math.ceil(wanted), frameW, frameH);
+  let planned = Math.min(wanted, rasterScale);
+  const longest = Math.max(frameW, frameH, 1);
+  if (settings.maxSide !== null && longest * planned > settings.maxSide) {
+    planned = settings.maxSide / longest;
+  }
+  return planned < neededScale - 1e-9;
+}
+
 /** A stable key for "the same plan": the estimate re-encodes only when it changes. */
 export function settingsKey(settings: ImageExportSettings, neededScale = 1): string {
   return [
@@ -235,6 +255,18 @@ export function neededExportScale(
   base: { width: number; height: number },
   frame: { w: number; h: number },
 ): number {
+  return neededExport(scene, base, frame).scale;
+}
+
+/**
+ * `neededExportScale` plus whether it was limited: the whole-number ratio the images ask for is
+ * above what the 4× ceiling or the raster clamp allows, so some pixels are lost even at Maximum.
+ */
+export function neededExport(
+  scene: { annotations: readonly Annotation[]; basePlacement?: BasePlacement },
+  base: { width: number; height: number },
+  frame: { w: number; h: number },
+): { scale: number; limited: boolean } {
   let worst = 1;
   for (const a of scene.annotations) {
     if (a.kind !== "image") continue;
@@ -246,6 +278,7 @@ export function neededExportScale(
   const placement = scene.basePlacement;
   if (placement && placement.scale > 0) worst = Math.max(worst, 1 / placement.scale);
   // A tiny float error (3.0000000001) must not cost a whole extra scale.
-  const wanted = Math.min(MAX_NEEDED_SCALE, Math.max(1, Math.ceil(worst - 1e-9)));
-  return clampRasterScale(wanted, frame.w, frame.h);
+  const ideal = Math.max(1, Math.ceil(worst - 1e-9));
+  const scale = clampRasterScale(Math.min(MAX_NEEDED_SCALE, ideal), frame.w, frame.h);
+  return { scale, limited: ideal > scale };
 }

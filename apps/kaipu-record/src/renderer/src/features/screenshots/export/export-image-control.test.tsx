@@ -12,6 +12,7 @@ function renderControl(
       settings={settingsForPreset("recommended")}
       onSettingsChange={onSettingsChange}
       neededScale={1}
+      neededLimited={false}
       frame={{ w: 1000, h: 500 }}
       bg="dark"
       open
@@ -112,5 +113,50 @@ describe("ExportImageControl detail hint", () => {
   it("is not shown on the Maximum quality row", () => {
     renderControl({ neededScale: 3, settings: settingsForPreset("maximum") });
     expect(screen.queryByText(hint)).toBeNull();
+  });
+
+  it("is not shown when Maximum is edited to WebP and keeps the max scale", () => {
+    const edited = withChange(settingsForPreset("maximum"), { format: "webp" });
+    renderControl({ neededScale: 3, settings: edited });
+    expect(screen.queryByText(hint)).toBeNull();
+  });
+
+  it("is not shown for a Custom 2x when 2 is needed", () => {
+    renderControl({
+      neededScale: 2,
+      settings: withChange(settingsForPreset("recommended"), { scale: 2 }),
+    });
+    expect(screen.queryByText(hint)).toBeNull();
+  });
+
+  it("says the images are too small when the scale was capped, without a click action", () => {
+    const onChange = renderControl({
+      neededScale: 4,
+      neededLimited: true,
+      settings: settingsForPreset("maximum"),
+    });
+    const text = screen.getByText(/too small on the canvas to keep all their detail/);
+    expect(text.closest("button")).toBeNull();
+    fireEvent.click(text);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByText("No detail lost")).toBeNull();
+  });
+
+  it("checks the Keep every pixel scale option when scale is max", () => {
+    renderControl({
+      neededScale: 3,
+      settings: withChange(settingsForPreset("maximum"), { format: "webp" }),
+    });
+    const keep = screen.getByRole("radio", { name: /Keep every pixel/ });
+    expect(keep.getAttribute("aria-checked")).toBe("true");
+    expect(keep.textContent).toContain("3×");
+  });
+
+  it("sets aria-controls on Advanced only while it is open", () => {
+    renderControl();
+    const toggle = screen.getByRole("button", { name: "Advanced" });
+    expect(toggle.getAttribute("aria-controls")).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-controls")).toBe("export-advanced-body");
   });
 });

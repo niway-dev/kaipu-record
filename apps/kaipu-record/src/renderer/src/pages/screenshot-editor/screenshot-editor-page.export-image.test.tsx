@@ -176,7 +176,7 @@ describe("ScreenshotEditorPage — Export popover (image-canvas)", () => {
     expect(screen.queryByRole("radio", { name: "PNG" })).toBeNull();
     openAdvanced();
     expect(radio("PNG").getAttribute("aria-checked")).toBe("true");
-    expect(radio(/1×/).getAttribute("aria-checked")).toBe("true");
+    expect(radio(/Original size.*1×/).getAttribute("aria-checked")).toBe("true");
     // The export box on the canvas says the same size; this is the popover's own line.
     const popover = within(screen.getByRole("dialog", { name: "Export image" }));
     expect(popover.getByText("400 × 400 px")).toBeTruthy();
@@ -238,7 +238,7 @@ describe("ScreenshotEditorPage — Export popover (image-canvas)", () => {
     fireEvent.click(radio("For web"));
     openAdvanced();
     fireEvent.click(radio("WebP"));
-    fireEvent.click(radio(/1×/));
+    fireEvent.click(radio(/Original size.*1×/));
     expect(radio("For web").getAttribute("aria-checked")).toBe("true");
     expect(screen.queryByRole("radio", { name: "Custom" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Export…" }));

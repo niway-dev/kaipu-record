@@ -162,7 +162,7 @@ import {
 } from "@renderer/features/screenshots/export/export-settings-store";
 import { exportImage } from "@renderer/features/screenshots/export/image-exporter";
 import {
-  neededExportScale,
+  neededExport,
   type ImageExportSettings,
 } from "@renderer/features/screenshots/export/image-export-settings";
 import { useTransientValue } from "@renderer/ui/use-transient-value";
@@ -1579,15 +1579,20 @@ function ScreenshotEditorBody({
   exportFrameRef.current = exportFrame;
   // The scale at which no added image loses pixels (Maximum quality exports at it, NIW2-914).
   // Read from a scene snapshot, like the frame, so a queued job and a Retry match their scene.
+  const neededOf = (
+    snap: Pick<Scene, "annotations" | "basePlacement">,
+    frame: { w: number; h: number },
+  ): { scale: number; limited: boolean } => {
+    const { width, height } = basePixels();
+    if (width <= 0 || height <= 0) return { scale: 1, limited: false };
+    return neededExport(snap, { width, height }, frame);
+  };
   const neededScaleOf = (
     snap: Pick<Scene, "annotations" | "basePlacement">,
     frame: { w: number; h: number },
-  ): number => {
-    const { width, height } = basePixels();
-    if (width <= 0 || height <= 0) return 1;
-    return neededExportScale(snap, { width, height }, frame);
-  };
-  const neededScale = exportFrame ? neededScaleOf(scene, exportFrame) : 1;
+  ): number => neededOf(snap, frame).scale;
+  const needed = exportFrame ? neededOf(scene, exportFrame) : { scale: 1, limited: false };
+  const neededScale = needed.scale;
 
   /** The real size of the file these settings would write: one encode, nothing is saved. */
   const measureImageExport = async (settings: ImageExportSettings): Promise<number> => {
@@ -2167,6 +2172,7 @@ function ScreenshotEditorBody({
               settings={exportSettings}
               onSettingsChange={changeExportSettings}
               neededScale={neededScale}
+              neededLimited={needed.limited}
               frame={exportFrame}
               bg={scene.beautify.state.bg}
               open={exportOpen}
