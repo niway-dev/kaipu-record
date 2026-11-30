@@ -6,6 +6,7 @@ import {
   flattensTransparency,
   mimeTypeFor,
   exportLosesDetail,
+  maximumIsSharper,
   neededExport,
   neededExportScale,
   planExport,
@@ -363,5 +364,18 @@ describe("exportLosesDetail", () => {
   });
   it("is false when nothing is needed", () => {
     expect(exportLosesDetail(1000, 500, rec, 1)).toBe(false);
+  });
+});
+
+describe("maximumIsSharper", () => {
+  it("is true for Light when 2 is needed", () => {
+    expect(maximumIsSharper(1000, 500, settingsForPreset("small"), 2)).toBe(true);
+  });
+  it("is false when needed is 1 (Maximum is the same 1x)", () => {
+    expect(maximumIsSharper(1000, 500, settingsForPreset("recommended"), 1)).toBe(false);
+  });
+  it("is false for settings already at the max scale", () => {
+    const edited = withChange(settingsForPreset("maximum"), { format: "webp" });
+    expect(maximumIsSharper(1000, 500, edited, 3)).toBe(false);
   });
 });

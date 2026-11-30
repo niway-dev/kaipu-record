@@ -142,10 +142,39 @@ describe("ExportImageControl detail hint", () => {
     expect(screen.queryByText("No detail lost")).toBeNull();
   });
 
-  it("shows the limited message, clickable to pick Maximum, on another row", () => {
+  const limitedText = /too small on the canvas to keep all their detail/;
+
+  it("shows the limited message but not as an action when Maximum would not be sharper", () => {
+    // Needed 1 (huge frame clamped): Maximum is the same 1x PNG as Recommended.
     const onChange = renderControl({ neededScale: 1, neededLimited: true });
     expect(screen.queryByText(hint)).toBeNull();
-    fireEvent.click(screen.getByText(/too small on the canvas to keep all their detail/));
+    const text = screen.getByText(limitedText);
+    expect(text.closest("button")).toBeNull();
+    fireEvent.click(text);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("is not an action on a Custom row already at the max scale", () => {
+    const onChange = renderControl({
+      neededScale: 4,
+      neededLimited: true,
+      settings: withChange(settingsForPreset("maximum"), { format: "webp" }),
+    });
+    const text = screen.getByText(limitedText);
+    expect(text.closest("button")).toBeNull();
+    fireEvent.click(text);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("is an action on Light when 2 is needed, and when capped", () => {
+    const onChange = renderControl({ neededScale: 2, settings: settingsForPreset("small") });
+    fireEvent.click(screen.getByText(hint));
+    expect(onChange).toHaveBeenLastCalledWith(settingsForPreset("maximum"));
+  });
+
+  it("keeps the capped message clickable off Maximum when Maximum is sharper", () => {
+    const onChange = renderControl({ neededScale: 4, neededLimited: true });
+    fireEvent.click(screen.getByText(limitedText));
     expect(onChange).toHaveBeenLastCalledWith(settingsForPreset("maximum"));
   });
 

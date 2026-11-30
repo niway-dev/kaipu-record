@@ -220,6 +220,21 @@ export function exportLosesDetail(
   return plannedScales(frameW, frameH, settings, neededScale).outputScale < neededScale - 1e-9;
 }
 
+/**
+ * Whether switching to the Maximum quality preset would export at a strictly larger scale than
+ * `settings` does, so choosing it is worth offering. Pure, exported for tests.
+ */
+export function maximumIsSharper(
+  frameW: number,
+  frameH: number,
+  settings: ImageExportSettings,
+  neededScale: number,
+): boolean {
+  const max = plannedScales(frameW, frameH, settingsForPreset("maximum"), neededScale);
+  const now = plannedScales(frameW, frameH, settings, neededScale);
+  return max.outputScale > now.outputScale + 1e-9;
+}
+
 /** A stable key for "the same plan": the estimate re-encodes only when it changes. */
 export function settingsKey(settings: ImageExportSettings, neededScale = 1): string {
   return [
