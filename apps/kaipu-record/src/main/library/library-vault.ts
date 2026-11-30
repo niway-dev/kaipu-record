@@ -1050,6 +1050,9 @@ export class LibraryVault {
                 stamp: await fileStamp(from.sidecar),
               });
             }
+            // A synced folder: a sidecar that arrived under the new name since it was checked is
+            // not replaced (and so never listed for removal). The write itself is not exclusive.
+            if (this.synced && (await existsStrict(to.sidecar))) throw takenError(to.sidecar);
             await this.writeAtomic(to.sidecar, JSON.stringify(meta, null, 2));
             created.push(to.sidecar);
             const copied = [
@@ -1088,10 +1091,14 @@ export class LibraryVault {
                   });
                 }
               }
-              created.push(to.assetsDir);
               if (this.synced) {
+                // Non-recursive: a folder that exists already is not ours (a provider can deliver
+                // it from another device), so it is listed for removal only once this call made it.
+                await mkdir(to.assetsDir);
+                created.push(to.assetsDir);
                 await this.copyCompanionTree(from.assetsDir, to.assetsDir);
               } else {
+                created.push(to.assetsDir);
                 await cp(from.assetsDir, to.assetsDir, {
                   recursive: true,
                   force: false,
@@ -1348,12 +1355,14 @@ export class LibraryVault {
 
   /** `copyCompanion` for a folder: the folder is made empty, each file arrives whole by rename. */
   private async copyCompanionTree(source: string, target: string): Promise<void> {
-    await mkdir(target);
+    // `target` exists, made by the caller (which then owns removing it).
     for (const entry of await readdir(source, { withFileTypes: true })) {
       const from = join(source, entry.name);
       const to = join(target, entry.name);
-      if (entry.isDirectory()) await this.copyCompanionTree(from, to);
-      else await this.copyCompanion(from, to);
+      if (entry.isDirectory()) {
+        await mkdir(to);
+        await this.copyCompanionTree(from, to);
+      } else await this.copyCompanion(from, to);
     }
   }
 

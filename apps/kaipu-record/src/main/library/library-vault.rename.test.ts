@@ -428,6 +428,35 @@ describe("LibraryVault.renameItem", () => {
     }
   });
 
+  it("a synced rename never removes an assets folder the provider delivered under the new name (NIW2-912)", async () => {
+    const staging = await mkdtemp(join(tmpdir(), "kaipu-rename-staging-"));
+    try {
+      const synced = new LibraryVault(directory, "ws", undefined, async () => new Set(), staging);
+      await seedFullItem("Take");
+      // The new name was free when it was checked; the provider delivers the folder from another
+      // device before this rename creates it.
+      const real = LibraryVault.prototype.assertLocal;
+      const spy = vi
+        .spyOn(LibraryVault.prototype, "assertLocal")
+        .mockImplementation(async function (this: LibraryVault, paths: string[]) {
+          if (paths.some((path) => path.includes("Take.assets"))) {
+            await mkdir(join(meta, "Renamed.assets"), { recursive: true });
+            await writeFile(join(meta, "Renamed.assets", "theirs.png"), "theirs");
+          }
+          return real.call(this, paths);
+        });
+      try {
+        const result = await renameById(synced, "Take", "Renamed");
+        expect(result.file).toBe("kept-old-name");
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await readFile(join(meta, "Renamed.assets", "theirs.png"), "utf-8")).toBe("theirs");
+    } finally {
+      await rm(staging, { recursive: true, force: true });
+    }
+  });
+
   it("a synced rename keeps an old asset added after the copy (NIW2-912)", async () => {
     const staging = await mkdtemp(join(tmpdir(), "kaipu-rename-staging-"));
     try {
