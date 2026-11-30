@@ -138,9 +138,12 @@ export function withRecordedBubble(
  * the window black in captures instead of leaving it out. So there, a whole display's border
  * (inside the recorded pixels) is skipped, and the camera bubble stays in the capture with no
  * webcam file (the legacy path); an area's shade is outside the recorded crop and does not
- * matter. Every other platform and build: true.
+ * matter. Linux takes the same path: Electron's content protection is macOS and Windows only,
+ * and a PipeWire screen cast records the compositor's output, every window included (ADR 0068).
+ * Every other platform and build: true.
  */
 export function canExcludeWindowFromCapture(platform: string, osRelease: string): boolean {
+  if (platform === "linux") return false;
   if (platform !== "win32") return true;
   const [major, , build] = osRelease.split(".").map(Number);
   if (!Number.isFinite(major) || !Number.isFinite(build)) return true;

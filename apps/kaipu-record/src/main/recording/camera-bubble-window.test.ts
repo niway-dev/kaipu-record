@@ -11,6 +11,22 @@ const created: FakeWindow[] = [];
 const os = vi.hoisted(() => ({ release: "24.0.0" }));
 vi.mock("node:os", () => ({ release: () => os.release }));
 
+// Capture exclusion is a per-OS fact (none on Linux). These tests assume the macOS/Windows
+// rules whatever the host is, so a Linux host is read as macOS unless a test says otherwise.
+const exclusion = vi.hoisted(() => ({ rule: vi.fn() }));
+vi.mock("./area-geometry", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./area-geometry")>();
+  const hostNeutral = (platform: string, osRelease: string): boolean =>
+    original.canExcludeWindowFromCapture(platform === "linux" ? "darwin" : platform, osRelease);
+  exclusion.rule.mockImplementation(hostNeutral);
+  return {
+    ...original,
+    canExcludeWindowFromCapture: (platform: string, osRelease: string) =>
+      exclusion.rule(platform, osRelease),
+    hostNeutral,
+  };
+});
+
 class FakeWindow {
   setContentProtection = vi.fn();
   setAlwaysOnTop = vi.fn();
@@ -53,10 +69,15 @@ vi.mock("electron", () => ({
 vi.mock("@electron-toolkit/utils", () => ({ is: { dev: false } }));
 
 const { CameraBubbleWindow } = await import("./camera-bubble-window");
+const { hostNeutral } = (await import("./area-geometry")) as unknown as {
+  hostNeutral: (platform: string, osRelease: string) => boolean;
+};
 
 beforeEach(() => {
   created.length = 0;
   os.release = "24.0.0";
+  exclusion.rule.mockReset();
+  exclusion.rule.mockImplementation(hostNeutral);
 });
 
 /**
@@ -92,6 +113,13 @@ describe("CameraBubbleWindow content protection", () => {
   it("leaves it unprotected on Windows before 10 2004, where it would be captured black", () => {
     setPlatform("win32");
     os.release = "10.0.18363";
+    new CameraBubbleWindow().show();
+    expect(created[0]!.setContentProtection).not.toHaveBeenCalled();
+  });
+
+  it("leaves it unprotected on Linux, where Electron has no content protection", () => {
+    exclusion.rule.mockReturnValue(false);
+    setPlatform("linux");
     new CameraBubbleWindow().show();
     expect(created[0]!.setContentProtection).not.toHaveBeenCalled();
   });

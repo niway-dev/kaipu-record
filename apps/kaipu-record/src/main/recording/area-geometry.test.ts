@@ -12,13 +12,19 @@ import {
 describe("canExcludeWindowFromCapture", () => {
   it("skips the whole-display border only on Windows builds without capture exclusion", () => {
     expect(canExcludeWindowFromCapture("darwin", "24.0.0")).toBe(true);
-    expect(canExcludeWindowFromCapture("linux", "6.8.0")).toBe(true);
     expect(canExcludeWindowFromCapture("win32", "10.0.19041")).toBe(true);
     expect(canExcludeWindowFromCapture("win32", "10.0.22631")).toBe(true);
     expect(canExcludeWindowFromCapture("win32", "10.0.18363")).toBe(false);
     expect(canExcludeWindowFromCapture("win32", "6.3.9600")).toBe(false);
     // An unreadable release never hides the border.
     expect(canExcludeWindowFromCapture("win32", "")).toBe(true);
+  });
+});
+
+describe("canExcludeWindowFromCapture on Linux", () => {
+  it("is false: content protection does not exist there, so every window is in the cast", () => {
+    expect(canExcludeWindowFromCapture("linux", "6.8.0")).toBe(false);
+    expect(canExcludeWindowFromCapture("linux", "")).toBe(false);
   });
 });
 

@@ -598,7 +598,7 @@ export interface KaipuElectronAPI {
   recordingWebcamEnded(sessionId: string): Promise<void>;
   /**
    * Whether this OS can record the webcam as its own file: only where the camera bubble can
-   * leave the screen capture. False on Windows before 10 2004, where a take keeps the face in
+   * leave the screen capture. False on Windows before 10 2004 and on Linux, where a take keeps the face in
    * the screen recording and records no webcam file (the legacy path, by design).
    */
   recordingWebcamTrackSupported(): Promise<boolean>;

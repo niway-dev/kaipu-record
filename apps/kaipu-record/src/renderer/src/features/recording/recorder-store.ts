@@ -497,7 +497,7 @@ function acquireStart(input: StartInput): PendingStart {
   const id = `session-${Date.now().toString(36)}-${++sessionCounter}`;
   const created = window.electronAPI.recordingCreate(id, "recording");
   // The webcam's own session (ADR 0037), only with the camera on and where this OS can leave
-  // the bubble out of the capture. Elsewhere (Windows before 10 2004, the legacy path) the
+  // the bubble out of the capture. Elsewhere (Windows before 10 2004 and Linux, the legacy path) the
   // face is recorded in the screen by design and the user is told nothing. A session that
   // cannot be created leaves the take without a webcam, never without the take. Created after
   // the screen's, as main expects: the capability answer comes back after that request left.
