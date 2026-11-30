@@ -35,15 +35,17 @@ connections, as Obsidian does with a vault and Obsidian Sync.
    usable without signing in.
 3. **The first connection type is a cloud folder:** a provider account plus a folder inside that
    account's synced root, for example Google Drive, account `you@company.com`, folder
-   `folder1/kaipu-assets`. Kaipu records the provider, the account, the synced root and the folder
-   relative to that root. For Google Drive the account folder is
+   `folder1/kaipu-assets`. Kaipu records the provider, the account and the folder
+   relative to the synced root. The root itself is not stored: it is derived from the workspace's
+   current path, so a moved mount still resolves. For Google Drive the account folder is
    `~/Library/CloudStorage/GoogleDrive-<account>`, whose name gives the account, and the synced
-   roots inside it are `My Drive` and each Shared drive (`Shared drives/<name>`, layout still
-   unconfirmed: layer 0 found no `Shared drives` entry for its account); the example's folder is relative to `My Drive`; OneDrive's
+   roots inside it are `My Drive` and each Shared drive (`Shared drives/<name>`, layout
+   unconfirmed: layer 0's Google account had no `Shared drives` entry, so it could not check); the example's folder is relative to `My Drive`; OneDrive's
    roots are expected to be `OneDrive-Personal` or `OneDrive-<organization>`, naming the kind of
-   account, not the address (unverified until layer 0);
-   iCloud Drive has one root per macOS user and is labelled "iCloud Drive". The spec's layer 0
-   records the real root names. The absolute path stays in the workspace registry, as ADR 0032
+   account, not the address (unchecked: layer 0 ran without OneDrive installed);
+   iCloud Drive has one root per macOS user and is labelled "iCloud Drive" (also unchecked: iCloud was
+   not installed for layer 0). The provider table shows these roots as "Synced folder" until someone
+   with that provider checks them. The absolute path stays in the workspace registry, as ADR 0032
    has it.
 4. **One cloud folder per workspace.** A folder is owned by one provider account, so a workspace
    is synced by that account. Two accounts mean two workspaces, one in each. A folder shared with a
