@@ -166,7 +166,7 @@ describe("ExportImageControl detail hint", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("is an action on Light when 2 is needed, and when capped", () => {
+  it("is an action on Light when 2 is needed", () => {
     const onChange = renderControl({ neededScale: 2, settings: settingsForPreset("small") });
     fireEvent.click(screen.getByText(hint));
     expect(onChange).toHaveBeenLastCalledWith(settingsForPreset("maximum"));
