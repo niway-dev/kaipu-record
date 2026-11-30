@@ -1530,6 +1530,9 @@ describe("healing deletes the source only against what the journal recorded (NIW
       ).finally(() => chmod(meta, 0o700));
 
       expect(outcome).toMatchObject({ ok: true, keptOriginal: "not-removed" });
+      expect(await stat(join(meta, "Demo.json"))).toBeTruthy();
+      const { journal } = await journalOnDisk();
+      expect(journal.quarantined).toMatch(/^source file .+ could not be removed/);
     },
   );
 });
