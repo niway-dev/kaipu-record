@@ -626,6 +626,7 @@ export const editorImage = catalog(
           },
         },
         exportImageButton,
+        exportOption("Recommended"),
         exportAdvancedToggle,
         exportOption("JPEG"),
         { waitFor: { area: "editorImage.exportJpegNotice" } },

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dismissToast, getToasts } from "@renderer/ui/toast-store";
 import type { ImageSource } from "@renderer/features/screenshots/image-source";
 import { EXPORT_SETTINGS_KEY } from "@renderer/features/screenshots/export/export-settings-store";
-import { ScreenshotEditorPage } from "./screenshot-editor-page";
+import { ScreenshotEditor, ScreenshotEditorPage } from "./screenshot-editor-page";
 
 // The image exporter (NIW2-852) lives in canvas mode, behind `image-canvas`.
 let imageCanvas = false;
@@ -319,5 +319,77 @@ describe("ScreenshotEditorPage — Export popover (image-canvas)", () => {
     await waitFor(() => expect(window.electronAPI.exportScreenshotFile).toHaveBeenCalledTimes(1));
     expect(exportImage).toHaveBeenCalledTimes(2);
     expect(exportImage.mock.calls[1][0]).toEqual(exportImage.mock.calls[0][0]);
+  });
+});
+
+describe("ScreenshotEditorPage — needed scale reaches the encoder (image-canvas)", () => {
+  // A reopened document with an added 600 px image placed 200 base px wide: it keeps a third of
+  // its pixels at 1×, so the scale at which none is lost is 3.
+  const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  const asset = new Uint8Array([...PNG_SIGNATURE, 9, 9]).buffer;
+  const doc = JSON.stringify({
+    schemaVersion: 2,
+    items: [
+      {
+        id: "image-base",
+        kind: "image",
+        assetId: "base",
+        x: 0,
+        y: 0,
+        w: 400,
+        h: 400,
+        pixelWidth: 400,
+        pixelHeight: 400,
+      },
+      {
+        id: "a3",
+        kind: "image",
+        assetId: "img-aaaaaaaaaaaa",
+        x: 432,
+        y: 0,
+        w: 200,
+        h: 200,
+        pixelWidth: 600,
+        pixelHeight: 600,
+      },
+    ],
+    frame: { bg: "none", padding: 0, radius: 0, shadow: 0 },
+  });
+
+  async function mountShrunk(): Promise<void> {
+    imageCanvas = true;
+    window.electronAPI.readScreenshotCanvas = vi.fn(async () => ({
+      docJson: doc,
+      assets: { base: asset, "img-aaaaaaaaaaaa": asset },
+    })) as never;
+    window.electronAPI.readScreenshotBytes = vi.fn(async () => bytes);
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/editor/:id",
+          element: (
+            <ScreenshotEditor
+              source={{ kind: "local", id: "shot-1", assetId: "a-shot-1", title: "Shot" }}
+            />
+          ),
+        },
+        { path: "/", element: <div>capture</div> },
+      ],
+      { initialEntries: ["/editor/shot-1"] },
+    );
+    render(<RouterProvider router={router} />);
+    fireEvent.load((await screen.findAllByRole("img")).find((el) => el.tagName === "IMG")!);
+  }
+
+  it("hands the measure and the Export click the scale the shrunk image needs", async () => {
+    await mountShrunk();
+    openPopover();
+    fireEvent.click(radio("For web"));
+    await waitFor(() => expect(exportImage).toHaveBeenCalledTimes(1));
+    expect(exportImage.mock.calls[0][3]).toBeGreaterThan(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Export…" }));
+    await waitFor(() => expect(window.electronAPI.exportScreenshotFile).toHaveBeenCalledTimes(1));
+    expect(exportImage.mock.calls.at(-1)![3]).toBeGreaterThan(1);
   });
 });

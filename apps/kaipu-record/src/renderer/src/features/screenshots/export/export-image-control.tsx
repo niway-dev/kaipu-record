@@ -216,9 +216,12 @@ export function ExportImageControl({
                 const facts =
                   id === "custom"
                     ? undefined
-                    : ROW_FACTS[id]?.filter(
-                        (f) => !(f.key === "exportFactNoLoss" && neededLimited),
-                      );
+                    : // Maximum at a needed scale of 1 is the same 1× PNG as Recommended: no claim.
+                      id === "maximum" && neededScale <= 1
+                      ? undefined
+                      : ROW_FACTS[id]?.filter(
+                          (f) => !(f.key === "exportFactNoLoss" && neededLimited),
+                        );
                 return (
                   <div
                     key={id}

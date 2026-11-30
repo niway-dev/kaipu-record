@@ -40,8 +40,20 @@ describe("ExportImageControl rows", () => {
     expect(screen.queryByRole("radio", { name: "Custom" })).toBeNull();
   });
 
+  it("shows no chips on Maximum quality when it plans the same 1× PNG as Recommended", () => {
+    renderControl({ neededScale: 1 });
+    expect(screen.queryByText("No detail lost")).toBeNull();
+    expect(screen.queryByText("Heavy file")).toBeNull();
+  });
+
+  it("keeps only the ⚠ chip on Maximum quality when the needed scale was capped", () => {
+    renderControl({ neededScale: 4, neededLimited: true });
+    expect(screen.queryByText("No detail lost")).toBeNull();
+    expect(screen.getByText("Heavy file")).toBeTruthy();
+  });
+
   it("marks Maximum quality with a ✓ and a ⚠ chip", () => {
-    renderControl();
+    renderControl({ neededScale: 2 });
     expect(screen.getByText("No detail lost")).toBeTruthy();
     expect(screen.getByText("Heavy file")).toBeTruthy();
   });
