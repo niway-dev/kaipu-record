@@ -26,8 +26,6 @@ export function connectionOfPath(path: string, home = homedir()): WorkspaceConne
       root = iCloud;
       account = "";
       labelProvider = "icloud";
-    } else if (provider === "onedrive") {
-      account = root.slice(root.lastIndexOf("/") + 1);
     }
   }
   return {
