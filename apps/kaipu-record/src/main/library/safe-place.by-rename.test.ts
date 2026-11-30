@@ -1,4 +1,4 @@
-import { renameSync, writeFileSync, type PathLike } from "node:fs";
+import { renameSync, utimesSync, writeFileSync, type PathLike } from "node:fs";
 import {
   chmod,
   mkdir,
@@ -124,6 +124,9 @@ function resetHooks(): void {
   hooks.atLstat = null;
   hooks.afterOpenRead = null;
 }
+
+/** Which read-open of the source is the digest taken just before it is removed (see the test using it). */
+const SOURCE_DIGEST_READ = 2;
 
 describe("placeByRename (synced folders: no hard link, ever)", () => {
   let dir: string;
@@ -555,6 +558,29 @@ describe("placeByRename (synced folders: no hard link, ever)", () => {
       placeByRename(join(dir, "take.part"), join(dir, "Take.mp4"), { stuck: "rollback" }),
     ).rejects.toMatchObject({ code: "EIO" });
     expect(await readFile(join(dir, "take.part"), "utf-8")).toBe("bytes + edit");
+    expect(await readdir(dir)).toEqual(["take.part"]);
+  });
+
+  it("across devices, a source touched while its digest is being taken is kept (NIW2-912)", async () => {
+    hooks.renameError = "EXDEV";
+    await writeFile(join(dir, "take.part"), "bytes");
+    await utimes(join(dir, "take.part"), 1_700_000_000, 1_700_000_000);
+    // Opened for reading: the copy (1), the source's own digest (2). The
+    // bytes the hash reads are unchanged, but the file is written again while it is being hashed:
+    // only a second look after the hash tells, and deleting it would lose the newer write.
+    hooks.afterOpenRead = {
+      path: join(dir, "take.part"),
+      nth: SOURCE_DIGEST_READ,
+      seen: 0,
+      run: () => {
+        writeFileSync(join(dir, "take.part"), "bytes");
+        utimesSync(join(dir, "take.part"), 1_800_000_000, 1_800_000_000);
+      },
+    };
+    await expect(
+      placeByRename(join(dir, "take.part"), join(dir, "Take.mp4")),
+    ).rejects.toMatchObject({ code: "EIO" });
+    expect(hooks.afterOpenRead?.seen).toBe(SOURCE_DIGEST_READ);
     expect(await readdir(dir)).toEqual(["take.part"]);
   });
 
