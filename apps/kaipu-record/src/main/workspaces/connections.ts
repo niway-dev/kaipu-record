@@ -69,12 +69,16 @@ export async function connectionEntries(
   entries: readonly { id: string; path: string }[],
   home = homedir(),
 ): Promise<{ id: string; path: string }[]> {
+  const canonicalHome = await withTimeout(realpath(home), 2_000, home);
   return Promise.all(
-    entries.map(async (entry) => ({
-      id: entry.id,
-      path: connectionOfPath(entry.path, home)
-        ? entry.path
-        : await withTimeout(realpath(entry.path), 2_000, entry.path),
-    })),
+    entries.map(async (entry) => {
+      if (connectionOfPath(entry.path, home)) return { id: entry.id, path: entry.path };
+      const resolved = await withTimeout(realpath(entry.path), 2_000, entry.path);
+      const path =
+        resolved === canonicalHome || resolved.startsWith(`${canonicalHome}/`)
+          ? join(home, relative(canonicalHome, resolved))
+          : resolved;
+      return { id: entry.id, path };
+    }),
   );
 }
