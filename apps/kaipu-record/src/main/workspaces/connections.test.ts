@@ -146,6 +146,13 @@ it("classifies the canonical target even when an alias itself looks like a provi
     const { connectionEntries } = await import("./connections");
     const entries = await connectionEntries([{ id: "a", path: alias }], root);
     expect(reconcileConnections({}, entries, root)).toEqual({});
+    const reg = await WorkspaceRegistry.open({
+      home: root,
+      preferencesFile: join(root, "prefs.json"),
+      defaultDirectory: alias,
+      newId: () => "0192f0c4-0000-7000-8000-000000000001",
+    });
+    expect(reg.connection(reg.active().id)).toBeUndefined();
   } finally {
     await rm(root, { recursive: true, force: true });
   }

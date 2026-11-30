@@ -602,6 +602,7 @@ export class WorkspaceRegistry {
       return { ok: false, reason: "not-writable" };
     }
     const entry = entryFromIdentity(identity, path, identity.createdAt);
+    await this.connectionEntries([entry]);
     try {
       await this.update((key) => {
         // Re-checked inside the write: two creates cannot both take one name.
@@ -819,11 +820,11 @@ export class WorkspaceRegistry {
    * gets a new id. Does not switch.
    */
   async add(path: string): Promise<AddOutcome> {
-    await this.connectionEntries([{ id: "", path }]);
     if (this.readOnly) return { ok: false, reason: "read-only" };
     const known = this.key.entries.find((e) => samePath(e.path, path));
     if (known) return { ok: true, entry: known, created: false };
     if (!(await isDirectory(path))) return { ok: false, reason: "not-writable" };
+    await this.connectionEntries([{ id: "", path }]);
     const now = WorkspaceRegistry.now(this.env);
     const identity = await readIdentity(path);
     if (identity.kind === "unreadable") return { ok: false, reason: "unreadable" };
