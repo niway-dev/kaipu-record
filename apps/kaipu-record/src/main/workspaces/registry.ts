@@ -2,12 +2,14 @@ import { mkdir, readdir, readFile, rmdir, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { isTagColor, TAG_COLORS, type TagColor } from "@kaipu/domain/constants";
 import type {
+  WorkspaceConnection,
   LocationCheck,
   WorkspaceCreateRefusal,
   WorkspaceEditRefusal,
   WorkspaceRelocateRefusal,
   WorkspaceUnavailableReason,
 } from "@shared/types/workspaces";
+import { connectionOfPath, reconcileConnections } from "./connections";
 import { newWorkspaceFolderName, validateWorkspaceName } from "@shared/workspace-name";
 import { atomicWriteFile, withLock } from "../library/atomic-write";
 import {
@@ -154,6 +156,7 @@ export interface RegistryEnv {
   preferencesFile: string;
   /** The platform default library folder (Videos/Kaipu Record). */
   defaultDirectory: string;
+  home?: string;
   now?: () => number;
   newId: () => string;
   /** Called after every preferences write, so the cached `vaultDirectory()` re-reads. */
@@ -228,6 +231,22 @@ function entryFromIdentity(
 }
 
 export class WorkspaceRegistry {
+  private connections: Record<string, WorkspaceConnection> = {};
+
+  connection(id: string): WorkspaceConnection | undefined {
+    return this.connections[id];
+  }
+
+  async setCloudFolderFeatures(id: string, enabled: boolean): Promise<boolean> {
+    if (this.readOnly) return false;
+    const entry = this.get(id);
+    const detected = entry && connectionOfPath(entry.path, this.env.home);
+    if (!detected) return false;
+    await this.update(() => {
+      this.connections[id] = { ...detected, cloudFolderFeatures: enabled };
+    });
+    return true;
+  }
   private constructor(
     private readonly env: RegistryEnv,
     private key: WorkspacesKey,
@@ -260,7 +279,9 @@ export class WorkspaceRegistry {
     // A key this version cannot read (hand edit, a future version): leave it alone.
     if (!key) return WorkspaceRegistry.readOnlyFallback(env, vaultPath);
     const registry = new WorkspaceRegistry(env, key, false);
+    registry.connections = reconcileConnections(preferences["workspaceConnections"], key.entries, env.home);
     await registry.reconcile(vaultPath);
+    await registry.update(() => {});
     if (!registry.key.kaipuColorApplied) await registry.upgradeDefaultColor();
     return registry;
   }
@@ -870,7 +891,13 @@ export class WorkspaceRegistry {
       await this.update(
         (key) => {
           const target = key.entries.find((e) => e.id === id);
-          if (target) target.path = path;
+          if (target) {
+            const previous = this.connections[id];
+            target.path = path;
+            const detected = connectionOfPath(path, this.env.home);
+            if (detected) this.connections[id] = { ...detected, cloudFolderFeatures: previous?.cloudFolderFeatures ?? false };
+            else delete this.connections[id];
+          }
         },
         { mirrorVault: id === this.key.activeId },
       );
@@ -934,12 +961,13 @@ export class WorkspaceRegistry {
   ): Promise<void> {
     return withLock(UPDATE_LOCK, async () => {
       const before = structuredClone(this.key);
+      const beforeConnections = structuredClone(this.connections);
       mutate(this.key);
       if (this.readOnly) return;
       try {
         await this.persist(options);
       } catch (error) {
-        if (options.rollback !== false) this.key = before;
+        if (options.rollback !== false) { this.key = before; this.connections = beforeConnections; }
         throw error;
       }
     });
@@ -955,6 +983,8 @@ export class WorkspaceRegistry {
       if (read.kind === "corrupt") throw new Error("workspaces: preferences.json does not parse");
       const preferences: StoredPreferences = read.kind === "ok" ? { ...read.preferences } : {};
       preferences.workspaces = this.key;
+      this.connections = reconcileConnections(this.connections, this.key.entries, this.env.home);
+      preferences["workspaceConnections"] = this.connections;
       if (options.mirrorVault) {
         const active = this.active();
         if (this.isDefaultPath(active.path)) delete preferences.vaultDirectory;
