@@ -3757,6 +3757,8 @@
     "transcribeFailed_unknown": "Transcription failed. Try again."
   },
   "workspaceCloud": {
+    "cloudFolderSaveFailed": "Could not save cloud folder features.",
+    "cloudFolderRootUnknown": "Cloud folder features unavailable: the synced account root could not be identified.",
     "connections": "Connections",
     "cloudFolderFeatures": "Cloud folder features",
     "location_google-drive": "Google Drive",

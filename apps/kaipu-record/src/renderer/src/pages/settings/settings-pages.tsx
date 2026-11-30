@@ -382,7 +382,9 @@ export function WorkspacesSettingsPage(): React.JSX.Element {
               <Row
                 key={workspace.id}
                 label={workspace.name}
-                description={tCloud("cloudFolderFeatures")}
+                description={tCloud(
+                  workspace.connection ? "cloudFolderFeatures" : "cloudFolderRootUnknown",
+                )}
                 action={
                   <Toggle
                     aria-label={`${tCloud("cloudFolderFeatures")} — ${workspace.name}`}
@@ -392,9 +394,9 @@ export function WorkspacesSettingsPage(): React.JSX.Element {
                       void window.electronAPI.workspaces
                         .edit({ id: workspace.id, cloudFolderFeatures: checked })
                         .then((result) => {
-                          if (!result.ok) showToast({ message: tw("readOnly") });
+                          if (!result.ok) showToast({ message: tCloud("cloudFolderSaveFailed") });
                         })
-                        .catch(() => showToast({ message: tw("readOnly") }));
+                        .catch(() => showToast({ message: tCloud("cloudFolderSaveFailed") }));
                     }}
                   />
                 }

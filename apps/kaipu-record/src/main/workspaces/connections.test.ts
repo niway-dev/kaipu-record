@@ -44,6 +44,15 @@ describe("per-Mac workspace connections", () => {
       {},
     );
   });
+  it("clears opt-in when an older build changes to a different generic mount with the same relative folder", () => {
+    const first = `${home}/Library/CloudStorage/Dropbox-Personal/assets`;
+    const second = `${home}/Library/CloudStorage/Box-Work/assets`;
+    const old = { ...connectionOfPath(first, home)!, cloudFolderFeatures: true };
+    expect(
+      reconcileConnections({ a: old }, [{ id: "a", path: second }], home).a?.cloudFolderFeatures,
+    ).toBe(false);
+  });
+
   it("rejects misleading path prefixes and normalizes dot segments", () => {
     expect(connectionOfPath(`${drive}/My Drive/../../../../../../tmp`, home)).toBeNull();
     expect(connectionOfPath(`${drive}/My DriveBackup/assets`, home)?.labelProvider).toBe(
@@ -52,10 +61,10 @@ describe("per-Mac workspace connections", () => {
   });
 });
 
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { WorkspaceRegistry } from "./registry";
+import { parseWorkspacesKey, WorkspaceRegistry } from "./registry";
 import { writeIdentity } from "./identity";
 
 it("round-trips outside rebuilt old entries and reconciles older-build path changes (AC7, AC20, AC23)", async () => {
@@ -80,6 +89,14 @@ it("round-trips outside rebuilt old entries and reconciles older-build path chan
       ...entry,
     }));
     await writeFile(file, JSON.stringify(stored));
+    reg = await WorkspaceRegistry.open(env);
+    expect(reg.connection(id)?.cloudFolderFeatures).toBe(true);
+    const alias = join(root, "alias");
+    await symlink(path, alias);
+    expect((await reg.relocate(id, alias)).ok).toBe(true);
+    expect(reg.connection(id)?.cloudFolderFeatures).toBe(true);
+    expect(await reg.setCloudFolderFeatures(id, false)).toBe(true);
+    expect(await reg.setCloudFolderFeatures(id, true)).toBe(true);
     reg = await WorkspaceRegistry.open(env);
     expect(reg.connection(id)?.cloudFolderFeatures).toBe(true);
     const local = join(root, "local");

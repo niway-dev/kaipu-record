@@ -53,7 +53,9 @@ function useLocationLabel(): (workspace: WorkspaceView) => string {
   const providerNamed = useFlag("synced-workspaces");
   return (workspace) =>
     providerNamed && workspace.connection?.cloudFolderFeatures && workspace.sync
-      ? tCloud(`location_${workspace.connection?.labelProvider ?? "cloud-provider"}`)
+      ? workspace.connection?.labelProvider === "cloud-provider"
+        ? tCloud("syncedFolder")
+        : tCloud(`location_${workspace.connection?.labelProvider ?? "cloud-provider"}`)
       : (workspace.volume ?? (isWindowsHost() ? t("thisPc") : t("thisMac")));
 }
 
