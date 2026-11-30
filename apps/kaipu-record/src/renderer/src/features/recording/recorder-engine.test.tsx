@@ -8,6 +8,7 @@ import {
 } from "mediabunny";
 import { Mp4OutputFormat } from "mediabunny";
 import { DEFAULT_AUDIO_SETTINGS } from "@shared/audio-settings";
+import { AUDIO_SAMPLE_RATE_HZ } from "@shared/recording-quality";
 import {
   WEBCAM_OPEN_TIMEOUT_MS,
   prepareEngine,
@@ -87,6 +88,8 @@ let webcamTrack: ReturnType<typeof fakeTrack>;
 let destinationTrack: ReturnType<typeof fakeTrack>;
 let getUserMedia: ReturnType<typeof vi.fn>;
 let audioContextClose: ReturnType<typeof vi.fn>;
+/** The options each `new AudioContext(...)` received, in order. */
+let audioContextOptions: (AudioContextOptions | undefined)[];
 
 /** A GainNode stand-in that records its starting value and every ramp target. */
 interface FakeGain {
@@ -127,6 +130,7 @@ beforeEach(() => {
   webcamTrack = fakeTrack({ width: 1280, height: 720 });
   destinationTrack = fakeTrack();
   audioContextClose = vi.fn(async () => {});
+  audioContextOptions = [];
   gains = [];
   analysers = [];
   sources = [];
@@ -149,6 +153,9 @@ beforeEach(() => {
   });
 
   class FakeAudioContext {
+    constructor(options?: AudioContextOptions) {
+      audioContextOptions.push(options);
+    }
     createMediaStreamDestination = vi.fn(() => ({
       stream: fakeStream([], [destinationTrack]),
     }));
@@ -357,6 +364,16 @@ describe("startEngine", () => {
     expect(micConstraints.audio.deviceId.ideal).toBe("mic-1");
     expect(MediaStreamAudioTrackSource).toHaveBeenCalled();
     expect(lastOutput().addAudioTrack).toHaveBeenCalled();
+  });
+
+  it("mixes at a fixed AAC-safe sample rate, not the output device's", async () => {
+    // Without a rate the context takes the output device's: a Bluetooth headset in call
+    // mode reports 16 kHz, and macOS's AAC encoder refuses 16 kHz stereo, so the take
+    // never starts.
+    await startEngine(baseOptions({ microphoneDeviceId: "mic-1", systemAudio: true }));
+
+    expect(audioContextOptions).toEqual([{ sampleRate: AUDIO_SAMPLE_RATE_HZ }]);
+    expect(AUDIO_SAMPLE_RATE_HZ).toBe(48_000);
   });
 
   it("opens the microphone alongside the screen, not after it", async () => {
