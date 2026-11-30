@@ -1,4 +1,5 @@
 import { SECOND_WORKSPACE } from "../fixtures/seed-vault";
+import { nc } from "./not-capturable";
 import { catalog, type Step } from "../types";
 
 const page: Step = { navigate: "/settings/workspaces" };
@@ -9,6 +10,7 @@ const page: Step = { navigate: "/settings/workspaces" };
  * default-profile screen; the unplugged-drive look comes from the `disconnected` profile.
  */
 export const settingsWorkspaces = catalog("settingsWorkspaces", {
+  // Requires a real provider mount; the isolated catalog profiles deliberately use local vaults.
   one: {
     profile: "default",
     steps: [page],
@@ -33,4 +35,8 @@ export const settingsWorkspaces = catalog("settingsWorkspaces", {
     steps: [page],
     demonstrates: ["settingsWorkspaces.list:notConnected"],
   },
-});
+}, { notCapturable: {
+  "settingsWorkspaces.connections:off": nc("needsSetup", "Requires a workspace in a real synced mount and synced-workspaces enabled; switch defaults off."),
+  "settingsWorkspaces.connections:on": nc("needsSetup", "Enable Cloud folder features in a real synced workspace."),
+  "settingsWorkspaces.connections:unavailable": nc("needsSetup", "Requires a detected synced folder whose account root cannot be derived."),
+} });

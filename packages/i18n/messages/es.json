@@ -3757,6 +3757,8 @@
     "transcribeFailed_unknown": "La transcripción falló. Inténtalo de nuevo."
   },
   "workspaceCloud": {
+    "connections": "Conexiones",
+    "cloudFolderFeatures": "Funciones de carpeta en la nube",
     "location_google-drive": "Google Drive",
     "location_onedrive": "OneDrive",
     "location_icloud": "iCloud Drive",

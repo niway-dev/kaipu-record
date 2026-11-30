@@ -3757,6 +3757,8 @@
     "transcribeFailed_unknown": "Transcription failed. Try again."
   },
   "workspaceCloud": {
+    "connections": "Connections",
+    "cloudFolderFeatures": "Cloud folder features",
     "location_google-drive": "Google Drive",
     "location_onedrive": "OneDrive",
     "location_icloud": "iCloud Drive",
