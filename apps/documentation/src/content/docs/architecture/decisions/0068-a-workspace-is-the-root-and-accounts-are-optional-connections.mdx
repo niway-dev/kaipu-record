@@ -43,8 +43,9 @@ connections, as Obsidian does with a vault and Obsidian Sync.
    unconfirmed: layer 0's Google account had no `Shared drives` entry, so it could not check); the example's folder is relative to `My Drive`; OneDrive's
    roots are expected to be `OneDrive-Personal` or `OneDrive-<organization>`, naming the kind of
    account, not the address (unchecked: layer 0 ran without OneDrive installed);
-   iCloud Drive has one fixed root per macOS user (`~/Library/Mobile Documents/com~apple~CloudDocs`),
-   a known row labelled "iCloud Drive"; layer 0 did not exercise it because iCloud was not signed in.
+   iCloud Drive has one fixed root per macOS user, `~/Library/Mobile Documents/com~apple~CloudDocs`
+   (Apple's documented location, not checked: iCloud was not installed for layer 0), a known row
+   labelled "iCloud Drive".
    The OneDrive roots show as "Synced folder" until someone with OneDrive checks them. The absolute path stays in the workspace registry, as ADR 0032
    has it.
 4. **One cloud folder per workspace.** A folder is owned by one provider account, so a workspace
