@@ -26,7 +26,14 @@ const exportImageButton: Step = {
     part: { role: "button", name: "Export", exact: true },
   },
 };
-/** A radio of the Export popover (preset, format or scale) by its label. */
+/** The Advanced disclosure of the Export popover: Format, Quality and Scale live behind it. */
+const exportAdvancedToggle: Step = {
+  click: {
+    area: "editorImage.exportAdvanced",
+    part: { role: "button", name: "Advanced", exact: true },
+  },
+};
+/** A radio of the Export popover (row, format or scale) by its label. */
 const exportOption = (name: string): Step => ({
   click: { area: "editorImage.exportImage", part: { role: "radio", name, exact: true } },
 });
@@ -544,16 +551,68 @@ export const editorImage = catalog(
     },
     "export-image-popover": {
       profile: "image-canvas",
-      how: "With the flag forced on, open “Settings page”, press Export beside PDF and pick the Original preset: the popover offers Preset, Format, Quality (off for PNG), Scale, the resulting pixel size and the measured file size, and an Export button.",
+      how: "With the flag forced on, open “Settings page”, press Export beside PDF and pick the Recommended row: the popover offers the rows Recommended, Maximum quality (with its “No detail lost” and “Heavy file” chips), For web and Light, a collapsed Advanced section, the resulting pixel size and the measured file size, and an Export button.",
       steps: [
         open(ASSETS.settingsShot),
         exportImageButton,
         // The last settings are remembered on the machine: start from a known preset.
-        exportOption("Original"),
+        exportOption("Recommended"),
         exportSizeMeasured,
       ],
-      demonstrates: ["editorImage.exportImage:open"],
+      demonstrates: ["editorImage.exportImage:open", "editorImage.exportAdvanced:collapsed"],
       gates: [{ flag: "image-canvas", side: "on" }],
+    },
+    "export-image-advanced": {
+      profile: "image-canvas",
+      how: "NIW2-914: with the flag forced on, open “Settings page”, press Export and open Advanced: Format, Quality (off for PNG) and Scale, whose options say what they do (Half size, Original size, Double resolution (Retina)) with the × value beside each.",
+      steps: [
+        open(ASSETS.settingsShot),
+        exportImageButton,
+        exportOption("Recommended"),
+        exportAdvancedToggle,
+        {
+          waitFor: {
+            area: "editorImage.exportAdvanced",
+            part: { role: "radio", name: "Original size" },
+          },
+        },
+        exportSizeMeasured,
+      ],
+      demonstrates: ["editorImage.exportAdvanced:expanded"],
+      gates: [{ flag: "image-canvas", side: "on" }],
+    },
+    "export-image-detail-hint": {
+      profile: "image-canvas",
+      how: "NIW2-914: with the flag forced on, open “Settings page”, add “Dashboard draft” from the Library, drag its bottom-right handle inward so it is drawn smaller than its pixels, and press Export with Recommended: a note says some images lose detail at this size and that Maximum quality keeps it.",
+      steps: [
+        open(ASSETS.settingsShot),
+        addImageButton,
+        fromLibrary,
+        {
+          click: {
+            area: "editorImage.libraryPicker",
+            part: { role: "button", name: "Dashboard draft", exact: true },
+          },
+        },
+        { waitFor: { area: "editorImage.libraryPicker", state: "hidden" } },
+        { waitFor: { area: "editorImage.canvas", part: { text: "Just added" } } },
+        {
+          drag: {
+            area: "editorImage.canvas",
+            part: { css: '[data-testid="image-handle"]' },
+            nth: 4,
+          },
+          from: { x: 0.5, y: 0.5 },
+          to: { x: -40, y: -30 },
+        },
+        exportImageButton,
+        exportOption("Recommended"),
+        { waitFor: { area: "editorImage.exportDetailHint" } },
+        exportSizeMeasured,
+      ],
+      demonstrates: ["editorImage.exportDetailHint:shown"],
+      gates: [{ flag: "image-canvas", side: "on" }],
+      after: leaveAndRestore,
     },
     "export-image-jpeg-notice": {
       profile: "image-canvas",
@@ -567,6 +626,7 @@ export const editorImage = catalog(
           },
         },
         exportImageButton,
+        exportAdvancedToggle,
         exportOption("JPEG"),
         { waitFor: { area: "editorImage.exportJpegNotice" } },
         exportSizeMeasured,

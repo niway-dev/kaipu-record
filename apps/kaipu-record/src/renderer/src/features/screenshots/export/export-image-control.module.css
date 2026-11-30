@@ -73,7 +73,9 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: 288px;
+  width: 320px;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
   padding: 14px;
   border: 1px solid var(--ie-strong);
   border-radius: 8px;
@@ -146,13 +148,6 @@
   color: #fff;
 }
 
-.caption {
-  margin: 0;
-  color: var(--ie-tx2);
-  font-size: 11.5px;
-  line-height: 1.4;
-}
-
 .range {
   width: 100%;
   accent-color: var(--ie-accent);
@@ -209,4 +204,214 @@
 .primary:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* Purpose-named rows, after the recording export sheet's (video-editor/export-sheet.module.css). */
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid var(--ie-strong);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--ie-hover);
+}
+
+.row[data-active="true"] {
+  border-color: var(--ie-accent);
+}
+
+.rowRadio {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rowRadio:focus-visible {
+  outline: 2px solid var(--ie-accent);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.radioDot {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ie-tx2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rowRadio[aria-checked="true"] .radioDot {
+  border-color: var(--ie-accent);
+}
+
+.rowRadio[aria-checked="true"] .radioDot::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ie-accent);
+}
+
+.rowText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rowName {
+  font-size: 12.5px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--ie-tx);
+}
+
+.rowHint {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--ie-tx2);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 0 0 0 24px;
+  margin: 0;
+  list-style: none;
+}
+
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ie-strong);
+  font-size: 11px;
+  color: var(--ie-tx);
+}
+
+.fact[data-warn="true"] {
+  color: var(--ie-tx2);
+}
+
+/* "Some images lose detail": a button, because it is also the way to pick Maximum quality. */
+.detailHint {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--ie-hover);
+  color: var(--ie-tx);
+  font-family: var(--font-family);
+  font-size: 11.5px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.detailHint svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.advanced {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ie-tx2);
+  font-family: var(--font-family);
+  font-size: 11.5px;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.disclosure:hover {
+  color: var(--ie-tx);
+}
+
+.disclosure svg {
+  transition: transform var(--transition);
+}
+
+.disclosure[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.advancedBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.scaleList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--ie-strong);
+  border-radius: 7px;
+}
+
+.scaleOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ie-tx2);
+  font-family: var(--font-family);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.scaleOption:hover {
+  background: var(--ie-hover);
+  color: var(--ie-tx);
+}
+
+.scaleOption[aria-checked="true"] {
+  background: var(--ie-accent);
+  color: #fff;
+}
+
+.scaleOption[aria-checked="true"] .value {
+  color: #fff;
 }
