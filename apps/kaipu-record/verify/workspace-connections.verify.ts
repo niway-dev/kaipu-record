@@ -16,6 +16,10 @@ test("cloud folder switch hides provider labels until explicitly enabled", async
     JSON.stringify({ version: 1, id, name: "Demo workspace", color: "rose", createdAt: 0 }),
   );
   const session = await launchApp({
+    onLaunch: (app) => {
+      app.process().stderr?.on("data", (data) => console.error(String(data)));
+      app.process().stdout?.on("data", (data) => console.log(String(data)));
+    },
     env: { HOME: home, KAIPU_FLAG_OVERRIDES: JSON.stringify({ "synced-workspaces": true }) },
     seedUserData: async (userData) => {
       await writeFile(
