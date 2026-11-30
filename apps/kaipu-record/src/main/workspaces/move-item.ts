@@ -950,11 +950,8 @@ async function moveLocked(request: MoveRequest, deps: MoverDeps): Promise<MoveOu
         ...(healed === "healed"
           ? {}
           : {
-              // A heal that waits did not remove the source; one that returns the entry kept it
-              // because the source is not the file that was copied.
-              keptOriginal: (healed === "waiting"
-                ? "not-removed"
-                : "source-changed") as MoveKeptOriginal,
+              // A heal that waits did not remove the source; one that keeps the entry says why.
+              keptOriginal: healed === "waiting" ? "not-removed" : healed.kept,
             }),
       };
     }
@@ -1294,15 +1291,18 @@ export async function healMoves(deps: HealDeps): Promise<HealReport> {
     });
     if (outcome === "healed") report.healed += 1;
     else if (outcome === "waiting") report.waiting += 1;
-    else report.quarantined.push(outcome);
+    else report.quarantined.push(outcome.journal);
   }
   return report;
 }
 
+/** A heal that kept the entry for review: the journal as saved, and why the original stayed. */
+type HealQuarantined = { journal: MoveJournal; kept: MoveKeptOriginal };
+
 async function healEntry(
   journal: MoveJournal,
   deps: { journalDir: string; resolve(side: MoveSide): Promise<string | null>; fs: MoverFs },
-): Promise<"healed" | "waiting" | MoveJournal> {
+): Promise<"healed" | "waiting" | HealQuarantined> {
   // A workspace that is not connected waits: its side cannot be inspected. The target is not
   // asked while the source is away (each ask can cost the availability bound).
   const sourceDir = await deps.resolve(journal.source);
@@ -1317,11 +1317,14 @@ async function healEntry(
     await rm(journalPath(deps.journalDir, journal.moveId), { force: true });
     return "healed";
   };
-  const quarantine = async (reason: string): Promise<MoveJournal> => {
-    const kept = { ...journal, quarantined: reason };
-    await writeJournal(deps.journalDir, kept);
+  const quarantine = async (
+    reason: string,
+    kept: MoveKeptOriginal = "source-changed",
+  ): Promise<HealQuarantined> => {
+    const saved = { ...journal, quarantined: reason };
+    await writeJournal(deps.journalDir, saved);
     console.error(`move ${journal.moveId} of "${journal.sourceId}" kept for review: ${reason}`);
-    return kept;
+    return { journal: saved, kept };
   };
 
   const sourceMedia = join(sourceDir, `${journal.sourceId}${journal.ext}`);
@@ -1446,7 +1449,7 @@ async function healEntry(
         await stampMovedMedia(to, targetId, journal).catch(() => {});
       }
       const incomplete = await removeCompanionsGuarded(recorded, destination);
-      if (incomplete) return quarantine(incomplete.reason);
+      if (incomplete) return quarantine(incomplete.reason, incomplete.kept);
     }
     return done();
   }

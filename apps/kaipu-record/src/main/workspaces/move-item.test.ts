@@ -1508,6 +1508,30 @@ describe("healing deletes the source only against what the journal recorded (NIW
       expect(journal.quarantined).toMatch(/^source file .+ could not be removed/);
     },
   );
+
+  it.skipIf(!enforcesPermissions)(
+    "X4b: a companion the post-commit heal cannot remove is reported as not removed, not as changed",
+    async () => {
+      const item = await seedItem(src.directory);
+      const meta = join(src.directory, ".kaipu");
+      const outcome = await moveItem(
+        { source: src, target: dst, id: item.id },
+        deps({
+          fs: forceCopy,
+          hooks: {
+            after: async (step) => {
+              if (step !== "media-placed") return;
+              // The move fails after its commit, and the small files refuse deletions.
+              await chmod(meta, 0o500);
+              throw new Error("boom");
+            },
+          },
+        }),
+      ).finally(() => chmod(meta, 0o700));
+
+      expect(outcome).toMatchObject({ ok: true, keptOriginal: "not-removed" });
+    },
+  );
 });
 
 describe("moveItem — a synced target never sees a temp file (NIW2-912)", () => {

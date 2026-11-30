@@ -248,9 +248,10 @@ export type MoveRefusal =
  * changed after it was copied (its media, its edit project or any small file), or the target copy
  * could not be confirmed as the one the move placed right before the source would have gone, or
  * the move failed after its commit and recovery could not yet finish removing the source.
- * `source-changed`: the original is not the file that was copied. `not-removed`: it was not
- * proven changed, but it could not be removed (an I/O error, an offloaded file, a workspace
- * that was unreachable, or a target that could not be verified).
+ * `source-changed`: the original is not the file that was copied (this includes an offloaded
+ * source that looks changed). `not-removed`: it was not proven changed but stayed: a small file
+ * that could not be removed (an I/O error), a workspace that was unreachable or a file still
+ * offloaded when recovery ran, or a target that could not be verified (nothing was removed).
  * Removing it could have discarded newer data, so it stays. The kept part can be the media, or,
  * when the source media was already removed, only the record and the companions that changed
  * after the copy: then the source lists a record with no media. The user should check both.

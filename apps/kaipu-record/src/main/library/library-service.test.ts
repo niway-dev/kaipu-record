@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { CloudCatalogEntry } from "@shared/types/library-item";
 import { CatalogCache } from "../cloud/catalog-cache";
 import { LibraryService } from "./library-service";
-import { LibraryVault, SYNCED_READS_BUDGET_MS } from "./library-vault";
+import { LibraryVault, SYNCED_LIST_CONCURRENCY, SYNCED_READS_BUDGET_MS } from "./library-vault";
 
 /** Rename by the id a caller saw, with the identity it holds there (as the IPC does). */
 async function renameById(
@@ -253,7 +253,7 @@ describe("LibraryService", () => {
   });
 
   it("list() in a synced workspace reads edit metas a few at a time, not one by one", async () => {
-    const ids = ["a", "b", "c", "d"];
+    const ids = Array.from({ length: SYNCED_LIST_CONCURRENCY + 4 }, (_, i) => `item${i}`);
     for (const id of ids) {
       await writeFile(join(vaultDir, `${id}.mp4`), "");
       await mkdir(join(vaultDir, ".kaipu"), { recursive: true });
@@ -289,7 +289,7 @@ describe("LibraryService", () => {
     expect(items.every((i) => i.editSavedAt === 123)).toBe(true);
     // A stalled provider costs one wave of waiting, not one wait per item.
     expect(peak).toBeGreaterThan(1);
-    expect(peak).toBeLessThanOrEqual(8);
+    expect(peak).toBeLessThanOrEqual(SYNCED_LIST_CONCURRENCY);
   });
 
   it("list() in a synced workspace stops starting meta reads once the listing budget is spent", async () => {
