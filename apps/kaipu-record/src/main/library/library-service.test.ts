@@ -252,6 +252,46 @@ describe("LibraryService", () => {
     expect(items[0]?.editSavedAt ?? null).toBeNull();
   });
 
+  it("list() in a synced workspace reads edit metas a few at a time, not one by one", async () => {
+    const ids = ["a", "b", "c", "d"];
+    for (const id of ids) {
+      await writeFile(join(vaultDir, `${id}.mp4`), "");
+      await mkdir(join(vaultDir, ".kaipu"), { recursive: true });
+      await writeFile(join(vaultDir, ".kaipu", `${id}.edit.json`), "{}");
+      await writeFile(
+        join(vaultDir, ".kaipu", `${id}.edit.meta.json`),
+        JSON.stringify({ savedAt: 123 }),
+      );
+    }
+    const vault = new LibraryVault(vaultDir, "ws", undefined, async () => new Set());
+    const real = vault.readTextBounded.bind(vault);
+    let inFlight = 0;
+    let peak = 0;
+    vi.spyOn(vault, "readTextBounded").mockImplementation(async (p) => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      inFlight -= 1;
+      return real(p);
+    });
+    const synced = new LibraryService({
+      vault: () => vault,
+      vaultDir: () => vaultDir,
+      cache,
+      account: () => account,
+      fetchCatalog,
+      now: () => clock,
+    });
+
+    const { items } = await synced.list();
+
+    expect(items).toHaveLength(ids.length);
+    expect(items.every((i) => i.editSavedAt === 123)).toBe(true);
+    // A stalled provider costs one wave of waiting, not one wait per item.
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(8);
+  });
+
   it("list() in a synced workspace stops starting meta reads once the listing budget is spent", async () => {
     for (const id of ["a", "b", "c"]) {
       await writeFile(join(vaultDir, `${id}.mp4`), "");
