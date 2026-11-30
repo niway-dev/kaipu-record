@@ -667,7 +667,7 @@ export const IPC_CHANNELS = {
   recordingWebcamEnded: "recording:webcam-ended",
   /**
    * Whether this OS can record the webcam as its own file (ADR 0037): only where the camera
-   * bubble can leave the screen capture. False on Windows before 10 2004 (the legacy path).
+   * bubble can leave the screen capture. False on Windows before 10 2004 and on Linux (the legacy path).
    */
   recordingWebcamTrackSupported: "recording:webcam-track-supported",
   recordingReportTick: "recording:report-tick",

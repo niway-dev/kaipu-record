@@ -88,7 +88,7 @@ export interface RecordingHubHandle {
   lastTakeDisplayId(): number | null;
   /**
    * Hide the camera bubble for the duration of a screenshot capture (it sits
-   * always-on-top, and where capture cannot exclude it — Windows before 10 2004 — it would
+   * always-on-top, and where capture cannot exclude it — Windows before 10 2004 and Linux — it would
    * land in the shot) without releasing
    * the camera device. No-ops if the bubble isn't currently shown.
    */
@@ -581,11 +581,11 @@ export function registerRecordingHub(
    */
   const createWebcam = async (sessionId: string): Promise<{ tempPath: string }> => {
     // The bubble leaves the screen capture through content protection (ADR 0037). Where that
-    // cannot exclude a window (Windows before 10 2004) it stays in the video, so a webcam
+    // cannot exclude a window (Windows before 10 2004, Linux) it stays in the video, so a webcam
     // file would draw the face twice. The renderer asks first (`recordingWebcamTrackSupported`)
     // and never opens one there; this refusal only backs that up.
     if (!canExcludeWindowFromCapture(process.platform, release())) {
-      throw new Error("webcam track unavailable: this Windows build cannot exclude the bubble");
+      throw new Error("webcam track unavailable: this OS cannot exclude the bubble from capture");
     }
     const take = recordingLeases.get(sessionId);
     const refuse = (why: string): Error =>
@@ -675,7 +675,7 @@ export function registerRecordingHub(
     },
   );
   // Whether a take can record the webcam as its own file: only where the bubble can leave the
-  // screen capture. Elsewhere (Windows before 10 2004) the face stays in the screen, by design.
+  // screen capture. Elsewhere (Windows before 10 2004, Linux) the face stays in the screen, by design.
   ipcMain.handle(IPC_CHANNELS.recordingWebcamTrackSupported, (): boolean =>
     canExcludeWindowFromCapture(process.platform, release()),
   );
@@ -1135,7 +1135,7 @@ export function registerRecordingHub(
     // area when only part of it is recorded (design "Kaipu Record Modes").
     const includeInRecording = getAppSettings().showBarInRecording;
     // A whole display gets the pink border around its edges, unless content protection
-    // cannot keep it out of the video (old Windows); a window gets nothing (it moves).
+    // cannot keep it out of the video (old Windows, Linux); a window gets nothing (it moves).
     const borderAllowed = canExcludeWindowFromCapture(process.platform, release());
     // The countdown of a whole display was drawn on that display: turn it into the border
     // now, without waiting for the source lookup below, which can fail.

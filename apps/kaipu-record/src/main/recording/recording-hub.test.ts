@@ -55,6 +55,25 @@ vi.mock("node:os", async (importOriginal) => ({
   release: () => mockState.osRelease,
 }));
 
+// Capture exclusion is a per-OS fact (none on Linux). These tests assume the macOS/Windows
+// rules whatever the host is, so a Linux host is read as macOS unless a test says otherwise.
+const exclusion = vi.hoisted(() => ({
+  rule: vi.fn(),
+  neutral: null as null | ((platform: string, osRelease: string) => boolean),
+}));
+vi.mock("./area-geometry", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./area-geometry")>();
+  const hostNeutral = (platform: string, osRelease: string): boolean =>
+    original.canExcludeWindowFromCapture(platform === "linux" ? "darwin" : platform, osRelease);
+  exclusion.neutral = hostNeutral;
+  exclusion.rule.mockImplementation(hostNeutral);
+  return {
+    ...original,
+    canExcludeWindowFromCapture: (platform: string, osRelease: string) =>
+      exclusion.rule(platform, osRelease),
+  };
+});
+
 vi.mock("electron", () => ({
   app: {
     getPath: (name: string) => (name === "userData" ? mockState.userDataDir : "/tmp"),
@@ -2281,6 +2300,29 @@ describe("recording hub — the webcam writer session (ADR 0037)", () => {
     afterEach(() => {
       Object.defineProperty(process, "platform", { value: realPlatform, configurable: true });
       mockState.osRelease = "24.0.0";
+      if (exclusion.neutral) exclusion.rule.mockImplementation(exclusion.neutral);
+    });
+
+    it("on Linux, where nothing can be excluded, the renderer is told to skip the webcam track and a webcam session is refused", async () => {
+      const { RecordingWriter } = await import("./recording-writer");
+      const create = vi.spyOn(RecordingWriter.prototype, "create").mockResolvedValue({
+        tempPath: "/tmp/x",
+      });
+      try {
+        await registered();
+        exclusion.rule.mockReturnValue(false);
+        Object.defineProperty(process, "platform", { value: "linux", configurable: true });
+        const supported = mockState.ipcHandle.get(IPC_CHANNELS.recordingWebcamTrackSupported)!;
+        expect(supported({})).toBe(false);
+        const handler = mockState.ipcHandle.get(IPC_CHANNELS.recordingCreate)!;
+        await handler({}, "s1");
+        await expect(handler({}, "s1", "webcam")).rejects.toThrow(
+          /cannot exclude the bubble from capture/,
+        );
+        expect(create).toHaveBeenCalledExactlyOnceWith("s1");
+      } finally {
+        create.mockRestore();
+      }
     });
 
     it("tells the renderer whether this OS can record the webcam apart", async () => {

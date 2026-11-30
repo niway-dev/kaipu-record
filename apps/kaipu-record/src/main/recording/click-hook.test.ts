@@ -67,11 +67,9 @@ describe("ClickHook", () => {
     expect(hook.ensureRunning()).toBe(true);
   });
 
-  it("is off on Linux", () => {
+  it("runs on Linux with no permission check", () => {
     const f = fakeHook();
-    expect(new ClickHook(deps({ platform: "linux" }, f.hook), () => {}).ensureRunning()).toBe(
-      false,
-    );
+    expect(new ClickHook(deps({ platform: "linux" }, f.hook), () => {}).ensureRunning()).toBe(true);
   });
 
   it("degrades to no clicks when the native module fails, and stops retrying", () => {
