@@ -1237,6 +1237,50 @@ describe("moveItem — the source goes only while it is what was copied (NIW2-91
   });
 });
 
+describe("healing a target file that is not proven the copy (NIW2-912)", () => {
+  const fixedTime = new Date(1_700_000_000_000);
+  it("a file delivered under the target's name while it was being hashed is not removed", async () => {
+    const item = await seedItem(src.directory);
+    const path = join(src.directory, "Demo.mp4");
+    await utimes(path, fixedTime, fixedTime);
+    await expect(
+      moveItem(
+        { source: src, target: dst, id: item.id },
+        deps({
+          fs: { link: exdev },
+          hooks: {
+            after: (at) => {
+              if (at === "media-placed") throw new SimulatedCrash(at);
+            },
+          },
+        }),
+      ),
+    ).rejects.toBeInstanceOf(SimulatedCrash);
+    const targetPath = join(dst.directory, "Demo.mp4");
+    // A partial copy: it holds other bytes than the journal's hash, so it is not the copy.
+    await replaceWith(targetPath, randomBytes(item.media.length), fixedTime);
+    const delivered = randomBytes(item.media.length);
+    let swapped = false;
+    const report = await heal({
+      fs: {
+        sha256: async (file) => {
+          const hash = await sha256FileBase64(file);
+          // The provider delivers another file under the name once the hash is taken.
+          if (!swapped && file === targetPath) {
+            swapped = true;
+            await replaceWith(targetPath, delivered, new Date(fixedTime.getTime() + 60_000));
+          }
+          return hash;
+        },
+      },
+    });
+    expect(swapped).toBe(true);
+    expect(report.healed).toBe(0);
+    expect(await readFile(targetPath)).toEqual(delivered);
+    expect(await readFile(path)).toEqual(item.media);
+  });
+});
+
 describe("a failure after the commit never reports a finished move that is not (NIW2-912 second review)", () => {
   it.skipIf(!enforcesPermissions)(
     "Y2: when healing cannot take the source away, the outcome says the original stayed and the journal is kept",

@@ -1462,7 +1462,21 @@ async function healEntry(
   if (sourcePresent && targetPresent) {
     // A partial or foreign target file.
     if (sourceMatches && recordIsOurs) {
-      await rollBackTarget(to, targetId, journal.assetId, staging, targetMedia);
+      // Only the very file that was looked at goes: a provider can deliver another one under
+      // this name while the hash is taken, and a bare delete would remove it. It is held to the
+      // identity seen before and after the hash and checked again right before the removal.
+      const seenNow = await stampAt(targetMedia).catch(() => null);
+      if (
+        targetStampBefore === null ||
+        !sameStamp(targetStampBefore, targetStamp) ||
+        !sameStamp(targetStamp, seenNow)
+      ) {
+        return quarantine("target media changed while it was being checked");
+      }
+      await rollBackTarget(to, targetId, journal.assetId, staging, {
+        path: targetMedia,
+        identity: { dev: targetStamp!.dev, ino: targetStamp!.ino },
+      });
       return done();
     }
     return quarantine("both media files present and neither proven complete");
