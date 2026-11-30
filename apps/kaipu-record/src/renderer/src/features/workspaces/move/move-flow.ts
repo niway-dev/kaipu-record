@@ -144,12 +144,18 @@ export function resultMessage(
   if (result.skipped.length > 0) {
     message = `${message}. ${t("resultSkipped", { count: result.skipped.length })}`;
   }
-  if (kept.length > 0) {
-    const keptText = t("resultKeptOriginal", {
-      count: kept.length,
+  // Two different stories: the original changed during the move, or it could not be removed.
+  for (const [key, why] of [
+    ["resultKeptOriginal", "source-changed"],
+    ["resultKeptNotRemoved", "not-removed"],
+  ] as const) {
+    const items = kept.filter((item) => item.keptOriginal === why);
+    if (items.length === 0) continue;
+    const keptText = t(key, {
+      count: items.length,
       target: context.target,
       source: context.source,
-      list: kept.map(({ id }) => context.titles.get(id) ?? id).join("; "),
+      list: items.map(({ id }) => context.titles.get(id) ?? id).join("; "),
     });
     message = message ? `${message}. ${keptText}` : keptText;
   }

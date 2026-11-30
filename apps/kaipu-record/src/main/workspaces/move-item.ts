@@ -503,18 +503,24 @@ async function snapshotChangedFile(
 async function removeCompanionsGuarded(
   snapshot: CompanionSnapshot,
   destination: Destination,
-): Promise<string | null> {
+): Promise<{ reason: string; kept: MoveKeptOriginal } | null> {
   const ordered = [...snapshot.files.entries()].sort(
     ([a], [b]) => Number(a === snapshot.sidecar) - Number(b === snapshot.sidecar),
   );
   for (const [path, expected] of ordered) {
     try {
       if ((await removeGuarded(path, expected, destination)) === "kept") {
-        return `source file ${basename(path)} changed after the move committed`;
+        return {
+          reason: `source file ${basename(path)} changed after the move committed`,
+          kept: "source-changed",
+        };
       }
     } catch (error) {
       console.error(`move: could not remove "${path}"`, error);
-      return `source file ${basename(path)} could not be removed after the move committed`;
+      return {
+        reason: `source file ${basename(path)} could not be removed after the move committed`,
+        kept: "not-removed",
+      };
     }
   }
   for (const dir of snapshot.dirs) {
@@ -523,11 +529,17 @@ async function removeCompanionsGuarded(
     } catch (error) {
       const code = codeOf(error);
       if (code === "ENOTEMPTY" || code === "EEXIST") {
-        return `source folder ${basename(dir)} changed after the move committed`;
+        return {
+          reason: `source folder ${basename(dir)} changed after the move committed`,
+          kept: "source-changed",
+        };
       }
       if (code !== "ENOENT") {
         console.error(`move: could not remove "${dir}"`, error);
-        return `source folder ${basename(dir)} could not be removed after the move committed`;
+        return {
+          reason: `source folder ${basename(dir)} could not be removed after the move committed`,
+          kept: "not-removed",
+        };
       }
     }
   }
@@ -871,11 +883,14 @@ async function moveLocked(request: MoveRequest, deps: MoverDeps): Promise<MoveOu
     // for review, the same way healing keeps the source (`healEntry`), and the outcome says so.
     // The small files go with the media, so they get the same check the healing path makes: the
     // record is still this item's, and the edit project is the one that was copied.
-    const keepOriginal = async (reason: string): Promise<MoveOutcome> => {
+    const keepOriginal = async (
+      reason: string,
+      kept: MoveKeptOriginal = "source-changed",
+    ): Promise<MoveOutcome> => {
       await writeJournal(deps.journalDir, { ...journal, quarantined: reason });
       console.error(`move ${journal.moveId} of "${id}" kept for review: ${reason}`);
       await rm(staging, { recursive: true, force: true }).catch(() => {});
-      return { ok: true, id, newId, mode, keptOriginal: "source-changed" };
+      return { ok: true, id, newId, mode, keptOriginal: kept };
     };
     // The slow checks first (they read, and may hash): they decide, but they do not delete.
     const sourceNow = await checkSourceMedia(media, mediaStamp, journal, synced, fs);
@@ -885,7 +900,10 @@ async function moveLocked(request: MoveRequest, deps: MoverDeps): Promise<MoveOu
     const changedFile = await snapshotChangedFile(companionSnapshot, from.companionPaths(id));
     if (changedFile) return keepOriginal(`source ${changedFile} changed after the move committed`);
     if (destination === null) {
-      return keepOriginal("the target media could not be verified as the copy that was placed");
+      return keepOriginal(
+        "the target media could not be verified as the copy that was placed",
+        "not-removed",
+      );
     }
     // The deleting checks are made again, immediately before each removal, with nothing else
     // awaited in between (`removeGuarded`): the destination is still the verified copy, and the
@@ -900,7 +918,7 @@ async function moveLocked(request: MoveRequest, deps: MoverDeps): Promise<MoveOu
     );
     await after("source-media-deleted");
     const incomplete = await removeCompanionsGuarded(companionSnapshot, destination);
-    if (incomplete) return keepOriginal(incomplete);
+    if (incomplete) return keepOriginal(incomplete.reason, incomplete.kept);
     await after("source-companions-deleted");
 
     // ── 7. Done.
@@ -929,7 +947,15 @@ async function moveLocked(request: MoveRequest, deps: MoverDeps): Promise<MoveOu
         id,
         newId: journal.targetId!,
         mode: committedMode,
-        ...(healed === "healed" ? {} : { keptOriginal: "source-changed" as const }),
+        ...(healed === "healed"
+          ? {}
+          : {
+              // A heal that waits did not remove the source; one that returns the entry kept it
+              // because the source is not the file that was copied.
+              keptOriginal: (healed === "waiting"
+                ? "not-removed"
+                : "source-changed") as MoveKeptOriginal,
+            }),
       };
     }
     if (journal.targetId) {
@@ -1420,7 +1446,7 @@ async function healEntry(
         await stampMovedMedia(to, targetId, journal).catch(() => {});
       }
       const incomplete = await removeCompanionsGuarded(recorded, destination);
-      if (incomplete) return quarantine(incomplete);
+      if (incomplete) return quarantine(incomplete.reason);
     }
     return done();
   }

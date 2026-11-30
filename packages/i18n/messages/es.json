@@ -3621,6 +3621,7 @@
     "resultNone": "No se movió nada a {target}. {list}",
     "resultSkipped": "{count, plural, one {# no se inició} other {# no se iniciaron}}",
     "resultKeptOriginal": "Copiado a {target}, pero {count, plural, one {el original, o parte de él, se quedó} other {los originales, o partes de ellos, se quedaron}} en {source} porque algo cambió ahí durante el movimiento. Revisa ambos espacios de trabajo: {list}",
+    "resultKeptNotRemoved": "Copiado a {target}, pero {count, plural, one {el original, o parte de él, no se pudo quitar y se quedó} other {los originales, o partes de ellos, no se pudieron quitar y se quedaron}} en {source}. Revisa ambos espacios de trabajo: {list}",
     "resultExportsNotDownloaded": "{count, plural, one {# exportación de estas grabaciones se quedó en {source}: aún no está descargada. Descárgala en Finder y luego muévela.} other {# exportaciones de estas grabaciones se quedaron en {source}: aún no están descargadas. Descárgalas en Finder y luego muévelas.}}",
     "resultItem": "{title} — {reason}",
     "resultUnknown": "No se pudo leer el resultado del movimiento. Revisa ambos espacios de trabajo.",

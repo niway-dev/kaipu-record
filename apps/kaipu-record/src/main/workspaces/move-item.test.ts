@@ -1259,7 +1259,7 @@ describe("a failure after the commit never reports a finished move that is not (
         // Restored even when the move throws: a read-only folder would break the cleanup.
       ).finally(() => chmod(src.directory, 0o700));
 
-      expect(outcome).toMatchObject({ ok: true, id: "Demo", keptOriginal: "source-changed" });
+      expect(outcome).toMatchObject({ ok: true, id: "Demo", keptOriginal: "not-removed" });
       expect(await readFile(join(src.directory, "Demo.mp4"))).toEqual(item.media);
       expect(await readFile(join(dst.directory, "Demo.mp4"))).toEqual(item.media);
       expect(await readdir(journalDir)).toHaveLength(1);
@@ -1458,7 +1458,7 @@ describe("healing deletes the source only against what the journal recorded (NIW
         // Restored even when the move throws: a read-only folder would break the cleanup.
       ).finally(() => chmod(meta, 0o700));
 
-      expect(outcome).toMatchObject({ ok: true, keptOriginal: "source-changed" });
+      expect(outcome).toMatchObject({ ok: true, keptOriginal: "not-removed" });
       expect(await stat(join(meta, "Demo.json"))).toBeTruthy();
       const { journal } = await journalOnDisk();
       expect(journal.quarantined).toMatch(/^source file .+ could not be removed/);
@@ -1944,7 +1944,7 @@ describe("review findings on a move (PR 479)", () => {
         id: "Demo",
         newId: "Demo",
         mode: "linked",
-        keptOriginal: "source-changed",
+        keptOriginal: "not-removed",
       });
       // The journal is left for the next healing run, which finishes the source side.
       expect((await heal()).healed).toBe(1);
