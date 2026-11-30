@@ -31,6 +31,11 @@ export function connectionOfPath(path: string, home = homedir()): WorkspaceConne
   return {
     provider,
     account,
+    mountKind: root.startsWith(`${join(home, "Library", "CloudStorage")}/`)
+      ? "file-provider"
+      : provider === "icloud"
+        ? "icloud"
+        : "legacy",
     folder: relative(root, absolute),
     labelProvider,
     cloudFolderFeatures: false,
@@ -38,7 +43,12 @@ export function connectionOfPath(path: string, home = homedir()): WorkspaceConne
 }
 
 export function sameConnection(a: WorkspaceConnection, b: WorkspaceConnection): boolean {
-  return a.provider === b.provider && a.account === b.account && a.folder === b.folder;
+  return (
+    a.provider === b.provider &&
+    a.account === b.account &&
+    a.mountKind === b.mountKind &&
+    a.folder === b.folder
+  );
 }
 
 /** Reconcile only known entries; old builds preserve this separate preferences key. */

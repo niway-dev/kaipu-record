@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { launchApp } from "../e2e/helpers/launch";
+import { dismissOnboarding, launchApp } from "../e2e/helpers/launch";
 
 // Real Electron UI, isolated path-rule fixture. Does not claim a provider client is syncing it.
 test("cloud folder switch hides provider labels until explicitly enabled", async () => {
@@ -29,6 +29,7 @@ test("cloud folder switch hides provider labels until explicitly enabled", async
     },
   });
   try {
+    await dismissOnboarding(session.page);
     await session.page.evaluate(() => {
       location.hash = "#/settings/workspaces";
     });

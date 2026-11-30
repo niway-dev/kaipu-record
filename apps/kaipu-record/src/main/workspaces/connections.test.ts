@@ -9,6 +9,7 @@ describe("per-Mac workspace connections", () => {
     expect(connectionOfPath(`${drive}/My Drive/folder/assets`, home)).toEqual({
       provider: "google-drive",
       account: "person@example.com",
+      mountKind: "file-provider",
       folder: "folder/assets",
       labelProvider: "google-drive",
       cloudFolderFeatures: false,
@@ -156,4 +157,13 @@ it("classifies the canonical target even when an alias itself looks like a provi
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+it("does not retain consent across legacy and File Provider mounts with the same name", () => {
+  const first = `${home}/Dropbox/assets`;
+  const second = `${home}/Library/CloudStorage/Dropbox/assets`;
+  const old = { ...connectionOfPath(first, home)!, cloudFolderFeatures: true };
+  expect(
+    reconcileConnections({ a: old }, [{ id: "a", path: second }], home).a?.cloudFolderFeatures,
+  ).toBe(false);
 });
