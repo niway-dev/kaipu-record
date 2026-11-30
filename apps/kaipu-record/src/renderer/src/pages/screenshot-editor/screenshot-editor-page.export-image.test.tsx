@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dismissToast, getToasts } from "@renderer/ui/toast-store";
 import type { ImageSource } from "@renderer/features/screenshots/image-source";
 import { EXPORT_SETTINGS_KEY } from "@renderer/features/screenshots/export/export-settings-store";
-import { ScreenshotEditorPage } from "./screenshot-editor-page";
+import { ScreenshotEditor, ScreenshotEditorPage } from "./screenshot-editor-page";
 
 // The image exporter (NIW2-852) lives in canvas mode, behind `image-canvas`.
 let imageCanvas = false;
@@ -96,7 +96,9 @@ function mount(source: ImageSource) {
 }
 const loadImage = async () => fireEvent.load(await screen.findByRole("img"));
 const openPopover = () => fireEvent.click(screen.getByRole("button", { name: "Export" }));
-const radio = (name: string) => screen.getByRole("radio", { name });
+const radio = (name: string | RegExp) => screen.getByRole("radio", { name });
+// Format, Quality and Scale sit in the collapsed Advanced section (NIW2-914).
+const openAdvanced = () => fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
 
 describe("ScreenshotEditorPage — Save is unchanged", () => {
   it("flag off: no Export button, and one-click Save writes the PNG to the library", async () => {
@@ -165,14 +167,16 @@ describe("ScreenshotEditorPage — Save is unchanged", () => {
 });
 
 describe("ScreenshotEditorPage — Export popover (image-canvas)", () => {
-  it("opens on Original: PNG, 1×, with the pixel size and no quality to set", async () => {
+  it("opens on Recommended: PNG, 1×, with the pixel size and no quality to set", async () => {
     imageCanvas = true;
     mount(PASTE);
     await loadImage();
     openPopover();
-    expect(radio("Original").getAttribute("aria-checked")).toBe("true");
+    expect(radio("Recommended").getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByRole("radio", { name: "PNG" })).toBeNull();
+    openAdvanced();
     expect(radio("PNG").getAttribute("aria-checked")).toBe("true");
-    expect(radio("1×").getAttribute("aria-checked")).toBe("true");
+    expect(radio(/Original size.*1×/).getAttribute("aria-checked")).toBe("true");
     // The export box on the canvas says the same size; this is the popover's own line.
     const popover = within(screen.getByRole("dialog", { name: "Export image" }));
     expect(popover.getByText("400 × 400 px")).toBeTruthy();
@@ -184,7 +188,7 @@ describe("ScreenshotEditorPage — Export popover (image-canvas)", () => {
     mount(PASTE);
     await loadImage();
     openPopover();
-    fireEvent.click(radio("Web"));
+    fireEvent.click(radio("For web"));
     expect(screen.getByText("Measuring size…")).toBeTruthy();
     expect(await screen.findByText("≈ 2.0 KB")).toBeTruthy();
     expect(exportImage).toHaveBeenCalledTimes(1);
@@ -198,7 +202,7 @@ describe("ScreenshotEditorPage — Export popover (image-canvas)", () => {
     mount(PASTE);
     await loadImage();
     openPopover();
-    fireEvent.click(radio("Web"));
+    fireEvent.click(radio("For web"));
     fireEvent.click(screen.getByRole("button", { name: "Export…" }));
     await waitFor(() => expect(window.electronAPI.exportScreenshotFile).toHaveBeenCalledTimes(1));
     const [sent, meta] = vi.mocked(window.electronAPI.exportScreenshotFile).mock.calls[0];
@@ -219,10 +223,11 @@ describe("ScreenshotEditorPage — Export popover (image-canvas)", () => {
     mount(PASTE);
     await loadImage();
     openPopover();
-    fireEvent.click(radio("Web"));
+    fireEvent.click(radio("For web"));
+    openAdvanced();
     fireEvent.click(radio("JPEG"));
     expect(radio("Custom").getAttribute("aria-checked")).toBe("true");
-    expect(screen.queryByRole("radio", { name: "Web", checked: true })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "For web", checked: true })).toBeNull();
   });
 
   it("clicking the already-selected option keeps the preset and its size cap", async () => {
@@ -230,10 +235,11 @@ describe("ScreenshotEditorPage — Export popover (image-canvas)", () => {
     mount(PASTE);
     await loadImage();
     openPopover();
-    fireEvent.click(radio("Web"));
+    fireEvent.click(radio("For web"));
+    openAdvanced();
     fireEvent.click(radio("WebP"));
-    fireEvent.click(radio("1×"));
-    expect(radio("Web").getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(radio(/Original size.*1×/));
+    expect(radio("For web").getAttribute("aria-checked")).toBe("true");
     expect(screen.queryByRole("radio", { name: "Custom" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Export…" }));
     await waitFor(() => expect(exportImage).toHaveBeenCalled());
@@ -246,7 +252,7 @@ describe("ScreenshotEditorPage — Export popover (image-canvas)", () => {
     mount(PASTE);
     await loadImage();
     openPopover();
-    fireEvent.click(radio("Web"));
+    fireEvent.click(radio("For web"));
     expect(await screen.findByText("Couldn't measure the size")).toBeTruthy();
     expect(screen.queryByText("Measuring size…")).toBeNull();
   });
@@ -268,6 +274,7 @@ describe("ScreenshotEditorPage — Export popover (image-canvas)", () => {
     await loadImage();
     openPopover();
     expect(screen.queryByText("Transparent areas become white in JPEG.")).toBeNull();
+    openAdvanced();
     fireEvent.click(radio("JPEG"));
     expect(screen.getByText("Transparent areas become white in JPEG.")).toBeTruthy();
     fireEvent.click(radio("WebP"));
@@ -312,5 +319,77 @@ describe("ScreenshotEditorPage — Export popover (image-canvas)", () => {
     await waitFor(() => expect(window.electronAPI.exportScreenshotFile).toHaveBeenCalledTimes(1));
     expect(exportImage).toHaveBeenCalledTimes(2);
     expect(exportImage.mock.calls[1][0]).toEqual(exportImage.mock.calls[0][0]);
+  });
+});
+
+describe("ScreenshotEditorPage — needed scale reaches the encoder (image-canvas)", () => {
+  // A reopened document with an added 600 px image placed 200 base px wide: it keeps a third of
+  // its pixels at 1×, so the scale at which none is lost is 3.
+  const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  const asset = new Uint8Array([...PNG_SIGNATURE, 9, 9]).buffer;
+  const doc = JSON.stringify({
+    schemaVersion: 2,
+    items: [
+      {
+        id: "image-base",
+        kind: "image",
+        assetId: "base",
+        x: 0,
+        y: 0,
+        w: 400,
+        h: 400,
+        pixelWidth: 400,
+        pixelHeight: 400,
+      },
+      {
+        id: "a3",
+        kind: "image",
+        assetId: "img-aaaaaaaaaaaa",
+        x: 432,
+        y: 0,
+        w: 200,
+        h: 200,
+        pixelWidth: 600,
+        pixelHeight: 600,
+      },
+    ],
+    frame: { bg: "none", padding: 0, radius: 0, shadow: 0 },
+  });
+
+  async function mountShrunk(): Promise<void> {
+    imageCanvas = true;
+    window.electronAPI.readScreenshotCanvas = vi.fn(async () => ({
+      docJson: doc,
+      assets: { base: asset, "img-aaaaaaaaaaaa": asset },
+    })) as never;
+    window.electronAPI.readScreenshotBytes = vi.fn(async () => bytes);
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/editor/:id",
+          element: (
+            <ScreenshotEditor
+              source={{ kind: "local", id: "shot-1", assetId: "a-shot-1", title: "Shot" }}
+            />
+          ),
+        },
+        { path: "/", element: <div>capture</div> },
+      ],
+      { initialEntries: ["/editor/shot-1"] },
+    );
+    render(<RouterProvider router={router} />);
+    fireEvent.load((await screen.findAllByRole("img")).find((el) => el.tagName === "IMG")!);
+  }
+
+  it("hands the measure and the Export click the scale the shrunk image needs", async () => {
+    await mountShrunk();
+    openPopover();
+    fireEvent.click(radio("For web"));
+    await waitFor(() => expect(exportImage).toHaveBeenCalledTimes(1));
+    expect(exportImage.mock.calls[0][3]).toBeGreaterThan(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Export…" }));
+    await waitFor(() => expect(window.electronAPI.exportScreenshotFile).toHaveBeenCalledTimes(1));
+    expect(exportImage.mock.calls.at(-1)![3]).toBeGreaterThan(1);
   });
 });

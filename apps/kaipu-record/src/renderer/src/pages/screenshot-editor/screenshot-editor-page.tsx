@@ -161,7 +161,10 @@ import {
   writeExportSettings,
 } from "@renderer/features/screenshots/export/export-settings-store";
 import { exportImage } from "@renderer/features/screenshots/export/image-exporter";
-import type { ImageExportSettings } from "@renderer/features/screenshots/export/image-export-settings";
+import {
+  neededExport,
+  type ImageExportSettings,
+} from "@renderer/features/screenshots/export/image-export-settings";
 import { useTransientValue } from "@renderer/ui/use-transient-value";
 import { PanelToggle } from "@renderer/features/screenshots/toolbar/panel-toggle";
 import { ToolButton } from "@renderer/features/screenshots/toolbar/tip";
@@ -1574,12 +1577,34 @@ function ScreenshotEditorBody({
   // assigned in the same render as `latest.current.scene`, so the size always matches the scene.
   const exportFrameRef = useRef(exportFrame);
   exportFrameRef.current = exportFrame;
+  // The scale at which no added image loses pixels (Maximum quality exports at it, NIW2-914).
+  // Read from a scene snapshot, like the frame, so a queued job and a Retry match their scene.
+  const neededOf = (
+    snap: Pick<Scene, "annotations" | "basePlacement">,
+    frame: { w: number; h: number },
+  ): { scale: number; limited: boolean } => {
+    const { width, height } = basePixels();
+    if (width <= 0 || height <= 0) return { scale: 1, limited: false };
+    return neededExport(snap, { width, height }, frame);
+  };
+  const neededScaleOf = (
+    snap: Pick<Scene, "annotations" | "basePlacement">,
+    frame: { w: number; h: number },
+  ): number => neededOf(snap, frame).scale;
+  const needed = exportFrame ? neededOf(scene, exportFrame) : { scale: 1, limited: false };
+  const neededScale = needed.scale;
 
   /** The real size of the file these settings would write: one encode, nothing is saved. */
   const measureImageExport = async (settings: ImageExportSettings): Promise<number> => {
     const frame = exportFrameRef.current;
     if (!frame) throw new Error("export: the frame size is not known yet");
-    const out = await exportImage(settings, frame, await exportInput(latest.current.scene));
+    const snap = latest.current.scene;
+    const out = await exportImage(
+      settings,
+      frame,
+      await exportInput(snap),
+      neededScaleOf(snap, frame),
+    );
     return out.bytes.byteLength;
   };
 
@@ -1596,7 +1621,13 @@ function ScreenshotEditorBody({
       try {
         const frame = exportFrameRef.current;
         if (!frame) throw new Error("export: the frame size is not known yet");
-        const out = await exportImage(settings, frame, await exportInput(latest.current.scene));
+        const snap = latest.current.scene;
+        const out = await exportImage(
+          settings,
+          frame,
+          await exportInput(snap),
+          neededScaleOf(snap, frame),
+        );
         const written = await window.electronAPI.exportScreenshotFile(out.bytes, {
           suggestedName: resolveCaptureTitle(latest.current.draft, captureTitle.autoTitle),
           extension: out.plan.extension,
@@ -2140,6 +2171,8 @@ function ScreenshotEditorBody({
             <ExportImageControl
               settings={exportSettings}
               onSettingsChange={changeExportSettings}
+              neededScale={neededScale}
+              neededLimited={needed.limited}
               frame={exportFrame}
               bg={scene.beautify.state.bg}
               open={exportOpen}

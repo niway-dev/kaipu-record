@@ -511,6 +511,10 @@ export const UI_MAP = {
       // transparent areas white, shown only for JPEG over the "None" background.
       exportImage: { states: ["closed", "open"], gatedBy: [{ flag: "image-canvas" }] },
       exportJpegNotice: { states: ["shown"], gatedBy: [{ flag: "image-canvas" }] },
+      // The popover's purpose-named rows (NIW2-914) keep Format, Quality and Scale in a collapsed
+      // Advanced section, and say when an added image would lose detail at the chosen row.
+      exportAdvanced: { states: ["collapsed", "expanded"], gatedBy: [{ flag: "image-canvas" }] },
+      exportDetailHint: { states: ["shown"], gatedBy: [{ flag: "image-canvas" }] },
       // The Library picker (mock E2): the list with the newest selected, the list narrowed by
       // the search field, a search that matches nothing, and a Library with nothing to add.
       libraryPicker: {
