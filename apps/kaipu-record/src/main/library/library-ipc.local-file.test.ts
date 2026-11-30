@@ -199,14 +199,19 @@ describe("library IPC — openLocalRecording and localRecordingPath (NIW2-669)",
 
   describe("startFileDrag in a synced workspace", () => {
     const startDrag = vi.fn();
-    /** Sends the drag and waits until the handler has asked the provider, then lets it finish. */
-    async function drag(id: string): Promise<void> {
+    /**
+     * Sends the drag and waits until the handler has asked the provider. A drag that goes ahead
+     * is awaited by its own effect (`startDrag` called). A refusal has no effect to wait for: it
+     * returns right after the probe answers, in the microtasks that `setImmediate` runs after.
+     */
+    async function drag(id: string, outcome: "starts" | "refused" = "starts"): Promise<void> {
       const fn = state.on.get(IPC_CHANNELS.startFileDrag);
       if (!fn) throw new Error("no listener registered for startFileDrag");
       state.probed.length = 0;
       fn({ sender: { startDrag } }, STAMP, id);
       await vi.waitFor(() => expect(state.probed.length).toBeGreaterThan(0));
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      if (outcome === "starts") await vi.waitFor(() => expect(startDrag).toHaveBeenCalled());
+      else await new Promise((resolve) => setImmediate(resolve));
     }
     beforeEach(() => {
       startDrag.mockClear();
@@ -220,7 +225,7 @@ describe("library IPC — openLocalRecording and localRecordingPath (NIW2-669)",
 
     it("stops the drag of an evicted file: a copy of it would download it", async () => {
       state.evicted.add(join(vault, "item-1.mp4"));
-      await drag("item-1");
+      await drag("item-1", "refused");
       expect(startDrag).not.toHaveBeenCalled();
     });
 
