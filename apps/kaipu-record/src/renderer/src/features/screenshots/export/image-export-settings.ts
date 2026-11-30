@@ -16,14 +16,18 @@ export const IMAGE_FORMATS: readonly ImageFormat[] = ["png", "jpeg", "webp"];
 export type ExportScale = 0.5 | 1 | 2;
 export const EXPORT_SCALES: readonly ExportScale[] = [0.5, 1, 2];
 
-/** `custom` is what the popover says once a field no longer matches a preset. */
-export type PresetId = "original" | "web" | "small" | "custom";
+/**
+ * `custom` is what the popover says once a field no longer matches a preset. `maximum` is the
+ * one preset whose scale is not a fixed number: `scale: "max"` means "the scale the scene needs"
+ * (`neededExportScale`), which only the exporter knows, so it is handed to `planExport`.
+ */
+export type PresetId = "recommended" | "maximum" | "web" | "small" | "custom";
 
 export interface ImageExportSettings {
   format: ImageFormat;
   /** 0.1–1. Only JPEG and WebP read it; PNG is lossless. */
   quality: number;
-  scale: ExportScale;
+  scale: ExportScale | "max";
   /** Longest side in px the output never exceeds (only ever shrinks), or null for no cap. */
   maxSide: number | null;
 }
@@ -34,17 +38,19 @@ export const QUALITY_STEP = 0.05;
 export const DEFAULT_QUALITY = 0.9;
 
 /**
- * Presets name a whole settings value. "Web" is what a page or a chat wants: WebP at 0.8, longest
- * side 1920 px. "Small" is the smallest thing everything opens: JPEG at 0.7, longest side 1280 px.
- * "Original" is what Save writes today.
+ * Presets name a whole settings value. "Recommended" is what Save writes: PNG at
+ * the frame's own size. "Maximum" is a PNG at the scale that keeps every added image's pixels.
+ * "Web" is what a page or a chat wants: WebP at 0.8, longest side 1920 px. "Small" (shown as
+ * Light) is the smallest thing everything opens: JPEG at 0.7, longest side 1280 px.
  */
 const PRESET_SETTINGS = {
-  original: { format: "png", quality: DEFAULT_QUALITY, scale: 1, maxSide: null },
+  recommended: { format: "png", quality: DEFAULT_QUALITY, scale: 1, maxSide: null },
+  maximum: { format: "png", quality: DEFAULT_QUALITY, scale: "max", maxSide: null },
   web: { format: "webp", quality: 0.8, scale: 1, maxSide: 1920 },
   small: { format: "jpeg", quality: 0.7, scale: 1, maxSide: 1280 },
 } as const satisfies Record<Exclude<PresetId, "custom">, ImageExportSettings>;
 
-export const NAMED_PRESETS = ["original", "web", "small"] as const;
+export const NAMED_PRESETS = ["recommended", "maximum", "web", "small"] as const;
 export type NamedPresetId = (typeof NAMED_PRESETS)[number];
 
 /** The settings a preset stands for. */
@@ -52,12 +58,12 @@ export function settingsForPreset(preset: NamedPresetId): ImageExportSettings {
   return { ...PRESET_SETTINGS[preset] };
 }
 
-/** The settings a fresh install opens with: Original, which is what Save writes. */
-export const DEFAULT_EXPORT_SETTINGS: ImageExportSettings = settingsForPreset("original");
+/** The settings a fresh install opens with: Recommended, which is what Save writes. */
+export const DEFAULT_EXPORT_SETTINGS: ImageExportSettings = settingsForPreset("recommended");
 
 /**
  * Which preset `settings` is. A PNG's quality is not read, so it does not count when comparing
- * (changing it must not turn "Original" into "Custom").
+ * (changing it must not turn "Recommended" into "Custom").
  */
 export function presetOf(settings: ImageExportSettings): PresetId {
   for (const id of NAMED_PRESETS) {
@@ -154,15 +160,19 @@ export interface ExportPlan {
  * Plan an export of a frame of `frameW`×`frameH` px (the frame's 1× size, what the export box
  * shows). 2× is composited at 2× so annotations (vector) stay sharp; below 1× the 1× composite
  * is shrunk. If the compositor has to clamp the raster (very large frames), the output size is
- * clamped with it instead of upscaling a smaller bitmap. Pure, exported for tests.
+ * clamped with it instead of upscaling a smaller bitmap. `neededScale` is what `scale: "max"`
+ * stands for (`neededExportScale`); other settings ignore it. Pure, exported for tests.
  */
 export function planExport(
   frameW: number,
   frameH: number,
   settings: ImageExportSettings,
+  neededScale = 1,
 ): ExportPlan {
-  const rasterScale = clampRasterScale(Math.ceil(settings.scale), frameW, frameH);
-  const scale = Math.min(settings.scale, rasterScale);
+  // Maximum quality asks for the scale the scene needs; the rest are fixed numbers.
+  const wanted = settings.scale === "max" ? neededScale : settings.scale;
+  const rasterScale = clampRasterScale(Math.ceil(wanted), frameW, frameH);
+  const scale = Math.min(wanted, rasterScale);
   const { width, height } = scaledSize(frameW, frameH, scale, settings.maxSide);
   return {
     rasterScale,
@@ -176,12 +186,13 @@ export function planExport(
 }
 
 /** A stable key for "the same plan": the estimate re-encodes only when it changes. */
-export function settingsKey(settings: ImageExportSettings): string {
+export function settingsKey(settings: ImageExportSettings, neededScale = 1): string {
   return [
     settings.format,
     settings.quality.toFixed(2),
     settings.scale,
     settings.maxSide ?? "",
+    settings.scale === "max" ? neededScale : "",
   ].join("|");
 }
 
@@ -194,7 +205,7 @@ export function sanitizeSettings(raw: unknown): ImageExportSettings {
   if (typeof raw !== "object" || raw === null) return { ...d };
   const r = raw as Record<string, unknown>;
   const format = IMAGE_FORMATS.find((f) => f === r.format) ?? d.format;
-  const scale = EXPORT_SCALES.find((s) => s === r.scale) ?? d.scale;
+  const scale = r.scale === "max" ? "max" : (EXPORT_SCALES.find((s) => s === r.scale) ?? d.scale);
   const quality =
     typeof r.quality === "number" && Number.isFinite(r.quality)
       ? Math.min(QUALITY_MAX, Math.max(QUALITY_MIN, r.quality))

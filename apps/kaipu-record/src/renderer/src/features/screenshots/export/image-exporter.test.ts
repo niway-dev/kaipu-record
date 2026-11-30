@@ -52,6 +52,18 @@ describe("exportImage", () => {
     expect(out.plan).toMatchObject({ width: 200, height: 100, rasterScale: 2 });
   });
 
+  it("rasterizes Maximum quality at the needed scale", async () => {
+    compositeSceneAt.mockResolvedValue({ png: bytes, width: 300, height: 150, scale: 3 });
+    encodeImage.mockResolvedValue({ bytes, width: 300, height: 150 });
+    const out = await exportImage(settingsForPreset("maximum"), { w: 100, h: 50 }, input, 3);
+    expect(compositeSceneAt).toHaveBeenCalledWith(scene, bytes, 100, {
+      canvas: true,
+      assets: {},
+      rasterScale: 3,
+    });
+    expect(out.plan).toMatchObject({ width: 300, height: 150, rasterScale: 3 });
+  });
+
   it("encodes with the plan and returns it", async () => {
     compositeSceneAt.mockResolvedValue({ png: bytes, width: 100, height: 50, scale: 1 });
     encodeImage.mockResolvedValue({ bytes, width: 100, height: 50 });

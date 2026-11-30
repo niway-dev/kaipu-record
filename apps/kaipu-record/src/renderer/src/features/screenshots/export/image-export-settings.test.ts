@@ -16,7 +16,7 @@ import {
 
 describe("presets", () => {
   it("maps each preset to its settings", () => {
-    expect(settingsForPreset("original")).toMatchObject({
+    expect(settingsForPreset("recommended")).toMatchObject({
       format: "png",
       scale: 1,
       maxSide: null,
@@ -35,10 +35,22 @@ describe("presets", () => {
     });
   });
 
-  it("opens on Original, what Save writes", () => {
+  it("maps Maximum quality to a PNG whose scale is decided at export time", () => {
+    expect(settingsForPreset("maximum")).toMatchObject({
+      format: "png",
+      scale: "max",
+      maxSide: null,
+    });
+    expect(presetOf(settingsForPreset("maximum"))).toBe("maximum");
+    expect(presetOf(withChange(settingsForPreset("maximum"), { scale: 2 }))).toBe("custom");
+    // Picking the original size by hand is the Recommended row.
+    expect(presetOf(withChange(settingsForPreset("maximum"), { scale: 1 }))).toBe("recommended");
+  });
+
+  it("opens on Recommended, what Save writes", () => {
     expect(DEFAULT_EXPORT_SETTINGS.format).toBe("png");
     expect(DEFAULT_EXPORT_SETTINGS.scale).toBe(1);
-    expect(presetOf(DEFAULT_EXPORT_SETTINGS)).toBe("original");
+    expect(presetOf(DEFAULT_EXPORT_SETTINGS)).toBe("recommended");
   });
 
   it("names the preset the settings equal, and Custom otherwise", () => {
@@ -47,8 +59,8 @@ describe("presets", () => {
     expect(presetOf({ ...settingsForPreset("web"), quality: 0.5 })).toBe("custom");
   });
 
-  it("does not let a PNG's unused quality turn Original into Custom", () => {
-    expect(presetOf({ ...settingsForPreset("original"), quality: 0.3 })).toBe("original");
+  it("does not let a PNG's unused quality turn Recommended into Custom", () => {
+    expect(presetOf({ ...settingsForPreset("recommended"), quality: 0.3 })).toBe("recommended");
   });
 
   it("leaves the preset on any edit, and drops the cap with it", () => {
@@ -133,10 +145,37 @@ describe("planExport", () => {
     expect(plan).toMatchObject({ width: 5000, height: 3000 });
   });
 
+  it("plans Maximum quality at the needed scale, output = frame x needed", () => {
+    const plan = planExport(1000, 500, settingsForPreset("maximum"), 3);
+    expect(plan).toMatchObject({
+      rasterScale: 3,
+      width: 3000,
+      height: 1500,
+      mimeType: "image/png",
+      extension: "png",
+      flatten: false,
+    });
+  });
+
+  it("plans Maximum quality as 1x when nothing needs more, or the scale is not given", () => {
+    expect(planExport(1000, 500, settingsForPreset("maximum"), 1)).toMatchObject({
+      rasterScale: 1,
+      width: 1000,
+    });
+    expect(planExport(1000, 500, settingsForPreset("maximum"))).toMatchObject({ rasterScale: 1 });
+  });
+
+  it("still clamps Maximum quality to the raster limit", () => {
+    expect(planExport(5000, 3000, settingsForPreset("maximum"), 4)).toMatchObject({
+      rasterScale: 1,
+      width: 5000,
+    });
+  });
+
   it("flattens only JPEG", () => {
     expect(planExport(10, 10, settingsForPreset("small")).flatten).toBe(true);
     expect(planExport(10, 10, settingsForPreset("web")).flatten).toBe(false);
-    expect(planExport(10, 10, settingsForPreset("original")).flatten).toBe(false);
+    expect(planExport(10, 10, settingsForPreset("recommended")).flatten).toBe(false);
   });
 });
 
@@ -159,6 +198,16 @@ describe("format helpers", () => {
 });
 
 describe("sanitizeSettings", () => {
+  it("reads settings stored before the presets changed: PNG 1x is Recommended", () => {
+    const old = { format: "png", quality: 0.9, scale: 1, maxSide: null };
+    expect(presetOf(sanitizeSettings(old))).toBe("recommended");
+    expect(sanitizeSettings(old)).toEqual(settingsForPreset("recommended"));
+  });
+
+  it("keeps the Maximum quality scale", () => {
+    expect(sanitizeSettings(settingsForPreset("maximum"))).toEqual(settingsForPreset("maximum"));
+  });
+
   it("keeps a valid value as it is", () => {
     const web = settingsForPreset("web");
     expect(sanitizeSettings(web)).toEqual(web);

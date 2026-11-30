@@ -60,13 +60,13 @@ describe("encodeImage", () => {
   });
 
   it("hands back Save's own PNG when nothing changes", async () => {
-    const out = await encodeImage(png, plan(settingsForPreset("original")));
+    const out = await encodeImage(png, plan(settingsForPreset("recommended")));
     expect(out.bytes).toBe(png);
     expect(toBlob).not.toHaveBeenCalled();
   });
 
   it("re-encodes a PNG that has to change size, without a quality argument", async () => {
-    await encodeImage(png, plan({ ...settingsForPreset("original"), scale: 0.5 }));
+    await encodeImage(png, plan({ ...settingsForPreset("recommended"), scale: 0.5 }));
     expect(toBlob).toHaveBeenCalledWith(expect.any(Function), "image/png", undefined);
     expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 50, 25);
   });
