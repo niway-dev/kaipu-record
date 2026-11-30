@@ -70,8 +70,6 @@ export async function connectionEntries(
   const canonicalHome = await withTimeout(realpath(home), 2_000, home);
   return Promise.all(
     entries.map(async (entry) => {
-      if (connectionOfPath(entry.path, home))
-        return { id: entry.id, path: entry.path, resolved: true };
       const resolved = await withTimeout<string | null>(realpath(entry.path), 2_000, null);
       if (resolved === null) return { id: entry.id, path: entry.path, resolved: false };
       const path =
