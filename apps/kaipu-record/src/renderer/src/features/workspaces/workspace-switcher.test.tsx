@@ -150,6 +150,28 @@ describe("WorkspaceSwitcher location of a synced folder (spec decision 13)", () 
     );
   });
 
+  it("keeps the provider hidden when the workspace switch is off", async () => {
+    syncedFlag.on = true;
+    const next = syncedState();
+    next.workspaces[0]!.connection!.cloudFolderFeatures = false;
+    setup(next);
+    renderSwitcher();
+    expect(await screen.findByRole("button", { name: /^Workspace:/ })).not.toHaveTextContent(
+      "Google Drive",
+    );
+  });
+
+  it("uses Synced folder for an unverified provider", async () => {
+    syncedFlag.on = true;
+    const next = syncedState();
+    next.workspaces[0]!.connection!.labelProvider = "cloud-provider";
+    setup(next);
+    renderSwitcher();
+    expect(await screen.findByRole("button", { name: /^Workspace:/ })).toHaveTextContent(
+      "Synced folder",
+    );
+  });
+
   it("with synced-workspaces off, reads as any folder and names no provider", async () => {
     setup(syncedState());
     renderSwitcher();

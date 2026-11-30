@@ -85,9 +85,7 @@ it("round-trips outside rebuilt old entries and reconciles older-build path chan
     const stored = JSON.parse(await readFile(file, "utf8"));
     expect(stored.workspaces.entries[0].connection).toBeUndefined();
     // Older parseEntry reconstructs known fields, then spreads the top-level file on write.
-    stored.workspaces.entries = stored.workspaces.entries.map((entry: Record<string, unknown>) => ({
-      ...entry,
-    }));
+    stored.workspaces = parseWorkspacesKey(stored.workspaces);
     await writeFile(file, JSON.stringify(stored));
     reg = await WorkspaceRegistry.open(env);
     expect(reg.connection(id)?.cloudFolderFeatures).toBe(true);

@@ -299,12 +299,7 @@ export class WorkspaceRegistry {
       JSON.stringify(preferences["workspaceConnections"] ?? {}) !==
       JSON.stringify(registry.connections)
     ) {
-      if (
-        JSON.stringify(preferences["workspaceConnections"] ?? {}) !==
-        JSON.stringify(registry.connections)
-      ) {
-        await registry.refresh(() => {});
-      }
+      await registry.refresh(() => {});
     }
     if (!registry.key.kaipuColorApplied) await registry.upgradeDefaultColor();
     return registry;
