@@ -7,29 +7,48 @@ const drive = `${home}/Library/CloudStorage/GoogleDrive-person@example.com`;
 describe("per-Mac workspace connections", () => {
   it("uses My Drive as the relative root and never stores an absolute root", () => {
     expect(connectionOfPath(`${drive}/My Drive/folder/assets`, home)).toEqual({
-      provider: "google-drive", account: "person@example.com", folder: "folder/assets",
-      labelProvider: "google-drive", cloudFolderFeatures: false,
+      provider: "google-drive",
+      account: "person@example.com",
+      folder: "folder/assets",
+      labelProvider: "google-drive",
+      cloudFolderFeatures: false,
     });
   });
   it("keeps unverified Shared drives and OneDrive neutral", () => {
-    expect(connectionOfPath(`${drive}/Shared drives/Team/assets`, home)?.labelProvider).toBe("cloud-provider");
-    expect(connectionOfPath(`${home}/Library/CloudStorage/OneDrive-Personal/assets`, home)?.labelProvider).toBe("cloud-provider");
+    expect(connectionOfPath(`${drive}/Shared drives/Team/assets`, home)?.labelProvider).toBe(
+      "cloud-provider",
+    );
+    expect(
+      connectionOfPath(`${home}/Library/CloudStorage/OneDrive-Personal/assets`, home)
+        ?.labelProvider,
+    ).toBe("cloud-provider");
   });
   it("recognizes only the fixed iCloud Drive root as the named provider", () => {
-    expect(connectionOfPath(`${home}/Library/Mobile Documents/com~apple~CloudDocs/assets`, home)?.folder).toBe("assets");
+    expect(
+      connectionOfPath(`${home}/Library/Mobile Documents/com~apple~CloudDocs/assets`, home)?.folder,
+    ).toBe("assets");
     expect(connectionOfPath(`${home}/Documents/assets`, home)).toBeNull();
   });
   it("retains the switch across restart but disables stale and orphan records", () => {
     const path = `${drive}/My Drive/assets`;
     const connection = { ...connectionOfPath(path, home)!, cloudFolderFeatures: true };
-    expect(reconcileConnections({ a: connection }, [{ id: "a", path }], home).a).toEqual(connection);
-    expect(reconcileConnections({ a: connection }, [{ id: "a", path: `${drive}/My Drive/other` }], home).a?.cloudFolderFeatures).toBe(false);
+    expect(reconcileConnections({ a: connection }, [{ id: "a", path }], home).a).toEqual(
+      connection,
+    );
+    expect(
+      reconcileConnections({ a: connection }, [{ id: "a", path: `${drive}/My Drive/other` }], home)
+        .a?.cloudFolderFeatures,
+    ).toBe(false);
     expect(reconcileConnections({ a: connection }, [], home)).toEqual({});
-    expect(reconcileConnections({ a: connection }, [{ id: "a", path: "/local" }], home)).toEqual({});
+    expect(reconcileConnections({ a: connection }, [{ id: "a", path: "/local" }], home)).toEqual(
+      {},
+    );
   });
   it("rejects misleading path prefixes and normalizes dot segments", () => {
     expect(connectionOfPath(`${drive}/My Drive/../../../../../../tmp`, home)).toBeNull();
-    expect(connectionOfPath(`${drive}/My DriveBackup/assets`, home)?.labelProvider).toBe("cloud-provider");
+    expect(connectionOfPath(`${drive}/My DriveBackup/assets`, home)?.labelProvider).toBe(
+      "cloud-provider",
+    );
   });
 });
 
@@ -45,24 +64,39 @@ it("round-trips outside rebuilt old entries and reconciles older-build path chan
     const path = join(root, "Library/CloudStorage/GoogleDrive-me/My Drive/assets");
     await mkdir(path, { recursive: true });
     const file = join(root, "preferences.json");
-    const env = { home: root, preferencesFile: file, defaultDirectory: path, newId: () => "0192f0c4-0000-7000-8000-000000000001" };
+    const env = {
+      home: root,
+      preferencesFile: file,
+      defaultDirectory: path,
+      newId: () => "0192f0c4-0000-7000-8000-000000000001",
+    };
     let reg = await WorkspaceRegistry.open(env);
     const id = reg.active().id;
     expect(await reg.setCloudFolderFeatures(id, true)).toBe(true);
     const stored = JSON.parse(await readFile(file, "utf8"));
     expect(stored.workspaces.entries[0].connection).toBeUndefined();
     // Older parseEntry reconstructs known fields, then spreads the top-level file on write.
-    stored.workspaces.entries = stored.workspaces.entries.map((entry: Record<string, unknown>) => ({ ...entry }));
+    stored.workspaces.entries = stored.workspaces.entries.map((entry: Record<string, unknown>) => ({
+      ...entry,
+    }));
     await writeFile(file, JSON.stringify(stored));
     reg = await WorkspaceRegistry.open(env);
     expect(reg.connection(id)?.cloudFolderFeatures).toBe(true);
     const local = join(root, "local");
     await mkdir(local);
-    await writeIdentity(local, { version: 1, id, name: "Default workspace", color: "rose", createdAt: 0 });
+    await writeIdentity(local, {
+      version: 1,
+      id,
+      name: "Default workspace",
+      color: "rose",
+      createdAt: 0,
+    });
     const identityBefore = await readFile(join(local, ".kaipu/workspace/identity.json"), "utf8");
     expect((await reg.relocate(id, local)).ok).toBe(true);
     expect(reg.connection(id)).toBeUndefined();
-    expect(await readFile(join(local, ".kaipu/workspace/identity.json"), "utf8")).toBe(identityBefore);
+    expect(await readFile(join(local, ".kaipu/workspace/identity.json"), "utf8")).toBe(
+      identityBefore,
+    );
     // An old build changes its registry path and leaves the separate key untouched.
     const stale = JSON.parse(await readFile(file, "utf8"));
     stale.workspaceConnections[id] = stored.workspaceConnections[id];
@@ -70,5 +104,7 @@ it("round-trips outside rebuilt old entries and reconciles older-build path chan
     reg = await WorkspaceRegistry.open(env);
     expect(reg.connection(id)).toBeUndefined();
     expect(JSON.parse(await readFile(file, "utf8")).workspaceConnections).toEqual({});
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

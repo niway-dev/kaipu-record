@@ -279,9 +279,13 @@ export class WorkspaceRegistry {
     // A key this version cannot read (hand edit, a future version): leave it alone.
     if (!key) return WorkspaceRegistry.readOnlyFallback(env, vaultPath);
     const registry = new WorkspaceRegistry(env, key, false);
-    registry.connections = reconcileConnections(preferences["workspaceConnections"], key.entries, env.home);
+    registry.connections = reconcileConnections(
+      preferences["workspaceConnections"],
+      key.entries,
+      env.home,
+    );
     await registry.reconcile(vaultPath);
-    await registry.update(() => {});
+    await registry.refresh(() => {});
     if (!registry.key.kaipuColorApplied) await registry.upgradeDefaultColor();
     return registry;
   }
@@ -895,7 +899,11 @@ export class WorkspaceRegistry {
             const previous = this.connections[id];
             target.path = path;
             const detected = connectionOfPath(path, this.env.home);
-            if (detected) this.connections[id] = { ...detected, cloudFolderFeatures: previous?.cloudFolderFeatures ?? false };
+            if (detected)
+              this.connections[id] = {
+                ...detected,
+                cloudFolderFeatures: previous?.cloudFolderFeatures ?? false,
+              };
             else delete this.connections[id];
           }
         },
@@ -967,7 +975,10 @@ export class WorkspaceRegistry {
       try {
         await this.persist(options);
       } catch (error) {
-        if (options.rollback !== false) { this.key = before; this.connections = beforeConnections; }
+        if (options.rollback !== false) {
+          this.key = before;
+          this.connections = beforeConnections;
+        }
         throw error;
       }
     });

@@ -41,3 +41,7 @@ offloaded files) always run, with or without the switch.
 
 Proxy editing (next design), team collaboration and Kaipu Cloud teams (separate design), provider
 APIs, streaming, Windows.
+
+## Layer 2 — connection model
+
+In progress: per-Mac `workspaceConnections` records survive older registry writers; current paths re-derive account roots on load. Cloud folder features defaults off and gates provider labels together with `synced-workspaces`. Change folder re-detects metadata without moving content; moving outside a synced root disables features. OneDrive and Shared drives keep neutral labels. Provider connection UI and download actions belong to later layers.

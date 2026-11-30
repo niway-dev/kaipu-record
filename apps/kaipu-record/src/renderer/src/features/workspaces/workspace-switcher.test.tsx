@@ -125,7 +125,21 @@ afterEach(() => {
 
 describe("WorkspaceSwitcher location of a synced folder (spec decision 13)", () => {
   const syncedState = (): WorkspacesState =>
-    state({ workspaces: [{ ...DEFAULT, sync: "google-drive" }] });
+    state({
+      workspaces: [
+        {
+          ...DEFAULT,
+          sync: "google-drive",
+          connection: {
+            provider: "google-drive",
+            account: "me",
+            folder: "assets",
+            labelProvider: "google-drive",
+            cloudFolderFeatures: true,
+          },
+        },
+      ],
+    });
 
   it("names the provider only with synced-workspaces on", async () => {
     syncedFlag.on = true;
