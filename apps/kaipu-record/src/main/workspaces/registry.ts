@@ -391,6 +391,7 @@ export class WorkspaceRegistry {
     };
     const registry = new WorkspaceRegistry(env, key, false);
     try {
+      await registry.connectionEntries();
       await registry.persist({ mirrorVault: false });
     } catch {
       // The registry could not be stored: run as today and retry on the next launch.
@@ -407,6 +408,7 @@ export class WorkspaceRegistry {
   private async reconcile(vaultPath: string): Promise<void> {
     const active = this.key.entries.find((e) => e.id === this.key.activeId);
     if (active && samePath(active.path, vaultPath)) return;
+    await this.connectionEntries([{ id: active?.id ?? "", path: vaultPath }]);
     const identity = await readIdentity(vaultPath);
     let target: WorkspaceEntry | undefined;
     if (identity.kind === "ok") {
