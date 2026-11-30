@@ -129,7 +129,7 @@ describe("ExportImageControl detail hint", () => {
     expect(screen.queryByText(hint)).toBeNull();
   });
 
-  it("says the images are too small when the scale was capped, without a click action", () => {
+  it("says the images are too small when capped, not clickable on Maximum", () => {
     const onChange = renderControl({
       neededScale: 4,
       neededLimited: true,
@@ -142,12 +142,19 @@ describe("ExportImageControl detail hint", () => {
     expect(screen.queryByText("No detail lost")).toBeNull();
   });
 
-  it("checks the Keep every pixel scale option when scale is max", () => {
+  it("shows the limited message, clickable to pick Maximum, on another row", () => {
+    const onChange = renderControl({ neededScale: 1, neededLimited: true });
+    expect(screen.queryByText(hint)).toBeNull();
+    fireEvent.click(screen.getByText(/too small on the canvas to keep all their detail/));
+    expect(onChange).toHaveBeenLastCalledWith(settingsForPreset("maximum"));
+  });
+
+  it("checks the Highest detail scale option when scale is max", () => {
     renderControl({
       neededScale: 3,
       settings: withChange(settingsForPreset("maximum"), { format: "webp" }),
     });
-    const keep = screen.getByRole("radio", { name: /Keep every pixel/ });
+    const keep = screen.getByRole("radio", { name: /Highest detail/ });
     expect(keep.getAttribute("aria-checked")).toBe("true");
     expect(keep.textContent).toContain("3×");
   });

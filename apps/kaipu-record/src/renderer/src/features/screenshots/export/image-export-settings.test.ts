@@ -353,6 +353,14 @@ describe("exportLosesDetail", () => {
   it("is true when the maxSide cap shrinks the output below the need", () => {
     expect(exportLosesDetail(4000, 2000, settingsForPreset("web"), 2)).toBe(true);
   });
+  it("is false whenever the needed scale is 1, even when a preset shrinks the output", () => {
+    expect(exportLosesDetail(4000, 2000, settingsForPreset("web"), 1)).toBe(false);
+    expect(exportLosesDetail(4000, 2000, settingsForPreset("small"), 1)).toBe(false);
+    expect(exportLosesDetail(1000, 500, withChange(rec, { scale: 0.5 }), 1)).toBe(false);
+  });
+  it("is true for Light when 2 is needed", () => {
+    expect(exportLosesDetail(1000, 500, settingsForPreset("small"), 2)).toBe(true);
+  });
   it("is false when nothing is needed", () => {
     expect(exportLosesDetail(1000, 500, rec, 1)).toBe(false);
   });

@@ -177,11 +177,12 @@ export function ExportImageControl({
   const rows: readonly (NamedPresetId | "custom")[] =
     preset === "custom" ? [...NAMED_PRESETS, "custom"] : NAMED_PRESETS;
   // Some images would be drawn with fewer pixels than they have: say so when this export, as
-  // planned, ends below the needed scale (any row), and let the person pick Maximum. When the
-  // needed scale itself was capped, even Maximum loses some, and there is nothing to pick.
+  // planned, ends below the needed scale (any row). When the needed scale itself was capped, say
+  // that instead, since even Maximum loses some. Off Maximum the hint picks it (the best there is).
   const losesDetail = frame !== null && exportLosesDetail(frame.w, frame.h, settings, neededScale);
   const showDetailHint = losesDetail || neededLimited;
-  const hintIsAction = losesDetail;
+  const hintIsAction = preset !== "maximum";
+  const hintText = neededLimited ? t("exportDetailLimited") : t("exportDetailHint");
 
   return (
     <div
@@ -273,12 +274,12 @@ export function ExportImageControl({
                   onClick={() => onSettingsChange(settingsForPreset("maximum"))}
                 >
                   <TriangleAlert size={13} strokeWidth={2} aria-hidden />
-                  {t("exportDetailHint")}
+                  {hintText}
                 </button>
               ) : (
                 <p {...uiArea("editorImage.exportDetailHint")} className={styles.detailHint}>
                   <TriangleAlert size={13} strokeWidth={2} aria-hidden />
-                  {t("exportDetailLimited")}
+                  {hintText}
                 </p>
               ))}
 

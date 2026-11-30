@@ -169,11 +169,8 @@ export function planExport(
   settings: ImageExportSettings,
   neededScale = 1,
 ): ExportPlan {
-  // Maximum quality asks for the scale the scene needs; the rest are fixed numbers.
-  const wanted = settings.scale === "max" ? neededScale : settings.scale;
-  const rasterScale = clampRasterScale(Math.ceil(wanted), frameW, frameH);
-  const scale = Math.min(wanted, rasterScale);
-  const { width, height } = scaledSize(frameW, frameH, scale, settings.maxSide);
+  const { rasterScale, outputScale } = plannedScales(frameW, frameH, settings, neededScale);
+  const { width, height } = scaledSize(frameW, frameH, outputScale, null);
   return {
     rasterScale,
     width,
@@ -186,8 +183,32 @@ export function planExport(
 }
 
 /**
- * Whether exporting with `settings` loses detail: the scale it ends up at (after the raster
- * clamp and the longest-side cap) is below `neededScale`. Pure, exported for tests.
+ * The two scales one export ends at: the whole multiplier the composite is rasterized at, and
+ * the output scale (the frame size times it is the file's size) after the raster clamp and the
+ * longest-side cap. The single place that math lives, for `planExport` and `exportLosesDetail`.
+ */
+function plannedScales(
+  frameW: number,
+  frameH: number,
+  settings: ImageExportSettings,
+  neededScale: number,
+): { rasterScale: number; outputScale: number } {
+  // Maximum quality asks for the scale the scene needs; the rest are fixed numbers.
+  const wanted = settings.scale === "max" ? neededScale : settings.scale;
+  const rasterScale = clampRasterScale(Math.ceil(wanted), frameW, frameH);
+  let outputScale = Math.min(wanted, rasterScale);
+  const longest = Math.max(frameW, frameH, 1);
+  if (settings.maxSide !== null && longest * outputScale > settings.maxSide) {
+    outputScale = settings.maxSide / longest;
+  }
+  return { rasterScale, outputScale };
+}
+
+/**
+ * Whether exporting with `settings` loses detail some added image has: the scale it ends up at
+ * is below `neededScale`. Never when `neededScale` is 1 (no added image has more pixels than
+ * the canvas shows, so a preset that shrinks the output is not losing any image detail).
+ * Pure, exported for tests.
  */
 export function exportLosesDetail(
   frameW: number,
@@ -195,14 +216,8 @@ export function exportLosesDetail(
   settings: ImageExportSettings,
   neededScale: number,
 ): boolean {
-  const wanted = settings.scale === "max" ? neededScale : settings.scale;
-  const rasterScale = clampRasterScale(Math.ceil(wanted), frameW, frameH);
-  let planned = Math.min(wanted, rasterScale);
-  const longest = Math.max(frameW, frameH, 1);
-  if (settings.maxSide !== null && longest * planned > settings.maxSide) {
-    planned = settings.maxSide / longest;
-  }
-  return planned < neededScale - 1e-9;
+  if (neededScale <= 1) return false;
+  return plannedScales(frameW, frameH, settings, neededScale).outputScale < neededScale - 1e-9;
 }
 
 /** A stable key for "the same plan": the estimate re-encodes only when it changes. */

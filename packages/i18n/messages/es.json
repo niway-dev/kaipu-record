@@ -1417,7 +1417,7 @@
     "exportScaleDouble": "Doble resolución (Retina)",
     "exportDetailHint": "Algunas imágenes pierden detalle con este tamaño. Máxima calidad lo conserva.",
     "exportDetailLimited": "Algunas imágenes están tan reducidas en el lienzo que no conservan todo su detalle, ni siquiera con Máxima calidad.",
-    "exportScaleMax": "Conservar cada píxel",
+    "exportScaleMax": "Máximo detalle",
     "exportPixelSize": "{width} × {height} px",
     "exportEstimating": "Midiendo el tamaño…",
     "exportEstimate": "≈ {size}",
