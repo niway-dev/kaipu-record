@@ -149,6 +149,21 @@ export async function removeIfSame(path: string, identity: FileIdentity): Promis
 }
 
 /**
+ * sha256 of `path`, or null when the file is not the very one `seen` described, unchanged, once
+ * the hash is done. The hash of a large file takes seconds: the provider may have delivered
+ * another file under the name, or rewritten this one in place (which keeps the inode), so a
+ * digest is only worth deleting by when it comes with this second look.
+ */
+async function hashStill(path: string, seen: BigIntStats): Promise<string | null> {
+  const digest = await hashFile(path);
+  const after = await lstat(path, { bigint: true });
+  if (!sameFile(identityOf(after), identityOf(seen)) || !sameStamp(stampOf(after), stampOf(seen))) {
+    return null;
+  }
+  return digest;
+}
+
+/**
  * Take back a copy this operation placed at `path`, once it is known to hold `digest` (what was
  * read from the source). By identity first; and when the name now holds another file, by
  * content: a provider can give the placed file a new inode right after the rename, and the
@@ -161,16 +176,7 @@ async function takeBackCopy(path: string, copied: FileIdentity, digest: string):
   try {
     const seen = await lstat(path, { bigint: true });
     if (sameFile(identityOf(seen), copied)) return false;
-    if ((await hashFile(path)) !== digest) return false;
-    // The hash of a large file takes seconds: the provider may have delivered another file under
-    // this name meanwhile. Delete only the very file that was hashed, unchanged.
-    const after = await lstat(path, { bigint: true });
-    if (
-      !sameFile(identityOf(after), identityOf(seen)) ||
-      !sameStamp(stampOf(after), stampOf(seen))
-    ) {
-      return false;
-    }
+    if ((await hashStill(path, seen)) !== digest) return false;
     await unlink(path);
     return true;
   } catch {
@@ -604,23 +610,28 @@ async function removeSource(
       console.error(`another file took the placed source's name "${path}"; kept`);
       return "kept";
     }
-    if (unchangedSince) {
-      // The same inode is not the same content: a write in place keeps it.
+    // The stamp read just before the hash: the hash takes seconds, and the file must still be
+    // this one, unchanged, when it is done.
+    let seen: BigIntStats | null = null;
+    if (unchangedSince || digest !== undefined) {
       try {
-        const info = await lstat(path, { bigint: true });
-        if (!sameStamp(stampOf(info), unchangedSince)) {
-          console.error(`the placed source "${path}" changed since it was copied; kept`);
-          return "changed";
-        }
+        // The same inode is not the same content: a write in place keeps it.
+        seen = await lstat(path, { bigint: true });
       } catch (error) {
         console.error(`could not check the placed source "${path}"; kept`, error);
         return "unknown";
       }
+      if (unchangedSince && !sameStamp(stampOf(seen), unchangedSince)) {
+        console.error(`the placed source "${path}" changed since it was copied; kept`);
+        return "changed";
+      }
     }
-    if (digest !== undefined) {
+    if (digest !== undefined && seen) {
       try {
-        if ((await hashFile(path)) !== digest) {
-          console.error(`the placed source "${path}" holds other bytes than its copy; kept`);
+        if ((await hashStill(path, seen)) !== digest) {
+          console.error(
+            `the placed source "${path}" holds other bytes than its copy, or changed while it was read; kept`,
+          );
           return "changed";
         }
       } catch (error) {
