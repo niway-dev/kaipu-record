@@ -91,7 +91,11 @@ it("round-trips outside rebuilt old entries and reconciles older-build path chan
     expect(reg.connection(id)?.cloudFolderFeatures).toBe(true);
     const alias = join(root, "alias");
     await symlink(path, alias);
-    expect((await reg.relocate(id, alias)).ok).toBe(true);
+    const downgraded = JSON.parse(await readFile(file, "utf8"));
+    downgraded.vaultDirectory = alias;
+    await writeFile(file, JSON.stringify(downgraded));
+    reg = await WorkspaceRegistry.open(env);
+    expect(reg.active().path).toBe(alias);
     expect(reg.connection(id)?.cloudFolderFeatures).toBe(true);
     expect(await reg.setCloudFolderFeatures(id, false)).toBe(true);
     expect(await reg.setCloudFolderFeatures(id, true)).toBe(true);
