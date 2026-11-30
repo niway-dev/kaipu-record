@@ -13,6 +13,7 @@ import {
 } from "mediabunny";
 import {
   AUDIO_BITRATE_BPS,
+  AUDIO_SAMPLE_RATE_HZ,
   DEFAULT_QUALITY,
   fitToCap,
   qualityToEngine,
@@ -524,7 +525,8 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
   let acquiredAudio: AudioContext | null = null;
   let destination: MediaStreamAudioDestinationNode;
   try {
-    acquiredAudio = new AudioContext();
+    // A fixed rate: without one the context takes the output device's (see the constant).
+    acquiredAudio = new AudioContext({ sampleRate: AUDIO_SAMPLE_RATE_HZ });
     destination = acquiredAudio.createMediaStreamDestination();
   } catch (error) {
     void acquiredAudio?.close().catch(() => undefined);

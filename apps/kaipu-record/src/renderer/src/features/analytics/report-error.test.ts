@@ -6,6 +6,7 @@ vi.mock("@renderer/ui/toast-store", () => ({ showToast: vi.fn(() => "toast-1") }
 import { captureException } from "./analytics-client";
 import { showToast } from "@renderer/ui/toast-store";
 import { reportError } from "./report-error";
+import { runtimeT, setRuntimeLocale } from "@renderer/lib/runtime-i18n";
 
 describe("reportError", () => {
   it("fires both channels: technical capture + human-readable toast", () => {
@@ -33,11 +34,13 @@ describe("reportError", () => {
     expect(captureException).not.toHaveBeenCalled();
   });
 
-  it("adds a Reintentar action when a retry is provided", () => {
+  it("adds a Retry action in the app's language when a retry is provided", () => {
+    setRuntimeLocale("en");
     const retry = vi.fn();
-    reportError("Falló", new Error("x"), { retry });
+    reportError("Failed", new Error("x"), { retry });
     const toastArg = vi.mocked(showToast).mock.calls.at(-1)![0];
-    expect(toastArg.action?.label).toBe("Reintentar");
+    expect(toastArg.action?.label).toBe(runtimeT()("common.retry"));
+    expect(toastArg.action?.label).toBe("Retry");
     toastArg.action?.onClick();
     expect(retry).toHaveBeenCalled();
   });

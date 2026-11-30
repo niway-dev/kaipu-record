@@ -1,11 +1,12 @@
 import { showToast } from "@renderer/ui/toast-store";
 import { isStaleWorkspaceError } from "@renderer/features/workspaces/stale";
+import { runtimeT } from "@renderer/lib/runtime-i18n";
 import { captureException } from "./analytics-client";
 
 export interface ReportErrorOptions {
   /** Extra technical context for PostHog (never shown to the user). */
   context?: Record<string, unknown>;
-  /** If provided, the toast gets a "Reintentar" action that runs this. */
+  /** If provided, the toast gets a "Retry" action (in the app's language) that runs this. */
   retry?: () => void;
 }
 
@@ -25,6 +26,8 @@ export function reportError(
   captureException(error, options.context);
   showToast({
     message: userMessage,
-    action: options.retry ? { label: "Reintentar", onClick: options.retry } : undefined,
+    action: options.retry
+      ? { label: runtimeT()("common.retry"), onClick: options.retry }
+      : undefined,
   });
 }
