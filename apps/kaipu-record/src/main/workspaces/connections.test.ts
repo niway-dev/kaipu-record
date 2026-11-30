@@ -123,3 +123,9 @@ it("round-trips outside rebuilt old entries and reconciles older-build path chan
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it("does not mark a missing alias as a successful resolution", async () => {
+  const { connectionEntries } = await import("./connections");
+  const [entry] = await connectionEntries([{ id: "a", path: "/nonexistent-kaipu-alias" }]);
+  expect(entry?.resolved).toBe(false);
+});
