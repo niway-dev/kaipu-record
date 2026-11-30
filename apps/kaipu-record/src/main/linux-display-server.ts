@@ -18,5 +18,10 @@ export function shouldForceXWayland(input: {
 }): boolean {
   if (input.platform !== "linux" || input.hasOzoneSwitch) return false;
   if (input.env.KAIPU_NATIVE_WAYLAND === "1") return false;
-  return input.env.XDG_SESSION_TYPE === "wayland" || Boolean(input.env.WAYLAND_DISPLAY);
+  return isWaylandSession(input.env);
+}
+
+/** True when the session is Wayland, whatever display server Electron itself runs on. */
+export function isWaylandSession(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.XDG_SESSION_TYPE === "wayland" || Boolean(env.WAYLAND_DISPLAY);
 }

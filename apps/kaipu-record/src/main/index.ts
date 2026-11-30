@@ -210,6 +210,31 @@ function sendToRenderer(channel: string, payload?: unknown): void {
   else pendingRendererSends.push({ channel, payload });
 }
 
+// Chromium picks its display backend before this file runs, so `appendSwitch` is too late:
+// a packaged app on Wayland relaunches itself once with the flag, before any window opens
+// and before the single-instance lock below, so the copy that exits never holds the lock.
+// Dev runs keep native Wayland; pass `-- --ozone-platform=x11` to `bun run dev` instead.
+if (
+  app.isPackaged &&
+  shouldForceXWayland({
+    platform: process.platform,
+    env: process.env,
+    // `process.argv`, not `app.commandLine`: Electron adds its own auto-detected
+    // `--ozone-platform=wayland` there, which would read as the user's choice.
+    hasOzoneSwitch: process.argv.some((arg) => arg.startsWith("--ozone-platform")),
+  })
+) {
+  const args = [...process.argv.slice(1), "--ozone-platform=x11"];
+  if (process.env.APPIMAGE) {
+    // An AppImage unmounts its files on exit and its runtime takes `app.relaunch`'s child
+    // down with it: start the .AppImage again in a session of its own.
+    spawn(process.env.APPIMAGE, args, { detached: true, stdio: "ignore" }).unref();
+  } else {
+    app.relaunch({ args });
+  }
+  app.exit(0);
+}
+
 // A dev run is a different app from the installed one: its own name and userData directory,
 // so it gets its own lock, session, settings and device id (see app-identity.ts). Must run
 // before the lock below and before anything reads userData.
@@ -293,30 +318,6 @@ if (!hasSingleInstanceLock) {
     if (action === "show") showMainWindow();
     else if (action === "notify") showAlreadyRecordingNotice();
   });
-}
-
-// Chromium picks its display backend before this file runs, so `appendSwitch` is too late:
-// a packaged app on Wayland relaunches itself once with the flag, before any window opens.
-// Dev runs keep native Wayland; pass `-- --ozone-platform=x11` to `bun run dev` instead.
-if (
-  app.isPackaged &&
-  shouldForceXWayland({
-    platform: process.platform,
-    env: process.env,
-    // `process.argv`, not `app.commandLine`: Electron adds its own auto-detected
-    // `--ozone-platform=wayland` there, which would read as the user's choice.
-    hasOzoneSwitch: process.argv.some((arg) => arg.startsWith("--ozone-platform")),
-  })
-) {
-  const args = [...process.argv.slice(1), "--ozone-platform=x11"];
-  if (process.env.APPIMAGE) {
-    // An AppImage unmounts its files on exit and its runtime takes `app.relaunch`'s child
-    // down with it: start the .AppImage again in a session of its own.
-    spawn(process.env.APPIMAGE, args, { detached: true, stdio: "ignore" }).unref();
-  } else {
-    app.relaunch({ args });
-  }
-  app.exit(0);
 }
 
 // Must run before `app.whenReady` — privileged scheme registration.
