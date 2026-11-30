@@ -667,6 +667,12 @@ async function editWorkspace(input: unknown): Promise<WorkspaceEditResult> {
     cloudFolderFeatures?: unknown;
   };
   if (typeof id !== "string") return { ok: false, reason: "unknown" };
+  if (
+    cloudFolderFeatures !== undefined &&
+    (typeof cloudFolderFeatures !== "boolean" || name !== undefined || color !== undefined)
+  ) {
+    return { ok: false, reason: "invalid-name" };
+  }
   if (typeof cloudFolderFeatures === "boolean") {
     if (!(await reg.setCloudFolderFeatures(id, cloudFolderFeatures)))
       return { ok: false, reason: "not-writable" };

@@ -9,7 +9,12 @@ import type {
   WorkspaceRelocateRefusal,
   WorkspaceUnavailableReason,
 } from "@shared/types/workspaces";
-import { connectionOfPath, reconcileConnections } from "./connections";
+import {
+  connectionEntries,
+  connectionOfPath,
+  reconcileConnections,
+  sameConnection,
+} from "./connections";
 import { newWorkspaceFolderName, validateWorkspaceName } from "@shared/workspace-name";
 import { atomicWriteFile, withLock } from "../library/atomic-write";
 import {
@@ -239,13 +244,18 @@ export class WorkspaceRegistry {
 
   async setCloudFolderFeatures(id: string, enabled: boolean): Promise<boolean> {
     if (this.readOnly) return false;
-    const entry = this.get(id);
-    const detected = entry && connectionOfPath(entry.path, this.env.home);
-    if (!detected) return false;
+    const originalPath = this.get(id)?.path;
+    if (!originalPath) return false;
+    const resolved = (await connectionEntries([{ id, path: originalPath }], this.env.home))[0]!;
+    let changed = false;
     await this.update(() => {
+      if (this.get(id)?.path !== originalPath) return;
+      const detected = connectionOfPath(resolved.path, this.env.home);
+      if (!detected) return;
       this.connections[id] = { ...detected, cloudFolderFeatures: enabled };
+      changed = true;
     });
-    return true;
+    return changed;
   }
   private constructor(
     private readonly env: RegistryEnv,
@@ -261,7 +271,7 @@ export class WorkspaceRegistry {
   /**
    * Load the registry, migrating a pre-workspaces install on its first launch and adopting a
    * folder an older version switched to. Additive only: it writes
-   * `.kaipu/workspace/identity.json` and the `workspaces` key, and nothing else.
+   * `.kaipu/workspace/identity.json` and the registry; reconciles per-Mac connection metadata without writing content.
    */
   static async open(env: RegistryEnv): Promise<WorkspaceRegistry> {
     const read = await readPreferences(env.preferencesFile);
@@ -281,11 +291,21 @@ export class WorkspaceRegistry {
     const registry = new WorkspaceRegistry(env, key, false);
     registry.connections = reconcileConnections(
       preferences["workspaceConnections"],
-      key.entries,
+      await connectionEntries(key.entries, env.home),
       env.home,
     );
     await registry.reconcile(vaultPath);
-    await registry.refresh(() => {});
+    if (
+      JSON.stringify(preferences["workspaceConnections"] ?? {}) !==
+      JSON.stringify(registry.connections)
+    ) {
+      if (
+        JSON.stringify(preferences["workspaceConnections"] ?? {}) !==
+        JSON.stringify(registry.connections)
+      ) {
+        await registry.refresh(() => {});
+      }
+    }
     if (!registry.key.kaipuColorApplied) await registry.upgradeDefaultColor();
     return registry;
   }
@@ -891,6 +911,7 @@ export class WorkspaceRegistry {
   async relocate(id: string, path: string): Promise<RelocateOutcome> {
     const checked = await this.checkRelocate(id, path);
     if (!checked.ok) return checked;
+    const resolved = (await connectionEntries([{ id, path }], this.env.home))[0]!;
     try {
       await this.update(
         (key) => {
@@ -898,11 +919,12 @@ export class WorkspaceRegistry {
           if (target) {
             const previous = this.connections[id];
             target.path = path;
-            const detected = connectionOfPath(path, this.env.home);
+            const detected = connectionOfPath(resolved.path, this.env.home);
             if (detected)
               this.connections[id] = {
                 ...detected,
-                cloudFolderFeatures: previous?.cloudFolderFeatures ?? false,
+                cloudFolderFeatures:
+                  !!previous && sameConnection(previous, detected) && previous.cloudFolderFeatures,
               };
             else delete this.connections[id];
           }
@@ -994,7 +1016,11 @@ export class WorkspaceRegistry {
       if (read.kind === "corrupt") throw new Error("workspaces: preferences.json does not parse");
       const preferences: StoredPreferences = read.kind === "ok" ? { ...read.preferences } : {};
       preferences.workspaces = this.key;
-      this.connections = reconcileConnections(this.connections, this.key.entries, this.env.home);
+      this.connections = reconcileConnections(
+        this.connections,
+        await connectionEntries(this.key.entries, this.env.home),
+        this.env.home,
+      );
       preferences["workspaceConnections"] = this.connections;
       if (options.mirrorVault) {
         const active = this.active();

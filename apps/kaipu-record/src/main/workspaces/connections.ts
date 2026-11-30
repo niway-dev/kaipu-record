@@ -1,7 +1,8 @@
+import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import type { WorkspaceConnection } from "@shared/types/workspaces";
-import { syncProviderOfPath, syncRootOfPath } from "./synced-folder";
+import { syncProviderOfPath, syncRootOfPath, withTimeout } from "./synced-folder";
 
 /** Path-only metadata: no directory listing, xattr or file-content read. Safety detection is independent. */
 export function connectionOfPath(path: string, home = homedir()): WorkspaceConnection | null {
@@ -9,7 +10,7 @@ export function connectionOfPath(path: string, home = homedir()): WorkspaceConne
   const provider = syncProviderOfPath(absolute, home);
   let root = syncRootOfPath(absolute, home);
   if (!provider || !root) return null;
-  let account = "";
+  let account = root.slice(root.lastIndexOf("/") + 1);
   let labelProvider = "cloud-provider" as WorkspaceConnection["labelProvider"];
   const google = join(home, "Library", "CloudStorage", "GoogleDrive-");
   if (root.startsWith(google)) {
@@ -23,6 +24,7 @@ export function connectionOfPath(path: string, home = homedir()): WorkspaceConne
     const iCloud = join(home, "Library", "Mobile Documents", "com~apple~CloudDocs");
     if (absolute === iCloud || absolute.startsWith(`${iCloud}/`)) {
       root = iCloud;
+      account = "";
       labelProvider = "icloud";
     } else if (provider === "onedrive") {
       account = root.slice(root.lastIndexOf("/") + 1);
@@ -60,4 +62,19 @@ export function reconcileConnections(
     };
   }
   return result;
+}
+
+/** Resolve aliases with the same bounded, metadata-only operation as safety detection. */
+export async function connectionEntries(
+  entries: readonly { id: string; path: string }[],
+  home = homedir(),
+): Promise<{ id: string; path: string }[]> {
+  return Promise.all(
+    entries.map(async (entry) => ({
+      id: entry.id,
+      path: connectionOfPath(entry.path, home)
+        ? entry.path
+        : await withTimeout(realpath(entry.path), 2_000, entry.path),
+    })),
+  );
 }
