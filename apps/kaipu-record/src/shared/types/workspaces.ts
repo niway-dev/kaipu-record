@@ -31,6 +31,7 @@ export type SyncProvider = "google-drive" | "onedrive" | "icloud" | "cloud-provi
 export interface WorkspaceConnection {
   provider: SyncProvider;
   account: string;
+  mountKind?: "file-provider" | "legacy" | "icloud";
   folder: string;
   labelProvider: SyncProvider;
   cloudFolderFeatures: boolean;
