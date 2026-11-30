@@ -237,6 +237,22 @@ function entryFromIdentity(
 
 export class WorkspaceRegistry {
   private connections: Record<string, WorkspaceConnection> = {};
+  private readonly connectionPaths = new Map<string, string>();
+
+  /** Resolve each registered path once per launch, not while every preferences write holds locks. */
+  private async connectionEntries(
+    entries = this.key.entries,
+  ): Promise<{ id: string; path: string }[]> {
+    return Promise.all(
+      entries.map(async (entry) => {
+        const known = this.connectionPaths.get(entry.path);
+        if (known !== undefined) return { id: entry.id, path: known };
+        const resolved = (await connectionEntries([entry], this.env.home))[0]!;
+        this.connectionPaths.set(entry.path, resolved.path);
+        return resolved;
+      }),
+    );
+  }
 
   connection(id: string): WorkspaceConnection | undefined {
     return this.connections[id];
@@ -246,7 +262,7 @@ export class WorkspaceRegistry {
     if (this.readOnly) return false;
     const originalPath = this.get(id)?.path;
     if (!originalPath) return false;
-    const resolved = (await connectionEntries([{ id, path: originalPath }], this.env.home))[0]!;
+    const resolved = (await this.connectionEntries([{ id, path: originalPath }]))[0]!;
     let changed = false;
     await this.update(() => {
       if (this.get(id)?.path !== originalPath) return;
@@ -291,7 +307,7 @@ export class WorkspaceRegistry {
     const registry = new WorkspaceRegistry(env, key, false);
     registry.connections = reconcileConnections(
       preferences["workspaceConnections"],
-      await connectionEntries(key.entries, env.home),
+      await registry.connectionEntries(),
       env.home,
     );
     await registry.reconcile(vaultPath);
@@ -907,6 +923,7 @@ export class WorkspaceRegistry {
     const checked = await this.checkRelocate(id, path);
     if (!checked.ok) return checked;
     const resolved = (await connectionEntries([{ id, path }], this.env.home))[0]!;
+    this.connectionPaths.set(path, resolved.path);
     try {
       await this.update(
         (key) => {
@@ -1013,7 +1030,7 @@ export class WorkspaceRegistry {
       preferences.workspaces = this.key;
       this.connections = reconcileConnections(
         this.connections,
-        await connectionEntries(this.key.entries, this.env.home),
+        await this.connectionEntries(),
         this.env.home,
       );
       preferences["workspaceConnections"] = this.connections;

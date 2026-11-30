@@ -12,7 +12,6 @@ const page: Step = { navigate: "/settings/workspaces" };
 export const settingsWorkspaces = catalog(
   "settingsWorkspaces",
   {
-    // Requires a real provider mount; the isolated catalog profiles deliberately use local vaults.
     one: {
       profile: "default",
       steps: [page],
