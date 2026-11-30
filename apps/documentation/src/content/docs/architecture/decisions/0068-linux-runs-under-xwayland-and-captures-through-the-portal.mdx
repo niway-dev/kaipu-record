@@ -72,6 +72,10 @@ GNOME's picker on every call. The `Screenshot` portal with `interactive: false` 
 - GNOME with fractional scaling under XWayland can make Electron's display scale and the portal image
   disagree. The crop takes its scale from the image itself, but this has not been checked on a scaled
   display.
+- No window can be kept out of a recording: Electron's content protection is macOS and Windows only,
+  and a PipeWire screen cast records the compositor's output. Linux takes the legacy path of Windows
+  before 10 2004 (`canExcludeWindowFromCapture` is false): the camera bubble is recorded into the
+  screen video with no separate webcam file, and a whole display gets no border.
 - Text recognition and transcription stay unavailable on Linux: both are Apple-only engines.
 
 ## Non-goals
