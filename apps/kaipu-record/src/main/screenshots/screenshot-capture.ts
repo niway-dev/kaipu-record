@@ -14,6 +14,12 @@ import {
   type RecordingRatio,
 } from "@shared/types/screenshot-capture";
 import { cropForDisplay, physicalSizeFor, toGlobal } from "./capture-geometry";
+import {
+  type PortalGrab,
+  desktopImageToSources,
+  grabDesktopViaPortal,
+  isWaylandSession,
+} from "./linux-portal-screenshot";
 import type { OverlayPort } from "./overlay-port";
 
 const execFileAsync = promisify(execFile);
@@ -393,6 +399,38 @@ const realWindowsDeps: WindowsDeps = {
 };
 
 /**
+ * Linux sources. On a Wayland session no app reads the screen directly: the whole desktop
+ * comes from the xdg-desktop-portal `Screenshot` call (silent after a one-time grant) and is
+ * split per display. When the portal is missing, and on X11, `desktopCapturer` serves it as
+ * on Windows. Window sources are empty: Wayland lets no app list other apps' windows.
+ */
+export function linuxWindowsDeps(
+  base: WindowsDeps = realWindowsDeps,
+  wayland: boolean = isWaylandSession(),
+  grab: () => Promise<PortalGrab> = () => grabDesktopViaPortal(),
+  decode: (png: Buffer) => Promise<CapturedImage> = async (png) =>
+    (await import("electron")).nativeImage.createFromBuffer(png),
+): WindowsDeps {
+  return {
+    ...base,
+    getSources: async (options) => {
+      if (options.types[0] === "window") return [];
+      if (!wayland) return base.getSources(options);
+      const shot = await grab();
+      if (shot.kind === "cancelled") return [];
+      if (shot.kind === "unavailable") {
+        console.warn(`[screenshot] portal unavailable (${shot.reason}); using desktopCapturer`);
+        return base.getSources(options);
+      }
+      const sources = desktopImageToSources(await decode(shot.png), await base.getDisplays());
+      if (sources.length > 0) return sources;
+      console.warn("[screenshot] portal image decoded empty; using desktopCapturer");
+      return base.getSources(options);
+    },
+  };
+}
+
+/**
  * Windows: every mode picks on our overlay, hides it, then grabs the display through
  * `desktopCapturer` and crops it to the picked rectangle in physical pixels.
  */
@@ -505,6 +543,8 @@ export function createScreenshotProvider(
       return new MacProvider(deps);
     case "win32":
       return new WindowsProvider();
+    case "linux":
+      return new WindowsProvider(linuxWindowsDeps());
     default:
       return new UnsupportedProvider();
   }

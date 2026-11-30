@@ -985,7 +985,8 @@ describe("createScreenshotProvider", () => {
   it("picks the provider by platform", () => {
     expect(createScreenshotProvider("darwin")).toBeInstanceOf(MacProvider);
     expect(createScreenshotProvider("win32")).toBeInstanceOf(WindowsProvider);
-    expect(createScreenshotProvider("linux")).toBeInstanceOf(UnsupportedProvider);
+    expect(createScreenshotProvider("linux")).toBeInstanceOf(WindowsProvider);
+    expect(createScreenshotProvider("freebsd")).toBeInstanceOf(UnsupportedProvider);
   });
 });
 
