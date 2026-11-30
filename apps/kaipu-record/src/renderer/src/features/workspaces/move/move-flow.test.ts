@@ -195,6 +195,25 @@ describe("resultMessage", () => {
     expect(message.startsWith("resultKeptOriginal")).toBe(true);
   });
 
+  it("an original that could not be removed gets its own sentence, not the 'changed' one", () => {
+    const message = resultMessage(
+      {
+        targetId: "p",
+        moved: [
+          { id: "a", newId: "a", keptOriginal: "source-changed" },
+          { id: "b", newId: "b", keptOriginal: "not-removed" },
+        ],
+        failed: [],
+        skipped: [],
+      },
+      context,
+      t,
+    );
+    expect(message).toContain('resultKeptOriginal{"count":1');
+    expect(message).toContain('resultKeptNotRemoved{"count":1');
+    expect(message).toContain('"list":"Export"');
+  });
+
   it("a Stop before anything moved says nothing moved, not 'Moved 0 items'", () => {
     const message = resultMessage(
       { targetId: "p", moved: [], failed: [], skipped: ["a", "b"] },
