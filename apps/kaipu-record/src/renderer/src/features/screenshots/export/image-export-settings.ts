@@ -1,4 +1,5 @@
 import { clampRasterScale } from "../annotations/compositor";
+import type { Annotation, BasePlacement } from "../annotations/scene";
 import type { BackgroundId } from "../beautify/backgrounds";
 
 /**
@@ -203,4 +204,37 @@ export function sanitizeSettings(raw: unknown): ImageExportSettings {
       ? Math.round(r.maxSide)
       : null;
   return { format, quality, scale, maxSide };
+}
+
+/** The most Maximum quality ever multiplies the frame by. */
+export const MAX_NEEDED_SCALE = 4;
+
+/**
+ * The smallest whole scale at which no image in the scene loses pixels (NIW2-914). An added image
+ * is drawn at its placed size in base px, so a 1200 px crop placed 600 px wide loses half of its
+ * pixels at 1×. Per image the ratio is visible native px over placed px (the crop is the visible
+ * window of the asset); a resized base counts the same way (its ratio is `1 / placement.scale`).
+ * Images enlarged beyond native (ratio below 1) never raise it. The result is the ceiling of the
+ * largest ratio (the compositor rasterizes at whole multipliers), at least 1, at most
+ * `MAX_NEEDED_SCALE`, then clamped like the compositor does for the export `frame`'s size.
+ * `base` is the base asset's pixel size. Pure, exported for tests.
+ */
+export function neededExportScale(
+  scene: { annotations: readonly Annotation[]; basePlacement?: BasePlacement },
+  base: { width: number; height: number },
+  frame: { w: number; h: number },
+): number {
+  let worst = 1;
+  for (const a of scene.annotations) {
+    if (a.kind !== "image") continue;
+    const placedW = a.w * base.width;
+    const placedH = a.h * base.height;
+    if (placedW > 0) worst = Math.max(worst, (a.pixelWidth * (a.crop?.w ?? 1)) / placedW);
+    if (placedH > 0) worst = Math.max(worst, (a.pixelHeight * (a.crop?.h ?? 1)) / placedH);
+  }
+  const placement = scene.basePlacement;
+  if (placement && placement.scale > 0) worst = Math.max(worst, 1 / placement.scale);
+  // A tiny float error (3.0000000001) must not cost a whole extra scale.
+  const wanted = Math.min(MAX_NEEDED_SCALE, Math.max(1, Math.ceil(worst - 1e-9)));
+  return clampRasterScale(wanted, frame.w, frame.h);
 }

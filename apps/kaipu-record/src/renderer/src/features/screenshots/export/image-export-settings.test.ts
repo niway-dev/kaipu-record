@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { Annotation } from "../annotations/scene";
 import {
   DEFAULT_EXPORT_SETTINGS,
   extensionFor,
   flattensTransparency,
   mimeTypeFor,
+  neededExportScale,
   planExport,
   presetOf,
   sanitizeSettings,
@@ -173,5 +175,84 @@ describe("sanitizeSettings", () => {
       quality: 1,
     });
     expect(sanitizeSettings({ quality: 0 }).quality).toBe(0.1);
+  });
+});
+
+describe("neededExportScale", () => {
+  const base = { width: 1000, height: 500 };
+  const frame = { w: 1000, h: 500 };
+  /**
+   * An added image placed `placedW` base px wide (100 px tall) that shows `nativeW` asset px of
+   * width, with the same ratio on y. With a crop, the asset itself is `nativeW / crop.w` wide.
+   */
+  const image = (
+    placedW: number,
+    nativeW: number,
+    crop?: { x: number; y: number; w: number; h: number },
+  ): Annotation => {
+    const ratio = nativeW / placedW;
+    return {
+      id: "i",
+      kind: "image",
+      assetId: "a",
+      x: 0,
+      y: 0,
+      w: placedW / base.width,
+      h: 100 / base.height,
+      pixelWidth: nativeW / (crop?.w ?? 1),
+      pixelHeight: (100 * ratio) / (crop?.h ?? 1),
+      ...(crop ? { crop } : {}),
+    };
+  };
+  const needed = (
+    annotations: Annotation[],
+    basePlacement?: { x: number; y: number; scale: number },
+    f = frame,
+  ) => neededExportScale({ annotations, basePlacement }, base, f);
+
+  it("is 1 with no added images", () => {
+    expect(needed([])).toBe(1);
+  });
+
+  it("is 1 for an image at its native size", () => {
+    expect(needed([image(400, 400)])).toBe(1);
+  });
+
+  it("is 2 for an image shrunk to half", () => {
+    expect(needed([image(400, 800)])).toBe(2);
+  });
+
+  it("counts only the visible part of a cropped asset", () => {
+    // The asset is 2000 px wide, 50% of it shows (1000 native px) in 250 base px: ratio 4.
+    expect(needed([image(250, 1000, { x: 0, y: 0, w: 0.5, h: 1 })])).toBe(4);
+  });
+
+  it("rounds a ratio of 1.3 up to 2", () => {
+    expect(needed([image(400, 520)])).toBe(2);
+  });
+
+  it("stops at 4", () => {
+    expect(needed([image(100, 1000)])).toBe(4);
+  });
+
+  it("never raises it for an image enlarged beyond native", () => {
+    expect(needed([image(800, 200)])).toBe(1);
+  });
+
+  it("uses the largest ratio of several images", () => {
+    expect(needed([image(400, 400), image(400, 800), image(400, 1200)])).toBe(3);
+  });
+
+  it("is clamped by the compositor's raster limit for a huge frame", () => {
+    expect(needed([image(400, 1600)], undefined, { w: 5000, h: 3000 })).toBe(1);
+    expect(needed([image(400, 1600)], undefined, { w: 3000, h: 2000 })).toBe(2);
+  });
+
+  it("counts a resized base: shrunk to a third needs 3", () => {
+    expect(needed([], { x: 0, y: 0, scale: 1 / 3 })).toBe(3);
+  });
+
+  it("ignores a base enlarged beyond native", () => {
+    expect(needed([], { x: 0, y: 0, scale: 2 })).toBe(1);
   });
 });
