@@ -133,6 +133,11 @@ const NO_SESSION: EditSessionState = { savedAt: null, exportedSavedAt: null };
  * The library badge compares the two for equality. It deliberately does NOT compare
  * `savedAt` against the exports' `createdAt`: see `SessionMeta.exportedSavedAt` for
  * why that comparison could never be right.
+ *
+ * A meta that cannot be read (offloaded, or the provider timed out) answers `NO_SESSION`, the same
+ * as an unreadable one: no stamps, so the Library shows no edit badge for that item in that
+ * listing (`editBadge` needs `savedAt`). That is on purpose: a badge of "never exported" or
+ * "stale" would be a claim nobody checked. `probeEditing` keeps the project available.
  */
 export async function probeEditSession(
   vaultDir: string,

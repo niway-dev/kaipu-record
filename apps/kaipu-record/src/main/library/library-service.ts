@@ -16,7 +16,12 @@ import {
   probeWebcam,
   type EditSessionState,
 } from "./edit-project-probe";
-import { SYNCED_READS_BUDGET_MS, type LibraryVault } from "./library-vault";
+import {
+  SYNCED_LIST_CONCURRENCY,
+  SYNCED_READS_BUDGET_MS,
+  type LibraryVault,
+} from "./library-vault";
+import { mapLimit } from "./map-limit";
 import { canRemoveLocalCopy } from "./remove-local-copy-policy";
 import type {
   ReconcileFixResult,
@@ -213,12 +218,14 @@ export class LibraryService {
       }
       return read;
     };
-    for (const rec of local ?? []) {
+    // A synced vault probes a few items at a time, like `vault.list()`: one after the other, a
+    // provider that stopped answering costs a full wait per item. A plain vault reads one by one.
+    await mapLimit(local ?? [], vault.synced ? SYNCED_LIST_CONCURRENCY : 1, async (rec) => {
       editing[rec.id] = await probeEditing(this.deps.vaultDir(), rec, readMeta);
       editSession[rec.id] = await probeEditSession(this.deps.vaultDir(), rec.id, readMeta);
       const transcribedAt = await probeTranscribedAt(this.deps.vaultDir(), rec.id);
       if (transcribedAt !== null) transcribed[rec.id] = transcribedAt;
-    }
+    });
 
     const { items, catalogUpdates } = composeLibrary({
       local,
