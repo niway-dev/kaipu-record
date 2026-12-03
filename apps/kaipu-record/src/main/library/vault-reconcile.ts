@@ -352,6 +352,10 @@ export async function scanVault(input: ScanInput): Promise<VaultScan> {
     const needsIdentity = vault.synced && !record.assetId;
     const mints = needsIdentity ? { mints: true } : {};
     if (read.status === "missing") {
+      // A synced workspace never adopts raw media: the record may be on its way from another
+      // Mac, and two Macs adopting the same file would mint two identities. The file is listed
+      // "Not in the library yet" until its record arrives.
+      if (vault.synced) continue;
       // A file with no record becomes a new item under its disk name; a legacy writer
       // stem reads as its default name, as an untitled legacy item does.
       const newTitle = LEGACY_STEM.test(item.stem) ? humanizeId(item.stem) : item.stem;
