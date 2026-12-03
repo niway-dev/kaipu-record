@@ -3798,6 +3798,26 @@
     "signedOutHelper": "Sign in to remove it from your other machines",
     "updateFailed": "Couldn't update your other machines. Try again.",
     "sectionTitle": "Your other machines",
-    "machineNameLabel": "This machine's name on your other machines"
+    "machineNameLabel": "This machine's name on your other machines",
+    "menuItem": "Open one of my workspaces…",
+    "openTitle": "Open one of your workspaces",
+    "onMachines": "On {machines}",
+    "alreadyHere": "Already on this machine",
+    "open": "Open",
+    "installDrive": "Install {provider} for desktop and sign in as {account}",
+    "waitingSync": "Waiting for {provider} to sync this folder",
+    "unsupportedLinux": "Not available on Linux yet",
+    "unsupportedWindows": "Not available on Windows yet",
+    "unsupportedOther": "Not available on this system yet",
+    "onlyOn": "Only on {machines}",
+    "notSeenAnywhere": "Not seen on any machine yet",
+    "chooseCopy": "Choose a copy…",
+    "invalidEntry": "This entry cannot be opened",
+    "removeFromAccount": "Remove from my account",
+    "refusal_different": "This folder holds a different workspace",
+    "refusal_not-a-workspace": "This folder is not a Kaipu workspace",
+    "refusal_waiting": "Google Drive is still downloading this workspace. Try again in a moment.",
+    "refusal_other": "Couldn't open this workspace. Try again.",
+    "loadFailed": "Couldn't load your workspaces. Try again."
   }
 }

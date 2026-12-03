@@ -28,7 +28,8 @@ function validAccount(account: string): boolean {
 
 function validFolder(folder: string): boolean {
   return (
-    !/[\0\\]/.test(folder) &&
+    !folder.includes("\u0000") &&
+    !folder.includes("\\") &&
     !/^[/~]/.test(folder) &&
     !/^[A-Za-z]:/.test(folder) &&
     !folder.split("/").includes("..")

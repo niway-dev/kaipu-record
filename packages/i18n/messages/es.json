@@ -3798,6 +3798,26 @@
     "signedOutHelper": "Inicia sesión para quitarlo de tus otros equipos",
     "updateFailed": "No se pudieron actualizar tus otros equipos. Inténtalo de nuevo.",
     "sectionTitle": "Tus otros equipos",
-    "machineNameLabel": "El nombre de este equipo en tus otros equipos"
+    "machineNameLabel": "El nombre de este equipo en tus otros equipos",
+    "menuItem": "Abrir uno de mis espacios de trabajo…",
+    "openTitle": "Abre uno de tus espacios de trabajo",
+    "onMachines": "En {machines}",
+    "alreadyHere": "Ya está en este equipo",
+    "open": "Abrir",
+    "installDrive": "Instala {provider} para escritorio e inicia sesión como {account}",
+    "waitingSync": "Esperando a que {provider} sincronice esta carpeta",
+    "unsupportedLinux": "Aún no disponible en Linux",
+    "unsupportedWindows": "Aún no disponible en Windows",
+    "unsupportedOther": "Aún no disponible en este sistema",
+    "onlyOn": "Solo en {machines}",
+    "notSeenAnywhere": "Aún no se ha visto en ningún equipo",
+    "chooseCopy": "Elegir una copia…",
+    "invalidEntry": "Esta entrada no se puede abrir",
+    "removeFromAccount": "Quitar de mi cuenta",
+    "refusal_different": "Esta carpeta contiene otro espacio de trabajo",
+    "refusal_not-a-workspace": "Esta carpeta no es un espacio de trabajo de Kaipu",
+    "refusal_waiting": "Google Drive aún está descargando este espacio de trabajo. Inténtalo de nuevo en un momento.",
+    "refusal_other": "No se pudo abrir este espacio de trabajo. Inténtalo de nuevo.",
+    "loadFailed": "No se pudieron cargar tus espacios de trabajo. Inténtalo de nuevo."
   }
 }

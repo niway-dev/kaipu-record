@@ -1,0 +1,267 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import type {
+  DirectoryOpenList,
+  DirectoryOpenRow,
+  WorkspacesState,
+} from "@shared/types/workspaces";
+import { FREE_ENTITLEMENTS } from "@shared/entitlements";
+import { WorkspacesProvider } from "@renderer/features/workspaces/workspaces-context";
+import { WorkspacesSettingsPage } from "./settings-pages";
+
+const flags = vi.hoisted(() => ({ directory: true }));
+vi.mock("@renderer/features/analytics/use-flag", () => ({
+  useFlag: (name: string) => name === "workspace-directory" && flags.directory,
+}));
+
+const STATE: WorkspacesState = {
+  activeId: "ws-a",
+  generation: 1,
+  hintDismissed: true,
+  busy: null,
+  readOnly: false,
+  workspaces: [
+    {
+      id: "ws-a",
+      name: "Alpha",
+      color: "rose",
+      initials: "A",
+      path: "/Users/me/Alpha",
+      volume: null,
+      state: "available",
+      itemCount: 1,
+      device: "1",
+      sync: null,
+    },
+  ],
+};
+
+const row = (over: Partial<DirectoryOpenRow>): DirectoryOpenRow => ({
+  workspaceId: "ws-x",
+  name: "Remote",
+  color: "sky",
+  initials: "R",
+  connection: { kind: "local" },
+  seenOn: ["Mac mini"],
+  alreadyHere: false,
+  verdict: "open",
+  ...over,
+});
+
+const realApi = window.electronAPI;
+let list: ReturnType<typeof vi.fn<() => Promise<DirectoryOpenList>>>;
+let open: ReturnType<typeof vi.fn>;
+let removeFromAccount: ReturnType<typeof vi.fn>;
+
+function renderPage(opts: {
+  signedIn?: boolean;
+  rows?: DirectoryOpenRow[];
+  openResult?: unknown;
+}): void {
+  list = vi.fn(async () => ({ ok: true as const, rows: opts.rows ?? [] }));
+  open = vi.fn(async () => opts.openResult ?? { ok: true });
+  removeFromAccount = vi.fn(async () => ({ ok: true }));
+  window.electronAPI = {
+    ...realApi,
+    getAuthStatus: async () =>
+      opts.signedIn === false
+        ? { kind: "signed-out" }
+        : {
+            kind: "signed-in",
+            userId: "u",
+            email: "a@b.c",
+            name: "A",
+            entitlements: FREE_ENTITLEMENTS,
+          },
+    workspaceDirectory: {
+      ...realApi.workspaceDirectory,
+      listForOpening: list,
+      openFromDirectory: open,
+      removeFromAccount,
+    },
+    workspaces: { ...realApi.workspaces, list: async () => STATE },
+  } as typeof realApi;
+  render(
+    <WorkspacesProvider>
+      <WorkspacesSettingsPage />
+    </WorkspacesProvider>,
+  );
+}
+
+const MENU = "Open one of my workspaces…";
+const openDialog = async (): Promise<HTMLElement> => {
+  fireEvent.click(await screen.findByRole("button", { name: MENU }));
+  return screen.findByRole("alertdialog", {
+    name: "Open one of your workspaces",
+  });
+};
+
+beforeEach(() => {
+  flags.directory = true;
+});
+afterEach(() => {
+  window.electronAPI = realApi;
+});
+
+describe("Open one of my workspaces… entry", () => {
+  it("is offered when a listed workspace is not on this machine", async () => {
+    renderPage({ rows: [row({})] });
+    expect(await screen.findByRole("button", { name: MENU })).toBeTruthy();
+  });
+
+  it("is hidden with the flag off", async () => {
+    flags.directory = false;
+    renderPage({ rows: [row({})] });
+    await screen.findByText("Alpha");
+    expect(screen.queryByRole("button", { name: MENU })).toBeNull();
+  });
+
+  it("is hidden when signed out", async () => {
+    renderPage({ signedIn: false, rows: [row({})] });
+    await screen.findByText("Alpha");
+    expect(screen.queryByRole("button", { name: MENU })).toBeNull();
+  });
+
+  it("is hidden when every row is already here", async () => {
+    renderPage({ rows: [row({ alreadyHere: true })] });
+    await screen.findByText("Alpha");
+    await vi.waitFor(() => expect(list).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: MENU })).toBeNull();
+  });
+});
+
+describe("Open one of your workspaces dialog", () => {
+  it("shows each verdict with its text and button", async () => {
+    renderPage({
+      rows: [
+        row({
+          workspaceId: "1",
+          name: "One",
+          verdict: "open",
+          connection: {
+            kind: "cloud-folder",
+            provider: "google-drive",
+            account: "you@company.com",
+            folder: "folder1/kaipu-assets",
+          },
+        }),
+        row({
+          workspaceId: "2",
+          name: "Two",
+          verdict: "install-drive",
+          connection: {
+            kind: "cloud-folder",
+            provider: "google-drive",
+            account: "you@company.com",
+            folder: "f",
+          },
+        }),
+        row({
+          workspaceId: "3",
+          name: "Three",
+          verdict: "waiting-sync",
+          connection: {
+            kind: "cloud-folder",
+            provider: "google-drive",
+            account: "you@company.com",
+            folder: "f",
+          },
+        }),
+        row({
+          workspaceId: "4",
+          name: "Four",
+          verdict: "unsupported-platform",
+          platform: "linux",
+        }),
+        row({
+          workspaceId: "5",
+          name: "Five",
+          verdict: "choose-copy",
+          seenOn: ["A", "B"],
+        }),
+        row({
+          workspaceId: "6",
+          name: "Six",
+          verdict: "choose-copy",
+          seenOn: [],
+        }),
+        row({ workspaceId: "7", name: "Seven", verdict: "invalid" }),
+        row({ workspaceId: "8", name: "Eight", alreadyHere: true }),
+      ],
+    });
+    const dialog = await openDialog();
+    const d = within(dialog);
+    expect(
+      await d.findByText("Google Drive · you@company.com · folder1/kaipu-assets"),
+    ).toBeTruthy();
+    expect(d.getAllByRole("button", { name: "Open" })).toHaveLength(1);
+    expect(
+      d.getByText("Install Google Drive for desktop and sign in as you@company.com"),
+    ).toBeTruthy();
+    expect(d.getByText("Waiting for Google Drive to sync this folder")).toBeTruthy();
+    expect(d.getByText("Not available on Linux yet")).toBeTruthy();
+    expect(d.getByText("Only on A, B")).toBeTruthy();
+    expect(d.getByText("Not seen on any machine yet")).toBeTruthy();
+    expect(d.getAllByRole("button", { name: "Choose a copy…" })).toHaveLength(2);
+    expect(d.getByText("This entry cannot be opened")).toBeTruthy();
+    expect(d.getByText("Already on this machine")).toBeTruthy();
+    expect(d.getAllByRole("button", { name: "Remove from my account" })).toHaveLength(8);
+  });
+
+  it("opens and closes the dialog on success", async () => {
+    renderPage({ rows: [row({ workspaceId: "ws-x" })] });
+    const dialog = await openDialog();
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Open" }));
+    await vi.waitFor(() => expect(open).toHaveBeenCalledWith("ws-x"));
+    await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("says why a folder was refused, and stays quiet on cancel", async () => {
+    renderPage({
+      rows: [row({})],
+      openResult: { ok: false, reason: "different" },
+    });
+    const dialog = await openDialog();
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Open" }));
+    expect(await screen.findByText("This folder holds a different workspace")).toBeTruthy();
+    open.mockResolvedValueOnce({ ok: false, reason: "cancelled" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Open" }));
+    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() =>
+      expect(screen.queryByText("This folder holds a different workspace")).toBeNull(),
+    );
+  });
+
+  it("falls back to a generic message for other refusals", async () => {
+    renderPage({
+      rows: [row({})],
+      openResult: { ok: false, reason: "unreadable" },
+    });
+    const dialog = await openDialog();
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Open" }));
+    expect(await screen.findByText("Couldn't open this workspace. Try again.")).toBeTruthy();
+  });
+
+  it("removes from the account and lists again", async () => {
+    renderPage({ rows: [row({ workspaceId: "ws-x" })] });
+    const dialog = await openDialog();
+    const before = list.mock.calls.length;
+    fireEvent.click(
+      await within(dialog).findByRole("button", {
+        name: "Remove from my account",
+      }),
+    );
+    await vi.waitFor(() => expect(removeFromAccount).toHaveBeenCalledWith("ws-x"));
+    await vi.waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it("says so when the list cannot load", async () => {
+    renderPage({ rows: [row({})] });
+    const dialog = await openDialog();
+    list.mockResolvedValue({ ok: false, reason: "failed" });
+    fireEvent.focus(window);
+    expect(
+      await within(dialog).findByText("Couldn't load your workspaces. Try again."),
+    ).toBeTruthy();
+  });
+});
