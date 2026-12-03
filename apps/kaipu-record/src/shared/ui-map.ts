@@ -193,7 +193,7 @@ export const UI_MAP = {
       // Download on an evicted item's poster (shared library): ready is the button, downloading
       // shows the percentage with Cancel, stalled offers Retry after 60 s without progress.
       evictedDownload: {
-        states: ["ready", "downloading", "stalled"],
+        states: ["ready", "downloading", "stalled", "failed"],
         gatedBy: [{ flag: "synced-workspaces" }],
       },
       videoCardTranscribe: {

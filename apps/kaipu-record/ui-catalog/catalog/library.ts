@@ -379,6 +379,10 @@ export const libraryCatalog = catalog(
         "needsSetup",
         "needs an offloaded file whose download shows no progress for 60 s; not reproducible in the seeded vault",
       ),
+      "library.evictedDownload:failed": nc(
+        "needsSetup",
+        "needs an offloaded file whose read failed; not reproducible in the seeded vault",
+      ),
       "library.readyCopyCard:ready": nc(
         "needsSetup",
         "shown only right after an export makes a copy",
