@@ -1,4 +1,5 @@
 import { stat } from "node:fs/promises";
+import { CommittedListeners } from "./committed-listeners";
 import { dirname, join } from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { createMainTranslator } from "@kaipu/i18n/main";
@@ -348,8 +349,7 @@ export function ownsLegacyCloud(): boolean {
   return reg.active().id === reg.state.legacyCloudOwnerId;
 }
 
-/** Listeners told after a workspace switch commits (a read bound to the old folder stops). */
-const committedListeners = new Set<() => void>();
+const committedListeners = new CommittedListeners();
 
 /** Run `listener` after every committed change of the active workspace. */
 export function onActiveWorkspaceCommitted(listener: () => void): void {
@@ -542,7 +542,7 @@ function activeTransactionDeps(): ActiveTransactionDeps {
     dropPendingCaptures: () => host?.dropPendingCaptures(),
     afterCommit: () => {
       // The new workspace's effective settings reach every window and every main listener.
-      for (const listener of committedListeners) listener();
+      committedListeners.run();
       notifyOverridesChanged();
       refreshTitles();
       void broadcastState();
