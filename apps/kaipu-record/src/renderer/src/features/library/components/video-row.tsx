@@ -10,6 +10,7 @@ import { KindBadge } from "./kind-badge";
 import { MasterTag } from "./master-tag";
 import { EditBadge } from "./edit-badge";
 import { isReadOnlyItem } from "@renderer/features/library/read-only-item";
+import { EvictedDownload } from "./evicted-download";
 import { cx } from "@renderer/ui/cx";
 import { SelectCheck, type ItemSelection } from "./select-check";
 import styles from "./video-row.module.css";
@@ -95,6 +96,7 @@ export function VideoRow({
           <div className={styles.posterFallback} title={t("evictedHint")}>
             <CloudDownload size={18} strokeWidth={1.5} aria-hidden />
             <span className={styles.evictedLabel}>{t("evictedLabel")}</span>
+            {video.id !== null && <EvictedDownload id={video.id} />}
           </div>
         ) : (
           <div className={styles.posterFallback} aria-hidden>
