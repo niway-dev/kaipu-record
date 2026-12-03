@@ -44,6 +44,8 @@ import {
   handlesFor,
   hitHandle,
   resizeAnnotation,
+  fitTextEditor,
+  placeTextEditor,
   type HandleId,
 } from "@renderer/features/screenshots/annotations";
 import { newId, type VideoOverlay } from "../scene";
@@ -179,8 +181,7 @@ export function VideoAnnotationLayer({
       // Size it to its content NOW. The textarea is born `rows={1}` and its auto-grow
       // lives in `onInput`, which never fires for a prefilled value — so reopening a
       // multi-line label showed one line and you arrowed down through the rest.
-      el.style.height = "auto";
-      el.style.height = `${el.scrollHeight}px`;
+      fitTextEditor(el, false);
       // Caret at the end, so reopening continues the label instead of overwriting it.
       el.setSelectionRange(el.value.length, el.value.length);
     }
@@ -455,8 +456,11 @@ export function VideoAnnotationLayer({
           // does not wrap, so soft-wrapping here would not match what it renders.
           wrap="off"
           style={{
-            left: editingText.x * size.w,
-            top: editingText.y * size.h,
+            ...placeTextEditor(
+              editingText.x * size.w,
+              editingText.y * size.h,
+              resolveFontPx(editingText.size ?? toolState.textSize, editingText.fontPx),
+            ),
             color: toolState.color,
             fontFamily: HAND_FONT,
             fontSize: resolveFontPx(editingText.size ?? toolState.textSize, editingText.fontPx),
@@ -467,12 +471,10 @@ export function VideoAnnotationLayer({
           }}
           onPointerDown={(e) => e.stopPropagation()}
           onInput={(e) => {
-            // Grow with the content so every line stays visible while typing.
-            const el = e.currentTarget;
-            el.style.height = "auto";
-            el.style.height = `${el.scrollHeight}px`;
+            fitTextEditor(e.currentTarget, false);
           }}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
             // Plain Enter commits; Shift/Alt+Enter fall through to the textarea's own
             // newline, the way a spreadsheet cell behaves.
             if (e.key === "Enter" && !e.altKey && !e.shiftKey) {

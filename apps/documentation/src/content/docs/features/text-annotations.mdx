@@ -177,6 +177,17 @@ technology; it was that they measure text in one place.
 
 - **Plain Enter** commits. **Shift or Alt + Enter** inserts a newline, like a spreadsheet cell.
 - **Double-click** reopens an existing label, prefilled, with the caret at the end.
+- **Double-click on empty canvas** (screenshot editor, Select tool, canvas mode) opens a new
+  label there, as in Excalidraw. A double-click on an image's pixels still opens its crop;
+  the frame's crop moved to the Crop chip.
+- The editor **grows sideways with the text** when the label has no wrap width, because such
+  a label never wraps. A textarea without a width keeps its 20-column default, and with
+  `wrap="off"` it scrolls the start of a long line out of view. With a wrap width it soft-wraps
+  at that width. Both layers size it through `fitTextEditor` (`text-editor-fit.ts`), the one
+  shared piece of the otherwise duplicated editor.
+- The editor is pulled up and left by its padding and the CSS half-leading
+  (`placeTextEditor`), so the typed glyphs sit where the SVG label, which hangs from its `y`,
+  draws them.
 - Reopening **sizes the textarea to its content immediately**, because its auto-grow runs on
   `input` and that never fires for a prefilled value.
 
