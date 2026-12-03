@@ -1,3 +1,4 @@
+import * as stylex from "@stylexjs/stylex";
 import {
   CircleCheckIcon,
   InfoIcon,
@@ -7,27 +8,39 @@ import {
 } from "lucide-react";
 import { Toaster } from "sonner";
 
+const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } });
+
+const s = stylex.create({
+  spinner: {
+    animationName: spin,
+    animationDuration: "1s",
+    animationTimingFunction: "linear",
+    animationIterationCount: "infinite",
+  },
+});
+
+/** Icon size in pixels, the same 16px the Tailwind `size-4` class gave. */
+const ICON_SIZE = 16;
+
 /**
  * The app's toast host, mounted by `AppShell` only.
  *
- * It mirrors `Toaster` from `@kaipu/web-ui` (same icons, popover colors and
- * `cn-toast` class) but talks to `sonner` directly: web-ui ships as one prebuilt
- * bundle, so importing anything from it puts the whole package in the chunk. The
- * app has no `next-themes` provider, so the theme web-ui read was always its
- * "system" default, which is what is passed here.
+ * It mirrors `Toaster` from `@kaipu/web-ui` (same icons and popover colors) but talks to `sonner`
+ * directly: web-ui ships as one prebuilt bundle, so importing anything from it puts the whole
+ * package in the chunk. The app has no `next-themes` provider, so the theme web-ui read was
+ * always its "system" default, which is what is passed here.
  */
 export function AppToaster() {
   return (
     <Toaster
       richColors
       theme="system"
-      className="toaster group"
       icons={{
-        success: <CircleCheckIcon className="size-4" />,
-        info: <InfoIcon className="size-4" />,
-        warning: <TriangleAlertIcon className="size-4" />,
-        error: <OctagonXIcon className="size-4" />,
-        loading: <Loader2Icon className="size-4 animate-spin" />,
+        success: <CircleCheckIcon size={ICON_SIZE} />,
+        info: <InfoIcon size={ICON_SIZE} />,
+        warning: <TriangleAlertIcon size={ICON_SIZE} />,
+        error: <OctagonXIcon size={ICON_SIZE} />,
+        loading: <Loader2Icon size={ICON_SIZE} {...stylex.props(s.spinner)} />,
       }}
       style={
         {
@@ -37,7 +50,6 @@ export function AppToaster() {
           "--border-radius": "var(--radius)",
         } as React.CSSProperties
       }
-      toastOptions={{ classNames: { toast: "cn-toast" } }}
     />
   );
 }

@@ -22,6 +22,7 @@ module.exports = {
         "src/components/legal/**/*.{ts,tsx}",
         "src/components/loader.tsx",
         "src/routes/__root.tsx",
+        "src/components/app-toaster.tsx",
       ],
     },
   },
