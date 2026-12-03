@@ -94,6 +94,12 @@ export function useLocalLibrary({
   const [isLoading, setLoading] = useState(true);
   const [isRefreshing, setRefreshing] = useState(false);
   const inFlight = useRef(0);
+  // Requests the user asked for: the header spinner follows these, not a stalled background poll.
+  const manualInFlight = useRef(0);
+  // The first list has landed (or failed): until then a quiet re-list would supersede it.
+  const firstListDone = useRef(false);
+  // Whether the newest request is a quiet one (a poll or a focus).
+  const latestQuiet = useRef(false);
   // Request order: a re-list that started later always read newer state, so only the
   // latest started refresh may write results (an older one resolving last would
   // overwrite a fresh list with a stale one).
@@ -110,6 +116,7 @@ export function useLocalLibrary({
   // would otherwise raise one on every focus, and it does not turn the page into an error page.
   const runRefresh = useCallback((quiet: boolean): Promise<void> => {
     const seq = ++latest.current;
+    latestQuiet.current = quiet;
     const run = relist(seq);
     latestRun.current = run;
     return run;
@@ -119,15 +126,26 @@ export function useLocalLibrary({
       // current videos on screen so open pages (detail, editor home) do not blank.
       inFlight.current += 1;
       // The header spinner means "you asked for this": a quiet re-list (a poll, a focus) skips it.
-      if (!quiet) setRefreshing(true);
+      if (!quiet) {
+        manualInFlight.current += 1;
+        setRefreshing(true);
+      }
       let applied = false;
       try {
         const result = await window.electronAPI.listLibraryItems();
-        if (seq !== latest.current) return await latestRun.current; // superseded: wait for the newer list
+        // Superseded: wait for the newer list. Unless nothing has been shown yet and the newer
+        // one is a quiet poll, which may fail without showing anything: this result still lands.
+        if (seq !== latest.current && !(latestQuiet.current && !firstListDone.current)) {
+          return await latestRun.current;
+        }
         applied = true;
         // A quiet re-list that hit a vault error read no local items: keep what is on screen
         // (and keep the focus listener attached) instead of replacing it with a partial list.
-        if (quiet && result.vaultError !== null) return;
+        if (quiet && result.vaultError !== null) {
+          // Before the first list lands, a quiet failure must not end "loading" on an empty page.
+          if (!firstListDone.current) applied = false;
+          return;
+        }
         // Do NOT blank the list to [] on a vault error — cloud items from the
         // cached catalog are still real data, and blanking would render as the
         // "No recordings yet" empty state, indistinguishable from real data loss.
@@ -142,8 +160,11 @@ export function useLocalLibrary({
           });
         }
       } catch (error) {
-        if (seq !== latest.current) return await latestRun.current;
-        applied = true;
+        if (seq !== latest.current && !(latestQuiet.current && !firstListDone.current)) {
+          return await latestRun.current;
+        }
+        // A quiet failure before the first list lands must not end "loading" on an empty page.
+        applied = firstListDone.current || !quiet;
         if (!quiet) {
           setHasError(true);
           reportError(t("errorRead"), error, {
@@ -153,10 +174,14 @@ export function useLocalLibrary({
         }
       } finally {
         inFlight.current -= 1;
-        if (inFlight.current === 0) setRefreshing(false);
+        if (!quiet) manualInFlight.current -= 1;
+        if (manualInFlight.current === 0) setRefreshing(false);
         // A dropped result must not end "loading": the newer request is still in flight and
         // will, so the first paint is never an empty list read as "no recordings".
-        if (applied) setLoading(false);
+        if (applied) {
+          firstListDone.current = true;
+          setLoading(false);
+        }
       }
     }
   }, []);

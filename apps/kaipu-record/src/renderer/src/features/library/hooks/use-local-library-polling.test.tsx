@@ -170,6 +170,46 @@ describe("useLocalLibrary polling (synced workspace)", () => {
     });
   });
 
+  it("a manual refresh ends its indicator even while an abandoned poll never resolves", async () => {
+    const { result } = renderHook(() => useLocalLibrary({ poll: true }));
+    await flush();
+    list.mockImplementationOnce(() => new Promise(() => {}));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIBRARY_POLL_INTERVAL_MS);
+    });
+    list.mockImplementation(async () => empty);
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(result.current.isRefreshing).toBe(false);
+  });
+
+  it("a quiet poll that fails while the first list is pending does not replace it with an empty page", async () => {
+    let releaseFirst!: () => void;
+    list.mockReset();
+    list.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          releaseFirst = () => r({ ...empty, catalogVerifiedAt: 7 });
+        }),
+    );
+    list.mockImplementation(async () => ({ ...empty, vaultError: "offline" }));
+    const { result } = renderHook(() => useLocalLibrary({ poll: true }));
+    await flush();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIBRARY_POLL_INTERVAL_MS);
+    });
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(result.current.isLoading).toBe(true);
+    await act(async () => {
+      releaseFirst();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.catalogVerifiedAt).toBe(7);
+  });
+
   it("clears 'checking' when the poll ends", async () => {
     const { result } = renderHook(() => useLocalLibrary({ poll: true }));
     await flush();
