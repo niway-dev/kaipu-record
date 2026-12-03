@@ -1,4 +1,4 @@
-import type { EvictedDownloadEvent } from "@shared/types/library-storage";
+import type { EvictedDownloadEvent, EvictedDownloadStatus } from "@shared/types/library-storage";
 import { EvictedDownloads, type DownloadChild } from "./evicted-download";
 
 export interface EvictedDownloadServiceDeps {
@@ -23,6 +23,8 @@ export interface EvictedDownloadServiceDeps {
  */
 export class EvictedDownloadService {
   private readonly ids = new Map<string, string>();
+  /** The last progress of each running read, for a window that opens after it began. */
+  private readonly progress = new Map<string, EvictedDownloadStatus>();
   private readonly downloads: EvictedDownloads;
 
   constructor(private readonly deps: EvictedDownloadServiceDeps) {
@@ -33,6 +35,8 @@ export class EvictedDownloadService {
       onUpdate: (path, status) => {
         const id = this.ids.get(path);
         if (id === undefined) return;
+        if (status.state === "downloading") this.progress.set(path, status);
+        else this.progress.delete(path);
         if (status.state !== "downloading") this.ids.delete(path);
         deps.publish({ id, status });
         if (status.state === "done") deps.changed();
@@ -55,6 +59,12 @@ export class EvictedDownloadService {
     this.downloads.start(path);
   }
 
+  /** Where the read for this item stands now: idle unless one is running. */
+  async status(id: string): Promise<EvictedDownloadStatus> {
+    const path = await this.deps.resolveFile(id);
+    return (path !== null && this.progress.get(path)) || { state: "idle" };
+  }
+
   async cancel(id: string): Promise<void> {
     const path = await this.deps.resolveFile(id);
     if (path !== null) this.downloads.cancel(path);
@@ -70,5 +80,6 @@ export class EvictedDownloadService {
     }
     this.downloads.killAll();
     this.ids.clear();
+    this.progress.clear();
   }
 }

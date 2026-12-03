@@ -244,6 +244,7 @@ window.electronAPI = {
   reconcileFix: async () => ({ status: "cancelled" }),
   startEvictedDownload: async () => {},
   cancelEvictedDownload: async () => {},
+  evictedDownloadStatus: async () => ({ state: "idle" }),
   onEvictedDownload: () => () => {},
   reconcileCancel: async () => {},
   onReconcileProgress: () => () => {},

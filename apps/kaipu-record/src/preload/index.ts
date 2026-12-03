@@ -273,6 +273,7 @@ const kaipuApi: KaipuElectronAPI = {
   reconcileFix: (skip?: string[]) => scopedInvoke(IPC_CHANNELS.libraryReconcileFix, skip ?? []),
   startEvictedDownload: (id) => scopedInvoke(IPC_CHANNELS.libraryDownloadStart, id),
   cancelEvictedDownload: (id) => scopedInvoke(IPC_CHANNELS.libraryDownloadCancel, id),
+  evictedDownloadStatus: (id) => scopedInvoke(IPC_CHANNELS.libraryDownloadStatus, id),
   onEvictedDownload: (callback) => {
     const listener = (_e: IpcRendererEvent, event: EvictedDownloadEvent): void => callback(event);
     ipcRenderer.on(IPC_CHANNELS.libraryDownloadProgress, listener);

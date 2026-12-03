@@ -482,6 +482,8 @@ export const IPC_CHANNELS = {
   libraryDownloadStart: "library:download-start",
   /** Shared library: cancel that download. */
   libraryDownloadCancel: "library:download-cancel",
+  /** Shared library: the current `EvictedDownloadStatus` of one item (a window that just opened). */
+  libraryDownloadStatus: "library:download-status",
   /** Shared library: main → renderer, `EvictedDownloadEvent` as a download moves. */
   libraryDownloadProgress: "library:download-progress",
   /** NIW2-561: main → renderer, `ReconcileProgress` while Fix all waits or runs. */

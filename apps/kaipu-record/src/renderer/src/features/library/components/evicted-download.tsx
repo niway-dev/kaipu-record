@@ -16,7 +16,22 @@ export function EvictedDownload({ id }: { id: string }): React.JSX.Element | nul
   const shared = useSyncedLibrary();
   const [status, setStatus] = useState<EvictedDownloadStatus>({ state: "idle" });
 
-  useEffect(() => subscribeEvictedDownload(id, setStatus), [id]);
+  useEffect(() => {
+    const unsubscribe = subscribeEvictedDownload(id, setStatus);
+    // A read that began before this mounted sends nothing until its next tick: ask main where it
+    // stands. A pushed event that got here first is newer than the answer.
+    let live = true;
+    void window.electronAPI
+      .evictedDownloadStatus(id)
+      .then((current) => {
+        if (live) setStatus((prev) => (prev.state === "idle" ? current : prev));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+      unsubscribe();
+    };
+  }, [id]);
 
   if (!shared || status.state === "done") return null;
 

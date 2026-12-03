@@ -395,6 +395,10 @@ export function registerLibraryVaultHandlers(deps: {
     if (typeof id !== "string") throw new Error("download: invalid id");
     return downloads.cancel(id);
   });
+  handleVault(IPC_CHANNELS.libraryDownloadStatus, (id: unknown) => {
+    if (typeof id !== "string") throw new Error("download: invalid id");
+    return downloads.status(id);
+  });
   handleVault(IPC_CHANNELS.localRecordingPath, (id: string) => localRecordingFile(id));
   // NIW2-217: GIF export. Bytes are validated (GIF89a, ≤ 64 MB) and the path is chosen here.
   handleVault(IPC_CHANNELS.gifSave, async (bytes: ArrayBuffer, meta: GifSaveMeta) => {

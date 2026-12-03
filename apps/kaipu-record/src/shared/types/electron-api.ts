@@ -30,7 +30,12 @@ import type { FlagName, SerializedError } from "../analytics";
 import type { RecordingWriterKind } from "../webcam-track";
 import type { AppSettings, ShortcutAction, TagSummary, UpdateStatus } from "./ipc";
 import type { TagColor } from "@kaipu/domain/constants";
-import type { EvictedDownloadEvent, LocalRecording, RenameResult } from "./library-storage";
+import type {
+  EvictedDownloadEvent,
+  EvictedDownloadStatus,
+  LocalRecording,
+  RenameResult,
+} from "./library-storage";
 import type { CanvasReadResult, CanvasSavePayload } from "./screenshot-canvas";
 import type {
   TranscriptFreshnessResult,
@@ -553,6 +558,8 @@ export interface KaipuElectronAPI {
   startEvictedDownload(id: string): Promise<void>;
   /** Shared library: stop that read. */
   cancelEvictedDownload(id: string): Promise<void>;
+  /** Shared library: where an item's read stands now (idle when none runs). */
+  evictedDownloadStatus(id: string): Promise<EvictedDownloadStatus>;
   onEvictedDownload(callback: (event: EvictedDownloadEvent) => void): () => void;
   /** NIW2-561: stop waiting for the vault to be idle; no effect once files are being fixed. */
   reconcileCancel(): Promise<void>;
