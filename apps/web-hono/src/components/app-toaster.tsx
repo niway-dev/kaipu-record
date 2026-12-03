@@ -23,7 +23,7 @@ const s = stylex.create({
 const ICON_SIZE = 16;
 
 /**
- * The app's toast host, mounted by `AppShell` only.
+ * The app's toast host, mounted by `AuthShell` and the dashboard route only.
  *
  * It mirrors `Toaster` from `@kaipu/web-ui` (same icons and popover colors) but talks to `sonner`
  * directly: web-ui ships as one prebuilt bundle, so importing anything from it puts the whole

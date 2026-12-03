@@ -214,9 +214,8 @@ function RootDocument() {
           messagesByLocale={{ es: context.messages, en: context.messages }}
           onLocaleChange={(next) => void handleSetLocale(next)}
         >
-          {/* The app header, footer and toaster live in the `auth` and
-              `_authenticated` layouts (`AppShell`), so the public pages never
-              download them. */}
+          {/* The toaster is mounted by `AuthShell` and the dashboard route, not here,
+              so the public pages never download it. */}
           <div {...stylex.props(s.shell)}>
             {isMarketing ? (
               <main>
