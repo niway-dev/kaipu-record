@@ -43,31 +43,27 @@ export function WorkspaceDirectoryRow({
   };
 
   return (
-    <Row
-      label={t("switchLabel")}
-      description={
-        <>
-          <span className={styles.pathValue}>
-            {workspace.name}. {t("switchDescription")}
-          </span>
-          {!signedIn && <span className={styles.pathValue}> {t("signedOutHelper")}</span>}
-          {failed && (
-            <span role="alert" className={styles.pathValue}>
-              {" "}
-              {t("updateFailed")}
-            </span>
-          )}
-        </>
-      }
-      action={
-        <Toggle
-          aria-label={`${t("switchLabel")}: ${workspace.name}`}
-          checked={optimistic ?? published}
-          disabled={readOnly || !signedIn}
-          onChange={change}
-        />
-      }
-    />
+    <>
+      <Row
+        label={workspace.name}
+        description={t("switchLabel")}
+        action={
+          <Toggle
+            aria-label={`${t("switchLabel")}: ${workspace.name}`}
+            checked={optimistic ?? published}
+            disabled={readOnly || !signedIn}
+            onChange={change}
+          />
+        }
+      />
+      {/* Own lines, because the Row description is a single ellipsized line. */}
+      {!signedIn && <p className={styles.rowNote}>{t("signedOutHelper")}</p>}
+      {failed && (
+        <p role="alert" className={styles.rowNote}>
+          {t("updateFailed")}
+        </p>
+      )}
+    </>
   );
 }
 

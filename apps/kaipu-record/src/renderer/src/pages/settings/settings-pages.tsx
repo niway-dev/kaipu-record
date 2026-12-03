@@ -419,6 +419,7 @@ export function WorkspacesSettingsPage(): React.JSX.Element {
       )}
       {directoryOn && auth.resolved && (directoryRows.length > 0 || signedIn) && (
         <Section ui={uiArea("settingsWorkspaces.directory")} title={tDirectory("sectionTitle")}>
+          <p className={styles.rowNote}>{tDirectory("switchDescription")}</p>
           {directoryRows.map((workspace) => (
             <WorkspaceDirectoryRow
               key={workspace.id}

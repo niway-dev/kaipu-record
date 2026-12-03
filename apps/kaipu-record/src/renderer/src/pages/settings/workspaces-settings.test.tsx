@@ -429,6 +429,17 @@ describe("Settings → Workspaces → Show on my other machines", () => {
     expect(await screen.findByRole("switch", { name: /Show on my other machines/ })).toBeChecked();
   });
 
+  it("labels each row with its workspace and explains the switch once for the section", async () => {
+    renderDirectory({ signedIn: true });
+    const toggle = await screen.findByRole("switch", { name: /Show on my other machines/ });
+    expect(toggle.getAttribute("aria-label")).toMatch(/: \S/);
+    expect(
+      screen.getByText(
+        "Lists this workspace in your Kaipu account so you can open it on another machine.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("hides the whole section when signed out and nothing is published", async () => {
     renderDirectory({ signedIn: false });
     await screen.findByText("Alpha");
