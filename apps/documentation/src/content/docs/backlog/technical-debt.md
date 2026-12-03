@@ -71,6 +71,35 @@ as a prop. Workable, and arguably better, but it is a constraint nobody chose.
 _Closes when:_ the versions converge, or never — the prop is a reasonable
 permanent answer.
 
+### The legal pages flip theme after hydration for light-theme visitors
+
+Found 2026-12-02 while removing Tailwind from `apps/web-hono`. Pre-existing, not caused by
+that removal. The legal pages render through `PublicShell`, whose wrapper takes
+`data-theme` from `useLandingTheme()`. That hook reads the `kaipu-theme` key in
+`localStorage`. The server cannot read `localStorage`, so the server HTML renders the
+wrapper dark. A visitor who picked light sees the wrapper switch after hydration. The
+`html` and `body` background already follows the theme cookie, so only the wrapper flips.
+
+_Cost today:_ a visible flash of the dark palette on the legal pages for light-theme
+visitors, for as long as hydration takes. Not measured.
+
+_Closes when:_ the wrapper reads its theme from the same cookie the server reads for
+`html` and `body`, so the server HTML already carries the right `data-theme`.
+
+### Keyboard focus shows the browser's default ring on elements without their own outline
+
+Found 2026-12-02. The `@kaipu/web-ui` base layer (`packages/web-ui/src/styles.css`, via
+Tailwind) set `outline-color` on every element, so any focused element got the app's
+tinted ring. The app's own base stylesheet (`src/styles/base.css`) sets no outline, so an
+element without its own `outline` now shows the browser's default focus ring. Elements
+that set their own `:focus-visible` outline are unaffected.
+
+_Cost today:_ keyboard users see a different focus ring on those elements. Not checked in
+a browser.
+
+_Closes when:_ `base.css` gives `:focus-visible` an app-owned outline, or the decision to
+keep the browser default is recorded here as accepted.
+
 ## Infrastructure
 
 ### Cloudflare Access was disabled for a measurement and never confirmed back on
