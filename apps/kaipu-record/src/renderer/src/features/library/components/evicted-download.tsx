@@ -3,6 +3,7 @@ import { useTranslations } from "@kaipu/i18n";
 import type { EvictedDownloadStatus } from "@shared/types/library-storage";
 import { useSyncedLibrary } from "@renderer/features/workspaces/synced-library";
 import { uiArea } from "@renderer/lib/ui-area";
+import { subscribeEvictedDownload } from "./evicted-download-events";
 import styles from "./evicted-download.module.css";
 
 /**
@@ -15,13 +16,7 @@ export function EvictedDownload({ id }: { id: string }): React.JSX.Element | nul
   const shared = useSyncedLibrary();
   const [status, setStatus] = useState<EvictedDownloadStatus>({ state: "idle" });
 
-  useEffect(
-    () =>
-      window.electronAPI.onEvictedDownload((event) => {
-        if (event.id === id) setStatus(event.status);
-      }),
-    [id],
-  );
+  useEffect(() => subscribeEvictedDownload(id, setStatus), [id]);
 
   if (!shared || status.state === "done") return null;
 
