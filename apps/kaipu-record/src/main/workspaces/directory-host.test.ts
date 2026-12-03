@@ -76,6 +76,22 @@ const sent = () =>
   fetchMock.mock.calls.map(([url, init]) => `${(init as RequestInit).method} ${url}`);
 
 describe("workspace directory host", () => {
+  it("at launch, flag on and a stored sign-in: one PATCH for the published workspace, no PUT", async () => {
+    const t = await setup();
+    await t.call("workspace-directory:set-flag", true);
+    // Turning the flag on starts one reconcile; this waits for it behind the same queue.
+    await vi.waitFor(() => expect(sent().some((c) => c.startsWith("GET"))).toBe(true));
+    const writes = sent().filter((call) => !call.startsWith("GET"));
+    expect(writes).toEqual(["PATCH http://srv/api/v1/workspace-directory/w-2"]);
+  });
+
+  it("at launch, flag on but signed out: nothing is sent", async () => {
+    const t = await setup({ signedIn: false });
+    await t.call("workspace-directory:set-flag", true);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("sends nothing while the flag is off, at publish, refresh or sign-in", async () => {
     const t = await setup();
     expect(await t.call("workspace-directory:publish", "w-1")).toEqual({

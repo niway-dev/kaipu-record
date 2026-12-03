@@ -47,6 +47,22 @@ export const settingsWorkspaces = catalog(
         "needsSetup",
         "Enable Cloud folder features in a real synced workspace.",
       ),
+      "settingsWorkspaces.directory:off": nc(
+        "needsSetup",
+        "Requires the workspace-directory flag and a signed-in account; the switch defaults off.",
+      ),
+      "settingsWorkspaces.directory:on": nc(
+        "needsSetup",
+        "Requires the workspace-directory flag, a signed-in account and a published workspace.",
+      ),
+      "settingsWorkspaces.directory:signedOutPublished": nc(
+        "needsSetup",
+        "Requires the workspace-directory flag and a published workspace while signed out.",
+      ),
+      "settingsWorkspaces.directoryName:default": nc(
+        "needsSetup",
+        "Requires the workspace-directory flag and a signed-in account.",
+      ),
       "settingsWorkspaces.connections:unavailable": nc(
         "needsSetup",
         "Requires a detected synced folder whose account root cannot be derived.",
