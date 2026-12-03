@@ -2,10 +2,8 @@ import { test, expect } from "@playwright/test";
 import { dismissOnboarding } from "../e2e/helpers/launch";
 import { startScenario } from "./helpers";
 
-// NIW2-942: search and list layout set in the Library survive opening an item and
-// coming back through the detail page's back button.
 test("library: search and layout survive opening an item and going back", async () => {
-  const s = await startScenario("library-remembers-view");
+  const s = await startScenario("remembered-view");
   try {
     await dismissOnboarding(s.page);
     await s.page.evaluate(() => (location.hash = "#/library"));
@@ -26,7 +24,6 @@ test("library: search and layout survive opening an item and going back", async 
 
     await s.page.locator("button:has(svg.lucide-arrow-left)").first().click();
     await expect(s.page.getByText("E2E Sample", { exact: true }).first()).toBeVisible();
-    // Soft, so the same file run on the base still takes the "after back" shot.
     await expect.soft(search).toHaveValue("E2E Sample");
     await expect.soft(listToggle).toHaveAttribute("data-active", "true");
     await s.page.waitForTimeout(300);
