@@ -76,6 +76,11 @@ function outsideStem(name: string): string | null {
   return stem === "" || isVaultOwnedStem(stem) ? null : stem;
 }
 
+/** The renderer's re-list interval, and so how recent a first-seen file must be to be copying. */
+const COPY_POLL_MS = 15_000;
+/** Listings closer together than this are one poll for the Still copying rule. */
+const COPY_RESAMPLE_MS = 10_000;
+
 /** Version 2 adds identity + provenance + hash cache. Every field stays optional so a v1 file reads fine. */
 export interface Sidecar {
   sidecarVersion?: 1 | 2;
@@ -537,6 +542,50 @@ export class LibraryVault {
     private readonly stagingDir: string | null = null,
   ) {}
 
+  /**
+   * Size history for the Still copying rule (synced workspaces), keyed by file path and kept for
+   * the session: the renderer re-lists over IPC, so the main process is the one place that sees
+   * two listings of the same file. Never written to disk.
+   */
+  private readonly copyHistory = new Map<
+    string,
+    { size: number; sampledAt: number; copying: boolean }
+  >();
+  /** Ids this Mac's Kaipu created itself (recordings, imports, exports): exempt from the rule. */
+  private readonly ownIds = new Set<string>();
+
+  /** This Mac wrote the item: the app knows when it is complete, so it is never "copying". */
+  noteOwnFile(id: string): void {
+    this.ownIds.add(id);
+  }
+
+  /** Test seam: pretend the last samples were taken a poll interval ago. */
+  ageCopyHistoryForTest(): void {
+    for (const entry of this.copyHistory.values()) entry.sampledAt -= 2 * COPY_RESAMPLE_MS;
+  }
+
+  /**
+   * Whether the provider may still be delivering this file: its size moved since the last
+   * sample, or it was first seen with a modification time under one poll interval old. A listing
+   * inside `COPY_RESAMPLE_MS` of the last sample is not a second poll (a rename or a tag edit
+   * re-lists at once) and repeats the verdict. Always false outside a synced workspace.
+   */
+  private isStillCopying(id: string, filePath: string, info: { size: number; mtimeMs: number }) {
+    if (!this.synced || this.ownIds.has(id)) return false;
+    const now = Date.now();
+    const prev = this.copyHistory.get(filePath);
+    let copying: boolean;
+    let sampledAt = now;
+    if (!prev) copying = now - info.mtimeMs < COPY_POLL_MS;
+    else if (prev.size !== info.size) copying = true;
+    else if (now - prev.sampledAt < COPY_RESAMPLE_MS) {
+      copying = prev.copying;
+      sampledAt = prev.sampledAt;
+    } else copying = false;
+    this.copyHistory.set(filePath, { size: info.size, sampledAt, copying });
+    return copying;
+  }
+
   /** Sidecar reads of this vault that gave up (see `readSidecarText`); only ever goes up. */
   private sidecarTimeouts = 0;
 
@@ -781,6 +830,7 @@ export class LibraryVault {
       const { id } = await this.firstCandidate(stem, async (candidate) =>
         (await this.isStemFree(candidate)) ? { id: candidate, mode: "free" } : null,
       );
+      this.noteOwnFile(id);
       await mkdir(this.metaDirectory(), { recursive: true });
       const assetId = randomUUID();
       const stub: Sidecar = {
@@ -805,6 +855,7 @@ export class LibraryVault {
       const { id } = await this.firstCandidate(stem, async (candidate) =>
         (await this.stemState(candidate)) === "free" ? { id: candidate, mode: "free" } : null,
       );
+      this.noteOwnFile(id);
       await mkdir(this.metaDirectory(), { recursive: true });
       await this.writeAtomic(
         this.sidecarPath(id),
@@ -1621,6 +1672,7 @@ export class LibraryVault {
         : thumbEvicted
           ? { evicted: "thumbnail" as const }
           : {}),
+      ...(this.isStillCopying(id, filePath, info) ? { stillCopying: true as const } : {}),
     };
   }
 
@@ -1642,7 +1694,8 @@ export class LibraryVault {
       return null;
     }
     if (!info.isFile()) return null;
-    return this.describeUnreadable(id, filePath, info, "unreadable", evicted, true);
+    const item = await this.describeUnreadable(id, filePath, info, "unreadable", evicted, true);
+    return { ...item, outside: true };
   }
 
   /**
@@ -1696,6 +1749,7 @@ export class LibraryVault {
         : thumbEvicted
           ? { evicted: "thumbnail" as const }
           : {}),
+      ...(this.isStillCopying(id, filePath, info) ? { stillCopying: true as const } : {}),
     };
   }
 
@@ -2094,6 +2148,7 @@ export class LibraryVault {
    * extension) or left behind.
    */
   async writeGif(id: string, bytes: Uint8Array): Promise<NewMedia> {
+    this.noteOwnFile(id);
     await mkdir(this.directory, { recursive: true });
     const target = join(this.directory, `${id}${GIF_EXTS[0]}`);
     return { path: target, file: await this.placeNewFile(target, bytes) };
@@ -2170,6 +2225,7 @@ export class LibraryVault {
     png: Buffer,
     options: { replace?: boolean } = {},
   ): Promise<NewMedia | void> {
+    this.noteOwnFile(id);
     await mkdir(this.directory, { recursive: true });
     const target = join(this.directory, `${id}.png`);
     if (options.replace) return atomicWriteFile(target, png, "part", this.stagingDir ?? undefined);
