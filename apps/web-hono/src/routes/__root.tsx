@@ -174,11 +174,11 @@ function RootDocument() {
     select: (s) => s.matches.some((m) => m.staticData.shell === "auth"),
   });
 
-  // Both the <html> class and the pre-stylesheet background hang off this.
+  // The pre-stylesheet background hangs off this.
   const isLandingLight = (isMarketing || isAuthShell) && context.landingTheme === "light";
 
-  // The signed-in dashboard draws with the landing's palette and theme cookie too. It keeps the
-  // app's `dark` class, but its first paint must follow the cookie.
+  // The signed-in dashboard draws with the landing's palette and theme cookie too, so its first
+  // paint follows the cookie as well.
   const isDashboard = useRouterState({
     select: (s) => s.matches.some((m) => m.routeId === "/_authenticated/dashboard"),
   });
@@ -194,13 +194,7 @@ function RootDocument() {
   };
 
   return (
-    <html
-      lang={locale}
-      // `dark` is the APP's Tailwind theme and stays on for every app route.
-      // Only the landing has a light choice, and only the landing may drop it.
-      className={isLandingLight ? undefined : "dark"}
-      suppressHydrationWarning
-    >
+    <html lang={locale} suppressHydrationWarning>
       <head>
         <style dangerouslySetInnerHTML={{ __html: criticalStyles(lightFirstPaint) }} />
         <HeadContent />

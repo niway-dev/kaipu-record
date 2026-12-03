@@ -62,7 +62,7 @@ function subscribe(notify: () => void) {
 /**
  * Landing-scoped theme: dark default, "light" persisted under kaipu-theme.
  * The landing route applies it as data-theme on its own wrapper — never on
- * <html> — so app/auth routes (shadcn, .dark class) can't be affected.
+ * <html> — so app/auth routes can't be affected.
  */
 export function useLandingTheme(): Theme {
   return useSyncExternalStore(subscribe, readTheme, () => "dark" as Theme);
