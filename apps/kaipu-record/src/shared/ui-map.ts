@@ -771,6 +771,7 @@ export const UI_MAP = {
     areas: {
       page: { states: ["list"] },
       list: { states: ["one", "several", "notConnected"] },
+      connections: { states: ["off", "on", "unavailable"] },
     },
   },
   settingsApp: {

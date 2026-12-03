@@ -27,6 +27,16 @@ export type WorkspaceUnavailableReason =
  */
 export type SyncProvider = "google-drive" | "onedrive" | "icloud" | "cloud-provider";
 
+/** Per-Mac metadata, stored outside workspaces entries for downgrade compatibility. */
+export interface WorkspaceConnection {
+  provider: SyncProvider;
+  account: string;
+  mountKind?: "file-provider" | "legacy" | "icloud";
+  folder: string;
+  labelProvider: SyncProvider;
+  cloudFolderFeatures: boolean;
+}
+
 /** What locks the switcher (and the "Move to" menus). */
 export type WorkspaceBusy = "recording" | "exporting" | "moving";
 
@@ -66,6 +76,7 @@ export interface WorkspaceView {
   device: string | null;
   /** The provider whose synced folder holds this workspace, or null for a plain folder. */
   sync: SyncProvider | null;
+  connection?: WorkspaceConnection;
 }
 
 /** `workspaces:list` (and the `workspaces:changed` broadcast). */
@@ -127,6 +138,7 @@ export interface WorkspaceEditRequest {
   id: string;
   name?: string;
   color?: TagColor;
+  cloudFolderFeatures?: boolean;
 }
 
 export type WorkspaceEditRefusal =
