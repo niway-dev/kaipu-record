@@ -11,11 +11,18 @@ import {
   notifyAmbiguousIdentity,
   notifyRenameOutcome,
 } from "@renderer/features/library/rename-outcome";
+import { useSyncedLibrary } from "@renderer/features/workspaces/synced-library";
 import { useOrphanHeal } from "./use-orphan-heal";
 import { useWebcamThumbnail } from "./use-webcam-thumbnail";
 
 /** The fewest ms between two re-lists started by the window regaining focus (see `anyEvicted`). */
 export const FOCUS_RELIST_MIN_INTERVAL_MS = 10_000;
+/** A synced workspace is re-listed this often while its Library is open (AC1). */
+export const LIBRARY_POLL_INTERVAL_MS = 15_000;
+/** A poll still running after this long is abandoned and the next tick may start a fresh one (AC4). */
+export const LIBRARY_POLL_ABANDON_MS = 60_000;
+/** A poll running this long shows "Checking the folder…": the provider is slow to answer. */
+export const LIBRARY_POLL_NOTICE_MS = 5_000;
 
 export interface LocalLibrary {
   videos: LibraryVideo[];
@@ -264,10 +271,12 @@ export function useLocalLibrary(): LocalLibrary {
   // Each re-list lists the provider's folder in main, which can hang for minutes on a stalled
   // provider, so a focus does not start one while another is running or within
   // `FOCUS_RELIST_MIN_INTERVAL_MS` of the last, and a focus re-list that fails stays quiet.
+  const syncedLibrary = useSyncedLibrary();
   const anyEvicted = useMemo(() => videos.some((v) => v.evicted !== undefined), [videos]);
   const lastFocusRelist = useRef(0);
   useEffect(() => {
-    if (!anyEvicted) return;
+    // A shared library polls instead (below), and focus starts one of those.
+    if (!anyEvicted || syncedLibrary) return;
     const onFocus = (): void => {
       const now = Date.now();
       if (inFlight.current > 0) return;
@@ -277,7 +286,45 @@ export function useLocalLibrary(): LocalLibrary {
     };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [anyEvicted, runRefresh]);
+  }, [anyEvicted, syncedLibrary, runRefresh]);
+
+  // A shared library (AC1, AC4, AC7): other Macs add files and nothing in main watches the
+  // folder, so while the Library is open it re-lists every `LIBRARY_POLL_INTERVAL_MS` and on
+  // focus. Polls never overlap: a tick or focus while one runs does nothing, unless that poll
+  // has run past `LIBRARY_POLL_ABANDON_MS`, which abandons it (its late result is dropped by
+  // the request order in `runRefresh`) so a stalled provider cannot stop polling for good.
+  // A poll lists metadata only; the list path never reads the file data of cloud-only files.
+  const [isCheckingFolder, setCheckingFolder] = useState(false);
+  useEffect(() => {
+    if (!syncedLibrary) return;
+    let token = 0;
+    let startedAt: number | null = null;
+    let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+    const poll = (): void => {
+      if (startedAt !== null && Date.now() - startedAt < LIBRARY_POLL_ABANDON_MS) return;
+      const mine = ++token;
+      startedAt = Date.now();
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => {
+        if (token === mine) setCheckingFolder(true);
+      }, LIBRARY_POLL_NOTICE_MS);
+      void runRefresh(true).finally(() => {
+        if (token !== mine) return;
+        startedAt = null;
+        clearTimeout(noticeTimer);
+        setCheckingFolder(false);
+      });
+    };
+    const timer = setInterval(poll, LIBRARY_POLL_INTERVAL_MS);
+    window.addEventListener("focus", poll);
+    return () => {
+      token += 1;
+      clearInterval(timer);
+      clearTimeout(noticeTimer);
+      window.removeEventListener("focus", poll);
+      setCheckingFolder(false);
+    };
+  }, [syncedLibrary, runRefresh]);
 
   return {
     videos,
@@ -285,6 +332,7 @@ export function useLocalLibrary(): LocalLibrary {
     isRefreshing,
     hasError,
     catalogVerifiedAt,
+    isCheckingFolder,
     refresh,
     refreshCloud,
     sync,

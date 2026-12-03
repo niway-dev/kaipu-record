@@ -13,6 +13,7 @@ import { useFlag } from "@renderer/features/analytics/use-flag";
 import { useOnboarding } from "@renderer/features/onboarding";
 import { usePermissions, useAccessibility } from "@renderer/features/permissions";
 import { useWorkspaces } from "@renderer/features/workspaces/workspaces-context";
+import { isSyncedLibrary } from "@renderer/features/workspaces/synced-library";
 import { WorkspaceTile } from "@renderer/features/workspaces/workspace-switcher";
 import type { WorkspaceView } from "@shared/types/workspaces";
 import {
@@ -308,7 +309,7 @@ export function WorkspacesSettingsPage(): React.JSX.Element {
                     workspace.path,
                     status,
                     // Behind `synced-workspaces` (decision 13): the provider is named, never configured.
-                    providerNamed && workspace.connection?.cloudFolderFeatures && workspace.sync
+                    isSyncedLibrary(workspace, providerNamed)
                       ? workspace.connection?.labelProvider === "cloud-provider"
                         ? tCloud("syncedFolder")
                         : tCloud("syncedBy", {
