@@ -1,0 +1,75 @@
+import { isAbsolute, join, relative, resolve } from "node:path";
+import type { DirectoryVerdict } from "@shared/types/workspaces";
+import type { WireConnection } from "../cloud/workspace-directory-client";
+
+/** What the machine says about itself; injectable so each row is testable on any host. */
+export interface ReachabilityEnv {
+  home: string;
+  platform: NodeJS.Platform;
+  /** Metadata only: never lists a directory or reads a file. */
+  exists(path: string): Promise<boolean>;
+}
+
+export interface Reachability {
+  verdict: DirectoryVerdict;
+  /** Only for `open`: the folder inside the provider's root. */
+  path?: string;
+  platform?: "linux" | "windows" | "other";
+}
+
+/** The roots Google Drive for desktop mounts under an account folder. */
+const GOOGLE_DRIVE_ROOTS: readonly string[] = ["My Drive", "Shared drives"];
+/** Email-like: the provider names its folder after the signed-in account. */
+const ACCOUNT_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+
+function validAccount(account: string): boolean {
+  return ACCOUNT_PATTERN.test(account) && !account.includes("..");
+}
+
+function validFolder(folder: string): boolean {
+  return (
+    !/[\0\\]/.test(folder) &&
+    !/^[/~]/.test(folder) &&
+    !/^[A-Za-z]:/.test(folder) &&
+    !folder.split("/").includes("..")
+  );
+}
+
+function platformName(platform: NodeJS.Platform): "linux" | "windows" | "other" {
+  return platform === "linux" ? "linux" : platform === "win32" ? "windows" : "other";
+}
+
+/**
+ * Whether this machine can open a directory entry, from the entry alone and without reading
+ * media (ADR 0072, decision 4). The entry comes from the network, so `account`, `root` and
+ * `folder` are validated before any of them becomes a path, and the resolved path must stay
+ * inside the provider's root.
+ */
+export async function reachabilityOf(
+  connection: WireConnection,
+  env: ReachabilityEnv,
+): Promise<Reachability> {
+  if (connection.kind === "local" || connection.provider !== "google-drive") {
+    return { verdict: "choose-copy" };
+  }
+  const { account, root, folder } = connection;
+  if (!validAccount(account) || !GOOGLE_DRIVE_ROOTS.includes(root) || !validFolder(folder)) {
+    return { verdict: "invalid" };
+  }
+  if (env.platform !== "darwin") {
+    return {
+      verdict: "unsupported-platform",
+      platform: platformName(env.platform),
+    };
+  }
+  const accountRoot = join(env.home, "Library", "CloudStorage", `GoogleDrive-${account}`);
+  const providerRoot = join(accountRoot, root);
+  const path = resolve(providerRoot, folder);
+  const inside = relative(providerRoot, path);
+  if (inside === ".." || inside.startsWith("../") || isAbsolute(inside)) {
+    return { verdict: "invalid" };
+  }
+  if (!(await env.exists(accountRoot))) return { verdict: "install-drive" };
+  if (!(await env.exists(path))) return { verdict: "waiting-sync" };
+  return { verdict: "open", path };
+}

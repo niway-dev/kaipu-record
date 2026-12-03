@@ -88,6 +88,8 @@
     "importVideoFileType": "Videos",
     "cancelExportAndQuit": "Cancel export and quit",
     "addWorkspace": "Add a workspace: choose a folder",
+    "openCopyWorkspace": "Open a copy of this workspace: choose its folder",
+    "openCopyWorkspaceButton": "Open workspace",
     "addWorkspaceButton": "Add workspace",
     "workspaceUnreadableDetail": "This folder has a Kaipu workspace file that can't be read. Kaipu won't overwrite it.",
     "relocateWorkspace": "Change folder for {name}: choose where it is now",

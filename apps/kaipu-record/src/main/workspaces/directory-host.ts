@@ -1,6 +1,9 @@
+import { homedir } from "node:os";
 import { ipcMain } from "electron";
 import { IPC_CHANNELS } from "@shared/types";
 import type { DirectoryChangeResult } from "@shared/types/workspaces";
+import { DirectoryOpener, type DirectoryOpenerDeps } from "./directory-open";
+import { isDirectory } from "./identity";
 import type { AuthHandle } from "../infrastructure/auth-store";
 import {
   deleteDirectoryEntry,
@@ -25,10 +28,14 @@ export interface DirectoryHostDeps {
   workspaces: DirectoryWorkspaces;
   /** Re-list the registry in every window: a switch's cached `published` flag changed. */
   broadcastState(): Promise<void>;
+  /** What "Open one of my workspaces…" needs from the registry, the switch and the dialogs. */
+  opening: Pick<DirectoryOpenerDeps, "readIdentity" | "register" | "switchTo" | "pickFolder"> &
+    Partial<Pick<DirectoryOpenerDeps, "home" | "platform" | "exists">>;
 }
 
 export interface DirectoryHost {
   sync: DirectorySync;
+  opener: DirectoryOpener;
   /** The renderer resolved the release flag (PostHog lives there); main sends nothing before this. */
   setFlag(on: boolean): void;
 }
@@ -118,11 +125,32 @@ export async function registerWorkspaceDirectory(deps: DirectoryHostDeps): Promi
       return toResult(await sync.unpublish(id));
     },
   );
+  const opener = new DirectoryOpener({
+    account: deps.auth.getCurrentAccount,
+    flagOn: () => flag,
+    api: directoryApi(deps.serverUrl),
+    home: homedir(),
+    platform: process.platform,
+    exists: isDirectory,
+    isRegistered: (id) => deps.workspaces.get(id) !== undefined,
+    readOnly: () => deps.workspaces.readOnly,
+    ...deps.opening,
+  });
+  ipcMain.handle(IPC_CHANNELS.directoryListForOpening, () => opener.listForOpening());
+  ipcMain.handle(IPC_CHANNELS.directoryOpen, async (_event, id: unknown) => {
+    if (typeof id !== "string") return { ok: false, reason: "unknown" };
+    const result = await opener.openFromDirectory(id);
+    if (result.ok) await deps.broadcastState();
+    return result;
+  });
+  ipcMain.handle(IPC_CHANNELS.directoryRemoveFromAccount, (_event, id: unknown) =>
+    typeof id === "string" ? opener.removeFromAccount(id) : { ok: false, reason: "failed" },
+  );
   ipcMain.handle(IPC_CHANNELS.directoryGetLabel, () => installation.label());
   ipcMain.handle(IPC_CHANNELS.directorySetLabel, async (_event, label: unknown) => {
     await installation.setLabel(typeof label === "string" ? label : "");
     // The new label reaches the account with the next refresh or opening; nothing is sent here.
     return installation.label();
   });
-  return { sync, setFlag };
+  return { sync, opener, setFlag };
 }

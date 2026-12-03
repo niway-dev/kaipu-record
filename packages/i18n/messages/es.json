@@ -88,6 +88,8 @@
     "importVideoFileType": "Videos",
     "cancelExportAndQuit": "Cancelar exportación y salir",
     "addWorkspace": "Agregar un espacio de trabajo: elige una carpeta",
+    "openCopyWorkspace": "Abrir una copia de este espacio de trabajo: elige su carpeta",
+    "openCopyWorkspaceButton": "Abrir espacio de trabajo",
     "addWorkspaceButton": "Agregar espacio de trabajo",
     "workspaceUnreadableDetail": "Esta carpeta tiene un archivo de espacio de trabajo de Kaipu que no se puede leer. Kaipu no lo va a sobrescribir.",
     "relocateWorkspace": "Cambiar carpeta de {name}: elige dónde está ahora",
