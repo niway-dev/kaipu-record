@@ -86,7 +86,7 @@ describe("workspace directory host", () => {
     const t = await setup();
     await t.call("workspace-directory:set-flag", true);
     // Turning the flag on starts one reconcile; this waits for it behind the same queue.
-    await vi.waitFor(() => expect(sent().some((c) => c.startsWith("GET"))).toBe(true));
+    await vi.waitFor(() => expect(sent().some((c) => c.startsWith("PATCH"))).toBe(true));
     const writes = sent().filter((call) => !call.startsWith("GET"));
     expect(writes).toEqual(["PATCH http://srv/api/v1/workspace-directory/w-2"]);
   });

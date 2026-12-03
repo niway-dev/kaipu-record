@@ -375,6 +375,40 @@ describe("the cached flag belongs to the account that published", () => {
   });
 });
 
+describe("reconcile rebuilds the cache from the account's own entries", () => {
+  it("restores a cache another account overwrote, without any PUT", async () => {
+    const s = setup({ remote: [{ workspaceId: "w-1" } as unknown as WireDirectoryEntry] });
+    s.rows.get("w-1")!.published = true;
+    s.rows.get("w-1")!.publishedBy = "u2";
+    await s.sync.reconcile();
+    expect(s.rows.get("w-1")).toMatchObject({ published: true, publishedBy: "u1" });
+    expect(s.api.put).not.toHaveBeenCalled();
+    expect(s.calls.some((c) => c.op === "patch" && c.id === "w-1")).toBe(true);
+    await s.sync.refresh("w-1");
+    expect(s.calls.filter((c) => c.op === "patch" && c.id === "w-1")).toHaveLength(2);
+  });
+
+  it("treats a workspace missing from the list as not published for this account", async () => {
+    const s = setup({ remote: [] });
+    s.rows.get("w-2")!.published = true;
+    s.rows.get("w-2")!.publishedBy = "u1";
+    await s.sync.reconcile();
+    expect(s.rows.get("w-2")?.published).toBeUndefined();
+    expect(s.calls.some((c) => c.op === "patch")).toBe(false);
+  });
+
+  it("keeps the cache when the list cannot be read", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const s = setup();
+    s.rows.get("w-2")!.published = true;
+    s.rows.get("w-2")!.publishedBy = "u1";
+    (s.api.list as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("down"));
+    await s.sync.reconcile();
+    expect(s.rows.get("w-2")?.published).toBe(true);
+    error.mockRestore();
+  });
+});
+
 describe("a workspace removed from this machine's list", () => {
   it("removes this installation's seen-on line and keeps the entry", async () => {
     await t.sync.workspaceRemoved("w-1", true);
