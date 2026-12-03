@@ -207,7 +207,7 @@ describe("Open one of your workspaces dialog", () => {
     ).toBeTruthy();
     expect(d.getByText("Waiting for Google Drive to sync this folder")).toBeTruthy();
     expect(d.getByText("Not available on Linux yet")).toBeTruthy();
-    expect(d.getByText("Only on A, B")).toBeTruthy();
+    expect(d.getByText("Pick where this workspace's folder is on this machine")).toBeTruthy();
     expect(d.getByText("Not seen on any machine yet")).toBeTruthy();
     expect(d.getAllByRole("button", { name: /^Choose a copy of / })).toHaveLength(2);
     expect(d.getByText("This entry cannot be opened")).toBeTruthy();

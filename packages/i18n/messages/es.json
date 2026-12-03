@@ -3809,7 +3809,7 @@
     "unsupportedLinux": "Aún no disponible en Linux",
     "unsupportedWindows": "Aún no disponible en Windows",
     "unsupportedOther": "Aún no disponible en este sistema",
-    "onlyOn": "Solo en {machines}",
+    "pickFolder": "Elige dónde está la carpeta de este espacio de trabajo en este equipo",
     "notSeenAnywhere": "Aún no se ha visto en ningún equipo",
     "chooseCopy": "Elegir una copia…",
     "invalidEntry": "Esta entrada no se puede abrir",
