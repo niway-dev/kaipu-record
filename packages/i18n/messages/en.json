@@ -3662,6 +3662,8 @@
     "closeRefused": "The editor stayed open, so nothing moved.",
     "costSynced": "Synced folder · copies",
     "notMovableEvicted": "Not downloaded: download it in Finder first",
+    "notMovableStillCopying": "Still copying: wait until it has arrived to move it",
+    "reason_still-copying": "it is still being copied by your cloud folder: wait for it to arrive",
     "reason_evicted": "it is not downloaded: download it in Finder first"
   },
   "settingsScope": {

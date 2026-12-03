@@ -3662,6 +3662,8 @@
     "closeRefused": "El editor siguió abierto, así que no se movió nada.",
     "costSynced": "Carpeta sincronizada · copia",
     "notMovableEvicted": "Sin descargar: descárgalo primero en Finder",
+    "notMovableStillCopying": "Copiándose: espera a que llegue para moverlo",
+    "reason_still-copying": "tu carpeta en la nube todavía lo está copiando: espera a que llegue",
     "reason_evicted": "no está descargado: descárgalo primero en Finder"
   },
   "settingsScope": {

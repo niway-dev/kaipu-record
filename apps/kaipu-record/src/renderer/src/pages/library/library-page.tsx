@@ -169,9 +169,11 @@ export function LibraryPage(): React.JSX.Element {
           ? tMove("notMovableCloud")
           : blocked === "record"
             ? tMove("notMovableRecord")
-            : blocked === "evicted"
-              ? tMove("notMovableEvicted")
-              : null,
+            : blocked === "still-copying"
+              ? tMove("notMovableStillCopying")
+              : blocked === "evicted"
+                ? tMove("notMovableEvicted")
+                : null,
       label: tMove("selectItem", { title: video.title || t("untitled") }),
       onToggle: (range) => selection.toggle(video.assetId, range),
     };
