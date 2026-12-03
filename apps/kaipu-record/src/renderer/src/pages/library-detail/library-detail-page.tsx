@@ -784,12 +784,12 @@ export function LibraryDetailPage(): React.JSX.Element {
                 <CloudDownload size={32} strokeWidth={1.5} aria-hidden />
                 <h2 className={styles.notDownloadedTitle}>{t("evictedLabel")}</h2>
                 <p className={styles.notDownloadedHint}>{t("evictedHint")}</p>
-                {video.id !== null && <EvictedDownload id={video.id} />}
+                {video.id !== null && <EvictedDownload key={video.id} id={video.id} />}
               </div>
             ) : isScreenshot ? (
               <ScreenshotViewer
                 key={video.assetId}
-                src={video.thumbnailUrl}
+                src={video.stillCopying ? null : video.thumbnailUrl}
                 onCopy={localId ? copyScreenshot : undefined}
                 onEdit={localId ? editScreenshot : undefined}
                 onNaturalSize={(width, height) =>

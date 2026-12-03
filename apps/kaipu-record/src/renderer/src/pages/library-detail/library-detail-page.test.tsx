@@ -537,6 +537,56 @@ describe("LibraryDetailPage", () => {
     expect(screen.queryByText(/video unavailable/i)).toBeNull();
   });
 
+  it("does not load the preview of a screenshot that is still being copied", async () => {
+    const shot = (copying: boolean): LibraryItem => ({
+      ...exportedOnlyItem,
+      kind: "screenshot",
+      local: {
+        ...exportedOnlyItem.local!,
+        kind: "screenshot",
+        thumbnailUrl: "kaipu-media://screenshot/local-b",
+        ...(copying ? { stillCopying: true } : {}),
+      },
+    });
+    for (const [copying, hasImage] of [
+      [true, false],
+      [false, true],
+    ] as const) {
+      window.electronAPI.listLibraryItems = vi.fn(async () => ({
+        items: [shot(copying)],
+        vaultError: null,
+        catalogVerifiedAt: null,
+      }));
+      renderDetail("asset-b");
+      await waitForLoaded();
+      expect(document.querySelector("img[src='kaipu-media://screenshot/local-b']") !== null).toBe(
+        hasImage,
+      );
+      cleanup();
+    }
+  });
+
+  it("starts the download state afresh when the pager moves to another offloaded item", async () => {
+    const evicted = (assetId: string, id: string): LibraryItem => ({
+      ...exportedOnlyItem,
+      assetId,
+      local: { ...exportedOnlyItem.local!, id, assetId, evicted: "media" as const },
+    });
+    window.electronAPI.listLibraryItems = vi.fn(async () => ({
+      items: [evicted("asset-b", "local-b"), evicted("asset-d", "local-d")],
+      vaultError: null,
+      catalogVerifiedAt: null,
+    }));
+    const router = renderDetail("asset-b");
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    await act(async () => {
+      await router.navigate("/library/asset-d");
+    });
+    expect(screen.getByRole("button", { name: "Download" })).toBeTruthy();
+  });
+
   it("offers no local action on a file still copying or with no record yet", async () => {
     for (const marker of ["stillCopying", "notInLibrary"] as const) {
       window.electronAPI.listLibraryItems = vi.fn(async () => ({
