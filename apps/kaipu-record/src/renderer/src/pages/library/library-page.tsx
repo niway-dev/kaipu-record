@@ -589,7 +589,13 @@ export function LibraryPage(): React.JSX.Element {
           video={tagging}
           tags={tagApi.tags}
           initialTab={tagDrawer.tab}
-          onAssign={(next) => (tagging?.id ? setTags(tagging.id, next) : undefined)}
+          onAssign={(next) =>
+            // The same eligibility as the card's Tags button: a re-list can mark the item
+            // while the drawer is open.
+            tagging?.id && !tagging.notInLibrary && !tagging.stillCopying
+              ? setTags(tagging.id, next)
+              : undefined
+          }
           onCreate={tagApi.create}
           onRename={tagApi.rename}
           onRecolor={tagApi.recolor}
