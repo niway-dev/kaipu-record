@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -94,5 +94,12 @@ describe("InstallationStore", () => {
     const store = await InstallationStore.open(file, mac(null));
     expect(store.id).toBeTruthy();
     expect(JSON.parse(await readFile(file, "utf-8")).id).toBe(store.id);
+  });
+
+  it("does not write over a file it cannot read: it throws instead of minting an id", async () => {
+    // A directory where the file should be reads as EISDIR, not ENOENT.
+    await mkdir(file);
+    await expect(InstallationStore.open(file, mac(null))).rejects.toMatchObject({ code: "EISDIR" });
+    expect((await stat(file)).isDirectory()).toBe(true);
   });
 });

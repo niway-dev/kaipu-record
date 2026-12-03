@@ -1220,7 +1220,12 @@ app.whenReady().then(async () => {
     },
     broadcastLibraryChanged,
   });
-  await startWorkspaceDirectory({ auth, serverUrl: authServerUrl.replace(/\/$/, "") });
+  // The directory must never block startup: if it cannot start, the feature is off this session.
+  try {
+    await startWorkspaceDirectory({ auth, serverUrl: authServerUrl.replace(/\/$/, "") });
+  } catch (error) {
+    console.error("[directory] could not start; it stays off this session", error);
+  }
 
   // "Your video is ready" (the main window asks for it after a take, `recording-ready:show`):
   // an action closes it, then shows the main window and lets its renderer navigate.

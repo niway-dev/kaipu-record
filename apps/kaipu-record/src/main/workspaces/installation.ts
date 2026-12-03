@@ -73,14 +73,23 @@ export class InstallationStore {
   static async open(file: string, source: InstallationSource): Promise<InstallationStore> {
     let id: string | null = null;
     let custom: string | null = null;
+    let raw: string | null = null;
     try {
-      const parsed = JSON.parse(await readFile(file, "utf-8")) as Record<string, unknown>;
+      raw = await readFile(file, "utf-8");
+    } catch (error) {
+      // Only a missing file mints an id. A file that exists but cannot be read (permissions,
+      // I/O) holds an id this machine already published under: throw, never write over it.
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    try {
+      const parsed = JSON.parse(raw ?? "null") as Record<string, unknown> | null;
+      if (parsed === null) throw new Error("no installation file");
       if (typeof parsed["id"] === "string" && ID_FORMAT.test(parsed["id"])) id = parsed["id"];
       if (typeof parsed["label"] === "string" && cleanLabel(parsed["label"])) {
         custom = cleanLabel(parsed["label"]);
       }
     } catch {
-      // Missing or unreadable: a new installation id is created below.
+      // Missing or invalid content: a new installation id is created below.
     }
     const store = new InstallationStore(file, source, id ?? randomUUID(), custom);
     if (id === null) await store.write();
@@ -98,7 +107,7 @@ export class InstallationStore {
   }
 
   private async write(): Promise<void> {
-    const temp = `${this.file}.${process.pid}.tmp`;
+    const temp = `${this.file}.${randomUUID()}.tmp`;
     await writeFile(
       temp,
       JSON.stringify({

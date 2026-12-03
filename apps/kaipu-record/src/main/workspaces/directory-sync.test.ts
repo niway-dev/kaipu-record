@@ -25,10 +25,11 @@ function setup(
     flag?: boolean;
     remote?: WireDirectoryEntry[];
     patch?: (id: string) => "ok" | "gone";
+    readOnly?: boolean;
   } = {},
 ) {
   const calls: Call[] = [];
-  const state = { signedIn: opts.signedIn ?? true, flag: opts.flag ?? true };
+  const state = { signedIn: opts.signedIn ?? true, flag: opts.flag ?? true, userId: "u1" };
   const rows = new Map<
     string,
     {
@@ -37,6 +38,7 @@ function setup(
       color: string;
       initials?: string;
       published?: true;
+      publishedBy?: string;
     }
   >([
     ["w-1", { id: "w-1", name: "Work", color: "blue", initials: "WK" }],
@@ -44,14 +46,20 @@ function setup(
   ]);
   const connections = new Map<string, WorkspaceConnection>([["w-1", DRIVE]]);
   const workspaces: DirectoryWorkspaces = {
+    readOnly: opts.readOnly ?? false,
     entries: () => [...rows.values()],
     get: (id) => rows.get(id),
     connection: (id) => connections.get(id),
-    setPublished: async (id, published) => {
+    setPublished: async (id, published, userId) => {
       const row = rows.get(id);
       if (!row) return false;
-      if (published) row.published = true;
-      else delete row.published;
+      if (published) {
+        row.published = true;
+        row.publishedBy = userId;
+      } else {
+        delete row.published;
+        delete row.publishedBy;
+      }
       return true;
     },
   };
@@ -75,7 +83,7 @@ function setup(
     }),
   };
   const sync = new DirectorySync({
-    account: () => (state.signedIn ? { userId: "u1", token: "tok" } : null),
+    account: () => (state.signedIn ? { userId: state.userId, token: "tok" } : null),
     flagOn: () => state.flag,
     installation: { id: "inst-1", label: () => "MacBook Pro · macOS" },
     workspaces,
@@ -109,6 +117,7 @@ describe("publish and unpublish (the switch)", () => {
       seenOn: { installationId: "inst-1", label: "MacBook Pro · macOS" },
     });
     expect(t.rows.get("w-1")?.published).toBe(true);
+    expect(t.rows.get("w-1")?.publishedBy).toBe("u1");
   });
 
   it("DELETEs the entry and clears the flag", async () => {
@@ -130,6 +139,29 @@ describe("publish and unpublish (the switch)", () => {
     (t.api.put as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("offline"));
     await expect(t.sync.publish("w-1")).resolves.toBe("failed");
     expect(t.rows.get("w-1")?.published).toBeUndefined();
+  });
+
+  it("a failed cache write after a successful PUT still reports ok and does not throw", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const broken = setup();
+    vi.spyOn(broken.sync["deps"].workspaces, "setPublished").mockRejectedValue(new Error("disk"));
+    await expect(broken.sync.publish("w-1")).resolves.toBe("ok");
+    await expect(broken.sync.unpublish("w-1")).resolves.toBe("ok");
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it("a queued call reads the account when it runs, not when it was queued", async () => {
+    let release: () => void = () => undefined;
+    const first = new Promise<void>((resolve) => (release = resolve));
+    (t.api.put as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => first);
+    const one = t.sync.publish("w-1");
+    const two = t.sync.publish("w-2");
+    t.state.signedIn = false;
+    release();
+    await one;
+    await expect(two).resolves.toBe("signed-out");
+    expect(t.rows.get("w-2")?.published).toBeUndefined();
   });
 
   it("an unknown workspace sends nothing", async () => {
@@ -263,6 +295,42 @@ describe("reconcile at sign-in", () => {
     ]);
     // The entry itself stays.
     expect(r.calls.some((c) => c.op === "delete")).toBe(false);
+  });
+
+  it("removes no seen-on line while the registry is a read-only fallback", async () => {
+    const r = setup({
+      readOnly: true,
+      remote: [
+        {
+          workspaceId: "w-gone",
+          name: "w-gone",
+          color: "blue",
+          initials: "X",
+          connection: { kind: "local" },
+          seenOn: [{ installationId: "inst-1", label: "x", lastSeenAt: "2026-12-01T00:00:00Z" }],
+          publishedAt: "2026-12-01T00:00:00Z",
+          updatedAt: "2026-12-01T00:00:00Z",
+        },
+      ],
+    });
+    await r.sync.reconcile();
+    expect(r.calls.some((c) => c.op === "seen-on")).toBe(false);
+  });
+});
+
+describe("the cached flag belongs to the account that published", () => {
+  it("another account's refresh, reconcile and 404 leave the first account's flags alone", async () => {
+    const gone = setup({ patch: () => "gone" });
+    await gone.sync.publish("w-1");
+    gone.state.userId = "u2";
+    gone.calls.length = 0;
+    await gone.sync.refresh("w-1");
+    await gone.sync.reconcile();
+    expect(gone.calls.some((c) => c.op === "patch")).toBe(false);
+    expect(gone.rows.get("w-1")).toMatchObject({ published: true, publishedBy: "u1" });
+    gone.state.userId = "u1";
+    await gone.sync.refresh("w-1");
+    expect(gone.rows.get("w-1")?.published).toBeUndefined();
   });
 });
 

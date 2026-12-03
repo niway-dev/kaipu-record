@@ -77,9 +77,7 @@ describe("relocate", () => {
       entry: { id: workId, path: moved, name: "Work", color: "sky" },
     });
     expect(registry.get(workId)?.path).toBe(moved);
-    expect((await registry.availability(workId)).availability).toEqual({
-      state: "available",
-    });
+    expect((await registry.availability(workId)).availability).toEqual({ state: "available" });
     const stored = (await readPrefs())["workspaces"].entries.find((e: any) => e.id === workId);
     expect(stored).toMatchObject({ path: moved, name: "Work", color: "sky" });
   });
@@ -93,9 +91,7 @@ describe("relocate", () => {
     });
 
     expect(await registry.relocate(workId, moved)).toMatchObject({ ok: true });
-    expect((await registry.availability(workId)).availability).toEqual({
-      state: "available",
-    });
+    expect((await registry.availability(workId)).availability).toEqual({ state: "available" });
   });
 
   it("never moves, copies or writes files in the folder it points at", async () => {
@@ -116,9 +112,7 @@ describe("relocate", () => {
     const moved = join(root, "Default moved");
     await move(defaultDir, moved);
 
-    expect(await registry.relocate(activeId, moved)).toMatchObject({
-      ok: true,
-    });
+    expect(await registry.relocate(activeId, moved)).toMatchObject({ ok: true });
 
     expect(registry.active().path).toBe(moved);
     expect((await readPrefs())["vaultDirectory"]).toBe(moved);
@@ -152,10 +146,7 @@ describe("relocate", () => {
     await registry.availability(workId);
 
     expect(registry.get(workId)?.name).toBe("Studio");
-    expect(await readIdentity(moved)).toMatchObject({
-      kind: "ok",
-      identity: { name: "Studio" },
-    });
+    expect(await readIdentity(moved)).toMatchObject({ kind: "ok", identity: { name: "Studio" } });
   });
 });
 
@@ -223,13 +214,8 @@ describe("relocate refusals", () => {
       entry: { id: workId, path: remounted },
     });
     // The probe that follows writes the identity under the registered id.
-    expect((await registry.availability(workId)).availability).toEqual({
-      state: "available",
-    });
-    expect(await readIdentity(remounted)).toMatchObject({
-      kind: "ok",
-      identity: { id: workId },
-    });
+    expect((await registry.availability(workId)).availability).toEqual({ state: "available" });
+    expect(await readIdentity(remounted)).toMatchObject({ kind: "ok", identity: { id: workId } });
   });
 
   it("keeps accepting the moved folder after an offline edit of a workspace that never got an identity", async () => {
@@ -302,10 +288,7 @@ describe("relocate refusals", () => {
     const file = join(root, "a-file.txt");
     await writeFile(file, "x");
 
-    expect(await registry.relocate(workId, file)).toEqual({
-      ok: false,
-      reason: "not-a-folder",
-    });
+    expect(await registry.relocate(workId, file)).toEqual({ ok: false, reason: "not-a-folder" });
     expect(await registry.relocate(workId, join(root, "missing"))).toEqual({
       ok: false,
       reason: "not-a-folder",
@@ -315,10 +298,7 @@ describe("relocate refusals", () => {
   it("refuses an unknown workspace", async () => {
     const { registry } = await withWork();
 
-    expect(await registry.relocate("nope", defaultDir)).toEqual({
-      ok: false,
-      reason: "unknown",
-    });
+    expect(await registry.relocate("nope", defaultDir)).toEqual({ ok: false, reason: "unknown" });
   });
 
   it("refuses when preferences are read-only this session", async () => {
