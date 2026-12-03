@@ -5,7 +5,7 @@ description: A workspace can be connected to a specific folder of a specific Goo
 
 # Synced workspaces — a workspace connects to a folder in a cloud account
 
-- **Status:** proposed (2026-11-22); layer 0 spike done the same day (see "Layer 0 spike, 2026-11-22"), with one decision open for the owner (open question 1). Tracker: [NIW2-912](https://linear.app/niway/issue/NIW2-912/synced-workspaces-a-workspace-connects-to-a-folder-in-a-cloud-account).
+- **Status:** proposed (2026-11-22). **Layers 3 to 7 are replaced** by [Synced workspaces, part 2 — one library shared by several Macs](/specs/2026-12-03-synced-workspaces-shared-library-design/) (2026-12-03); layers 1 and 2 stand as written. Layer 0 spike done the same day (see "Layer 0 spike, 2026-11-22"), Part 2 proposes answering open question 1 with option (a), a plain read with a percentage. Everything here that depends on layers 3 to 7 is deferred or replaced by part 2: the evict step of decision 4, decisions 7, 8, 11, 12 and 14, the account picker of decision 9 (its per-workspace switch, built in layer 2, stays), and the "What changes" and "What shows when" tables. Part 2's own polling layer is unrelated to this spec's layer 3, the account picker. Tracker: [NIW2-912](https://linear.app/niway/issue/NIW2-912/synced-workspaces-a-workspace-connects-to-a-folder-in-a-cloud-account).
 - **ADRs:** [a workspace is the root, and accounts are optional connections](/architecture/decisions/0070-a-workspace-is-the-root-and-accounts-are-optional-connections/) (new) and [Kaipu syncs through the provider's own client, and frees space by evicting, never deleting](/architecture/decisions/0069-kaipu-syncs-through-the-providers-own-client-and-evicts-never-deletes/) (new).
 
 ## Summary (one minute)

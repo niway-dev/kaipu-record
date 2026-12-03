@@ -5,7 +5,7 @@ description: "Proposal: connect a workspace to a specific folder of a specific c
 
 # Synced workspaces
 
-> **Status: 🔵 Proposed** (2026-11-22). Direction agreed with the owner in conversation; the design PR
+> **Status: 🟡 In progress** (proposed 2026-11-22). Layers 1 and 2 are built and in review; layers 3 to 7 are replaced by [part 2](/specs/2026-12-03-synced-workspaces-shared-library-design/) (see the last section). The sections below describe the first plan. Direction agreed with the owner in conversation; the design PR
 > is pending the owner's go. Design:
 > [Synced workspaces](/specs/2026-11-22-synced-workspaces-design/) · ADRs
 > [0070](/architecture/decisions/0070-a-workspace-is-the-root-and-accounts-are-optional-connections/)
@@ -47,3 +47,7 @@ APIs, streaming, Windows.
 Layer 2 implemented, validation and review in progress: per-Mac `workspaceConnections` records survive older registry writers; current paths re-derive account roots on load. Cloud folder features defaults off and gates provider labels together with `synced-workspaces`. Change folder re-detects metadata without moving content; moving outside a synced root disables features. OneDrive and Shared drives keep neutral labels. Provider connection UI and download actions belong to later layers.
 
 A different provider/account/folder starts with features off, including an explicit relocation. Symlink aliases resolve with the bounded metadata-only realpath operation used by safety detection. An xattr-only custom mount whose account root is unknown keeps safety active and shows an unavailable features switch with an explanation; no root is invented.
+
+## Next: one library shared by several Macs
+
+After testing layers 1 and 2, the owner found that a synced workspace looks like a plain folder: files added on another Mac do not appear in Kaipu. They want several Macs to share one library through the same Drive folder, with the smallest version that works. Layers 3 to 7 of the first spec are replaced by [Synced workspaces, part 2](/specs/2026-12-03-synced-workspaces-shared-library-design/) and the [shared-library ADR](/architecture/decisions/0071-a-synced-workspace-is-a-shared-library-found-by-polling/): one layer that re-lists the workspace every few seconds, lists outside photos and videos read-only, and marks cloud-only items without downloading them. It also adds a "Download" action with a percentage. Upload state, a faster download and conflict handling are later improvements.

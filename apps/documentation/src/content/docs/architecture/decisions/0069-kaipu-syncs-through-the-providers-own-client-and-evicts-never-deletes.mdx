@@ -7,12 +7,13 @@ description: Kaipu never calls Google Drive, OneDrive or iCloud web APIs and nev
 
 ## Status
 
-| Field  | Value                                                                                                                                                                     |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status | Proposed, 2026-11-22. Design PR pending the owner's go. [NIW2-912](https://linear.app/niway/issue/NIW2-912).                                                              |
-| Spike  | Layer 0 ran on 2026-11-22 on Google Drive (Stream, one account); results in the spec's "Layer 0 spike, 2026-11-22".                                                       |
-| Spec   | [Synced workspaces — design](/specs/2026-11-22-synced-workspaces-design/)                                                                                                 |
-| Reuses | Decisions 15 and 16 of the [several workspaces spec](/specs/2026-10-29-several-workspaces-design/): synced folders allowed, no provider API. This ADR makes them durable. |
+| Field               | Value                                                                                                                                                                                                                                                                         |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status              | Proposed, 2026-11-22. Design PR pending the owner's go. [NIW2-912](https://linear.app/niway/issue/NIW2-912).                                                                                                                                                                  |
+| Spike               | Layer 0 ran on 2026-11-22 on Google Drive (Stream, one account); results in the spec's "Layer 0 spike, 2026-11-22".                                                                                                                                                           |
+| Spec                | [Synced workspaces — design](/specs/2026-11-22-synced-workspaces-design/)                                                                                                                                                                                                     |
+| Proposed resolution | [ADR 0071](/architecture/decisions/0071-a-synced-workspace-is-a-shared-library-found-by-polling/) proposes settling decision 2's open download trigger as a plain read (2026-12-03), with the faster helper deferred. Decision 2 below stands as written until that ADR's go. |
+| Reuses              | Decisions 15 and 16 of the [several workspaces spec](/specs/2026-10-29-several-workspaces-design/): synced folders allowed, no provider API. This ADR makes them durable.                                                                                                     |
 
 ## Context
 
