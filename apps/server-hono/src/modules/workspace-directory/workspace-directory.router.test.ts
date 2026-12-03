@@ -4,9 +4,10 @@ import { call } from "@orpc/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * The router's real wiring runs (authMiddleware, contract validation, the handlers); the
- * repository is an in-memory twin keyed by (user, workspace), the same key as the table.
- * The SQL itself is covered by the integration suite in infra-db.
+ * The router's real wiring runs (authMiddleware, contract validation, the handlers). Unit tests
+ * have no database, so the repository is an in-memory twin keyed by (user, workspace), the same
+ * key as the table. The twin re-implements the cap and scoping, so the infra-db integration
+ * suite is what covers the SQL.
  */
 const state = vi.hoisted(() => ({
   userId: "user-a",
@@ -176,7 +177,6 @@ describe("workspace directory router", () => {
     await expect(call(r.put, { workspaceId: W, ...body }, { context })).rejects.toMatchObject({
       code: "CONFLICT",
     });
-    // Replacing one of the existing entries still works.
     await call(
       r.put,
       { workspaceId: "00000000-0000-4000-8000-000000000000", ...body, name: "again" },

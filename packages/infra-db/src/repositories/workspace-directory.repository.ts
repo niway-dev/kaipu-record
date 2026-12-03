@@ -57,6 +57,7 @@ export class WorkspaceDirectoryRepository implements IWorkspaceDirectoryReposito
       .from(entries)
       .where(this.scope(userId, workspaceId));
     if (!existing) {
+      // The cap is soft: the count and the insert are separate neon-http calls with no transaction.
       const [counted] = await this.db
         .select({ n: sql<number>`count(*)::int` })
         .from(entries)
