@@ -6,6 +6,9 @@ import type { MoveItemsRequest, WorkspacesState } from "@shared/types/workspaces
 import { WorkspacesProvider } from "@renderer/features/workspaces/workspaces-context";
 import { dismissToast, getToasts } from "@renderer/ui/toast-store";
 import { LibraryPage } from "./library-page";
+import { forgetLibraryViews } from "@renderer/features/library/library-view-memory";
+
+afterEach(() => forgetLibraryViews());
 
 const base: LibraryVideo = {
   id: "a",
@@ -53,7 +56,7 @@ vi.mock("@renderer/features/library/hooks/use-local-library", () => ({
   }),
 }));
 vi.mock("@renderer/features/library/hooks/use-tags", () => ({
-  useTags: () => ({ tags: [], byId: new Map() }),
+  useTags: () => ({ tags: [], byId: new Map(), loaded: true }),
   resolveTags: () => [],
 }));
 vi.mock("@renderer/features/editor/open-in-editor", () => ({

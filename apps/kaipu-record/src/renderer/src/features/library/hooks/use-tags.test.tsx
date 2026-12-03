@@ -81,4 +81,11 @@ describe("useTags", () => {
     await act(async () => notify?.());
     expect(listTags).toHaveBeenCalledTimes(2);
   });
+
+  it("reports loaded only once the first list has come back, even when it fails", async () => {
+    listTags.mockRejectedValueOnce(new Error("vault gone"));
+    const { result } = renderHook(() => useTags());
+    expect(result.current.loaded).toBe(false);
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+  });
 });

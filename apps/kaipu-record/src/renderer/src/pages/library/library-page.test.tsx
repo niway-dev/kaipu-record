@@ -12,6 +12,12 @@ import {
 } from "@renderer/features/video-editor/export/ready-copies";
 import { dismissToast, getToasts } from "@renderer/ui/toast-store";
 import { LibraryPage } from "./library-page";
+import {
+  forgetLibraryViews,
+  rememberLibraryView,
+} from "@renderer/features/library/library-view-memory";
+
+afterEach(() => forgetLibraryViews());
 
 const base: LibraryVideo = {
   id: "x",
@@ -69,10 +75,21 @@ vi.mock("@renderer/features/library/hooks/use-local-library", () => ({
     setTags: vi.fn(),
   }),
 }));
-vi.mock("@renderer/features/library/hooks/use-tags", () => ({
-  useTags: () => ({ tags: [], byId: new Map() }),
-  resolveTags: () => [],
+const tagsLoad = vi.hoisted(() => ({
+  initial: true,
+  finish: null as null | (() => void),
 }));
+vi.mock("@renderer/features/library/hooks/use-tags", async () => {
+  const { useState } = await vi.importActual<typeof import("react")>("react");
+  return {
+    useTags: () => {
+      const [loaded, setLoaded] = useState(tagsLoad.initial);
+      tagsLoad.finish = () => setLoaded(true);
+      return { tags: [], byId: new Map(), loaded };
+    },
+    resolveTags: () => [],
+  };
+});
 vi.mock("@renderer/features/editor/open-in-editor", () => ({
   useOpenInEditor: () => ({ openItem: vi.fn() }),
   canOpenInEditor: () => false,
@@ -91,6 +108,7 @@ function renderLibrary() {
 }
 
 afterEach(() => {
+  tagsLoad.initial = true;
   __resetReadyCopiesForTests();
   for (const toast of getToasts()) dismissToast(toast.id);
 });
@@ -257,5 +275,24 @@ describe("LibraryPage opens an item with its list (NIW2-669)", () => {
     expect(router.state.location.pathname).toBe("/library/asset-master");
     const order = (router.state.location.state as { order: string[] }).order;
     expect([...order].sort()).toEqual(["asset-copy", "asset-gh", "asset-master"]);
+  });
+});
+
+describe("LibraryPage remembered scroll", () => {
+  it("restores the scroll only once the tag list has loaded", () => {
+    rememberLibraryView("", { tags: ["t1"], scrollTop: 400 });
+    tagsLoad.initial = false;
+    const router = createMemoryRouter([{ path: "/library", element: <LibraryPage /> }], {
+      initialEntries: ["/library"],
+    });
+    render(
+      <main data-testid="shell-main">
+        <RouterProvider router={router} />
+      </main>,
+    );
+    const main = screen.getByTestId("shell-main");
+    expect(main.scrollTop).toBe(0);
+    act(() => tagsLoad.finish?.());
+    expect(main.scrollTop).toBe(400);
   });
 });

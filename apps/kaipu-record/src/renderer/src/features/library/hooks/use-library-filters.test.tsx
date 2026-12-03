@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import type { LibraryVideo } from "@renderer/features/library/types";
+import { forgetLibraryViews } from "@renderer/features/library/library-view-memory";
 import { useLibraryFilters } from "./use-library-filters";
 
 const videos: LibraryVideo[] = [
@@ -47,6 +48,8 @@ const videos: LibraryVideo[] = [
 ];
 
 describe("useLibraryFilters", () => {
+  beforeEach(() => forgetLibraryViews());
+
   it("starts unfiltered with newest-first ordering and storage + kind counts", () => {
     const { result } = renderHook(() => useLibraryFilters(videos));
     expect(result.current.hasActiveFilters).toBe(false);
@@ -80,5 +83,38 @@ describe("useLibraryFilters", () => {
     expect(result.current.hasActiveFilters).toBe(false);
     expect(result.current.sortKey).toBe("largest");
     expect(result.current.visibleItems.map((v) => v.id)).toEqual([null, "a"]);
+  });
+
+  it("comes back with the filters, search, sort and layout it had when the page left", () => {
+    const first = renderHook(() => useLibraryFilters(videos, [], "ws-1"));
+    act(() => {
+      first.result.current.setKindFilter("recording");
+      first.result.current.setSearchTerm("alp");
+      first.result.current.setSortKey("largest");
+      first.result.current.setLayout("list");
+    });
+    first.unmount();
+
+    const back = renderHook(() => useLibraryFilters(videos, [], "ws-1"));
+    expect(back.result.current.kindFilter).toBe("recording");
+    expect(back.result.current.searchTerm).toBe("alp");
+    expect(back.result.current.sortKey).toBe("largest");
+    expect(back.result.current.layout).toBe("list");
+    expect(back.result.current.visibleItems.map((v) => v.id)).toEqual(["a"]);
+  });
+
+  it("keeps each workspace's state apart, also when the workspace changes under the page", () => {
+    const { result, rerender } = renderHook(({ scope }) => useLibraryFilters(videos, [], scope), {
+      initialProps: { scope: "ws-1" },
+    });
+    act(() => result.current.setSearchTerm("alp"));
+
+    rerender({ scope: "ws-2" });
+    expect(result.current.searchTerm).toBe("");
+    act(() => result.current.setKindFilter("screenshot"));
+
+    rerender({ scope: "ws-1" });
+    expect(result.current.searchTerm).toBe("alp");
+    expect(result.current.kindFilter).toBe("all");
   });
 });
