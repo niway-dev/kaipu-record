@@ -248,7 +248,9 @@ describe("VideoRow Transcribe button (NIW2-818)", () => {
         onDelete={vi.fn()}
       />,
     );
-    // The row offers no tag, edit or delete action for a file with no record.
-    expect(screen.queryByRole("button", { name: /delete/i })).toBeNull();
+    // The row offers no delete action for a file with no record, but it does open.
+    expect(screen.queryByTitle("Delete")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /My Recording/ }));
+    expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 });

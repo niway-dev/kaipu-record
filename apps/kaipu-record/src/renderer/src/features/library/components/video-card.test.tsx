@@ -50,6 +50,10 @@ describe("VideoCard", () => {
       />,
     );
     expect(screen.getByText("Still copying")).toBeInTheDocument();
+    // Read-only: no delete action while the provider is still delivering the file.
+    expect(screen.queryByTitle("Delete")).toBeNull();
+    rerender(<VideoCard video={video} onNavigate={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.getByTitle("Delete")).toBeInTheDocument();
   });
 
   it("shows the neutral Not downloaded poster for an evicted file, naming no provider", () => {
