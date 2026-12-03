@@ -4,7 +4,9 @@ import { useRef } from "react";
 import {
   forgetLibraryViews,
   recallLibraryView,
+  rememberLibraryView,
 } from "@renderer/features/library/library-view-memory";
+import { useLibraryFilters } from "./use-library-filters";
 import { useRememberedScroll } from "./use-remembered-scroll";
 
 function Page({
@@ -62,10 +64,27 @@ describe("useRememberedScroll", () => {
     scrollTo(first.getByTestId("main"), 640);
     first.unmount();
 
-    // The remembered filters match nothing; the person clears them, and a list appears.
     const back = render(<Page ready={false} view="filtered" />);
     const main = back.getByTestId("main");
     back.rerender(<Page ready view="cleared" />);
     expect(main.scrollTop).toBe(0);
+  });
+
+  it("restores the new workspace's place when the workspace changes under the page", () => {
+    rememberLibraryView("ws-2", { searchTerm: "bravo", scrollTop: 300 });
+    function Library({ scope }: { scope: string }) {
+      const anchor = useRef<HTMLDivElement>(null);
+      const { viewKey } = useLibraryFilters([], [], scope);
+      useRememberedScroll(anchor, scope, true, viewKey);
+      return (
+        <main data-testid="main">
+          <div ref={anchor} />
+        </main>
+      );
+    }
+    const page = render(<Library scope="ws-1" />);
+    const main = page.getByTestId("main");
+    page.rerender(<Library scope="ws-2" />);
+    expect(main.scrollTop).toBe(300);
   });
 });

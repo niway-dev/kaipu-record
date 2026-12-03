@@ -45,8 +45,6 @@ export interface LibraryFilters {
   clearFilters(): void;
   layout: LibraryLayout;
   setLayout(layout: LibraryLayout): void;
-  /** Changes whenever a filter, the search, the sort or the layout changes. Built from
-   *  the raw tag selection, so tags still loading do not change it. */
   viewKey: string;
 }
 

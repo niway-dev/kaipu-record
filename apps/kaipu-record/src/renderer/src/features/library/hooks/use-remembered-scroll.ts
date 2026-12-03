@@ -4,13 +4,8 @@ import {
   rememberLibraryView,
 } from "@renderer/features/library/library-view-memory";
 
-/**
- * Restores the scroll of the shell's `<main>` (found from `anchor`) for `scope` once the
- * list is `ready`, then records every scroll. `view` identifies the filters and layout:
- * if it changes before the list could be shown, the saved place belongs to another list
- * and is dropped. Why nothing is recorded before the restore: see decision 5 in
- * apps/documentation/src/content/docs/specs/2026-12-03-library-remembers-its-view-design.md
- */
+// Why it waits for `ready` and drops the place on a `view` change: decision 5 in
+// apps/documentation/src/content/docs/specs/2026-12-03-library-remembers-its-view-design.md
 export function useRememberedScroll(
   anchor: RefObject<HTMLElement | null>,
   scope: string,
@@ -18,13 +13,15 @@ export function useRememberedScroll(
   view: string,
 ): void {
   const restoredFor = useRef<string | null>(null);
-  const viewAtMount = useRef({ scope, view });
-  if (viewAtMount.current.scope !== scope) viewAtMount.current = { scope, view };
+  // Set in the effect, never in render: a render React discards (the workspace switch
+  // in useLibraryFilters) would otherwise leave the old workspace's view here.
+  const viewAtStart = useRef<{ scope: string; view: string } | null>(null);
 
   useEffect(() => {
     const container = anchor.current?.closest("main");
     if (!container || restoredFor.current === scope) return;
-    if (view !== viewAtMount.current.view) {
+    if (viewAtStart.current?.scope !== scope) viewAtStart.current = { scope, view };
+    if (view !== viewAtStart.current.view) {
       restoredFor.current = scope;
       rememberLibraryView(scope, { scrollTop: container.scrollTop });
       return;
