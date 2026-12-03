@@ -130,10 +130,8 @@ function DirectoryOpenRowView({
         );
         break;
       case "choose-copy":
-        status =
-          row.seenOn.length > 0
-            ? t("onlyOn", { machines: row.seenOn.join(", ") })
-            : t("notSeenAnywhere");
+        // The meta line already names the machines, so this line says what to do instead.
+        status = row.seenOn.length > 0 ? t("pickFolder") : t("notSeenAnywhere");
         actionLabel = t("chooseCopy");
         break;
       default:
