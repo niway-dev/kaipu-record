@@ -118,7 +118,9 @@ export class EvictedDownloads {
     if (run.ended) return;
     if (code !== 0) return this.finish(path, run, { state: "failed" });
     this.deps.invalidate(path);
-    const stillEvicted = await this.deps.isEvicted(path).catch(() => true);
+    // A probe that throws after a clean exit is more likely "done": being wrong costs a re-list,
+    // while "failed" costs the user a Retry on a file that is already local.
+    const stillEvicted = await this.deps.isEvicted(path).catch(() => false);
     this.finish(path, run, { state: stillEvicted ? "failed" : "done" });
   }
 

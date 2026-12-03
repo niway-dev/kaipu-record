@@ -76,6 +76,18 @@ describe("EvictedDownloads", () => {
     expect(t.last()).toEqual({ state: "done" });
   });
 
+  it("is done when the read ends cleanly and the post-check probe throws", async () => {
+    const t = setup({
+      evicted: () => {
+        throw new Error("probe failed");
+      },
+    });
+    t.downloads.start("/v/a.mp4");
+    t.children[0]!.emit("exit", 0, null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.last()).toEqual({ state: "done" });
+  });
+
   it("fails when the read ends but the file is still dataless, or the read errors", async () => {
     const t = setup({ evicted: () => true });
     t.downloads.start("/v/a.mp4");
