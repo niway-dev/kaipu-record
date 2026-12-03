@@ -8,9 +8,11 @@ import styles from "./open-directory-dialog.module.css";
 
 /**
  * The directory's rows for "Open one of my workspaces…". Lists once on mount and again on demand
- * (`refresh`), which the dialog also calls whenever the window regains focus.
+ * (`refresh`), which the dialog also calls whenever the window regains focus. It is keyed by the
+ * signed-in user id (null: nothing to list): credentials can move from one account to another
+ * with no signed-out step, and the previous account's rows must not show under the new one.
  */
-export function useOpenList(enabled: boolean): {
+export function useOpenList(userId: string | null): {
   list: DirectoryOpenList | null;
   refresh: () => Promise<void>;
 } {
@@ -25,6 +27,7 @@ export function useOpenList(enabled: boolean): {
     };
   }, []);
   const refresh = React.useCallback(async (): Promise<void> => {
+    if (userId === null) return;
     const sequence = ++latest.current;
     const apply = (next: DirectoryOpenList): void => {
       if (live.current && sequence === latest.current) setList(next);
@@ -34,14 +37,13 @@ export function useOpenList(enabled: boolean): {
     } catch {
       apply({ ok: false, reason: "failed" });
     }
-  }, []);
+  }, [userId]);
   React.useEffect(() => {
-    if (enabled) void refresh();
-    else {
-      latest.current += 1;
-      setList(null);
-    }
-  }, [enabled, refresh]);
+    // A new id (or none) invalidates any in-flight response for the old one and its cached rows.
+    latest.current += 1;
+    setList(null);
+    if (userId !== null) void refresh();
+  }, [userId, refresh]);
   return { list, refresh };
 }
 
