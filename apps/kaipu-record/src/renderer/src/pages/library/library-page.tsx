@@ -88,7 +88,7 @@ export function LibraryPage(): React.JSX.Element {
     sync,
     remove,
     setTags,
-  } = useLocalLibrary();
+  } = useLocalLibrary({ poll: true });
   const tagApi = useTags();
   const workspaceId = useOptionalWorkspaces()?.active?.id ?? "";
   // Outside videos come in through Export, the door for any video: the Library only lists.
