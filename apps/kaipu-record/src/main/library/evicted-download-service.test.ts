@@ -68,6 +68,15 @@ describe("EvictedDownloadService", () => {
     expect(t.invalidate).toHaveBeenCalledWith("/vault/a.mp4");
   });
 
+  it("status answers a window that opened mid-download with the read's current state", async () => {
+    const t = setup();
+    expect(await t.service.status("a")).toEqual({ state: "idle" });
+    await t.service.start("a");
+    expect(await t.service.status("a")).toEqual({ state: "downloading", percent: 0 });
+    await t.service.cancel("a");
+    expect(await t.service.status("a")).toEqual({ state: "idle" });
+  });
+
   it("cancel kills the read; killAll kills it silently", async () => {
     const t = setup();
     await t.service.start("a");

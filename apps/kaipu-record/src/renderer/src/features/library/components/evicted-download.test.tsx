@@ -43,6 +43,16 @@ describe("EvictedDownload", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it("opened mid-download, asks main for the current state instead of showing Download", async () => {
+    window.electronAPI = {
+      ...window.electronAPI,
+      evictedDownloadStatus: async () => ({ state: "downloading", percent: 55 }),
+    } as typeof real;
+    render(<EvictedDownload id="a" />);
+    expect(await screen.findByText("Downloading 55%")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+  });
+
   it("shares one subscription across every item and drops it with the last one", () => {
     const unsubscribe = vi.fn();
     const subscribe = vi.fn((cb: (event: EvictedDownloadEvent) => void) => {
