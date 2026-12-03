@@ -117,6 +117,8 @@ export interface LocalRecording {
    * listings see the same size. Absent for files this Mac wrote itself.
    */
   stillCopying?: true;
+  /** A root file the vault does not own (uppercase extension, JPG), listed only in a synced workspace. */
+  outside?: true;
 }
 
 /** Where recordings are stored, and whether the user picked a custom folder. */
