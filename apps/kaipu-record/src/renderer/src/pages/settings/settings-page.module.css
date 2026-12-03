@@ -113,3 +113,11 @@
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
 }
+
+/* A full-width helper line under a Row, whose own description is one ellipsized line. */
+.rowNote {
+  margin: 0;
+  padding: 0 var(--space-xs);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
