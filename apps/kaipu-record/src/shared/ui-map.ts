@@ -190,6 +190,12 @@ export const UI_MAP = {
       // recording, behind the `transcription` flag. needsModel is the same button, whose click
       // opens the download dialog; running shows "Transcribing 3/12" with a Cancel; done is the
       // non-clickable "Transcribed" badge.
+      // Download on an evicted item's poster (shared library): ready is the button, downloading
+      // shows the percentage with Cancel, stalled offers Retry after 60 s without progress.
+      evictedDownload: {
+        states: ["ready", "downloading", "stalled"],
+        gatedBy: [{ flag: "synced-workspaces" }],
+      },
       videoCardTranscribe: {
         states: ["needsModel", "ready", "running", "done"],
         gatedBy: [{ flag: "transcription" }],

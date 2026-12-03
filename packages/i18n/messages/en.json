@@ -1097,7 +1097,13 @@
     "notInLibraryLabel": "Not in the library yet",
     "stillCopyingLabel": "Still copying",
     "evictedLabel": "Not downloaded",
-    "evictedHint": "Not downloaded: download it in Finder to open it here."
+    "evictedHint": "Not downloaded: download it in Finder to open it here.",
+    "download": "Download",
+    "downloadProgress": "Downloading {percent}%",
+    "downloadCancel": "Cancel",
+    "downloadRetry": "Retry",
+    "downloadFailed": "Download failed",
+    "downloadStalled": "Download stalled. The cloud folder may be busy uploading."
   },
   "prepare": {
     "pageTitle": "Where is it going?",

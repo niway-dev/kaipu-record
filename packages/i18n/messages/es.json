@@ -1097,7 +1097,13 @@
     "notInLibraryLabel": "Aún no está en la biblioteca",
     "stillCopyingLabel": "Copiándose todavía",
     "evictedLabel": "Sin descargar",
-    "evictedHint": "Sin descargar: descárgalo en Finder para abrirlo aquí."
+    "evictedHint": "Sin descargar: descárgalo en Finder para abrirlo aquí.",
+    "download": "Descargar",
+    "downloadProgress": "Descargando {percent}%",
+    "downloadCancel": "Cancelar",
+    "downloadRetry": "Reintentar",
+    "downloadFailed": "Falló la descarga",
+    "downloadStalled": "La descarga se detuvo. La carpeta en la nube puede estar ocupada subiendo archivos."
   },
   "prepare": {
     "pageTitle": "¿A dónde va?",

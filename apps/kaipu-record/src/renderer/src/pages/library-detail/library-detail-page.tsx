@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { canOpenInEditor, useOpenInEditor } from "@renderer/features/editor/open-in-editor";
 import { useLocalLibrary } from "@renderer/features/library/hooks/use-local-library";
+import { EvictedDownload } from "@renderer/features/library/components/evicted-download";
 import { isReadOnlyItem } from "@renderer/features/library/read-only-item";
 import { useMissingRecordingRecovery } from "@renderer/features/library/hooks/use-missing-recording-recovery";
 import { reportError } from "@renderer/features/analytics";
@@ -774,6 +775,7 @@ export function LibraryDetailPage(): React.JSX.Element {
                 <CloudDownload size={32} strokeWidth={1.5} aria-hidden />
                 <h2 className={styles.notDownloadedTitle}>{t("evictedLabel")}</h2>
                 <p className={styles.notDownloadedHint}>{t("evictedHint")}</p>
+                {video.id !== null && <EvictedDownload id={video.id} />}
               </div>
             ) : isScreenshot ? (
               <ScreenshotViewer

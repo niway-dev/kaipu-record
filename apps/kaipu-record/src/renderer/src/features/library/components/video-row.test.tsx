@@ -242,7 +242,11 @@ describe("VideoRow Transcribe button (NIW2-818)", () => {
     fireEvent.keyDown(screen.getByRole("button", { name: /My Recording/ }), { key: "Enter" });
     expect(onNavigate).not.toHaveBeenCalled();
     rerender(
-      <VideoRow video={makeVideo({ notInLibrary: true })} onNavigate={onNavigate} onDelete={vi.fn()} />,
+      <VideoRow
+        video={makeVideo({ notInLibrary: true })}
+        onNavigate={onNavigate}
+        onDelete={vi.fn()}
+      />,
     );
     // The row offers no tag, edit or delete action for a file with no record.
     expect(screen.queryByRole("button", { name: /delete/i })).toBeNull();

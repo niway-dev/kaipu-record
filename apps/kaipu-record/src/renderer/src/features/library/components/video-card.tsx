@@ -11,6 +11,7 @@ import { MasterTag } from "./master-tag";
 import { RecordingCaptureTag } from "./recording-capture-tag";
 import { EditBadge } from "./edit-badge";
 import { isReadOnlyItem } from "@renderer/features/library/read-only-item";
+import { EvictedDownload } from "./evicted-download";
 import { cx } from "@renderer/ui/cx";
 import type { DestinationId } from "@renderer/features/prepare/destinations";
 import { DestinationTag } from "@renderer/features/prepare/components/destination-tag";
@@ -121,6 +122,7 @@ export function VideoCard({
           <div className={styles.posterFallback} title={t("evictedHint")}>
             <CloudDownload size={22} strokeWidth={1.5} aria-hidden />
             <span className={styles.evictedLabel}>{t("evictedLabel")}</span>
+            {video.id !== null && <EvictedDownload id={video.id} />}
           </div>
         ) : (
           <div className={styles.posterFallback} aria-hidden>

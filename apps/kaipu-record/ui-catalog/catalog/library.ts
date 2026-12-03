@@ -367,6 +367,18 @@ export const libraryCatalog = catalog(
         "needsSetup",
         "needs a file a sync provider is still delivering; the seeded vault is not synced",
       ),
+      "library.evictedDownload:ready": nc(
+        "needsSetup",
+        "needs a file a sync provider offloaded (SF_DATALESS); the seeded vault is not synced",
+      ),
+      "library.evictedDownload:downloading": nc(
+        "needsSetup",
+        "needs an offloaded file whose provider is delivering it; the seeded vault is not synced",
+      ),
+      "library.evictedDownload:stalled": nc(
+        "needsSetup",
+        "needs an offloaded file whose download shows no progress for 60 s; not reproducible in the seeded vault",
+      ),
       "library.readyCopyCard:ready": nc(
         "needsSetup",
         "shown only right after an export makes a copy",

@@ -530,6 +530,8 @@ describe("LibraryDetailPage", () => {
 
     expect(screen.getByRole("heading", { name: "Not downloaded" })).toBeTruthy();
     expect(screen.getByText(/download it in Finder to open it here/i)).toBeTruthy();
+    // A shared library also offers to download it here.
+    expect(screen.getByRole("button", { name: "Download" })).toBeTruthy();
     // No <video> is mounted: it would ask for the file and fail into "Video unavailable".
     expect(document.querySelector("video")).toBeNull();
     expect(screen.queryByText(/video unavailable/i)).toBeNull();
