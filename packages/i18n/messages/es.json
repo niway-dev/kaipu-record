@@ -3792,7 +3792,7 @@
   },
   "workspaceDirectory": {
     "switchLabel": "Mostrar en mis otros equipos",
-    "switchDescription": "Muestra este espacio de trabajo en tu cuenta de Kaipu para que puedas abrirlo en otro equipo.",
+    "switchDescription": "Muestra en tu cuenta de Kaipu los espacios de trabajo que actives, para que puedas abrirlos en otra máquina.",
     "signedOutHelper": "Inicia sesión para quitarlo de tus otros equipos",
     "updateFailed": "No se pudieron actualizar tus otros equipos. Inténtalo de nuevo.",
     "sectionTitle": "Tus otros equipos",

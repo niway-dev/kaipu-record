@@ -435,7 +435,7 @@ describe("Settings → Workspaces → Show on my other machines", () => {
     expect(toggle.getAttribute("aria-label")).toMatch(/: \S/);
     expect(
       screen.getByText(
-        "Lists this workspace in your Kaipu account so you can open it on another machine.",
+        "Lists the workspaces you turn on in your Kaipu account, so you can open them on another machine.",
       ),
     ).toBeTruthy();
   });
