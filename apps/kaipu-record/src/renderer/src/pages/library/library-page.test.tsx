@@ -73,7 +73,7 @@ vi.mock("@renderer/features/library/hooks/use-local-library", () => ({
   }),
 }));
 vi.mock("@renderer/features/library/hooks/use-tags", () => ({
-  useTags: () => ({ tags: [], byId: new Map() }),
+  useTags: () => ({ tags: [], byId: new Map(), loaded: true }),
   resolveTags: () => [],
 }));
 vi.mock("@renderer/features/editor/open-in-editor", () => ({

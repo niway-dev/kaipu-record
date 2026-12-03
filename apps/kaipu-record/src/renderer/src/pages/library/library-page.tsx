@@ -215,7 +215,12 @@ export function LibraryPage(): React.JSX.Element {
     observer.observe(marker);
     return () => observer.disconnect();
   }, []);
-  useRememberedScroll(stuckSentinel, workspaceId, !isLoading && visibleItems.length > 0, viewKey);
+  useRememberedScroll(
+    stuckSentinel,
+    workspaceId,
+    !isLoading && tagApi.loaded && visibleItems.length > 0,
+    viewKey,
+  );
 
   // The tag drawer: open on an item (by asset id, so it survives a rescan) or on
   // the "all tags" tab alone. The item is looked up in `videos`, not
