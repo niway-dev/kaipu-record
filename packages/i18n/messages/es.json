@@ -64,6 +64,10 @@
     "captureWhileRecordingTitle": "Termina la grabación primero",
     "folderUnusable": "No pudimos usar esa carpeta",
     "folderUnusableDetail": "Kaipu no puede escribir ahí. Elige otra carpeta.",
+    "sharedFolderNoIdentity": "Esta carpeta aún puede estar llegando desde otro Mac",
+    "sharedFolderNoIdentityDetail": "Tiene archivos de Kaipu pero todavía no una identidad de espacio de trabajo. Si otro Mac creó esta biblioteca, esperar a que Drive muestre la carpeta como sincronizada mantiene ambos Mac en la misma biblioteca. Usar la carpeta ahora crea una identidad nueva.",
+    "sharedFolderWait": "Esperar",
+    "sharedFolderUse": "Usar esta carpeta",
     "exportPdfTitle": "Exportar como PDF",
     "saveRecordingElsewhere": "Tu carpeta de grabaciones no está disponible. Elige dónde guardar esta grabación.",
     "pdfFileType": "Documento PDF",
@@ -777,6 +781,14 @@
   },
   "library": {
     "title": "Biblioteca",
+    "checkingFolder": "Revisando la carpeta…",
+    "sharedLibraryHelpTitle": "Usa una biblioteca en varios Mac",
+    "sharedLibraryHelpIntro": "Un espacio de trabajo en una carpeta sincronizada es una biblioteca que comparten todos los Mac donde lo agregues.",
+    "sharedLibraryHelpEditOneMac": "Edita en un Mac a la vez. Si dos Mac guardan el mismo proyecto, gana el último guardado, o tu proveedor guarda una copia en conflicto que aparece como otro elemento.",
+    "sharedLibraryHelpAppearAfterUpload": "Los archivos nuevos aparecen cuando tu proveedor termina de subirlos. Kaipu revisa la carpeta cada 15 segundos. En un segundo Mac, espera a que la carpeta aparezca sincronizada antes de agregarla.",
+    "sharedLibraryHelpDownloadFirst": "Los elementos con una nube solo están en la nube. Elige Descargar para abrirlos.",
+    "sharedLibraryHelpOutsideMedia": "Las fotos y videos que Kaipu no creó aparecen como “Aún no está en la biblioteca” y son de solo lectura.",
+    "sharedLibraryHelpDone": "Listo",
     "recoveredRecordingTitle": "Grabación recuperada",
     "rescan": "Reescanear la carpeta local",
     "sync": "Sincronizar",
@@ -1086,8 +1098,16 @@
     "reconcileKept": "{count, plural, one {# elemento conservó su nombre por ahora (abierto en el editor, bloqueado por otra app o con el nuevo nombre recién ocupado). Vuelve a arreglar más tarde.} other {# elementos conservaron su nombre por ahora (abiertos en el editor, bloqueados por otra app o con el nuevo nombre recién ocupado). Vuelve a arreglar más tarde.}}",
     "reconcileFailed": "{count, plural, one {# cambio falló. Los detalles están en .kaipu/reconcile.} other {# cambios fallaron. Los detalles están en .kaipu/reconcile.}}",
     "reconcileError": "Arreglar todo se detuvo: {message}",
+    "notInLibraryLabel": "Aún no está en la biblioteca",
+    "stillCopyingLabel": "Copiándose todavía",
     "evictedLabel": "Sin descargar",
-    "evictedHint": "Sin descargar: descárgalo en Finder para abrirlo aquí."
+    "evictedHint": "Sin descargar: descárgalo en Finder para abrirlo aquí.",
+    "download": "Descargar",
+    "downloadProgress": "Descargando {percent}%",
+    "downloadCancel": "Cancelar",
+    "downloadRetry": "Reintentar",
+    "downloadFailed": "Falló la descarga",
+    "downloadStalled": "La descarga se detuvo. La carpeta en la nube puede estar ocupada subiendo archivos."
   },
   "prepare": {
     "pageTitle": "¿A dónde va?",
@@ -3653,6 +3673,8 @@
     "closeRefused": "El editor siguió abierto, así que no se movió nada.",
     "costSynced": "Carpeta sincronizada · copia",
     "notMovableEvicted": "Sin descargar: descárgalo primero en Finder",
+    "notMovableStillCopying": "Copiándose: espera a que llegue para moverlo",
+    "reason_still-copying": "tu carpeta en la nube todavía lo está copiando: espera a que llegue",
     "reason_evicted": "no está descargado: descárgalo primero en Finder"
   },
   "settingsScope": {

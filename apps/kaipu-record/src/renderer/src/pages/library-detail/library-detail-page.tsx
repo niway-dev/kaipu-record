@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { canOpenInEditor, useOpenInEditor } from "@renderer/features/editor/open-in-editor";
 import { useLocalLibrary } from "@renderer/features/library/hooks/use-local-library";
+import { EvictedDownload } from "@renderer/features/library/components/evicted-download";
+import { isReadOnlyItem } from "@renderer/features/library/read-only-item";
 import { useMissingRecordingRecovery } from "@renderer/features/library/hooks/use-missing-recording-recovery";
 import { reportError } from "@renderer/features/analytics";
 import { showToast } from "@renderer/ui/toast-store";
@@ -109,10 +111,16 @@ export function LibraryDetailPage(): React.JSX.Element {
   const { assetId } = useParams<{ assetId: string }>();
   const location = useLocation();
   const navigate = useNavigate();
+  // A file still arriving in a shared library must leave that state on this page too: while
+  // the shown item is still copying, the hook polls (the other pages never do). The flag lags
+  // the list by one render, since it comes from the list.
+  const [shownIsCopying, setShownIsCopying] = useState(false);
   const { videos, isLoading, hasError, refresh, rename, setTags, remove, reveal, removeLocalCopy } =
-    useLocalLibrary();
+    useLocalLibrary({ poll: shownIsCopying });
 
   const video = videos.find((v) => v.assetId === assetId);
+  const videoIsCopying = video?.stillCopying === true;
+  useEffect(() => setShownIsCopying(videoIsCopying), [videoIsCopying]);
   const tagApi = useTags();
 
   // A recording can momentarily lag the navigation into its own detail page right
@@ -281,7 +289,11 @@ export function LibraryDetailPage(): React.JSX.Element {
     );
   }
 
-  const localId = video.id;
+  // A file with no record, or one still arriving, offers no local action (read-only).
+  const localId = isReadOnlyItem(video) ? null : video.id;
+  // A file with no record yet can still be viewed (AC2: outside files "can be viewed"), through
+  // the media protocol's stem resolution; only a file still arriving may be half there.
+  const viewId = video.stillCopying ? null : video.id;
   const isScreenshot = video.kind === "screenshot";
   // A frame captured in the editor names the video it came from; a deleted video leaves no line.
   const sourceVideo = video.sourceVideoAssetId
@@ -772,11 +784,12 @@ export function LibraryDetailPage(): React.JSX.Element {
                 <CloudDownload size={32} strokeWidth={1.5} aria-hidden />
                 <h2 className={styles.notDownloadedTitle}>{t("evictedLabel")}</h2>
                 <p className={styles.notDownloadedHint}>{t("evictedHint")}</p>
+                {video.id !== null && <EvictedDownload key={video.id} id={video.id} />}
               </div>
             ) : isScreenshot ? (
               <ScreenshotViewer
                 key={video.assetId}
-                src={video.thumbnailUrl}
+                src={video.stillCopying ? null : video.thumbnailUrl}
                 onCopy={localId ? copyScreenshot : undefined}
                 onEdit={localId ? editScreenshot : undefined}
                 onNaturalSize={(width, height) =>
@@ -785,13 +798,13 @@ export function LibraryDetailPage(): React.JSX.Element {
               />
             ) : isGif ? (
               // An offloaded GIF shows the not-downloaded panel above, so here the GIF is local.
-              localId && <GifViewer key={video.assetId} id={localId} />
+              viewId && <GifViewer key={video.assetId} id={viewId} />
             ) : (
-              localId && (
+              viewId && (
                 <div {...uiArea("libraryDetail.preview")} className={styles.player}>
                   <RecordingPlayer
                     key={video.assetId}
-                    id={localId}
+                    id={viewId}
                     poster={video.thumbnailUrl}
                     webcam={video.webcam}
                     durationSeconds={video.durationSeconds}

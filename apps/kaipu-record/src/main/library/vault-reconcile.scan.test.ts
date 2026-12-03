@@ -446,6 +446,21 @@ describe("scanVault on a synced workspace (AC13)", () => {
   });
 });
 
+describe("scanVault: raw media in a synced workspace (AC9)", () => {
+  it("never reports a video without a record as adoptable, so two Macs cannot both adopt it", async () => {
+    directory = await makeVault({ "Raw.mp4": "video", "Shot.png": "png", "Upper.MOV": "video" });
+    const synced = new LibraryVault(directory, "ws-1", undefined, async () => new Set<string>());
+    const { findings } = await scanVault({ directory, vault: synced, cloud: "unknown" });
+    expect(findings.filter((f) => f.kind === "missing-sidecar")).toEqual([]);
+    const plain = await scanVault({
+      directory,
+      vault: new LibraryVault(directory),
+      cloud: "unknown",
+    });
+    expect(plain.findings.filter((f) => f.kind === "missing-sidecar").length).toBeGreaterThan(0);
+  });
+});
+
 describe("scanVault: a record without an identity (NIW2-912)", () => {
   const syncedVault = (dir: string) =>
     new LibraryVault(dir, "ws-1", undefined, async () => new Set<string>());

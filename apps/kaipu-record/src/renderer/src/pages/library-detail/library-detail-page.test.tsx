@@ -23,6 +23,10 @@ const probe = vi.hoisted(() =>
 );
 vi.mock("@renderer/features/video-editor/export/probe-source", () => ({ probeSource: probe }));
 
+// The synced-library gate: on, so the shared-library markers reach the page (AC7 is tested in
+// gate-synced-states.test.ts).
+vi.mock("@renderer/features/workspaces/synced-library", () => ({ useSyncedLibrary: () => true }));
+
 // A job that never ends: the tests look at the progress it shows, not at the decoding.
 vi.mock("@renderer/features/transcription/audio/run-transcription-job", () => ({
   runTranscriptionJob: () => new Promise(() => {}),
@@ -526,9 +530,124 @@ describe("LibraryDetailPage", () => {
 
     expect(screen.getByRole("heading", { name: "Not downloaded" })).toBeTruthy();
     expect(screen.getByText(/download it in Finder to open it here/i)).toBeTruthy();
+    // A shared library also offers to download it here.
+    expect(screen.getByRole("button", { name: "Download" })).toBeTruthy();
     // No <video> is mounted: it would ask for the file and fail into "Video unavailable".
     expect(document.querySelector("video")).toBeNull();
     expect(screen.queryByText(/video unavailable/i)).toBeNull();
+  });
+
+  it("does not load the preview of a screenshot that is still being copied", async () => {
+    const shot = (copying: boolean): LibraryItem => ({
+      ...exportedOnlyItem,
+      kind: "screenshot",
+      local: {
+        ...exportedOnlyItem.local!,
+        kind: "screenshot",
+        thumbnailUrl: "kaipu-media://screenshot/local-b",
+        ...(copying ? { stillCopying: true } : {}),
+      },
+    });
+    for (const [copying, hasImage] of [
+      [true, false],
+      [false, true],
+    ] as const) {
+      window.electronAPI.listLibraryItems = vi.fn(async () => ({
+        items: [shot(copying)],
+        vaultError: null,
+        catalogVerifiedAt: null,
+      }));
+      renderDetail("asset-b");
+      await waitForLoaded();
+      expect(document.querySelector("img[src='kaipu-media://screenshot/local-b']") !== null).toBe(
+        hasImage,
+      );
+      cleanup();
+    }
+  });
+
+  it("starts the download state afresh when the pager moves to another offloaded item", async () => {
+    const evicted = (assetId: string, id: string): LibraryItem => ({
+      ...exportedOnlyItem,
+      assetId,
+      local: { ...exportedOnlyItem.local!, id, assetId, evicted: "media" as const },
+    });
+    window.electronAPI.listLibraryItems = vi.fn(async () => ({
+      items: [evicted("asset-b", "local-b"), evicted("asset-d", "local-d")],
+      vaultError: null,
+      catalogVerifiedAt: null,
+    }));
+    const router = renderDetail("asset-b");
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    await act(async () => {
+      await router.navigate("/library/asset-d");
+    });
+    expect(screen.getByRole("button", { name: "Download" })).toBeTruthy();
+  });
+
+  it("offers no local action on a file still copying or with no record yet", async () => {
+    for (const marker of ["stillCopying", "notInLibrary"] as const) {
+      window.electronAPI.listLibraryItems = vi.fn(async () => ({
+        items: [{ ...exportedOnlyItem, local: { ...exportedOnlyItem.local!, [marker]: true } }],
+        vaultError: null,
+        catalogVerifiedAt: null,
+      }));
+      renderDetail("asset-b");
+      await waitForLoaded();
+      expect(screen.queryByRole("button", { name: "Edit video" })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("shows the player for a file with no record yet, and none for a file still copying", async () => {
+    for (const [marker, hasPlayer] of [
+      ["notInLibrary", true],
+      ["stillCopying", false],
+    ] as const) {
+      window.electronAPI.listLibraryItems = vi.fn(async () => ({
+        items: [{ ...exportedOnlyItem, local: { ...exportedOnlyItem.local!, [marker]: true } }],
+        vaultError: null,
+        catalogVerifiedAt: null,
+      }));
+      renderDetail("asset-b");
+      await waitForLoaded();
+      expect(document.querySelector("video") !== null).toBe(hasPlayer);
+      expect(screen.queryByRole("button", { name: "Edit video" })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("re-lists on focus while the shown file is still copying, so it leaves that state, and not otherwise", async () => {
+    for (const [marker, relists] of [
+      ["stillCopying", true],
+      [null, false],
+    ] as const) {
+      const list = vi.fn(async () => ({
+        items: [
+          {
+            ...exportedOnlyItem,
+            local: { ...exportedOnlyItem.local!, ...(marker ? { [marker]: true } : {}) },
+          },
+        ],
+        vaultError: null,
+        catalogVerifiedAt: null,
+      }));
+      window.electronAPI.listLibraryItems = list as never;
+      renderDetail("asset-b");
+      await waitForLoaded();
+      // The page learns the item is still copying one render after the list lands.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      const before = list.mock.calls.length;
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      expect(list.mock.calls.length > before).toBe(relists);
+      cleanup();
+    }
   });
 
   it("an offloaded recording's Edit video is disabled with the not-downloaded hint, not the duration one", async () => {

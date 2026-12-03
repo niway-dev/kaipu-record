@@ -137,6 +137,35 @@ describe("EvictionCache (the media protocol's gate)", () => {
     expect(await cache.isEvicted("/x")).toBe(true);
   });
 
+  it("invalidate forgets a remembered evicted answer, so a finished download is seen at once", async () => {
+    let evicted = true;
+    const probe = vi.fn(async (paths: string[]) => new Set(evicted ? paths : []));
+    const cache = new EvictionCache(probe, 2_000, () => 0, 0);
+    expect(await cache.isEvicted("/x")).toBe(true);
+    evicted = false;
+    cache.invalidate("/x");
+    expect(await cache.isEvicted("/x")).toBe(false);
+  });
+
+  it("a probe in flight when invalidate runs does not remember its stale evicted answer", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let evicted = true;
+    const probe = vi.fn(async (paths: string[]) => {
+      const answer = new Set(evicted ? paths : []);
+      await gate;
+      return answer;
+    });
+    const cache = new EvictionCache(probe, 2_000, () => 0, 0);
+    const stale = cache.isEvicted("/x");
+    await new Promise((r) => setTimeout(r, 5));
+    evicted = false;
+    cache.invalidate("/x");
+    release();
+    await stale;
+    expect(await cache.isEvicted("/x")).toBe(false);
+  });
+
   it("requests within the window share one probe (a grid of thumbnails)", async () => {
     const probe = vi.fn(async (paths: string[]) => new Set(paths.filter((p) => p.endsWith(".a"))));
     const cache = new EvictionCache(probe, 2_000, Date.now, 5);

@@ -33,6 +33,30 @@ vi.mock("@renderer/features/analytics/use-flag", () => ({ useFlag: () => transcr
 const realElectronApi = window.electronAPI;
 
 describe("VideoCard", () => {
+  it("labels a file with no record and a file still arriving, and hides Delete for a still-copying one", () => {
+    const { rerender } = render(
+      <VideoCard
+        video={{ ...video, notInLibrary: true }}
+        onNavigate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Not in the library yet")).toBeInTheDocument();
+    rerender(
+      <VideoCard
+        video={{ ...video, stillCopying: true }}
+        onNavigate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Still copying")).toBeInTheDocument();
+    expect(screen.getAllByRole("button")[0]).toHaveAttribute("aria-disabled", "true");
+    // Read-only: no delete action while the provider is still delivering the file.
+    expect(screen.queryByTitle("Delete")).toBeNull();
+    rerender(<VideoCard video={video} onNavigate={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.getByTitle("Delete")).toBeInTheDocument();
+  });
+
   it("shows the neutral Not downloaded poster for an evicted file, naming no provider", () => {
     render(
       <VideoCard video={{ ...video, evicted: "media" }} onNavigate={vi.fn()} onDelete={vi.fn()} />,

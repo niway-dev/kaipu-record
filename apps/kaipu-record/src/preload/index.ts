@@ -5,6 +5,7 @@ import { IPC_CHANNELS } from "@shared/types";
 import { readAdminModeArg, type AdminModeState } from "@shared/admin-mode";
 import { parseFlagOverrides, readFlagOverridesArg } from "@shared/flag-overrides";
 import type { AppSettings, ReconcileProgress, ShortcutAction } from "@shared/types";
+import type { EvictedDownloadEvent } from "@shared/types/library-storage";
 import type { AuthError, AuthStatus } from "@shared/types/auth";
 import type {
   CaptureRequestPayload,
@@ -270,6 +271,14 @@ const kaipuApi: KaipuElectronAPI = {
   },
   reconcileScan: () => scopedInvoke(IPC_CHANNELS.libraryReconcileScan),
   reconcileFix: (skip?: string[]) => scopedInvoke(IPC_CHANNELS.libraryReconcileFix, skip ?? []),
+  startEvictedDownload: (id) => scopedInvoke(IPC_CHANNELS.libraryDownloadStart, id),
+  cancelEvictedDownload: (id) => scopedInvoke(IPC_CHANNELS.libraryDownloadCancel, id),
+  evictedDownloadStatus: (id) => scopedInvoke(IPC_CHANNELS.libraryDownloadStatus, id),
+  onEvictedDownload: (callback) => {
+    const listener = (_e: IpcRendererEvent, event: EvictedDownloadEvent): void => callback(event);
+    ipcRenderer.on(IPC_CHANNELS.libraryDownloadProgress, listener);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.libraryDownloadProgress, listener);
+  },
   reconcileCancel: () => ipcRenderer.invoke(IPC_CHANNELS.libraryReconcileCancel),
   onReconcileProgress: (callback) => {
     const listener = (_e: IpcRendererEvent, progress: ReconcileProgress): void =>

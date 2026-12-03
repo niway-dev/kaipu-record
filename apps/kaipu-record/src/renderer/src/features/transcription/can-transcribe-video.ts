@@ -1,3 +1,4 @@
+import { isReadOnlyItem } from "@renderer/features/library/read-only-item";
 import type { LibraryVideo } from "@renderer/features/library/types";
 
 /**
@@ -9,13 +10,15 @@ import type { LibraryVideo } from "@renderer/features/library/types";
  * pending duration, so the tab can be absent where the button shows.
  */
 export function canTranscribeVideo(
-  video: Pick<LibraryVideo, "kind" | "id"> & { evicted?: LibraryVideo["evicted"] },
+  video: Pick<LibraryVideo, "kind" | "id"> &
+    Partial<Pick<LibraryVideo, "evicted" | "notInLibrary" | "stillCopying">>,
   hasAudio?: boolean,
 ): boolean {
   return (
     video.kind === "recording" &&
     video.id !== null &&
     hasAudio !== false &&
-    video.evicted !== "media"
+    video.evicted !== "media" &&
+    !isReadOnlyItem(video)
   );
 }
