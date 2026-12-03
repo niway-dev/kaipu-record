@@ -77,4 +77,13 @@ describe("EvictedDownloadService", () => {
     t.service.killAll();
     expect(t.children[1]!.kill).toHaveBeenCalled();
   });
+
+  it("killAll with notify tells each running item to go back to idle, for a workspace switch", async () => {
+    const t = setup();
+    await t.service.start("a");
+    const before = t.events.length;
+    t.service.killAll({ notify: true });
+    expect(t.children[0]!.kill).toHaveBeenCalled();
+    expect(t.events.slice(before)).toEqual([{ id: "a", status: { state: "idle" } }]);
+  });
 });

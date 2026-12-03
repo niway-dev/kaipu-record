@@ -92,7 +92,7 @@ export class EvictedDownloads {
     this.deps.onUpdate(path, { state: "idle" });
   }
 
-  /** App quit or workspace switch: every read stops, and nobody is told. */
+  /** App quit or workspace switch: every read stops, and nobody is told here; the service tells. */
   killAll(): void {
     for (const [path, run] of this.running) this.end(path, run);
   }

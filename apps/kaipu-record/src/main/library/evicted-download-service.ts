@@ -60,8 +60,14 @@ export class EvictedDownloadService {
     if (path !== null) this.downloads.cancel(path);
   }
 
-  /** Quit or workspace switch. */
-  killAll(): void {
+  /**
+   * Quit or workspace switch. `notify` (switch) sends idle for each running item first, so a card
+   * that outlives the switch stops showing "downloading"; quit has no window left to tell.
+   */
+  killAll({ notify = false }: { notify?: boolean } = {}): void {
+    if (notify) {
+      for (const id of this.ids.values()) this.deps.publish({ id, status: { state: "idle" } });
+    }
     this.downloads.killAll();
     this.ids.clear();
   }
