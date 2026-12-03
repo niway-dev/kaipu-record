@@ -992,8 +992,10 @@ export async function fixVault(directory: string, options: FixOptions): Promise<
         for (const path of problems) fail(path, "could not be moved to the orphans folder");
       } else if (finding.kind === "missing-sidecar") {
         if (
-          // The user asked for this fix: in a synced workspace it is the only way an
-          // identity is minted for a file whose sidecar has not arrived.
+          // `explicit` lets a synced vault mint here, but the scan never reports
+          // "missing-sidecar" for a synced workspace (see the `vault.synced` skip above), so this
+          // is reached only for a plain vault. Kept as the one place that would mint if a later
+          // "Add to library" action produced such a finding.
           await vault.adoptMedia(
             finding.stem,
             { title: finding.newTitle!, createdAt: finding.createdAt! },

@@ -955,7 +955,9 @@ export class LibraryVault {
    *
    * In a synced workspace the missing sidecar may be on its way down from the provider, and a
    * second one written here would conflict with it. It is minted only when the user asked for
-   * it (`explicit`: "Check and fix files"); otherwise this returns false.
+   * it (`explicit`); otherwise this returns false. "Check and fix files" does not reach this for
+   * a synced workspace: its scan skips raw media, which stays "Not in the library yet" until its
+   * record arrives from the other Mac.
    */
   async adoptMedia(
     id: string,
