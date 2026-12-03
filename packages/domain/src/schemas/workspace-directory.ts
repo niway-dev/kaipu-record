@@ -38,12 +38,12 @@ function looksAbsolute(value: string): boolean {
   );
 }
 
-/** Free text (name, label, account, root): any string, but never an absolute path. */
-const text = (max: number) =>
+/** Free text (name, label, account, root): any string, but never an absolute path. `min` is 0 only where a provider may have no value. */
+const text = (max: number, min = 1) =>
   z
     .string()
     .trim()
-    .min(1)
+    .min(min)
     .max(max)
     .refine((v) => !CONTROL_CHARS.test(v), "Control characters are not allowed")
     .refine((v) => !looksAbsolute(v), "An absolute path is never published");
@@ -63,8 +63,8 @@ export const directoryConnectionSchema = z.discriminatedUnion("kind", [
     .object({
       kind: z.literal("cloud-folder"),
       provider: directoryProviderSchema,
-      account: text(DIRECTORY_PATH_MAX),
-      root: text(DIRECTORY_PATH_MAX),
+      account: text(DIRECTORY_PATH_MAX, 0),
+      root: text(DIRECTORY_PATH_MAX, 0),
       folder: directoryFolderSchema,
     })
     .strict(),

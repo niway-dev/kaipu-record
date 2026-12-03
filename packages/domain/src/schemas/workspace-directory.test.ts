@@ -23,6 +23,26 @@ describe("publishEntrySchema", () => {
     );
   });
 
+  it("accepts an empty provider root and account (OneDrive, iCloud)", () => {
+    const res = publishEntrySchema.safeParse({
+      ...base,
+      connection: { ...cloud, root: "", account: "" },
+    });
+    expect(res.success).toBe(true);
+  });
+
+  it("rejects an absolute provider root even when the account is empty", () => {
+    const res = publishEntrySchema.safeParse({
+      ...base,
+      connection: { ...cloud, account: "", root: "/Users/x" },
+    });
+    expect(res.success).toBe(false);
+  });
+
+  it("rejects an empty name", () => {
+    expect(publishEntrySchema.safeParse({ ...base, name: "" }).success).toBe(false);
+  });
+
   it.each([
     "/Users/me/Drive",
     "../escape",
