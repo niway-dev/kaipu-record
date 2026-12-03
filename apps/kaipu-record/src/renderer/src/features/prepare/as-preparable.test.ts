@@ -20,4 +20,9 @@ describe("asPreparable", () => {
     expect(asPreparable({ ...recording, id: null })).toBeNull();
     expect(asPreparable({ ...recording, kind: "screenshot" })).toBeNull();
   });
+
+  it("never offers a shared library's outside file or one still arriving", () => {
+    expect(asPreparable({ ...recording, notInLibrary: true })).toBeNull();
+    expect(asPreparable({ ...recording, stillCopying: true })).toBeNull();
+  });
 });

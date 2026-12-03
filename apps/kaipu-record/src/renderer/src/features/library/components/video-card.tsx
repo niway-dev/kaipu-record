@@ -10,6 +10,7 @@ import { KindBadge } from "./kind-badge";
 import { MasterTag } from "./master-tag";
 import { RecordingCaptureTag } from "./recording-capture-tag";
 import { EditBadge } from "./edit-badge";
+import { isReadOnlyItem } from "@renderer/features/library/read-only-item";
 import { cx } from "@renderer/ui/cx";
 import type { DestinationId } from "@renderer/features/prepare/destinations";
 import { DestinationTag } from "@renderer/features/prepare/components/destination-tag";
@@ -71,6 +72,7 @@ export function VideoCard({
   const imported = video.capture?.mode === "import";
 
   const activate = (range: boolean): void => {
+    if (video.stillCopying) return;
     if (!selection) return onNavigate();
     if (selection.disabledReason === null) selection.onToggle(range);
   };
@@ -200,7 +202,7 @@ export function VideoCard({
                 </button>
               )}
               {moveMenu}
-              {video.id !== null && (
+              {video.id !== null && !isReadOnlyItem(video) && (
                 <button
                   className={cx(styles.action, styles.delete)}
                   onClick={onDelete}
