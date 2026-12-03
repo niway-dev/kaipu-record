@@ -584,7 +584,7 @@ describe("LibraryDetailPage", () => {
         vaultError: null,
         catalogVerifiedAt: null,
       }));
-      window.electronAPI.listLibraryItems = list;
+      window.electronAPI.listLibraryItems = list as never;
       renderDetail("asset-b");
       await waitForLoaded();
       // The page learns the item is still copying one render after the list lands.
