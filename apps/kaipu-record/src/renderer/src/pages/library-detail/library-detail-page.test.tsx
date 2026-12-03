@@ -23,6 +23,10 @@ const probe = vi.hoisted(() =>
 );
 vi.mock("@renderer/features/video-editor/export/probe-source", () => ({ probeSource: probe }));
 
+// The synced-library gate: on, so the shared-library markers reach the page (AC7 is tested in
+// gate-synced-states.test.ts).
+vi.mock("@renderer/features/workspaces/synced-library", () => ({ useSyncedLibrary: () => true }));
+
 // A job that never ends: the tests look at the progress it shows, not at the decoding.
 vi.mock("@renderer/features/transcription/audio/run-transcription-job", () => ({
   runTranscriptionJob: () => new Promise(() => {}),
@@ -529,6 +533,21 @@ describe("LibraryDetailPage", () => {
     // No <video> is mounted: it would ask for the file and fail into "Video unavailable".
     expect(document.querySelector("video")).toBeNull();
     expect(screen.queryByText(/video unavailable/i)).toBeNull();
+  });
+
+  it("offers no local action on a file still copying or with no record yet", async () => {
+    for (const marker of ["stillCopying", "notInLibrary"] as const) {
+      window.electronAPI.listLibraryItems = vi.fn(async () => ({
+        items: [{ ...exportedOnlyItem, local: { ...exportedOnlyItem.local!, [marker]: true } }],
+        vaultError: null,
+        catalogVerifiedAt: null,
+      }));
+      renderDetail("asset-b");
+      await waitForLoaded();
+      expect(screen.queryByRole("button", { name: "Edit video" })).toBeNull();
+      expect(document.querySelector("video")).toBeNull();
+      cleanup();
+    }
   });
 
   it("an offloaded recording's Edit video is disabled with the not-downloaded hint, not the duration one", async () => {

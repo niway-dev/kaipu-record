@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { canOpenInEditor, useOpenInEditor } from "@renderer/features/editor/open-in-editor";
 import { useLocalLibrary } from "@renderer/features/library/hooks/use-local-library";
+import { isReadOnlyItem } from "@renderer/features/library/read-only-item";
 import { useMissingRecordingRecovery } from "@renderer/features/library/hooks/use-missing-recording-recovery";
 import { reportError } from "@renderer/features/analytics";
 import { showToast } from "@renderer/ui/toast-store";
@@ -281,7 +282,8 @@ export function LibraryDetailPage(): React.JSX.Element {
     );
   }
 
-  const localId = video.id;
+  // A file with no record, or one still arriving, offers no local action (read-only).
+  const localId = isReadOnlyItem(video) ? null : video.id;
   const isScreenshot = video.kind === "screenshot";
   // A frame captured in the editor names the video it came from; a deleted video leaves no line.
   const sourceVideo = video.sourceVideoAssetId

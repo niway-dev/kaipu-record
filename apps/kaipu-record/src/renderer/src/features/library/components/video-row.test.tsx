@@ -235,4 +235,16 @@ describe("VideoRow Transcribe button (NIW2-818)", () => {
     );
     expect(await screen.findByTestId("transcribe-done")).toHaveTextContent("Transcribed");
   });
+
+  it("does not open an item that is still copying, and opens an outside file read-only", () => {
+    const { onNavigate, rerender } = renderRow({ video: makeVideo({ stillCopying: true }) });
+    fireEvent.click(screen.getByRole("button", { name: /My Recording/ }));
+    fireEvent.keyDown(screen.getByRole("button", { name: /My Recording/ }), { key: "Enter" });
+    expect(onNavigate).not.toHaveBeenCalled();
+    rerender(
+      <VideoRow video={makeVideo({ notInLibrary: true })} onNavigate={onNavigate} onDelete={vi.fn()} />,
+    );
+    // The row offers no tag, edit or delete action for a file with no record.
+    expect(screen.queryByRole("button", { name: /delete/i })).toBeNull();
+  });
 });

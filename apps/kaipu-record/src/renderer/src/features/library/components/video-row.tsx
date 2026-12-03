@@ -9,6 +9,7 @@ import { StorageMeta } from "./storage-meta";
 import { KindBadge } from "./kind-badge";
 import { MasterTag } from "./master-tag";
 import { EditBadge } from "./edit-badge";
+import { isReadOnlyItem } from "@renderer/features/library/read-only-item";
 import { cx } from "@renderer/ui/cx";
 import { SelectCheck, type ItemSelection } from "./select-check";
 import styles from "./video-row.module.css";
@@ -59,6 +60,7 @@ export function VideoRow({
   const t = useTranslations("library");
   const rowTags = tags.slice(0, ROW_TAGS_SHOWN);
   const activate = (range: boolean): void => {
+    if (video.stillCopying) return;
     if (!selection) return onNavigate();
     if (selection.disabledReason === null) selection.onToggle(range);
   };
@@ -163,7 +165,7 @@ export function VideoRow({
           </button>
         )}
         {moveMenu}
-        {video.id !== null && (
+        {video.id !== null && !isReadOnlyItem(video) && (
           <button
             className={cx(styles.action, styles.delete)}
             onClick={onDelete}
