@@ -72,7 +72,7 @@ export function VideoRow({
       className={cx(styles.row, !isLast && styles.divided)}
       data-selected={selected || selection?.checked}
       aria-pressed={selection ? selection.checked : undefined}
-      aria-disabled={selection?.disabledReason ? true : undefined}
+      aria-disabled={selection?.disabledReason || video.stillCopying ? true : undefined}
       onClick={(e) => activate(e.shiftKey)}
       role="button"
       tabIndex={0}
