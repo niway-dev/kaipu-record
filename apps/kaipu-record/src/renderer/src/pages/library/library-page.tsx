@@ -25,6 +25,8 @@ import { FilterChip } from "@renderer/features/library/components/filter-chip";
 import { TagPanel, type TagPanelTab } from "@renderer/features/library/components/tag-panel";
 import { useLocalLibrary } from "@renderer/features/library/hooks/use-local-library";
 import { useLibraryFilters } from "@renderer/features/library/hooks/use-library-filters";
+import { useRememberedScroll } from "@renderer/features/library/hooks/use-remembered-scroll";
+import { useOptionalWorkspaces } from "@renderer/features/workspaces/workspaces-context";
 import { resolveTags, useTags } from "@renderer/features/library/hooks/use-tags";
 import { TagChip } from "@renderer/features/library/tags/tag-chip";
 import { buildLineage, editBadge } from "@renderer/features/library/lineage";
@@ -78,6 +80,9 @@ export function LibraryPage(): React.JSX.Element {
   const { videos, isLoading, isRefreshing, hasError, refresh, sync, remove, setTags } =
     useLocalLibrary();
   const tagApi = useTags();
+  // Filters, layout and scroll are remembered per workspace, so opening an item and
+  // coming back lands where you left.
+  const workspaceId = useOptionalWorkspaces()?.active?.id ?? "";
   // Outside videos come in through Export, the door for any video: the Library only lists.
   const canShowVaultBanner = hasError && videos.length > 0;
   // Built from the unfiltered `videos`, not `visibleItems`: an export filtered out of
@@ -112,7 +117,9 @@ export function LibraryPage(): React.JSX.Element {
     tagFacetCounts,
     hasActiveFilters,
     clearFilters,
-  } = useLibraryFilters(videos, tagApi.tags);
+    layout: view,
+    setLayout: setView,
+  } = useLibraryFilters(videos, tagApi.tags, workspaceId);
 
   // What the summary line says is narrowing the list, so changed counts read as
   // "filtered", not "files went missing".
@@ -127,8 +134,6 @@ export function LibraryPage(): React.JSX.Element {
     }),
     ...(searchTerm.trim() ? [`"${searchTerm.trim()}"`] : []),
   ];
-
-  const [view, setView] = useState<"grid" | "list">("grid");
 
   // Select mode and "Move to" (spec decisions 13 and 20, ADR 0033). The selection follows
   // the order on screen and clears whenever the search, a chip or the sort changes.
@@ -211,6 +216,7 @@ export function LibraryPage(): React.JSX.Element {
     observer.observe(marker);
     return () => observer.disconnect();
   }, []);
+  useRememberedScroll(stuckSentinel, workspaceId, !isLoading && visibleItems.length > 0);
 
   // The tag drawer: open on an item (by asset id, so it survives a rescan) or on
   // the "all tags" tab alone. The item is looked up in `videos`, not

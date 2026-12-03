@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { TagSummary } from "@shared/types";
 import type { LibraryVideo } from "@renderer/features/library/types";
 import {
@@ -11,6 +11,11 @@ import {
   type StorageCounts,
   type StorageFilter,
 } from "@renderer/features/library/library-filters";
+import {
+  recallLibraryView,
+  rememberLibraryView,
+  type LibraryLayout,
+} from "@renderer/features/library/library-view-memory";
 
 export interface LibraryFilters {
   kindFilter: KindFilter;
@@ -38,6 +43,9 @@ export interface LibraryFilters {
   hasActiveFilters: boolean;
   /** Reset the kind/storage/tag filters and search; leave the sort order alone. */
   clearFilters(): void;
+  /** Grid or list; remembered with the filters. */
+  layout: LibraryLayout;
+  setLayout(layout: LibraryLayout): void;
 }
 
 /**
@@ -48,12 +56,27 @@ export interface LibraryFilters {
 export function useLibraryFilters(
   videos: LibraryVideo[],
   tags: readonly TagSummary[] = [],
+  /** Whose state to recall and remember: the active workspace. */
+  scope = "",
 ): LibraryFilters {
-  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
-  const [storageFilter, setStorageFilter] = useState<StorageFilter>("all");
-  const [sortKey, setSortKey] = useState<SortKey>("newest");
-  const [searchTerm, setSearchTerm] = useState("");
-  const [tagFilter, setTagFilter] = useState<string[]>([]);
+  const [state, setState] = useState(() => ({ scope, ...recallLibraryView(scope) }));
+  // The workspace changed under a mounted page: show what that workspace had.
+  if (state.scope !== scope) setState({ scope, ...recallLibraryView(scope) });
+  const { kindFilter, storageFilter, sortKey, searchTerm, tags: tagFilter, layout } = state;
+
+  useEffect(() => {
+    rememberLibraryView(state.scope, {
+      kindFilter: state.kindFilter,
+      storageFilter: state.storageFilter,
+      sortKey: state.sortKey,
+      searchTerm: state.searchTerm,
+      tags: state.tags,
+      layout: state.layout,
+    });
+  }, [state]);
+
+  const patch = (next: Partial<typeof state>): void =>
+    setState((current) => ({ ...current, ...next }));
 
   const tagsInUse = useMemo(() => tags.filter((tag) => tag.count > 0), [tags]);
   const tagText = useMemo(
@@ -86,26 +109,27 @@ export function useLibraryFilters(
     storageFilter,
     sortKey,
     searchTerm,
-    setKindFilter,
-    setStorageFilter,
-    setSortKey,
-    setSearchTerm,
+    setKindFilter: (filter) => patch({ kindFilter: filter }),
+    setStorageFilter: (filter) => patch({ storageFilter: filter }),
+    setSortKey: (key) => patch({ sortKey: key }),
+    setSearchTerm: (term) => patch({ searchTerm: term }),
     selectedTags,
     toggleTag: (tag: string) =>
-      setTagFilter((current) =>
-        current.includes(tag) ? current.filter((t) => t !== tag) : [...current, tag],
-      ),
+      setState((current) => ({
+        ...current,
+        tags: current.tags.includes(tag)
+          ? current.tags.filter((t) => t !== tag)
+          : [...current.tags, tag],
+      })),
     visibleItems,
     counts: facets.storage,
     kindCounts: facets.kind,
     tagsInUse,
     tagFacetCounts: facets.tags,
     hasActiveFilters,
-    clearFilters: () => {
-      setKindFilter("all");
-      setStorageFilter("all");
-      setSearchTerm("");
-      setTagFilter([]);
-    },
+    clearFilters: () =>
+      patch({ kindFilter: "all", storageFilter: "all", searchTerm: "", tags: [] }),
+    layout,
+    setLayout: (next) => patch({ layout: next }),
   };
 }

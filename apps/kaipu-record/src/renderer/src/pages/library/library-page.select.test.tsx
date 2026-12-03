@@ -6,6 +6,10 @@ import type { MoveItemsRequest, WorkspacesState } from "@shared/types/workspaces
 import { WorkspacesProvider } from "@renderer/features/workspaces/workspaces-context";
 import { dismissToast, getToasts } from "@renderer/ui/toast-store";
 import { LibraryPage } from "./library-page";
+import { forgetLibraryViews } from "@renderer/features/library/library-view-memory";
+
+// The Library remembers its filters and layout for the life of the window; start each test fresh.
+afterEach(() => forgetLibraryViews());
 
 const base: LibraryVideo = {
   id: "a",

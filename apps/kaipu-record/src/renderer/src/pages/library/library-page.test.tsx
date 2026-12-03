@@ -12,6 +12,10 @@ import {
 } from "@renderer/features/video-editor/export/ready-copies";
 import { dismissToast, getToasts } from "@renderer/ui/toast-store";
 import { LibraryPage } from "./library-page";
+import { forgetLibraryViews } from "@renderer/features/library/library-view-memory";
+
+// The Library remembers its filters and layout for the life of the window; start each test fresh.
+afterEach(() => forgetLibraryViews());
 
 const base: LibraryVideo = {
   id: "x",
