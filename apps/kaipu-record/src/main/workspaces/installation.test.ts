@@ -80,6 +80,15 @@ describe("InstallationStore", () => {
     expect(store.label()).toBe("MacBook Air · macOS");
   });
 
+  it("replaces a stored id the server would reject", async () => {
+    for (const bad of ["has space1", "short", "x".repeat(65), "naïve-id-12"]) {
+      await writeFile(file, JSON.stringify({ id: bad }), "utf-8");
+      const store = await InstallationStore.open(file, mac("Mac14,2"));
+      expect(store.id).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+      expect(store.id).not.toBe(bad);
+    }
+  });
+
   it("starts over from a file that does not parse", async () => {
     await writeFile(file, "{ nope", "utf-8");
     const store = await InstallationStore.open(file, mac(null));

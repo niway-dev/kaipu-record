@@ -64,6 +64,7 @@ import type {
   MoveItemsResult,
   MoveProgress,
   WorkspaceAddResult,
+  DirectoryChangeResult,
   WorkspaceCreateResult,
   WorkspaceEditRequest,
   WorkspaceEditResult,
@@ -242,6 +243,20 @@ export interface SettingsScopeBridge {
     decision: "use" | "ignore",
     sha256: string,
   ): Promise<ResolvePendingResult>;
+}
+
+/** The account's workspace directory (ADR 0072), behind the `workspace-directory` flag. */
+export interface WorkspaceDirectoryBridge {
+  /** The flag's value in this window; main sends nothing to the account until it is true. */
+  setFlag(on: boolean): Promise<void>;
+  /** "Show on my other machines" on: create the entry. */
+  publish(id: string): Promise<DirectoryChangeResult>;
+  /** Off: delete the entry (needs a sign-in; nothing is queued). */
+  unpublish(id: string): Promise<DirectoryChangeResult>;
+  /** This installation's label for the "seen on" line (default: model and OS, never the computer name). */
+  getInstallationLabel(): Promise<string>;
+  /** Rename it; empty goes back to the default. Returns the label now in use. */
+  setInstallationLabel(label: string): Promise<string>;
 }
 
 /**
@@ -541,6 +556,7 @@ export interface KaipuElectronAPI {
 
   /** Workspaces (ADR 0032): the registry, the active one, and the switch. */
   workspaces: WorkspacesBridge;
+  workspaceDirectory: WorkspaceDirectoryBridge;
   /** Per-workspace setting overrides and their inheritance (ADR 0034). */
   settingsScope: SettingsScopeBridge;
   /** The signed-in account's cloud capacity; never zeros for a failed query. */

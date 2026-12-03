@@ -88,9 +88,11 @@ export async function listDirectory(
 ): Promise<WireDirectoryEntry[]> {
   const res = await request(config, token, "GET", "");
   check(res, "directory list");
-  const json = (await res.json()) as { data?: unknown };
-  if (!Array.isArray(json.data)) throw new Error("directory list returned an invalid body");
-  return json.data.filter(isEntry).map((entry) => ({
+  // The API's envelope: { data: { entries }, error }.
+  const json = (await res.json()) as { data?: { entries?: unknown } | null };
+  const entries = json.data?.entries;
+  if (!Array.isArray(entries)) throw new Error("directory list returned an invalid body");
+  return entries.filter(isEntry).map((entry) => ({
     ...entry,
     seenOn: entry.seenOn.filter(
       (s) => s && typeof s.installationId === "string" && typeof s.label === "string",

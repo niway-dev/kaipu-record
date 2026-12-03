@@ -57,6 +57,12 @@ import {
 } from "./sync-state";
 import { MachineSettingsStore } from "./settings-overrides";
 import { WorkspaceSettings } from "./workspace-settings";
+import {
+  registerWorkspaceDirectory,
+  type DirectoryHost,
+  type DirectoryHostDeps,
+} from "./directory-host";
+import { systemInstallationSource } from "./installation";
 import { PrepareRequests } from "./prepare-windows";
 import { relocateRefusal, relocateWorkspace } from "./relocate";
 import { switchWorkspace, type ActiveTransactionDeps } from "./switch-transaction";
@@ -88,6 +94,32 @@ export interface WorkspaceHost {
 }
 
 let host: WorkspaceHost | null = null;
+
+/** The account directory (ADR 0072). Null until `startWorkspaceDirectory`; every hook no-ops then. */
+let directory: DirectoryHost | null = null;
+
+/**
+ * Wires the directory to the registry and the account. Called once after `registerAuth`; the
+ * sign-in hook, the switch/edit/relocate refreshes and "Remove from list" all go through
+ * `directory.sync`, which sends nothing while the flag is off or signed out.
+ */
+export async function startWorkspaceDirectory(
+  deps: Pick<DirectoryHostDeps, "auth" | "serverUrl">,
+): Promise<void> {
+  const reg = requireRegistry();
+  directory = await registerWorkspaceDirectory({
+    ...deps,
+    installationFile: join(app.getPath("userData"), "installation.json"),
+    installationSource: await systemInstallationSource(),
+    workspaces: reg,
+    broadcastState,
+  });
+}
+
+/** Opened, renamed, recolored or reconnected: update the account's entry, if there is one. */
+function refreshDirectory(id: string): void {
+  void directory?.sync.refresh(id);
+}
 
 /** The group move running now, if any: it holds the switch lock from its first item to its last. */
 let moveRun: { stop: boolean } | null = null;
@@ -546,6 +578,7 @@ function activeTransactionDeps(): ActiveTransactionDeps {
     afterCommit: () => {
       // The new workspace's effective settings reach every window and every main listener.
       committedListeners.run();
+      refreshDirectory(requireRegistry().active().id);
       notifyOverridesChanged();
       refreshTitles();
       void broadcastState();
@@ -711,6 +744,7 @@ async function editWorkspace(input: unknown): Promise<WorkspaceEditResult> {
   const { availability } = await availabilityOf(outcome.entry.id);
   // The window title shows the active workspace's name, and the tiles show the initials.
   refreshTitles();
+  refreshDirectory(outcome.entry.id);
   await broadcastState();
   return {
     ok: true,
@@ -808,6 +842,7 @@ async function relocateFolder(
   const { availability } = await availabilityOf(current.id);
   // The active workspace re-lists inside its transaction; any other one only needs the state.
   refreshTitles();
+  refreshDirectory(current.id);
   await broadcastState();
   return {
     ok: true,
@@ -848,8 +883,11 @@ export function registerWorkspaceHandlers(deps: WorkspaceHost): void {
     IPC_CHANNELS.workspacesRemove,
     async (_event, id: unknown): Promise<WorkspaceRemoveResult> => {
       if (typeof id !== "string") return { ok: false, reason: "unknown" };
+      const wasPublished = requireRegistry().get(id)?.published === true;
       const result = await requireRegistry().remove(id);
       if (result.ok) {
+        // The entry stays on the account; only this installation's "seen on" line goes.
+        void directory?.sync.workspaceRemoved(id, wasPublished);
         syncStates.forget(id);
         refreshTitles();
         await broadcastState();

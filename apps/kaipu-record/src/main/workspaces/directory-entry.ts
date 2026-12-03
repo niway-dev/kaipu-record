@@ -15,7 +15,10 @@ function rootOf(connection: WorkspaceConnection): string {
 
 function isRelative(folder: string): boolean {
   return (
-    !folder.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(folder) && !folder.split("/").includes("..")
+    !/^[/\\~]/.test(folder) &&
+    !/^[A-Za-z]:/.test(folder) &&
+    !folder.includes("\\") &&
+    !folder.split("/").includes("..")
   );
 }
 

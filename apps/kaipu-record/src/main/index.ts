@@ -73,6 +73,7 @@ import {
   syncedStagingFor,
   notifyWorkspaceBusyChanged,
   registerWorkspaceHandlers,
+  startWorkspaceDirectory,
 } from "./workspaces";
 import {
   initAutoUpdater,
@@ -1219,6 +1220,7 @@ app.whenReady().then(async () => {
     },
     broadcastLibraryChanged,
   });
+  await startWorkspaceDirectory({ auth, serverUrl: authServerUrl.replace(/\/$/, "") });
 
   // "Your video is ready" (the main window asks for it after a take, `recording-ready:show`):
   // an action closes it, then shows the main window and lets its renderer navigate.
