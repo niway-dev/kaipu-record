@@ -15,6 +15,7 @@ import "@renderer/features/library/tags/tag-palette.css";
 import { useFlag } from "@renderer/features/analytics/use-flag";
 import { isWindowsHost } from "@renderer/features/shortcuts/host-platform";
 import { useWorkspaces } from "./workspaces-context";
+import { isSyncedLibrary } from "./synced-library";
 import styles from "./workspace-switcher.module.css";
 import { uiArea } from "@renderer/lib/ui-area";
 
@@ -52,7 +53,7 @@ function useLocationLabel(): (workspace: WorkspaceView) => string {
   // name: name the machine by the host, like the folder shortcut does (Finder / Explorer).
   const providerNamed = useFlag("synced-workspaces");
   return (workspace) =>
-    providerNamed && workspace.connection?.cloudFolderFeatures && workspace.sync
+    isSyncedLibrary(workspace, providerNamed)
       ? workspace.connection?.labelProvider === "cloud-provider"
         ? tCloud("syncedFolder")
         : tCloud(`location_${workspace.connection?.labelProvider ?? "cloud-provider"}`)
