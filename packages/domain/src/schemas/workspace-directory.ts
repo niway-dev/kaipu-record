@@ -18,7 +18,13 @@ export const DIRECTORY_PROVIDERS = [
 ] as const;
 export const directoryProviderSchema = z.enum(DIRECTORY_PROVIDERS);
 
-const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+const CONTROL_CHARS = {
+  test: (v: string): boolean =>
+    [...v].some((c) => {
+      const code = c.codePointAt(0) ?? 0;
+      return code < 0x20 || code === 0x7f;
+    }),
+};
 const DRIVE_LETTER = /^[A-Za-z]:/;
 
 /** True for a POSIX absolute path, a home path, a drive path or a UNC path. */
