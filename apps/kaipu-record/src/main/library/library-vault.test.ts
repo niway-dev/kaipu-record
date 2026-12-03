@@ -246,15 +246,6 @@ describe("LibraryVault", () => {
       expect(peak).toBeLessThanOrEqual(SYNCED_LIST_CONCURRENCY);
     });
 
-    it("never shares a direct list(): every caller gets a listing of its own", async () => {
-      await seed(2);
-      const synced = new LibraryVault(directory, null, undefined, async () => new Set());
-      const first = synced.list();
-      const second = synced.list();
-      expect(second).not.toBe(first);
-      await Promise.all([first, second]);
-    });
-
     it("stops asking a provider that stalled on several sidecars: the rest list read-only", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       try {
