@@ -78,6 +78,19 @@ describe("useOrphanHeal", () => {
     },
   );
 
+  it.each(["stillCopying", "notInLibrary"] as const)(
+    "never heals a %s item: the file may be half delivered and the write would sync to other Macs",
+    async (flag) => {
+      const onHealed = vi.fn();
+      renderHook(() =>
+        useOrphanHeal([video({ id: "half", thumbnailUrl: null, [flag]: true })], onHealed),
+      );
+      await Promise.resolve();
+      expect(healMock).not.toHaveBeenCalled();
+      expect(window.electronAPI.backfillLocalRecordingMeta).not.toHaveBeenCalled();
+    },
+  );
+
   it("never heals an item whose sidecar cannot be read (main would refuse the write)", async () => {
     const onHealed = vi.fn();
     renderHook(() => useOrphanHeal([video({ id: "bad", metadataIssue: "corrupt" })], onHealed));
