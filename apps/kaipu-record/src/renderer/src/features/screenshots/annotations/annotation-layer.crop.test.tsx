@@ -118,12 +118,26 @@ describe("entering crop mode by double-click", () => {
     expect(parentDouble).not.toHaveBeenCalled();
   });
 
-  it("on padding or background it does not, so the Export frame opens as today", () => {
+  it("on padding or background it opens a new text label there, and nothing crops", () => {
+    // Excalidraw-style: empty canvas answers a double-click with a text editor.
     const onEnterCrop = vi.fn();
     const { layer, parentDouble } = mount(sceneOf([image]), { onEnterCrop });
     fireEvent.doubleClick(layer, { clientX: -30, clientY: 40 });
     expect(onEnterCrop).not.toHaveBeenCalled();
-    expect(parentDouble).toHaveBeenCalledTimes(1);
+    expect(parentDouble).not.toHaveBeenCalled();
+    expect(screen.getByPlaceholderText("Type…")).toBeTruthy();
+  });
+
+  it("a double-click inside the open text editor does not reopen it", () => {
+    // Selecting a word by double-click must keep what was typed.
+    const onEnterCrop = vi.fn();
+    const { layer } = mount(sceneOf([image]), { onEnterCrop });
+    fireEvent.doubleClick(layer, { clientX: -30, clientY: 40 });
+    const input = screen.getByPlaceholderText("Type…") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "draft" } });
+    fireEvent.doubleClick(input);
+    expect((screen.getByPlaceholderText("Type…") as HTMLTextAreaElement).value).toBe("draft");
+    expect(onEnterCrop).not.toHaveBeenCalled();
   });
 
   it("the base counts only where it shows: a cropped-out part is background", () => {
@@ -135,7 +149,10 @@ describe("entering crop mode by double-click", () => {
     });
     fireEvent.doubleClick(layer, { clientX: 20, clientY: 50 });
     expect(onEnterCrop).not.toHaveBeenCalled();
-    expect(parentDouble).toHaveBeenCalledTimes(1);
+    // Background, so it opens a text label instead.
+    expect(parentDouble).not.toHaveBeenCalled();
+    expect(screen.getByPlaceholderText("Type…")).toBeTruthy();
+    fireEvent.keyDown(screen.getByPlaceholderText("Type…"), { key: "Escape" });
     fireEvent.doubleClick(layer, { clientX: 80, clientY: 50 });
     expect(onEnterCrop).toHaveBeenCalledWith(BASE_IMAGE_ID);
   });

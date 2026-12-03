@@ -34,8 +34,9 @@
 
 .textInput {
   position: absolute;
+  /* Sized from scrollWidth/scrollHeight, which include the padding (set inline). */
+  box-sizing: border-box;
   min-width: 60px;
-  padding: 2px 4px;
   background: rgba(0, 0, 0, 0.04);
   border: none;
   outline: 1px dashed var(--accent-primary);

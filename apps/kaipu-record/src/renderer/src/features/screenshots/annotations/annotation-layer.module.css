@@ -141,8 +141,10 @@
 
 .textInput {
   position: absolute;
+  /* Width and height are set to scrollWidth/scrollHeight, which include the padding
+     (padding is set inline, next to the offset that depends on it). */
+  box-sizing: border-box;
   min-width: 60px;
-  padding: 2px 4px;
   background: rgba(0, 0, 0, 0.04);
   border: none;
   outline: 1px dashed var(--ie-accent);
