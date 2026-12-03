@@ -124,7 +124,8 @@ describe("Open one of my workspaces… entry", () => {
 
   it("is hidden when every row is already here", async () => {
     renderPage({ rows: [row({ alreadyHere: true })] });
-    await screen.findByText("Alpha");
+    // Alpha is listed twice: its workspace row and its "Show on my other machines" row.
+    await screen.findAllByText("Alpha");
     await vi.waitFor(() => expect(list).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: MENU })).toBeNull();
   });
