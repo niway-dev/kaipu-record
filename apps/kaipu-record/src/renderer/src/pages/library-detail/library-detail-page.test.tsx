@@ -569,6 +569,37 @@ describe("LibraryDetailPage", () => {
     }
   });
 
+  it("re-lists on focus while the shown file is still copying, so it leaves that state, and not otherwise", async () => {
+    for (const [marker, relists] of [
+      ["stillCopying", true],
+      [null, false],
+    ] as const) {
+      const list = vi.fn(async () => ({
+        items: [
+          {
+            ...exportedOnlyItem,
+            local: { ...exportedOnlyItem.local!, ...(marker ? { [marker]: true } : {}) },
+          },
+        ],
+        vaultError: null,
+        catalogVerifiedAt: null,
+      }));
+      window.electronAPI.listLibraryItems = list;
+      renderDetail("asset-b");
+      await waitForLoaded();
+      // The page learns the item is still copying one render after the list lands.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      const before = list.mock.calls.length;
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      expect(list.mock.calls.length > before).toBe(relists);
+      cleanup();
+    }
+  });
+
   it("an offloaded recording's Edit video is disabled with the not-downloaded hint, not the duration one", async () => {
     window.electronAPI.listLibraryItems = vi.fn(async () => ({
       items: [
