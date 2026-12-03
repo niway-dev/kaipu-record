@@ -70,9 +70,9 @@ export interface LocalLibrary {
 
 export interface LocalLibraryOptions {
   /**
-   * Re-list a shared library every `LIBRARY_POLL_INTERVAL_MS` and on focus. Only the page that
-   * shows the Library list sets it: the detail, editor and export pages mount this hook too, and
-   * each polling instance would list the provider's folder again.
+   * Re-list a shared library every `LIBRARY_POLL_INTERVAL_MS` and on focus. The page that shows
+   * the Library list sets it, and the detail page sets it only while its shown item is still
+   * copying. The editor and export pages never do: each polling instance lists the folder again.
    */
   poll?: boolean;
 }
@@ -318,7 +318,7 @@ export function useLocalLibrary({
   }, [anyEvicted, syncedLibrary, pollEnabled, runRefresh]);
 
   // A shared library (AC1, AC4, AC7): other Macs add files and nothing in main watches the
-  // folder, so while the Library list is shown (`poll`) it re-lists every `LIBRARY_POLL_INTERVAL_MS` and on
+  // folder, so while a page asks for it (`poll`) it re-lists every `LIBRARY_POLL_INTERVAL_MS` and on
   // focus. Polls never overlap: a tick or focus while one runs does nothing, unless that poll
   // has run past `LIBRARY_POLL_ABANDON_MS`, which abandons it (its late result is dropped by
   // the request order in `runRefresh`) so a stalled provider cannot stop polling for good.
