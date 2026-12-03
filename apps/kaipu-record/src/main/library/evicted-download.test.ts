@@ -66,20 +66,12 @@ describe("EvictedDownloads", () => {
     expect(t.children).toHaveLength(2);
   });
 
-  it("is done when the read ends and the file is no longer dataless, and drops the cached answer", async () => {
+  it("is done on a clean exit and drops the cached answer: the re-list reads the real state", async () => {
     const t = setup();
     t.downloads.start("/v/a.mp4");
     t.children[0]!.emit("exit", 0, null);
     await vi.advanceTimersByTimeAsync(0);
     expect(t.invalidate).toHaveBeenCalledWith("/v/a.mp4");
-    expect(t.last()).toEqual({ state: "done" });
-  });
-
-  it("is done on a clean exit whatever a probe would say: the read got every byte, the re-list decides", async () => {
-    const t = setup();
-    t.downloads.start("/v/a.mp4");
-    t.children[0]!.emit("exit", 0, null);
-    await vi.advanceTimersByTimeAsync(0);
     expect(t.last()).toEqual({ state: "done" });
   });
 

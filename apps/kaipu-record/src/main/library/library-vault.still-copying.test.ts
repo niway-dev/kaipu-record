@@ -90,7 +90,7 @@ describe("LibraryVault — still copying (AC5)", () => {
     expect((await synced().list())[0]!.stillCopying).toBeUndefined();
   });
 
-  it("two interleaved listings on separate vault instances keep each other's baselines", async () => {
+  it("two overlapping listings on separate vault instances both complete with the shared history (the prune order itself is pinned in copy-state.test.ts)", async () => {
     await old("a.mp4", 8);
     await seedRecord("a");
     await synced().list(); // baseline: 8 bytes, not copying
