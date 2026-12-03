@@ -66,7 +66,13 @@ function setup(
   const api: DirectoryApi = {
     list: vi.fn(async () => {
       calls.push({ op: "list" });
-      return opts.remote ?? [];
+      // Like the server: the signed-in account's own entries, unless a test fixes the list.
+      return (
+        opts.remote ??
+        [...rows.values()]
+          .filter((r) => r.published && r.publishedBy === state.userId)
+          .map((r) => ({ workspaceId: r.id, seenOn: [] }) as unknown as WireDirectoryEntry)
+      );
     }),
     put: vi.fn(async (_t, id, body) => {
       calls.push({ op: "put", id, body: JSON.stringify(body) });
@@ -177,6 +183,26 @@ describe("publish and unpublish (the switch)", () => {
     await Promise.all([one, reconcile, removed]);
     expect(t.api.put).toHaveBeenCalledTimes(1);
     expect(t.calls).toEqual([]);
+  });
+
+  it("a queued publish or unpublish is dropped when another account signed in before it ran", async () => {
+    let release: () => void = () => undefined;
+    const first = new Promise<void>((resolve) => (release = resolve));
+    (t.api.put as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => first);
+    t.rows.get("w-2")!.published = true;
+    t.rows.get("w-2")!.publishedBy = "u1";
+    const one = t.sync.publish("w-1");
+    await vi.waitFor(() => expect(t.api.put).toHaveBeenCalledTimes(1));
+    const queuedPublish = t.sync.publish("w-1");
+    const queuedUnpublish = t.sync.unpublish("w-2");
+    t.state.userId = "u2";
+    release();
+    await one;
+    await expect(queuedPublish).resolves.toBe("signed-out");
+    await expect(queuedUnpublish).resolves.toBe("signed-out");
+    expect(t.api.put).toHaveBeenCalledTimes(1);
+    expect(t.api.delete).not.toHaveBeenCalled();
+    expect(t.rows.get("w-2")).toMatchObject({ published: true, publishedBy: "u1" });
   });
 
   it("an unknown workspace sends nothing", async () => {

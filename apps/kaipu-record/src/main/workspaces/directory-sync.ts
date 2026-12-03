@@ -72,6 +72,21 @@ export class DirectorySync {
     });
   }
 
+  /**
+   * Who is signed in now, captured when a switch action is queued. The action only runs while
+   * that same account is signed in: another account's opt-in is never taken from this one.
+   */
+  private initiator(): string | null {
+    return this.deps.account()?.userId ?? null;
+  }
+
+  /** The gate for a queued switch action, or the reason it was dropped. */
+  private gateFor(initiator: string | null): { token: string; userId: string } | DirectoryOutcome {
+    const gate = this.gate();
+    if (typeof gate === "string") return gate;
+    return gate.userId === initiator ? gate : "signed-out";
+  }
+
   private serial<T>(run: () => Promise<T>): Promise<T> {
     const next = this.tail.then(run, run);
     this.tail = next.catch(() => undefined);
@@ -95,11 +110,13 @@ export class DirectorySync {
 
   /**
    * The switch turned on: create or replace the entry. The only call that can create one.
-   * The account and the row are read when the call runs, after any earlier call has finished.
+   * The row is read when the call runs, after any earlier call has finished; the account must
+   * still be the one that turned the switch.
    */
   publish(id: string): Promise<DirectoryOutcome> {
+    const initiator = this.initiator();
     return this.serial(async () => {
-      const gate = this.gate();
+      const gate = this.gateFor(initiator);
       if (typeof gate === "string") return gate;
       const row = this.deps.workspaces.get(id);
       if (!row) return "unknown";
@@ -116,8 +133,9 @@ export class DirectorySync {
 
   /** The switch turned off: delete the entry. Needs a sign-in; nothing is queued otherwise. */
   unpublish(id: string): Promise<DirectoryOutcome> {
+    const initiator = this.initiator();
     return this.serial(async () => {
-      const gate = this.gate();
+      const gate = this.gateFor(initiator);
       if (typeof gate === "string") return gate;
       try {
         await this.deps.api.delete(gate.token, id);
