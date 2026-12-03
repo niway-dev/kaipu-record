@@ -10,10 +10,12 @@ const NAME_TTL_MS = 5_000;
 const OWN_IDS_CAP = 2_000;
 
 export type CopySample = { size: number; sampledAt: number; copying: boolean };
+type Entry = CopySample & { lastSeenAt: number };
 
 export class CopyState {
-  readonly history = new Map<string, CopySample>();
-  private readonly seen = new Set<string>();
+  readonly history = new Map<string, Entry>();
+  /** Counts listings; a sample is stamped with the newest one that has started. */
+  private generation = 0;
   readonly ownIds = new Set<string>();
   private names: { at: number; byStem: Map<string, string> } | null = null;
 
@@ -25,20 +27,25 @@ export class CopyState {
     }
   }
 
-  /** Record a sample and mark the path as part of the current listing. */
+  /** Record a sample and stamp the path as seen now. */
   sample(path: string, value: CopySample): void {
-    this.history.set(path, value);
-    this.seen.add(path);
+    this.history.set(path, { ...value, lastSeenAt: this.generation });
   }
 
-  /** A listing starts: nothing has been seen yet in this round. */
-  beginListing(): void {
-    this.seen.clear();
+  /** A listing starts: its generation, to hand back to `prune`. */
+  beginListing(): number {
+    return ++this.generation;
   }
 
-  /** A listing ended: forget the paths it did not see (deleted or moved files). */
-  prune(): void {
-    for (const path of this.history.keys()) if (!this.seen.has(path)) this.history.delete(path);
+  /**
+   * The listing of generation `startedAt` ended: forget the paths nobody sampled since it began
+   * (deleted or moved files). Overlapping listings on one folder keep each other's entries,
+   * because any sample after `startedAt` counts, whoever took it.
+   */
+  prune(startedAt: number): void {
+    for (const [path, entry] of this.history) {
+      if (entry.lastSeenAt < startedAt) this.history.delete(path);
+    }
   }
 
   /** The stem → file name map of the last listing, or the cached one while it is fresh. */

@@ -89,4 +89,28 @@ describe("LibraryVault — still copying (AC5)", () => {
     await utimes(join(directory, "gone.mp4"), new Date(0), new Date(0));
     expect((await synced().list())[0]!.stillCopying).toBeUndefined();
   });
+
+  it("two interleaved listings on separate vault instances keep each other's baselines", async () => {
+    await old("a.mp4", 8);
+    await seedRecord("a");
+    await synced().list(); // baseline: 8 bytes, not copying
+    synced().ageCopyHistoryForTest();
+    await writeFile(join(directory, "a.mp4"), Buffer.alloc(64));
+    const past = new Date(Date.now() - 120_000);
+    await utimes(join(directory, "a.mp4"), past, past);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow = new LibraryVault(directory, "ws-1", undefined, async () => {
+      await gate;
+      return new Set();
+    });
+    const first = slow.list(); // A starts and waits on the provider
+    const second = await synced().list(); // B runs to its end meanwhile
+    release();
+    const firstDone = await first;
+    expect(second[0]!.stillCopying).toBe(true);
+    expect(firstDone[0]!.stillCopying).toBe(true);
+    // The growth was not forgotten by either listing's prune.
+    expect((await synced().list())[0]!.stillCopying).toBe(true);
+  });
 });

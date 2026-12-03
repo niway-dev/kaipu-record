@@ -1507,7 +1507,7 @@ export class LibraryVault {
     // "vault is empty" and gets rendered as the first-run empty state, which
     // reads as data loss. The caller surfaces the real error.
     const entries = await readdir(this.directory);
-    this.copyState.beginListing();
+    const listingStartedAt = this.copyState.beginListing();
     const media = entries.filter((f) => ALL_EXTS.some((ext) => f.endsWith(ext)));
     const ids = media.map((f) => basename(f, ALL_EXTS.find((ext) => f.endsWith(ext))!));
     // A synced workspace also lists what other apps and Macs put at the root, read-only. An
@@ -1556,7 +1556,7 @@ export class LibraryVault {
     const describedOutside = await mapLimit(outside, SYNCED_LIST_CONCURRENCY, (o) =>
       this.describeOutside(o.id, o.name, evicted),
     );
-    this.copyState.prune();
+    this.copyState.prune(listingStartedAt);
     return [...described, ...describedOutside]
       .filter((r): r is LocalRecording => r !== null)
       .sort((a, b) => b.createdAt - a.createdAt);
