@@ -68,8 +68,19 @@ export interface LocalLibrary {
   removeLocalCopy(id: string): Promise<RemoveLocalCopyResult>;
 }
 
+export interface LocalLibraryOptions {
+  /**
+   * Re-list a shared library every `LIBRARY_POLL_INTERVAL_MS` and on focus. Only the page that
+   * shows the Library list sets it: the detail, editor and export pages mount this hook too, and
+   * each polling instance would list the provider's folder again.
+   */
+  poll?: boolean;
+}
+
 /** Loads + manages the combined local/cloud library via the main process. */
-export function useLocalLibrary(): LocalLibrary {
+export function useLocalLibrary({
+  poll: pollEnabled = false,
+}: LocalLibraryOptions = {}): LocalLibrary {
   const t = useTranslations("library");
   const tCommon = useTranslations("common");
   const [loadedVideos, setVideos] = useState<LibraryVideo[]>([]);
@@ -293,8 +304,8 @@ export function useLocalLibrary(): LocalLibrary {
   const anyEvicted = useMemo(() => videos.some((v) => v.evicted !== undefined), [videos]);
   const lastFocusRelist = useRef(0);
   useEffect(() => {
-    // A shared library polls instead (below), and focus starts one of those.
-    if (!anyEvicted || syncedLibrary) return;
+    // A polling shared library re-lists on focus below; one that does not poll keeps this.
+    if (!anyEvicted || (syncedLibrary && pollEnabled)) return;
     const onFocus = (): void => {
       const now = Date.now();
       if (inFlight.current > 0) return;
@@ -304,17 +315,17 @@ export function useLocalLibrary(): LocalLibrary {
     };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [anyEvicted, syncedLibrary, runRefresh]);
+  }, [anyEvicted, syncedLibrary, pollEnabled, runRefresh]);
 
   // A shared library (AC1, AC4, AC7): other Macs add files and nothing in main watches the
-  // folder, so while the Library is open it re-lists every `LIBRARY_POLL_INTERVAL_MS` and on
+  // folder, so while the Library list is shown (`poll`) it re-lists every `LIBRARY_POLL_INTERVAL_MS` and on
   // focus. Polls never overlap: a tick or focus while one runs does nothing, unless that poll
   // has run past `LIBRARY_POLL_ABANDON_MS`, which abandons it (its late result is dropped by
   // the request order in `runRefresh`) so a stalled provider cannot stop polling for good.
   // A poll lists metadata only; the list path never reads the file data of cloud-only files.
   const [isCheckingFolder, setCheckingFolder] = useState(false);
   useEffect(() => {
-    if (!syncedLibrary) return;
+    if (!syncedLibrary || !pollEnabled) return;
     let token = 0;
     let startedAt: number | null = null;
     let noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -346,7 +357,7 @@ export function useLocalLibrary(): LocalLibrary {
       window.removeEventListener("focus", poll);
       setCheckingFolder(false);
     };
-  }, [syncedLibrary, runRefresh]);
+  }, [syncedLibrary, pollEnabled, runRefresh]);
 
   return {
     videos,

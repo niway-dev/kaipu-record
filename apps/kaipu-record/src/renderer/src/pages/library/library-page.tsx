@@ -86,7 +86,7 @@ export function LibraryPage(): React.JSX.Element {
     sync,
     remove,
     setTags,
-  } = useLocalLibrary();
+  } = useLocalLibrary({ poll: true });
   const tagApi = useTags();
   // Outside videos come in through Export, the door for any video: the Library only lists.
   const canShowVaultBanner = hasError && videos.length > 0;

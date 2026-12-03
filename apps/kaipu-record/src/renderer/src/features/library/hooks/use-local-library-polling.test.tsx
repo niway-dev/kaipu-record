@@ -38,7 +38,7 @@ describe("useLocalLibrary polling (synced workspace)", () => {
   afterEach(() => vi.useRealTimers());
 
   it("re-lists every 15 seconds", async () => {
-    renderHook(() => useLocalLibrary());
+    renderHook(() => useLocalLibrary({ poll: true }));
     await flush();
     expect(list).toHaveBeenCalledTimes(1);
     await act(async () => {
@@ -51,9 +51,22 @@ describe("useLocalLibrary polling (synced workspace)", () => {
     expect(list).toHaveBeenCalledTimes(3);
   });
 
+  it("does not poll in a page that did not ask for it (detail, editor, export)", async () => {
+    renderHook(() => useLocalLibrary());
+    await flush();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIBRARY_POLL_INTERVAL_MS * 3);
+    });
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await flush();
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
   it("does not poll when the gate is off", async () => {
     gate.on = false;
-    renderHook(() => useLocalLibrary());
+    renderHook(() => useLocalLibrary({ poll: true }));
     await flush();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(LIBRARY_POLL_INTERVAL_MS * 3);
@@ -67,7 +80,7 @@ describe("useLocalLibrary polling (synced workspace)", () => {
   });
 
   it("starts a poll on focus when none is running", async () => {
-    renderHook(() => useLocalLibrary());
+    renderHook(() => useLocalLibrary({ poll: true }));
     await flush();
     act(() => {
       window.dispatchEvent(new Event("focus"));
@@ -78,7 +91,7 @@ describe("useLocalLibrary polling (synced workspace)", () => {
 
   it("never overlaps polls, shows 'checking' while stalled, and abandons a poll after 60 seconds", async () => {
     list.mockImplementation(() => new Promise(() => {})); // the provider stalls
-    const { result } = renderHook(() => useLocalLibrary());
+    const { result } = renderHook(() => useLocalLibrary({ poll: true }));
     await flush();
     list.mockClear();
     await act(async () => {
@@ -106,7 +119,7 @@ describe("useLocalLibrary polling (synced workspace)", () => {
   it("drops the late result of an abandoned poll", async () => {
     const stale = { ...empty, items: [], catalogVerifiedAt: 111 };
     const fresh = { ...empty, catalogVerifiedAt: 222 };
-    const { result } = renderHook(() => useLocalLibrary());
+    const { result } = renderHook(() => useLocalLibrary({ poll: true }));
     await flush();
     let releaseStale!: () => void;
     list.mockImplementationOnce(() => new Promise((r) => (releaseStale = () => r(stale))));
@@ -126,7 +139,7 @@ describe("useLocalLibrary polling (synced workspace)", () => {
   });
 
   it("skips poll ticks while the window is hidden, and focus still polls", async () => {
-    renderHook(() => useLocalLibrary());
+    renderHook(() => useLocalLibrary({ poll: true }));
     await flush();
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
     await act(async () => {
@@ -143,7 +156,7 @@ describe("useLocalLibrary polling (synced workspace)", () => {
   });
 
   it("does not spin the header refresh indicator for a quiet poll", async () => {
-    const { result } = renderHook(() => useLocalLibrary());
+    const { result } = renderHook(() => useLocalLibrary({ poll: true }));
     await flush();
     let release!: () => void;
     list.mockImplementationOnce(() => new Promise((r) => (release = () => r(empty))));
@@ -158,7 +171,7 @@ describe("useLocalLibrary polling (synced workspace)", () => {
   });
 
   it("clears 'checking' when the poll ends", async () => {
-    const { result } = renderHook(() => useLocalLibrary());
+    const { result } = renderHook(() => useLocalLibrary({ poll: true }));
     await flush();
     let release!: () => void;
     list.mockImplementationOnce(() => new Promise((r) => (release = () => r(empty))));
