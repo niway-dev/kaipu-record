@@ -90,14 +90,15 @@ describe("useLocalLibrary polling (synced workspace)", () => {
     });
     expect(list).toHaveBeenCalledTimes(1); // ticks skipped while the poll runs
     expect(result.current.isCheckingFolder).toBe(true);
-    // The poll began at 15 s; 30 s have passed. Just before its 60 s mark: still one call.
+    // The poll began at t=15 s and is abandoned at the first tick at or past t=75 s (60 s on).
+    // We are at t=45 s. At t=74.999 s nothing has changed: still one call.
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(LIBRARY_POLL_ABANDON_MS - LIBRARY_POLL_INTERVAL_MS * 3 - 1);
+      await vi.advanceTimersByTimeAsync(LIBRARY_POLL_ABANDON_MS / 2 - 1);
     });
     expect(list).toHaveBeenCalledTimes(1);
-    // Past the mark the next tick abandons it and starts a fresh one.
+    // One more millisecond reaches t=75 s: the tick abandons the poll and starts a fresh one.
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(LIBRARY_POLL_INTERVAL_MS + 1);
+      await vi.advanceTimersByTimeAsync(1);
     });
     expect(list).toHaveBeenCalledTimes(2);
   });
