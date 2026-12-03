@@ -36,7 +36,10 @@ export interface RouterAppContext {
   messages: MessageTree;
   /** Which slices `messages` was filtered to; see `lib/i18n/route-messages`. */
   messageSlices: MessageSlice[];
-  /** The landing's own dark/light choice; unrelated to the app shell's theme. */
+  /**
+   * The landing's dark/light choice, from the theme cookie. The marketing, auth and dashboard
+   * pages draw with it. `<html>` carries no class for it: each page sets its own colours.
+   */
   landingTheme: LandingTheme;
   /**
    * A Better Auth session cookie is present (not that it is valid). Read only on the marketing
@@ -45,12 +48,12 @@ export interface RouterAppContext {
   hasSessionCookie: boolean;
 }
 
-/** The routes that render the public nav (HomeShell / PublicShell). */
 const s = stylex.create({
   // Minimum height of the small viewport (was the Tailwind `min-h-svh` utility).
   shell: { minHeight: "100svh" },
 });
 
+/** The routes that render the public nav (HomeShell / PublicShell). */
 function isMarketingPath(pathname: string): boolean {
   return (
     pathname === "/" ||
@@ -161,8 +164,8 @@ function RootDocument() {
   // next client-side navigation only asks for what is missing. No-op on the server.
   remember(locale, context.messageSlices, context.messages);
 
-  // Public pages bring their own header and footer, so the app shell must stand
-  // down for them. Read from the route's own staticData rather than matching on
+  // Public pages bring their own header and footer, so only they are wrapped in
+  // `<main>` here. Read from the route's own staticData rather than matching on
   // the pathname: a new public page then declares its shell next to its route
   // instead of having to be remembered in a list here.
   const isMarketing = useRouterState({

@@ -18,8 +18,8 @@ import { SignupLegalNotice } from "./signup-legal-notice";
 afterEach(cleanup);
 
 describe("SignupLegalNotice", () => {
-  it.each(["app", "inherit"] as const)("styles text and links with StyleX (%s tone)", (tone) => {
-    const { container } = renderWithProviders(<SignupLegalNotice tone={tone} />);
+  it("styles text and links with StyleX", () => {
+    const { container } = renderWithProviders(<SignupLegalNotice />);
     const paragraph = container.querySelector("p");
     expect(paragraph).not.toBeNull();
     expect(nonStyleXClassNames(paragraph as Element)).toEqual([]);
@@ -29,7 +29,7 @@ describe("SignupLegalNotice", () => {
   });
 
   it("keeps the terms, cloud terms and privacy links of the sign-up notice", () => {
-    renderWithProviders(<SignupLegalNotice tone="app" />);
+    renderWithProviders(<SignupLegalNotice />);
     const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
     expect(hrefs).toEqual([LEGAL_DOCUMENTS.terms, LEGAL_DOCUMENTS.cloud, LEGAL_DOCUMENTS.privacy]);
   });
