@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { WireDirectoryEntry } from "../cloud/workspace-directory-client";
 import type { IdentityRead } from "./identity";
+import type { DirectoryOutcome } from "./directory-sync";
 import { DirectoryOpener, type DirectoryOpenerDeps } from "./directory-open";
 
 const HOME = "/Users/me";
@@ -46,8 +47,8 @@ function setup(
   const registered = new Set<string>();
   const api = {
     list: vi.fn(async () => over.entries ?? [entry()]),
-    delete: vi.fn(async () => undefined),
   };
+  const removeEntry = vi.fn(async (_id: string): Promise<DirectoryOutcome> => "ok");
   const readIdentity = vi.fn(async (): Promise<IdentityRead | "timeout"> => identity("w-1"));
   const register = vi.fn(async (_folder: string) => {
     registered.add("w-1");
@@ -68,6 +69,7 @@ function setup(
     register,
     switchTo,
     pickFolder,
+    removeEntry,
     ...over,
   };
   return {
@@ -77,6 +79,7 @@ function setup(
     register,
     switchTo,
     pickFolder,
+    removeEntry,
     registered,
   };
 }
@@ -140,7 +143,7 @@ describe("openFromDirectory", () => {
     const t = setup();
     expect(await t.opener.openFromDirectory("w-1")).toEqual({ ok: true });
     expect(t.readIdentity).toHaveBeenCalledWith(FOLDER);
-    expect(t.register).toHaveBeenCalledWith(FOLDER);
+    expect(t.register).toHaveBeenCalledWith(FOLDER, "w-1");
     expect(t.switchTo).toHaveBeenCalledWith("w-1");
     expect(t.pickFolder).not.toHaveBeenCalled();
   });
@@ -190,7 +193,7 @@ describe("openFromDirectory", () => {
     expect(await t.opener.openFromDirectory("w-1")).toEqual({ ok: true });
     expect(t.pickFolder).toHaveBeenCalledTimes(1);
     expect(t.readIdentity).toHaveBeenCalledWith("/Volumes/Backup/work");
-    expect(t.register).toHaveBeenCalledWith("/Volumes/Backup/work");
+    expect(t.register).toHaveBeenCalledWith("/Volumes/Backup/work", "w-1");
     const other = setup({
       entries: [entry({ connection: { kind: "local" } })],
     });
@@ -274,10 +277,10 @@ describe("openFromDirectory", () => {
 });
 
 describe("removeFromAccount", () => {
-  it("deletes the entry, for any row, with the account's token", async () => {
+  it("goes through the sync's serial queue, for any row", async () => {
     const t = setup();
     expect(await t.opener.removeFromAccount("w-9")).toEqual({ ok: true });
-    expect(t.api.delete).toHaveBeenCalledWith("tok", "w-9");
+    expect(t.removeEntry).toHaveBeenCalledWith("w-9");
   });
   it("sends nothing signed out or flag off; reports a failure", async () => {
     const out = setup({ account: () => null });
@@ -285,17 +288,98 @@ describe("removeFromAccount", () => {
       ok: false,
       reason: "signed-out",
     });
-    expect(out.api.delete).not.toHaveBeenCalled();
+    expect(out.removeEntry).not.toHaveBeenCalled();
     const off = setup({ flagOn: () => false });
     expect(await off.opener.removeFromAccount("w-1")).toEqual({
       ok: false,
       reason: "flag-off",
     });
     const bad = setup();
-    bad.api.delete.mockRejectedValueOnce(new Error("net"));
+    bad.removeEntry.mockResolvedValueOnce("failed");
     expect(await bad.opener.removeFromAccount("w-1")).toEqual({
       ok: false,
       reason: "failed",
     });
+    const thrown = setup();
+    thrown.removeEntry.mockRejectedValueOnce(new Error("net"));
+    expect(await thrown.opener.removeFromAccount("w-1")).toEqual({
+      ok: false,
+      reason: "failed",
+    });
+  });
+});
+
+describe("a malformed network entry", () => {
+  const bad = (over: Record<string, unknown>): WireDirectoryEntry =>
+    ({ ...entry({ workspaceId: "w-bad" }), ...over }) as WireDirectoryEntry;
+  it("becomes an invalid row when it has an id, and never fails the list", async () => {
+    const t = setup({
+      entries: [
+        entry(),
+        bad({ connection: undefined }),
+        bad({ workspaceId: "w-seen", seenOn: [{ label: 1 }, null] }),
+        bad({ workspaceId: "w-color", color: 7, initials: null }),
+      ],
+    });
+    const list = await t.opener.listForOpening();
+    expect(list.ok).toBe(true);
+    if (!list.ok) return;
+    expect(list.rows.map((r) => [r.workspaceId, r.verdict])).toEqual([
+      ["w-1", "open"],
+      ["w-bad", "invalid"],
+      ["w-seen", "open"],
+      ["w-color", "invalid"],
+    ]);
+  });
+  it("is dropped when it has no usable id", async () => {
+    const t = setup({
+      entries: [entry(), bad({ workspaceId: 5 }), null as unknown as WireDirectoryEntry],
+    });
+    const list = await t.opener.listForOpening();
+    expect(list.ok && list.rows.map((r) => r.workspaceId)).toEqual(["w-1"]);
+  });
+  it("is never openable", async () => {
+    const t = setup({ entries: [bad({ connection: undefined })] });
+    expect(await t.opener.openFromDirectory("w-bad")).toEqual({
+      ok: false,
+      reason: "not-openable",
+    });
+  });
+});
+
+describe("overlapping opens", () => {
+  it("refuse the second call for the same id while one runs", async () => {
+    let release!: () => void;
+    const t = setup();
+    t.readIdentity.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(identity("w-1"));
+        }),
+    );
+    const first = t.opener.openFromDirectory("w-1");
+    await vi.waitFor(() => expect(t.readIdentity).toHaveBeenCalled());
+    expect(await t.opener.openFromDirectory("w-1")).toEqual({ ok: false, reason: "busy" });
+    release();
+    expect(await first).toEqual({ ok: true });
+    expect(t.register).toHaveBeenCalledTimes(1);
+    // The guard is released: a later call goes through (and only switches, it is registered now).
+    expect(await t.opener.openFromDirectory("w-1")).toEqual({ ok: true });
+    expect(t.register).toHaveBeenCalledTimes(1);
+  });
+  it("registers nothing when the id became registered during the checks", async () => {
+    const t = setup();
+    t.readIdentity.mockImplementationOnce(async () => {
+      t.registered.add("w-1");
+      return identity("w-1");
+    });
+    expect(await t.opener.openFromDirectory("w-1")).toEqual({ ok: true });
+    expect(t.register).not.toHaveBeenCalled();
+    expect(t.switchTo).toHaveBeenCalledWith("w-1");
+  });
+  it("asks the registry to adopt exactly the entry's id", async () => {
+    const t = setup();
+    await t.opener.openFromDirectory("w-1");
+    expect(t.register).toHaveBeenCalledWith(FOLDER, "w-1");
   });
 });

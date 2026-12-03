@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WireConnection } from "../cloud/workspace-directory-client";
-import { reachabilityOf, type ReachabilityEnv } from "./directory-reachability";
+import { reachabilityOf, stayedInside, type ReachabilityEnv } from "./directory-reachability";
 
 const HOME = "/Users/me";
 const drive = (
@@ -100,13 +100,29 @@ describe("reachabilityOf", () => {
       ),
     ).toEqual({ verdict: "open", path: root });
   });
-  it("a path that resolves outside its root is invalid", async () => {
-    // "." and empty segments normalise, a segment that climbs does not stay inside.
-    expect((await reachabilityOf(drive({ folder: "a/./b//c" }), env())).verdict).toBe(
-      "install-drive",
+  it("dot and empty segments normalise and stay inside the root", async () => {
+    const path = `${ACCOUNT_ROOT}/My Drive/a/b/c`;
+    expect(
+      await reachabilityOf(drive({ folder: "a/./b//c" }), env({ present: [ACCOUNT_ROOT, path] })),
+    ).toEqual({ verdict: "open", path });
+  });
+  it("the containment check refuses a path outside its root", () => {
+    const root = `${ACCOUNT_ROOT}/My Drive`;
+    expect(stayedInside(root, `${root}/a/b`)).toBe(true);
+    expect(stayedInside(root, root)).toBe(true);
+    expect(stayedInside(root, `${ACCOUNT_ROOT}/Other`)).toBe(false);
+    expect(stayedInside(root, `${root}/../Other`)).toBe(false);
+    expect(stayedInside(root, "/etc/passwd")).toBe(false);
+  });
+  it("a probe that never answers is waiting-sync, not a hang", async () => {
+    const never = (): Promise<boolean> => new Promise(() => undefined);
+    expect((await reachabilityOf(drive(), env({ exists: never, probeMs: 10 }))).verdict).toBe(
+      "waiting-sync",
     );
-    expect((await reachabilityOf(drive({ folder: "a/.%2e/b" }), env())).verdict).toBe(
-      "install-drive",
+    const folderHangs = async (path: string): Promise<boolean> =>
+      path === ACCOUNT_ROOT ? true : never();
+    expect((await reachabilityOf(drive(), env({ exists: folderHangs, probeMs: 10 }))).verdict).toBe(
+      "waiting-sync",
     );
   });
 });

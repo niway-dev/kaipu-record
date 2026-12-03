@@ -153,9 +153,10 @@ async function pickCopyFolder(): Promise<string | null> {
  */
 async function registerForDirectory(
   folder: string,
+  workspaceId: string,
 ): Promise<{ ok: true; id: string } | { ok: false }> {
   const reg = requireRegistry();
-  const outcome = await reg.add(folder);
+  const outcome = await reg.add(folder, { adoptId: workspaceId });
   if (!outcome.ok) return { ok: false };
   await syncStates.refresh(outcome.entry);
   await reg.dismissHint();
@@ -296,11 +297,7 @@ async function resolveMoveSide(side: MoveSide): Promise<string | null> {
 function moveSideOf(entry: WorkspaceEntry, directory = entry.path): MoveSide {
   return syncStates.of(entry) === null
     ? { workspaceId: entry.id, directory }
-    : {
-        workspaceId: entry.id,
-        directory,
-        scratch: scratchRoot(app.getPath("userData"), entry.id),
-      };
+    : { workspaceId: entry.id, directory, scratch: scratchRoot(app.getPath("userData"), entry.id) };
 }
 
 /**
@@ -309,10 +306,7 @@ function moveSideOf(entry: WorkspaceEntry, directory = entry.path): MoveSide {
  */
 async function healPendingMoves(): Promise<void> {
   try {
-    const report = await healMoves({
-      journalDir: movesJournalDir(),
-      resolve: resolveMoveSide,
-    });
+    const report = await healMoves({ journalDir: movesJournalDir(), resolve: resolveMoveSide });
     if (report.healed > 0) host?.broadcastLibraryChanged();
     if (report.quarantined.length > 0) {
       console.error(
@@ -338,10 +332,7 @@ async function moveItems(
   input: unknown,
 ): Promise<MoveItemsResult> {
   const reg = requireRegistry();
-  const { items: rawItems, targetId } = (input ?? {}) as {
-    items?: unknown;
-    targetId?: unknown;
-  };
+  const { items: rawItems, targetId } = (input ?? {}) as { items?: unknown; targetId?: unknown };
   const items: MoveItemRef[] = Array.isArray(rawItems)
     ? rawItems.filter(
         (item): item is MoveItemRef =>
@@ -395,11 +386,7 @@ async function moveItems(
                 id: item.id,
                 expectedAssetId: item.assetId,
               },
-              {
-                journalDir: movesJournalDir(),
-                deviceId: () => device,
-                dragLedger,
-              },
+              { journalDir: movesJournalDir(), deviceId: () => device, dragLedger },
             );
             return outcome.ok
               ? {
@@ -709,10 +696,7 @@ async function addWorkspace(
   if (outcome.ok) await syncStates.refresh(outcome.entry);
   if (!outcome.ok) {
     if (outcome.reason !== "read-only") {
-      const message = {
-        type: "error" as const,
-        message: t("dialogs.folderUnusable"),
-      };
+      const message = { type: "error" as const, message: t("dialogs.folderUnusable") };
       const detail = t(
         outcome.reason === "unreadable"
           ? "dialogs.workspaceUnreadableDetail"
@@ -722,10 +706,7 @@ async function addWorkspace(
         ? dialog.showMessageBox(window, { ...message, detail })
         : dialog.showMessageBox({ ...message, detail }));
     }
-    return {
-      ok: false,
-      reason: outcome.reason === "read-only" ? "read-only" : "not-writable",
-    };
+    return { ok: false, reason: outcome.reason === "read-only" ? "read-only" : "not-writable" };
   }
   // Adding a workspace answers the "New: workspaces" hint too.
   await reg.dismissHint();

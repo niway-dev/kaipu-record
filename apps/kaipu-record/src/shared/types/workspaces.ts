@@ -364,6 +364,8 @@ export type DirectoryOpenRefusal =
   | "waiting"
   | "unreadable"
   | "failed"
+  /** The same workspace is already being opened. */
+  | "busy"
   /** Registered, but the switch was refused (a recording is running, and so on). */
   | "switch-refused";
 
