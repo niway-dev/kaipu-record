@@ -547,7 +547,24 @@ describe("LibraryDetailPage", () => {
       renderDetail("asset-b");
       await waitForLoaded();
       expect(screen.queryByRole("button", { name: "Edit video" })).toBeNull();
-      expect(document.querySelector("video")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("shows the player for a file with no record yet, and none for a file still copying", async () => {
+    for (const [marker, hasPlayer] of [
+      ["notInLibrary", true],
+      ["stillCopying", false],
+    ] as const) {
+      window.electronAPI.listLibraryItems = vi.fn(async () => ({
+        items: [{ ...exportedOnlyItem, local: { ...exportedOnlyItem.local!, [marker]: true } }],
+        vaultError: null,
+        catalogVerifiedAt: null,
+      }));
+      renderDetail("asset-b");
+      await waitForLoaded();
+      expect(document.querySelector("video") !== null).toBe(hasPlayer);
+      expect(screen.queryByRole("button", { name: "Edit video" })).toBeNull();
       cleanup();
     }
   });

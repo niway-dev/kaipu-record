@@ -285,6 +285,9 @@ export function LibraryDetailPage(): React.JSX.Element {
 
   // A file with no record, or one still arriving, offers no local action (read-only).
   const localId = isReadOnlyItem(video) ? null : video.id;
+  // A file with no record yet can still be viewed (AC2: outside files "can be viewed"), through
+  // the media protocol's stem resolution; only a file still arriving may be half there.
+  const viewId = video.stillCopying ? null : video.id;
   const isScreenshot = video.kind === "screenshot";
   // A frame captured in the editor names the video it came from; a deleted video leaves no line.
   const sourceVideo = video.sourceVideoAssetId
@@ -789,13 +792,13 @@ export function LibraryDetailPage(): React.JSX.Element {
               />
             ) : isGif ? (
               // An offloaded GIF shows the not-downloaded panel above, so here the GIF is local.
-              localId && <GifViewer key={video.assetId} id={localId} />
+              viewId && <GifViewer key={video.assetId} id={viewId} />
             ) : (
-              localId && (
+              viewId && (
                 <div {...uiArea("libraryDetail.preview")} className={styles.player}>
                   <RecordingPlayer
                     key={video.assetId}
-                    id={localId}
+                    id={viewId}
                     poster={video.thumbnailUrl}
                     webcam={video.webcam}
                     durationSeconds={video.durationSeconds}
