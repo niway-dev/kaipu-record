@@ -8,9 +8,13 @@ import {
 } from "lucide-react";
 import { Toaster } from "sonner";
 
+import type { LandingTheme } from "@/lib/landing-theme";
+
 const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } });
 
 const s = stylex.create({
+  // The wrapper only carries `data-theme`; it must not take part in layout.
+  host: { display: "contents" },
   spinner: {
     animationName: spin,
     animationDuration: "1s",
@@ -25,31 +29,35 @@ const ICON_SIZE = 16;
 /**
  * The app's toast host, mounted by `AuthShell` and the dashboard route only.
  *
- * It mirrors `Toaster` from `@kaipu/web-ui` (same icons and popover colors) but talks to `sonner`
- * directly: web-ui ships as one prebuilt bundle, so importing anything from it puts the whole
- * package in the chunk. The app has no `next-themes` provider, so the theme web-ui read was
- * always its "system" default, which is what is passed here.
+ * It talks to `sonner` directly and colours the toast from the `--kaipu-*` tokens. Those tokens
+ * are dark in `:root` and turn light under `[data-theme="light"]`, as on the legal pages. Sonner
+ * renders inside a `[data-kl-theme]` wrapper, which sets no `data-theme`, so the host sits in a
+ * `display: contents` wrapper that carries it: the theme is the landing cookie's, the one the
+ * page around the toast already shows. Sonner's own palette (rich colors) still follows the
+ * system scheme.
  */
-export function AppToaster() {
+export function AppToaster({ theme }: { theme: LandingTheme }) {
   return (
-    <Toaster
-      richColors
-      theme="system"
-      icons={{
-        success: <CircleCheckIcon size={ICON_SIZE} />,
-        info: <InfoIcon size={ICON_SIZE} />,
-        warning: <TriangleAlertIcon size={ICON_SIZE} />,
-        error: <OctagonXIcon size={ICON_SIZE} />,
-        loading: <Loader2Icon size={ICON_SIZE} {...stylex.props(s.spinner)} />,
-      }}
-      style={
-        {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
-        } as React.CSSProperties
-      }
-    />
+    <div data-theme={theme === "light" ? "light" : undefined} {...stylex.props(s.host)}>
+      <Toaster
+        richColors
+        theme="system"
+        icons={{
+          success: <CircleCheckIcon size={ICON_SIZE} />,
+          info: <InfoIcon size={ICON_SIZE} />,
+          warning: <TriangleAlertIcon size={ICON_SIZE} />,
+          error: <OctagonXIcon size={ICON_SIZE} />,
+          loading: <Loader2Icon size={ICON_SIZE} {...stylex.props(s.spinner)} />,
+        }}
+        style={
+          {
+            "--normal-bg": "var(--kaipu-bg-modal)",
+            "--normal-text": "var(--kaipu-text-primary)",
+            "--normal-border": "var(--kaipu-border)",
+            "--border-radius": "0.625rem",
+          } as React.CSSProperties
+        }
+      />
+    </div>
   );
 }

@@ -31,7 +31,7 @@ async function iconOf(title: string): Promise<Element> {
 
 describe("AppToaster icons", () => {
   it("draws the loading spinner at 16px with a StyleX class, not Tailwind", async () => {
-    render(<AppToaster />);
+    render(<AppToaster theme="dark" />);
     act(() => {
       toast.loading("Saving");
     });
@@ -42,7 +42,7 @@ describe("AppToaster icons", () => {
   });
 
   it("keeps 16px icons when a loading toast resolves to success", async () => {
-    render(<AppToaster />);
+    render(<AppToaster theme="dark" />);
     let id: string | number = "";
     act(() => {
       id = toast.loading("Uploading");
@@ -54,5 +54,34 @@ describe("AppToaster icons", () => {
     const icon = await iconOf("Uploaded");
     expect(icon.getAttribute("width")).toBe("16");
     expect(nonStyleXClassNames(icon)).toEqual([]);
+  });
+});
+
+describe("AppToaster colors", () => {
+  /** The `<ol>` Sonner styles, once a toast is showing. */
+  async function hostOf(theme: "dark" | "light"): Promise<HTMLElement> {
+    render(<AppToaster theme={theme} />);
+    act(() => {
+      toast("Hello");
+    });
+    const host = (await screen.findByText("Hello")).closest("[data-sonner-toaster]");
+    expect(host).not.toBeNull();
+    return host as HTMLElement;
+  }
+
+  it("reads the kaipu tokens, never the shadcn variables", async () => {
+    const host = await hostOf("dark");
+    expect(host.style.getPropertyValue("--normal-bg")).toBe("var(--kaipu-bg-modal)");
+    expect(host.style.getPropertyValue("--normal-text")).toBe("var(--kaipu-text-primary)");
+    expect(host.style.getPropertyValue("--normal-border")).toBe("var(--kaipu-border)");
+    expect(host.style.getPropertyValue("--border-radius")).toBe("0.625rem");
+  });
+
+  it("takes the light token values from a data-theme ancestor, as the legal pages do", async () => {
+    const light = await hostOf("light");
+    expect(light.closest('[data-theme="light"]')).not.toBeNull();
+    cleanup();
+    const dark = await hostOf("dark");
+    expect(dark.closest("[data-theme]")).toBeNull();
   });
 });

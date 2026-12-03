@@ -7,7 +7,7 @@
 
 .header {
   max-width: 900px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--kaipu-border);
   padding-bottom: 32px;
 }
 .back {
@@ -35,7 +35,7 @@
   font-size: 18px;
   line-height: 1.7;
   margin-top: 24px;
-  color: var(--muted-foreground);
+  color: var(--kaipu-text-muted);
 }
 .meta {
   display: flex;
@@ -44,7 +44,7 @@
   gap: 12px 24px;
   margin-top: 24px;
   font-size: 12px;
-  color: var(--muted-foreground);
+  color: var(--kaipu-text-muted);
 }
 .meta button {
   text-decoration: underline;
@@ -75,10 +75,10 @@
   gap: 12px;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--muted-foreground);
+  color: var(--kaipu-text-muted);
 }
 .sidebar a:hover {
-  color: var(--foreground);
+  color: var(--kaipu-text-primary);
   text-decoration: underline;
 }
 .body {
@@ -107,14 +107,14 @@
 .body p {
   line-height: 1.85;
   font-size: 15px;
-  color: var(--muted-foreground);
+  color: var(--kaipu-text-muted);
   overflow-wrap: anywhere;
 }
 .contact {
   padding: 24px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--kaipu-border);
   border-radius: 12px;
-  background: var(--muted);
+  background: var(--kaipu-bg-panel);
 }
 .contact a {
   display: inline-block;
@@ -125,7 +125,7 @@
   overflow-wrap: anywhere;
 }
 .navigation {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--kaipu-border);
   padding-top: 24px;
 }
 .page a:focus-visible,
