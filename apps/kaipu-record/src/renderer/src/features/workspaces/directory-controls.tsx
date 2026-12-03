@@ -11,15 +11,17 @@ import styles from "@renderer/pages/settings/settings-page.module.css";
  */
 export function WorkspaceDirectoryRow({
   workspace,
+  published,
   signedIn,
   readOnly,
 }: {
   workspace: WorkspaceView;
+  /** The switch's state for the current account, not the raw cached flag. */
+  published: boolean;
   signedIn: boolean;
   readOnly: boolean;
 }): React.JSX.Element {
   const t = useTranslations("workspaceDirectory");
-  const published = workspace.published === true;
   // What the switch shows while a request is out; main re-broadcasts the real value after it.
   const [optimistic, setOptimistic] = React.useState<boolean | null>(null);
   const [failed, setFailed] = React.useState(false);

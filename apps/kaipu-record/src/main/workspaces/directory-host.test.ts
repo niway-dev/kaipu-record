@@ -91,6 +91,17 @@ describe("workspace directory host", () => {
     expect(writes).toEqual(["PATCH http://srv/api/v1/workspace-directory/w-2"]);
   });
 
+  it("hearing true again (another window mounting) does not run a second reconcile", async () => {
+    const t = await setup();
+    await t.call("workspace-directory:set-flag", true);
+    await vi.waitFor(() => expect(sent().some((c) => c.startsWith("GET"))).toBe(true));
+    await t.host.sync.reconcile();
+    const before = sent().length;
+    await t.call("workspace-directory:set-flag", true);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(sent()).toHaveLength(before);
+  });
+
   it("at launch, flag on but signed out: nothing is sent", async () => {
     const t = await setup({ signedIn: false });
     await t.call("workspace-directory:set-flag", true);
