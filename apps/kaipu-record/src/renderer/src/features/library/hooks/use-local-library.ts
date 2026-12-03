@@ -24,6 +24,15 @@ export const LIBRARY_POLL_ABANDON_MS = 60_000;
 /** A poll running this long shows "Checking the folder…": the provider is slow to answer. */
 export const LIBRARY_POLL_NOTICE_MS = 5_000;
 
+/** Outside files and the Still copying / Not in the library yet states exist only in a shared library. */
+export function gateSyncedStates(videos: LibraryVideo[], syncedLibrary: boolean): LibraryVideo[] {
+  if (syncedLibrary) return videos;
+  if (!videos.some((v) => v.outside || v.notInLibrary || v.stillCopying)) return videos;
+  return videos
+    .filter((v) => !v.outside)
+    .map(({ notInLibrary: _n, stillCopying: _s, outside: _o, ...rest }) => rest);
+}
+
 export interface LocalLibrary {
   videos: LibraryVideo[];
   /** True only until the first list lands; a later re-list never sets it again. */
@@ -63,7 +72,14 @@ export interface LocalLibrary {
 export function useLocalLibrary(): LocalLibrary {
   const t = useTranslations("library");
   const tCommon = useTranslations("common");
-  const [videos, setVideos] = useState<LibraryVideo[]>([]);
+  const [loadedVideos, setVideos] = useState<LibraryVideo[]>([]);
+  // Main lists a synced folder's outside files and copy states without reading any flag; this is
+  // the gate (AC7): with the shared library off, the Library looks as it did before.
+  const syncedLibrary = useSyncedLibrary();
+  const videos = useMemo(
+    () => gateSyncedStates(loadedVideos, syncedLibrary),
+    [loadedVideos, syncedLibrary],
+  );
   const [isLoading, setLoading] = useState(true);
   const [isRefreshing, setRefreshing] = useState(false);
   const inFlight = useRef(0);
@@ -273,7 +289,6 @@ export function useLocalLibrary(): LocalLibrary {
   // Each re-list lists the provider's folder in main, which can hang for minutes on a stalled
   // provider, so a focus does not start one while another is running or within
   // `FOCUS_RELIST_MIN_INTERVAL_MS` of the last, and a focus re-list that fails stays quiet.
-  const syncedLibrary = useSyncedLibrary();
   const anyEvicted = useMemo(() => videos.some((v) => v.evicted !== undefined), [videos]);
   const lastFocusRelist = useRef(0);
   useEffect(() => {

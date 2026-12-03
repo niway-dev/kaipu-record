@@ -59,4 +59,10 @@ export interface LibraryVideo {
   metadataIssue?: LocalRecording["metadataIssue"];
   /** A synced workspace's provider offloaded the media or its poster (spec, Synced folders). */
   evicted?: LocalRecording["evicted"];
+  /** A synced workspace's file with no record yet: listed read-only, "Not in the library yet". */
+  notInLibrary?: LocalRecording["notInLibrary"];
+  /** A synced workspace's file the provider may still be delivering: it cannot be opened yet. */
+  stillCopying?: LocalRecording["stillCopying"];
+  /** A root file Kaipu does not own (uppercase extension, JPG); only a shared library lists it. */
+  outside?: LocalRecording["outside"];
 }

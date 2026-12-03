@@ -351,6 +351,22 @@ export const libraryCatalog = catalog(
         "needsSetup",
         "needs a file a sync provider offloaded (SF_DATALESS); the seeded vault is not synced",
       ),
+      "library.videoCard:notInLibrary": nc(
+        "needsSetup",
+        "needs a file with no record in a synced workspace; the seeded vault is not synced",
+      ),
+      "library.videoCard:stillCopying": nc(
+        "needsSetup",
+        "needs a file a sync provider is still delivering; the seeded vault is not synced",
+      ),
+      "library.videoRow:notInLibrary": nc(
+        "needsSetup",
+        "needs a file with no record in a synced workspace; the seeded vault is not synced",
+      ),
+      "library.videoRow:stillCopying": nc(
+        "needsSetup",
+        "needs a file a sync provider is still delivering; the seeded vault is not synced",
+      ),
       "library.readyCopyCard:ready": nc(
         "needsSetup",
         "shown only right after an export makes a copy",

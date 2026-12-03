@@ -1094,6 +1094,8 @@
     "reconcileKept": "{count, plural, one {# elemento conservó su nombre por ahora (abierto en el editor, bloqueado por otra app o con el nuevo nombre recién ocupado). Vuelve a arreglar más tarde.} other {# elementos conservaron su nombre por ahora (abiertos en el editor, bloqueados por otra app o con el nuevo nombre recién ocupado). Vuelve a arreglar más tarde.}}",
     "reconcileFailed": "{count, plural, one {# cambio falló. Los detalles están en .kaipu/reconcile.} other {# cambios fallaron. Los detalles están en .kaipu/reconcile.}}",
     "reconcileError": "Arreglar todo se detuvo: {message}",
+    "notInLibraryLabel": "Aún no está en la biblioteca",
+    "stillCopyingLabel": "Copiándose todavía",
     "evictedLabel": "Sin descargar",
     "evictedHint": "Sin descargar: descárgalo en Finder para abrirlo aquí."
   },
