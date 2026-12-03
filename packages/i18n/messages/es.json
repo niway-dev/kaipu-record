@@ -787,7 +787,7 @@
     "sharedLibraryHelpEditOneMac": "Edita en un Mac a la vez. Si dos Mac guardan el mismo proyecto, gana el último guardado, o tu proveedor guarda una copia en conflicto que aparece como otro elemento.",
     "sharedLibraryHelpAppearAfterUpload": "Los archivos nuevos aparecen cuando tu proveedor termina de subirlos. Kaipu revisa la carpeta cada 15 segundos. En un segundo Mac, espera a que la carpeta aparezca sincronizada antes de agregarla.",
     "sharedLibraryHelpDownloadFirst": "Los elementos con una nube solo están en la nube. Elige Descargar para abrirlos.",
-    "sharedLibraryHelpOutsideMedia": "Las fotos y videos que Kaipu no creó aparecen como “Todavía no está en la biblioteca” y son de solo lectura.",
+    "sharedLibraryHelpOutsideMedia": "Las fotos y videos que Kaipu no creó aparecen como “Aún no está en la biblioteca” y son de solo lectura.",
     "sharedLibraryHelpDone": "Listo",
     "recoveredRecordingTitle": "Grabación recuperada",
     "rescan": "Reescanear la carpeta local",
