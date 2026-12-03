@@ -1,5 +1,5 @@
 import { lstat } from "node:fs/promises";
-import { basename, dirname, extname, join, sep } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import {
   app,
   BrowserWindow,
@@ -26,6 +26,7 @@ import { fetchCloudCatalog } from "../cloud/catalog-client";
 import { EditorSessions } from "./editor-sessions";
 import { LibraryService } from "./library-service";
 import { LibraryVault, isPlainItemId } from "./library-vault";
+import { resolveDownloadFile } from "./download-file";
 import { loadDeviceId, VaultTagRepository, type TagRepository } from "./tag-repository";
 import { isTagColor } from "@kaipu/domain/constants";
 import { saveGif } from "./gif-save";
@@ -376,10 +377,7 @@ export function registerLibraryVaultHandlers(deps: {
   // workspace it started in, or the app.
   const downloads = new EvictedDownloadService({
     synced: () => activeEvictionProbe() !== null,
-    resolveFile: async (id) => {
-      const file = await localRecordingFile(id);
-      return file !== null && file.startsWith(vaultPath() + sep) ? file : null;
-    },
+    resolveFile: (id) => resolveDownloadFile(currentVault(), vaultPath(), id),
     isEvicted: (file) => evictions.isEvicted(file),
     invalidate: (file) => evictions.invalidate(file),
     spawn: spawnReader,
