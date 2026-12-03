@@ -27,6 +27,11 @@ export class CopyState {
     }
   }
 
+  /** The item is gone: a file that later takes its name is somebody else's. */
+  forgetOwn(id: string): void {
+    this.ownIds.delete(id);
+  }
+
   /** Record a sample and stamp the path as seen now. */
   sample(path: string, value: CopySample): void {
     this.history.set(path, { ...value, lastSeenAt: this.generation });

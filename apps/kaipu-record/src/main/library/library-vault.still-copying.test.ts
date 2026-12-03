@@ -79,6 +79,19 @@ describe("LibraryVault — still copying (AC5)", () => {
     expect(mine!.stillCopying).toBeUndefined();
   });
 
+  it("an own-file exemption ends when the item is removed: a file that takes the name is checked", async () => {
+    const vault = synced();
+    await writeFile(join(directory, "mine.mp4"), Buffer.alloc(8));
+    await seedRecord("mine");
+    vault.noteOwnFile("mine");
+    expect((await vault.list())[0]!.stillCopying).toBeUndefined();
+    await vault.remove("mine");
+    // Another Mac delivers a different file under the same name.
+    await writeFile(join(directory, "mine.mp4"), Buffer.alloc(8));
+    await seedRecord("mine", "asset-other");
+    expect((await synced().list())[0]!.stillCopying).toBe(true);
+  });
+
   it("forgets a path the latest listing no longer sees", async () => {
     await writeFile(join(directory, "gone.mp4"), Buffer.alloc(8));
     await seedRecord("gone");

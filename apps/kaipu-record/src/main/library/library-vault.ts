@@ -882,6 +882,7 @@ export class LibraryVault {
       const read = await this.readRecordStrict(this.sidecarPath(id));
       if (read.status !== "ok" || read.sidecar.assetId !== assetId) return;
       await this.removeCompanions(this.companionPaths(id));
+      this.copyState.forgetOwn(id);
     });
   }
 
@@ -2271,6 +2272,7 @@ export class LibraryVault {
       await this.removeCompanions(this.companionPaths(id));
     });
     await rm(await this.filePath(id), { force: true });
+    this.copyState.forgetOwn(id);
   }
 
   /**
