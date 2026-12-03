@@ -21,6 +21,9 @@ export function isOrphan(video: LocalLibraryVideo): boolean {
   // An evicted file is never decoded (it would download), and a placeholder is never written
   // over an evicted poster (decision 15).
   if (video.evicted) return false;
+  // A shared library file still being delivered (or with no record yet) may be truncated: a
+  // duration or poster derived from it would be written into the record every Mac reads.
+  if (video.stillCopying || video.notInLibrary) return false;
   return video.kind === "recording" && (video.durationSeconds === 0 || !video.thumbnailUrl);
 }
 

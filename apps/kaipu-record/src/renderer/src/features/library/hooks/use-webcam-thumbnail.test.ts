@@ -152,6 +152,24 @@ describe("useWebcamThumbnail", () => {
     expect(composeMock).toHaveBeenCalledWith(expect.objectContaining({ id: "plain" }));
   });
 
+  it("never composes a recording that is still copying or not in the library yet", async () => {
+    const onUpdated = vi.fn();
+    renderHook(() =>
+      useWebcamThumbnail(
+        [
+          video({ id: "copying", stillCopying: true }),
+          video({ id: "unlisted", notInLibrary: true }),
+          video({ id: "plain" }),
+        ],
+        onUpdated,
+      ),
+    );
+
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledOnce());
+    expect(composeMock).toHaveBeenCalledTimes(1);
+    expect(composeMock).toHaveBeenCalledWith(expect.objectContaining({ id: "plain" }));
+  });
+
   it("composes a recording once across every page that lists it, and tells each of them", async () => {
     const library = vi.fn();
     const detail = vi.fn();
