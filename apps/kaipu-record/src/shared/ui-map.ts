@@ -143,6 +143,10 @@ export const UI_MAP = {
     areas: {
       page: { states: ["items", "empty", "noMatch", "error", "loading"] },
       workspaceNotice: { states: ["notConnected"] },
+      /** Header text while a synced folder's check is slow (AC1). */
+      folderStatus: { states: ["checking"], gatedBy: [{ flag: "synced-workspaces" }] },
+      /** Header link to "Use one library on several Macs" (AC6). */
+      helpLink: { states: ["visible"], gatedBy: [{ flag: "synced-workspaces" }] },
       toolbar: { states: ["default"] },
       sortMenu: { states: ["closed", "open"] },
       /** The open list: positioned below the button, outside its box, so its own area. */

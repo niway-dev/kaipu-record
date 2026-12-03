@@ -54,6 +54,7 @@ import type { ItemSelection } from "@renderer/features/library/components/select
 import type { LibraryVideo } from "@renderer/features/library/types";
 import styles from "./library-page.module.css";
 import { uiArea } from "@renderer/lib/ui-area";
+import { SyncedLibraryNotice } from "@renderer/features/library/synced-library-notice";
 
 /** The search field's share of the toolbar, moved out of the module: the shared
  *  SearchInput takes StyleX styles, not a className. */
@@ -75,8 +76,17 @@ export function LibraryPage(): React.JSX.Element {
   const tCopy = useTranslations("backgroundCopy");
   const navigate = useNavigate();
   const { openItem } = useOpenInEditor();
-  const { videos, isLoading, isRefreshing, hasError, refresh, sync, remove, setTags } =
-    useLocalLibrary();
+  const {
+    videos,
+    isLoading,
+    isRefreshing,
+    isCheckingFolder,
+    hasError,
+    refresh,
+    sync,
+    remove,
+    setTags,
+  } = useLocalLibrary();
   const tagApi = useTags();
   // Outside videos come in through Export, the door for any video: the Library only lists.
   const canShowVaultBanner = hasError && videos.length > 0;
@@ -245,6 +255,7 @@ export function LibraryPage(): React.JSX.Element {
                 {tCopy("libraryChip", { count: unseenCount })}
               </span>
             )}
+            <SyncedLibraryNotice checking={isCheckingFolder === true} />
           </div>
         </div>
         <div className={styles.headerActions}>

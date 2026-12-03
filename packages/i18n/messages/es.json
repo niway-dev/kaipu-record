@@ -777,6 +777,8 @@
   },
   "library": {
     "title": "Biblioteca",
+    "checkingFolder": "Revisando la carpeta…",
+    "sharedLibraryHelp": "Usa una biblioteca en varios Mac",
     "recoveredRecordingTitle": "Grabación recuperada",
     "rescan": "Reescanear la carpeta local",
     "sync": "Sincronizar",

@@ -327,6 +327,14 @@ export const libraryCatalog = catalog(
     notCapturable: {
       "library.page:loading": nc("transient", "a transient state while the vault is listed"),
       "library.emptyState:loading": nc("transient", "a transient state while the vault is listed"),
+      "library.folderStatus:checking": nc(
+        "needsSetup",
+        "needs a synced workspace whose provider stalls a listing; the seeded vault is not synced",
+      ),
+      "library.helpLink:visible": nc(
+        "needsSetup",
+        "needs a synced workspace with cloud folder features on; the seeded vault is not synced",
+      ),
       "library.videoCard:cloudOnly": nc(
         "needsApi",
         "needs a cloud-only item; the catalog runs offline",

@@ -777,6 +777,8 @@
   },
   "library": {
     "title": "Library",
+    "checkingFolder": "Checking the folder…",
+    "sharedLibraryHelp": "Use one library on several Macs",
     "recoveredRecordingTitle": "Recovered recording",
     "rescan": "Rescan local vault",
     "sync": "Sync",

@@ -1,0 +1,17 @@
+.status {
+  font-size: 12px;
+  color: var(--text-muted, inherit);
+}
+
+.help {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
