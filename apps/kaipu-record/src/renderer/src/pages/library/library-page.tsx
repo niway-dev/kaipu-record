@@ -528,12 +528,16 @@ export function LibraryPage(): React.JSX.Element {
                 video={video}
                 destination={copyDestinationOf(video, readyInfo.get(video.assetId)?.destination)}
                 badge={editBadge(video, lineage)}
-                onNavigate={() => openDetail(video.assetId)}
+                onNavigate={() => (video.stillCopying ? undefined : openDetail(video.assetId))}
                 onEdit={canOpenInEditor(video) ? () => openItem(video) : undefined}
                 onPrepare={
                   asPreparable(video) ? () => navigate(preparePath(video.assetId)) : undefined
                 }
-                onTags={video.id !== null ? () => openTagPanel(video.assetId) : undefined}
+                onTags={
+                  video.id !== null && !video.notInLibrary && !video.stillCopying
+                    ? () => openTagPanel(video.assetId)
+                    : undefined
+                }
                 selected={video.assetId === taggingId}
                 justReady={unseenCopies.has(video.assetId)}
                 tags={resolveTags(video.tagIds, tagApi.byId)}
@@ -556,12 +560,16 @@ export function LibraryPage(): React.JSX.Element {
                 video={video}
                 isLast={i === visibleItems.length - 1}
                 badge={editBadge(video, lineage)}
-                onNavigate={() => openDetail(video.assetId)}
+                onNavigate={() => (video.stillCopying ? undefined : openDetail(video.assetId))}
                 onEdit={canOpenInEditor(video) ? () => openItem(video) : undefined}
                 onPrepare={
                   asPreparable(video) ? () => navigate(preparePath(video.assetId)) : undefined
                 }
-                onTags={video.id !== null ? () => openTagPanel(video.assetId) : undefined}
+                onTags={
+                  video.id !== null && !video.notInLibrary && !video.stillCopying
+                    ? () => openTagPanel(video.assetId)
+                    : undefined
+                }
                 selected={video.assetId === taggingId}
                 tags={resolveTags(video.tagIds, tagApi.byId)}
                 moveMenu={moveMenuFor(video)}
