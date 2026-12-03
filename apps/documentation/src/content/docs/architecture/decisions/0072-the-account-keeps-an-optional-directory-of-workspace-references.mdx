@@ -26,7 +26,7 @@ version of the idea was an account-level registry of machines, each with its wor
 workspaces on different machines that hold the same library are linked as one. A weak-point attack
 on that version found that linking different ids creates competing identities, a directory shown
 everywhere leaks work and personal names across machines, a listed workspace is not a transport
-(Linux cannot join a Drive shared library, ADR 0069), "exists on machine X" goes stale, and the
+(Linux cannot join a Drive shared library: ADR 0069, "Kaipu syncs through the provider's own client", in design [PR #724](https://github.com/niway-dev/kaipu-record/pull/724), not on main), "exists on machine X" goes stale, and the
 account's authority over cloud assets would be undefined.
 
 ## Decision
@@ -51,6 +51,13 @@ account's authority over cloud assets would be undefined.
    my workspaces…" dialog and Settings → Workspaces), never in the rail, switcher, tray or window
    title.
 
+**This narrows a non-goal of ADR 0032.** ADR 0032 lists "syncing the workspace list between
+machines" as a non-goal and reopens when "the workspace list must follow the user to another
+machine". This ADR meets that reopen condition in a weaker form and amends only that much: the list
+does not sync and nothing is registered automatically; a workspace the user publishes is offered on
+another machine, and the user opens it there. ADR 0032's other non-goals, including sharing a
+workspace with another person, are unchanged.
+
 This fits ADR 0070: the directory does not group workspaces or own them; it remembers, for one
 user, how to reach each workspace they chose to publish.
 
@@ -73,10 +80,11 @@ user, how to reach each workspace they chose to publish.
 - The API gains one table and a small CRUD scoped to the user, purged with the account.
 - A new machine opens an existing workspace in a few clicks when it can reach it, and is told what
   is missing when it cannot.
-- The provider account address leaves the machine when the user publishes a Drive workspace (open
-  question 1 of the spec).
-- A backup copy of a folder may appear as "seen" on a second machine; the directory does not
-  claim the two copies hold the same contents.
+- The provider account address, and the installation label of `seenOn`, leave the machine when the
+  user publishes a workspace (open question 1 of the spec).
+- A backup copy of a folder may appear as "seen" on a second machine: ADR 0032's copy rule fires
+  only when the id is already registered on the same machine, so it does not catch this case. The
+  directory does not claim the two copies hold the same contents, and grants nothing.
 
 ## Non-goals
 
