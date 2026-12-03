@@ -235,6 +235,11 @@ export function LibraryPage(): React.JSX.Element {
   const taggingId = tagDrawer?.assetId ?? null;
   const tagging = taggingId ? (videos.find((v) => v.assetId === taggingId) ?? null) : null;
   const closeTagPanel = useCallback(() => setTagDrawer(null), []);
+  // A re-list can mark the item being tagged while its drawer is open: it is read-only then.
+  const taggingBlocked = tagging !== null && (tagging.notInLibrary || tagging.stillCopying);
+  useEffect(() => {
+    if (taggingBlocked) setTagDrawer(null);
+  }, [taggingBlocked]);
   const openTagPanel = (assetId: string): void => setTagDrawer({ assetId, tab: "item" });
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
 

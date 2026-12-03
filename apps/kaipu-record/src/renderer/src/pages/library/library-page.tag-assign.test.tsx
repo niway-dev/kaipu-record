@@ -70,8 +70,15 @@ describe("LibraryPage tag drawer", () => {
       act(() => {
         router.navigate("/library", { replace: true, state: { again: marker } });
       });
-      state.assign!(["t2"]);
-      expect(state.setTags).not.toHaveBeenCalled();
+      // The drawer closes: nothing is left to assign through.
+      expect(screen.queryByText("tag-panel")).toBeNull();
+      state.videos = [video];
+      act(() => {
+        router.navigate("/library", { replace: true, state: { back: marker } });
+      });
+      fireEvent.click(screen.getAllByTitle("Tags").at(-1)!);
+      expect(screen.getByText("tag-panel")).toBeInTheDocument();
     }
+    expect(state.setTags).not.toHaveBeenCalled();
   });
 });
