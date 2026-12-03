@@ -40,7 +40,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
           <div {...stylex.props(s.formInner)}>{children}</div>
         </main>
       </div>
-      <AppToaster />
+      <AppToaster theme={landingTheme} />
     </div>
   );
 }

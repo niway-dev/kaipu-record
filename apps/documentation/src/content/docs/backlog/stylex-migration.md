@@ -5,14 +5,14 @@ description: Proposal to evaluate shared typed token references and a gradual mi
 
 # Typed styles with StyleX across desktop and web
 
-> **Status: 🟡 In progress — stages 0–2b shipped, stages 3–4 open** (updated
-> 2026-10-28). ADR 0008 settled the direction and the four stages. Stages 0–2a
+> **Status: 🟡 In progress — stages 0–2b shipped, stage 4 done for the web, stage 3 open**
+> (updated 2026-12-02). ADR 0008 settled the direction and the four stages. Stages 0–2a
 > are on `main` since PRs #212–#222, stage 2b (sidebar and recording controls)
 > since PRs #226–#227 (2026-10-04). The web's roadmap, sign-in/sign-up and
 > dashboard pages were rewritten in StyleX (merged 2026-10-18/19, released in
-> `web-v0.11.0` on 2026-10-20). See
-> "Where it stands (2026-10-28)" below for what is still on the old systems. The
-> original proposal at the end still describes the end state.
+> `web-v0.11.0` on 2026-10-20). On 2026-12-02 the web app dropped Tailwind, shadcn and
+> `@kaipu/web-ui`. See "Where it stands (2026-12-02)" below for what is still on the old
+> systems. The original proposal at the end still describes the end state.
 
 ## What the first experiment proved (2026-10-01, `be6eed7`)
 
@@ -242,18 +242,20 @@ proved the page acted on it and disarmed the previous tool.
 Stability check: `bun run verify` green three consecutive times, 10/10 test
 tasks, 26 tests in that file.
 
-## Where it stands (2026-10-28)
+## Where it stands (2026-12-02)
 
-Measured on `main` at `cf478229`, four weeks after the experiment started.
+The desktop and `@kaipu/ui` rows and the file count were measured on `main` at `cf478229`
+on 2026-10-28, four weeks after the experiment started. The web row and the stages row are
+as of 2026-12-02.
 
-| Surface     | On StyleX                                                                                                                                              | Still on the old system                                                                                                                         |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@kaipu/ui` | Badge, Button, Card, Input, Row, SearchInput, Toggle, Modal, Popover, ToastList, Rail (the sidebar), RecordButton, SourceCard, StatusToggle            | —                                                                                                                                               |
-| Desktop     | consumes the shared pieces; released in `desktop-v0.14.0` and `0.14.1` (both 2026-10-20 per the changelog, both marked Pre-release on GitHub Releases) | 97 `.module.css` (91 on 2026-10-01: new features kept adding modules, which decision 4 of the spec allows); `Select` on Radix + CSS Modules     |
-| Web         | roadmap, sign-in/sign-up, dashboard (merged 2026-10-18/19, released in `web-v0.11.0` on 2026-10-20)                                                    | Tailwind v4 active in `vite.config.ts`; 10 files with utility classes (22 on 2026-10-01); 3 components import `@kaipu/web-ui`; 16 `.module.css` |
-| Stages      | 0, 1, 2a, 2b                                                                                                                                           | 3 (landing modules, `--kl-*`) started; 4 (shadcn-cssinjs, Tailwind removal) not started                                                         |
+| Surface     | On StyleX                                                                                                                                                                                                                                                                                                                                                                                                                        | Still on the old system                                                                                                                                                                                      |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@kaipu/ui` | Badge, Button, Card, Input, Row, SearchInput, Toggle, Modal, Popover, ToastList, Rail (the sidebar), RecordButton, SourceCard, StatusToggle                                                                                                                                                                                                                                                                                      | —                                                                                                                                                                                                            |
+| Desktop     | consumes the shared pieces; released in `desktop-v0.14.0` and `0.14.1` (both 2026-10-20 per the changelog, both marked Pre-release on GitHub Releases)                                                                                                                                                                                                                                                                           | 97 `.module.css` (91 on 2026-10-01: new features kept adding modules, which decision 4 of the spec allows); `Select` on Radix + CSS Modules                                                                  |
+| Web         | roadmap, sign-in/sign-up, dashboard (merged 2026-10-18/19, released in `web-v0.11.0` on 2026-10-20); on 2026-12-02 every other web component too: StyleX, or the landing's CSS Modules. Tailwind, shadcn and `@kaipu/web-ui` removed from `apps/web-hono`; an app-owned base stylesheet (`src/styles/base.css`, `@layer base`) replaces Preflight; legal pages and toasts read `--kaipu-*` tokens; `<html class="dark">` removed | 20 `.module.css` in `apps/web-hono` (16 on 2026-10-28; landing styles, stage 3); `packages/web-ui` still exists in the workspace with no importer left in `apps/` or `packages/` source (checked 2026-12-02) |
+| Stages      | 0, 1, 2a, 2b; 4 for the web (2026-12-02)                                                                                                                                                                                                                                                                                                                                                                                         | 3 (landing modules, `--kl-*`) started; 4 for the desktop: see the Desktop row                                                                                                                                |
 
-Files with `stylex.create`: 45 across the desktop, the web and `packages/ui`.
+Files with `stylex.create` (2026-10-28): 45 across the desktop, the web and `packages/ui`.
 
 ### Bundles over the four weeks, and why they are not a migration measurement
 
