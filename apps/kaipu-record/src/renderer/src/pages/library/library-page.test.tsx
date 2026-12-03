@@ -279,7 +279,7 @@ describe("LibraryPage opens an item with its list (NIW2-669)", () => {
 });
 
 describe("LibraryPage remembered scroll", () => {
-  it("waits for the tag list before restoring, so a remembered tag filter applies first", () => {
+  it("restores the scroll only once the tag list has loaded", () => {
     rememberLibraryView("", { tags: ["t1"], scrollTop: 400 });
     tagsLoad.initial = false;
     const router = createMemoryRouter([{ path: "/library", element: <LibraryPage /> }], {
