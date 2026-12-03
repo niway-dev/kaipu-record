@@ -34,12 +34,7 @@ import {
   measureTextColor,
   moveMeasure,
 } from "./measure";
-import {
-  fitTextEditor,
-  textEditorOffset,
-  TEXT_EDITOR_PAD_X,
-  TEXT_EDITOR_PAD_Y,
-} from "./text-editor-fit";
+import { fitTextEditor, placeTextEditor, TEXT_EDITOR_PAD_X } from "./text-editor-fit";
 import {
   baseFullRect,
   baseVisibleRect,
@@ -394,7 +389,6 @@ function AnnotationLayerImpl({
     const el = textInputRef.current;
     el?.focus();
     if (el) {
-      // Show the whole prefilled text and drop the caret at the end (re-edit).
       fitTextEditor(el, editing.width != null);
       el.setSelectionRange(el.value.length, el.value.length);
     }
@@ -440,11 +434,7 @@ function AnnotationLayerImpl({
       onEnterCrop(BASE_IMAGE_ID);
       return;
     }
-    // Empty canvas (padding, background, past the frame) answers like Excalidraw: a new
-    // label where the user double-clicked. It used to open the frame's crop, which the
-    // Crop chip and a double-click on the image itself still do. Consumed here so the
-    // frame does not also enter crop. Windowed mode keeps the bare shot for the crop.
-    // `onEnterCrop` is absent while Inspect is on, and Inspect owns the canvas's clicks.
+    // Empty canvas opens a new label (no `onEnterCrop` = Inspect on, which owns clicks).
     if (!hit && canvas && onEnterCrop) {
       e.stopPropagation();
       scene.select(null);
@@ -1204,18 +1194,13 @@ function AnnotationLayerImpl({
           // otherwise lines break only on the user's Alt/Shift+Enter.
           wrap={editing.width != null ? "soft" : "off"}
           style={{
-            // Offset by the editor's own padding and the half-leading above its first
-            // line, so the typed glyphs sit where the committed label draws them (its
-            // SVG text hangs from y with no leading above it).
-            left: editing.x * size.w - textEditorOffset(0).left,
-            top:
-              editing.y * size.h -
-              textEditorOffset(resolveFontPx(editing.size ?? tools.textSize, editing.fontPx)).top,
-            // A wrap width is the label's box plus the padding on both sides; without
-            // one, fitTextEditor sizes the width to the text as it is typed.
+            ...placeTextEditor(
+              editing.x * size.w,
+              editing.y * size.h,
+              resolveFontPx(editing.size ?? tools.textSize, editing.fontPx),
+            ),
             width:
               editing.width != null ? editing.width * size.w + 2 * TEXT_EDITOR_PAD_X : undefined,
-            padding: `${TEXT_EDITOR_PAD_Y}px ${TEXT_EDITOR_PAD_X}px`,
             color: editing.color ?? tools.color,
             fontFamily: HAND_FONT,
             // The editor has to match the label it covers, custom size included.
@@ -1230,11 +1215,8 @@ function AnnotationLayerImpl({
             overflow: "hidden",
           }}
           onPointerDown={(e) => e.stopPropagation()}
-          // A double-click inside the editor selects a word; it must not reach the layer,
-          // which would reopen the label and throw away what was typed.
           onDoubleClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
-            // An IME composition owns Enter and Escape until it ends.
             if (e.nativeEvent.isComposing) return;
             // Plain Enter commits. Alt+Enter / Shift+Enter fall through to the
             // textarea's default and insert a newline (Excalidraw / spreadsheet
@@ -1249,7 +1231,6 @@ function AnnotationLayerImpl({
             }
           }}
           onInput={(e) => {
-            // Grow with the content so every character stays visible while typing.
             fitTextEditor(e.currentTarget, editing.width != null);
           }}
           onBlur={(e) => {

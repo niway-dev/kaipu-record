@@ -141,9 +141,7 @@
 
 .textInput {
   position: absolute;
-  /* Width and height are set to scrollWidth/scrollHeight, which include the padding
-     (padding is set inline, next to the offset that depends on it). */
-  box-sizing: border-box;
+  box-sizing: border-box; /* fitTextEditor sets width/height from scroll sizes */
   min-width: 60px;
   background: rgba(0, 0, 0, 0.04);
   border: none;

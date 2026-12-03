@@ -186,7 +186,7 @@ technology; it was that they measure text in one place.
   at that width. Both layers size it through `fitTextEditor` (`text-editor-fit.ts`), the one
   shared piece of the otherwise duplicated editor.
 - The editor is pulled up and left by its padding and the CSS half-leading
-  (`textEditorOffset`), so the typed glyphs sit where the SVG label, which hangs from its `y`,
+  (`placeTextEditor`), so the typed glyphs sit where the SVG label, which hangs from its `y`,
   draws them.
 - Reopening **sizes the textarea to its content immediately**, because its auto-grow runs on
   `input` and that never fires for a prefilled value.

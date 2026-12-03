@@ -156,8 +156,6 @@ describe("AnnotationLayer — text tool", () => {
   }
 
   it("widens the editor to the typed text, so a long line never scrolls out of view", () => {
-    // A label without a wrap width never wraps, and a textarea left without a width
-    // stays at its 20-column default: the start of the line scrolled away while typing.
     // jsdom does no layout, so the content width is stubbed.
     const scrollWidth = vi
       .spyOn(HTMLElement.prototype, "scrollWidth", "get")

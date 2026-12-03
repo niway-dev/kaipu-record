@@ -45,9 +45,7 @@ import {
   hitHandle,
   resizeAnnotation,
   fitTextEditor,
-  textEditorOffset,
-  TEXT_EDITOR_PAD_X,
-  TEXT_EDITOR_PAD_Y,
+  placeTextEditor,
   type HandleId,
 } from "@renderer/features/screenshots/annotations";
 import { newId, type VideoOverlay } from "../scene";
@@ -458,14 +456,11 @@ export function VideoAnnotationLayer({
           // does not wrap, so soft-wrapping here would not match what it renders.
           wrap="off"
           style={{
-            // Pulled back by the padding and half-leading, so the text sits on the label.
-            left: editingText.x * size.w - textEditorOffset(0).left,
-            top:
-              editingText.y * size.h -
-              textEditorOffset(
-                resolveFontPx(editingText.size ?? toolState.textSize, editingText.fontPx),
-              ).top,
-            padding: `${TEXT_EDITOR_PAD_Y}px ${TEXT_EDITOR_PAD_X}px`,
+            ...placeTextEditor(
+              editingText.x * size.w,
+              editingText.y * size.h,
+              resolveFontPx(editingText.size ?? toolState.textSize, editingText.fontPx),
+            ),
             color: toolState.color,
             fontFamily: HAND_FONT,
             fontSize: resolveFontPx(editingText.size ?? toolState.textSize, editingText.fontPx),
@@ -476,11 +471,9 @@ export function VideoAnnotationLayer({
           }}
           onPointerDown={(e) => e.stopPropagation()}
           onInput={(e) => {
-            // Grow with the content so every character stays visible while typing.
             fitTextEditor(e.currentTarget, false);
           }}
           onKeyDown={(e) => {
-            // An IME composition owns Enter and Escape until it ends.
             if (e.nativeEvent.isComposing) return;
             // Plain Enter commits; Shift/Alt+Enter fall through to the textarea's own
             // newline, the way a spreadsheet cell behaves.

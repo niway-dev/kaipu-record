@@ -119,7 +119,6 @@ describe("entering crop mode by double-click", () => {
   });
 
   it("on padding or background it opens a new text label there, and nothing crops", () => {
-    // Excalidraw-style: empty canvas answers a double-click with a text editor.
     const onEnterCrop = vi.fn();
     const { layer, parentDouble } = mount(sceneOf([image]), { onEnterCrop });
     fireEvent.doubleClick(layer, { clientX: -30, clientY: 40 });
@@ -129,7 +128,6 @@ describe("entering crop mode by double-click", () => {
   });
 
   it("a double-click inside the open text editor does not reopen it", () => {
-    // Selecting a word by double-click must keep what was typed.
     const onEnterCrop = vi.fn();
     const { layer } = mount(sceneOf([image]), { onEnterCrop });
     fireEvent.doubleClick(layer, { clientX: -30, clientY: 40 });
@@ -149,7 +147,6 @@ describe("entering crop mode by double-click", () => {
     });
     fireEvent.doubleClick(layer, { clientX: 20, clientY: 50 });
     expect(onEnterCrop).not.toHaveBeenCalled();
-    // Background, so it opens a text label instead.
     expect(parentDouble).not.toHaveBeenCalled();
     expect(screen.getByPlaceholderText("Type…")).toBeTruthy();
     fireEvent.keyDown(screen.getByPlaceholderText("Type…"), { key: "Escape" });
