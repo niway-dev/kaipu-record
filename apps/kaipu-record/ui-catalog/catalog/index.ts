@@ -18,6 +18,7 @@ import { settingsRecording } from "./settings-recording";
 import { settingsRecordingQuality } from "./settings-recording-quality";
 import { settingsScreenshots } from "./settings-screenshots";
 import { settingsTranscription } from "./settings-transcription";
+import { openDirectory } from "./open-directory";
 import { settingsWorkspaces } from "./settings-workspaces";
 import { shell } from "./shell";
 import { shortcuts } from "./shortcuts";
@@ -67,6 +68,7 @@ export const CATALOGS: readonly AnyScreenCatalog[] = [
   shell,
   // Creates a second workspace that stays registered for the rest of the run.
   settingsWorkspaces,
+  openDirectory,
   // Last of the recording profile: a pick that ends badly can leave main refusing the next
   // pick and the next take, so nothing that needs a take comes after it.
   captureOverlay,

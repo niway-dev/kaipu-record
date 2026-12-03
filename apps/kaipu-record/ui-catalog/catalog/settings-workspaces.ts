@@ -63,6 +63,10 @@ export const settingsWorkspaces = catalog(
         "needsSetup",
         "Requires the workspace-directory flag and a signed-in account.",
       ),
+      "settingsWorkspaces.openFromDirectory:default": nc(
+        "needsSetup",
+        "Requires the workspace-directory flag, a signed-in account and a directory entry that is not on this machine.",
+      ),
       "settingsWorkspaces.connections:unavailable": nc(
         "needsSetup",
         "Requires a detected synced folder whose account root cannot be derived.",
