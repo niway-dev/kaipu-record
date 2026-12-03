@@ -60,4 +60,33 @@ describe("LibraryVault — still copying (AC5)", () => {
     await writeFile(join(directory, "new.mp4"), Buffer.alloc(8));
     expect((await new LibraryVault(directory).list())[0]!.stillCopying).toBeUndefined();
   });
+
+  it("AC5: history and own ids outlive one vault instance", async () => {
+    await old("grow.mp4", 8);
+    await seedRecord("grow");
+    expect((await synced().list())[0]!.stillCopying).toBeUndefined();
+    synced().ageCopyHistoryForTest();
+    // Same old mtime, bigger file, listed through a different instance: still caught.
+    await writeFile(join(directory, "grow.mp4"), Buffer.alloc(64));
+    const past = new Date(Date.now() - 120_000);
+    await utimes(join(directory, "grow.mp4"), past, past);
+    expect((await synced().list())[0]!.stillCopying).toBe(true);
+
+    await writeFile(join(directory, "mine.mp4"), Buffer.alloc(8));
+    await seedRecord("mine");
+    synced().noteOwnFile("mine");
+    const mine = (await synced().list()).find((r) => r.id === "mine");
+    expect(mine!.stillCopying).toBeUndefined();
+  });
+
+  it("forgets a path the latest listing no longer sees", async () => {
+    await writeFile(join(directory, "gone.mp4"), Buffer.alloc(8));
+    await seedRecord("gone");
+    expect((await synced().list())[0]!.stillCopying).toBe(true);
+    await rm(join(directory, "gone.mp4"));
+    await synced().list();
+    await writeFile(join(directory, "gone.mp4"), Buffer.alloc(8));
+    await utimes(join(directory, "gone.mp4"), new Date(0), new Date(0));
+    expect((await synced().list())[0]!.stillCopying).toBeUndefined();
+  });
 });

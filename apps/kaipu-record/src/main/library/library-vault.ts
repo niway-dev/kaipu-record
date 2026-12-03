@@ -41,6 +41,7 @@ import {
   renameCaseOnlyByRename,
   takenError,
 } from "./safe-place";
+import { CopyState, copyStateFor } from "./copy-state";
 import { sha256FileBase64 } from "./content-hash";
 import { legacyStampMatches, sameStat, stampFields, stampMatches } from "./hash-stamp";
 import { EvictedFileError, type EvictionProbe } from "./dataless";
@@ -540,28 +541,18 @@ export class LibraryVault {
     private readonly reader: VaultReader = fsReader,
     private readonly evictionProbe: EvictionProbe | null = null,
     private readonly stagingDir: string | null = null,
+    /** Outlives the vault: every vault on one folder shares it (see `copy-state.ts`). */
+    private readonly copyState: CopyState = copyStateFor(directory),
   ) {}
-
-  /**
-   * Size history for the Still copying rule (synced workspaces), keyed by file path and kept for
-   * the session: the renderer re-lists over IPC, so the main process is the one place that sees
-   * two listings of the same file. Never written to disk.
-   */
-  private readonly copyHistory = new Map<
-    string,
-    { size: number; sampledAt: number; copying: boolean }
-  >();
-  /** Ids this Mac's Kaipu created itself (recordings, imports, exports): exempt from the rule. */
-  private readonly ownIds = new Set<string>();
 
   /** This Mac wrote the item: the app knows when it is complete, so it is never "copying". */
   noteOwnFile(id: string): void {
-    this.ownIds.add(id);
+    this.copyState.noteOwn(id);
   }
 
   /** Test seam: pretend the last samples were taken a poll interval ago. */
   ageCopyHistoryForTest(): void {
-    for (const entry of this.copyHistory.values()) entry.sampledAt -= 2 * COPY_RESAMPLE_MS;
+    for (const entry of this.copyState.history.values()) entry.sampledAt -= 2 * COPY_RESAMPLE_MS;
   }
 
   /**
@@ -571,9 +562,9 @@ export class LibraryVault {
    * re-lists at once) and repeats the verdict. Always false outside a synced workspace.
    */
   private isStillCopying(id: string, filePath: string, info: { size: number; mtimeMs: number }) {
-    if (!this.synced || this.ownIds.has(id)) return false;
+    if (!this.synced || this.copyState.ownIds.has(id)) return false;
     const now = Date.now();
-    const prev = this.copyHistory.get(filePath);
+    const prev = this.copyState.history.get(filePath);
     let copying: boolean;
     let sampledAt = now;
     if (!prev) copying = now - info.mtimeMs < COPY_POLL_MS;
@@ -582,7 +573,7 @@ export class LibraryVault {
       copying = prev.copying;
       sampledAt = prev.sampledAt;
     } else copying = false;
-    this.copyHistory.set(filePath, { size: info.size, sampledAt, copying });
+    this.copyState.sample(filePath, { size: info.size, sampledAt, copying });
     return copying;
   }
 
@@ -712,8 +703,20 @@ export class LibraryVault {
   async mediaFilePath(id: string): Promise<string> {
     const path = await this.filePath(id);
     if (!this.synced || (await exists(path))) return path;
-    const names = await readdir(this.directory).catch(() => [] as string[]);
-    const outside = names.find((name) => outsideStem(name) === id);
+    // The listing (or an earlier request) already read the folder: reuse its answer for a few
+    // seconds, so a grid of outside photos does not read the provider's folder once per photo.
+    const now = Date.now();
+    let byStem = this.copyState.cachedNames(now);
+    if (!byStem) {
+      const names = await readdir(this.directory).catch(() => [] as string[]);
+      byStem = new Map<string, string>();
+      for (const name of names) {
+        const stem = outsideStem(name);
+        if (stem !== null && !byStem.has(stem)) byStem.set(stem, name);
+      }
+      this.copyState.rememberNames(byStem, now);
+    }
+    const outside = byStem.get(id);
     return outside ? join(this.directory, outside) : path;
   }
 
@@ -1504,6 +1507,7 @@ export class LibraryVault {
     // "vault is empty" and gets rendered as the first-run empty state, which
     // reads as data loss. The caller surfaces the real error.
     const entries = await readdir(this.directory);
+    this.copyState.beginListing();
     const media = entries.filter((f) => ALL_EXTS.some((ext) => f.endsWith(ext)));
     const ids = media.map((f) => basename(f, ALL_EXTS.find((ext) => f.endsWith(ext))!));
     // A synced workspace also lists what other apps and Macs put at the root, read-only. An
@@ -1517,6 +1521,9 @@ export class LibraryVault {
         taken.add(stem);
         outside.push({ name, id: stem });
       }
+    }
+    if (this.synced) {
+      this.copyState.rememberNames(new Map(outside.map((o) => [o.id, o.name])), Date.now());
     }
     // A synced workspace asks the provider once for the whole folder: every media file and
     // every thumbnail, in one batched `stat` (never a read).
@@ -1549,6 +1556,7 @@ export class LibraryVault {
     const describedOutside = await mapLimit(outside, SYNCED_LIST_CONCURRENCY, (o) =>
       this.describeOutside(o.id, o.name, evicted),
     );
+    this.copyState.prune();
     return [...described, ...describedOutside]
       .filter((r): r is LocalRecording => r !== null)
       .sort((a, b) => b.createdAt - a.createdAt);
