@@ -29,7 +29,6 @@ export class EvictedDownloadService {
     this.downloads = new EvictedDownloads({
       spawn: deps.spawn,
       sizes: deps.sizes,
-      isEvicted: deps.isEvicted,
       invalidate: deps.invalidate,
       onUpdate: (path, status) => {
         const id = this.ids.get(path);

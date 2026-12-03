@@ -30,8 +30,6 @@ export interface DownloadDeps {
   spawn(path: string): DownloadChild;
   /** Logical and allocated bytes (`st_blocks * 512`); never reads the data. */
   sizes(path: string): Promise<{ size: number; allocated: number }>;
-  /** A fresh check that the file is still dataless (the cache is dropped first). */
-  isEvicted(path: string): Promise<boolean>;
   /** Forget the cached "evicted" answer for this path. */
   invalidate(path: string): void;
   onUpdate(path: string, status: DownloadStatus): void;
@@ -82,7 +80,7 @@ export class EvictedDownloads {
     };
     this.running.set(path, run);
     this.deps.onUpdate(path, { state: "downloading", percent: 0 });
-    child.on("exit", (code) => void this.exited(path, run, code));
+    child.on("exit", (code) => this.exited(path, run, code));
     child.on("error", () => void this.finish(path, run, { state: "failed" }));
   }
 
@@ -114,14 +112,14 @@ export class EvictedDownloads {
     this.deps.onUpdate(path, status);
   }
 
-  private async exited(path: string, run: Running, code: number | null): Promise<void> {
+  private exited(path: string, run: Running, code: number | null): void {
     if (run.ended) return;
     if (code !== 0) return this.finish(path, run, { state: "failed" });
     this.deps.invalidate(path);
-    // A probe that throws after a clean exit is more likely "done": being wrong costs a re-list,
-    // while "failed" costs the user a Retry on a file that is already local.
-    const stillEvicted = await this.deps.isEvicted(path).catch(() => false);
-    this.finish(path, run, { state: stillEvicted ? "failed" : "done" });
+    // `dd` exited 0, so it read every byte and the provider delivered them. The probe would
+    // report "evicted" on its own timeout, so it is not asked: the re-list that follows "done"
+    // reads the real state.
+    this.finish(path, run, { state: "done" });
   }
 
   private async poll(path: string): Promise<void> {

@@ -12,7 +12,7 @@ class FakeChild extends EventEmitter implements DownloadChild {
   kill = vi.fn((_signal?: NodeJS.Signals) => true);
 }
 
-function setup(over: { evicted?: () => boolean } = {}) {
+function setup() {
   const children: FakeChild[] = [];
   const events: Array<{ path: string; status: DownloadStatus }> = [];
   let allocated = 0;
@@ -24,7 +24,6 @@ function setup(over: { evicted?: () => boolean } = {}) {
       return child;
     },
     sizes: async () => ({ size: 1000, allocated }),
-    isEvicted: async () => (over.evicted ? over.evicted() : false),
     invalidate,
     onUpdate: (path, status) => events.push({ path, status }),
   });
@@ -76,30 +75,22 @@ describe("EvictedDownloads", () => {
     expect(t.last()).toEqual({ state: "done" });
   });
 
-  it("is done when the read ends cleanly and the post-check probe throws", async () => {
-    const t = setup({
-      evicted: () => {
-        throw new Error("probe failed");
-      },
-    });
+  it("is done on a clean exit whatever a probe would say: the read got every byte, the re-list decides", async () => {
+    const t = setup();
     t.downloads.start("/v/a.mp4");
     t.children[0]!.emit("exit", 0, null);
     await vi.advanceTimersByTimeAsync(0);
     expect(t.last()).toEqual({ state: "done" });
   });
 
-  it("fails when the read ends but the file is still dataless, or the read errors", async () => {
-    const t = setup({ evicted: () => true });
+  it("fails when the read exits non-zero or errors", async () => {
+    const t = setup();
     t.downloads.start("/v/a.mp4");
-    t.children[0]!.emit("exit", 0, null);
+    t.children[0]!.emit("exit", 1, null);
     await vi.advanceTimersByTimeAsync(0);
     expect(t.last()).toEqual({ state: "failed" });
     t.downloads.start("/v/a.mp4");
-    t.children[1]!.emit("exit", 1, null);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(t.last()).toEqual({ state: "failed" });
-    t.downloads.start("/v/a.mp4");
-    t.children[2]!.emit("error", new Error("spawn dd ENOENT"));
+    t.children[1]!.emit("error", new Error("spawn dd ENOENT"));
     await vi.advanceTimersByTimeAsync(0);
     expect(t.last()).toEqual({ state: "failed" });
   });
