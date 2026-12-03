@@ -111,10 +111,16 @@ export function LibraryDetailPage(): React.JSX.Element {
   const { assetId } = useParams<{ assetId: string }>();
   const location = useLocation();
   const navigate = useNavigate();
+  // A file still arriving in a shared library must leave that state on this page too: while
+  // the shown item is still copying, the hook polls (the other pages never do). The flag lags
+  // the list by one render, since it comes from the list.
+  const [shownIsCopying, setShownIsCopying] = useState(false);
   const { videos, isLoading, hasError, refresh, rename, setTags, remove, reveal, removeLocalCopy } =
-    useLocalLibrary();
+    useLocalLibrary({ poll: shownIsCopying });
 
   const video = videos.find((v) => v.assetId === assetId);
+  const videoIsCopying = video?.stillCopying === true;
+  useEffect(() => setShownIsCopying(videoIsCopying), [videoIsCopying]);
   const tagApi = useTags();
 
   // A recording can momentarily lag the navigation into its own detail page right
