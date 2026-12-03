@@ -246,11 +246,36 @@ describe("LibraryVault", () => {
       expect(peak).toBeLessThanOrEqual(SYNCED_LIST_CONCURRENCY);
     });
 
-    it("never shares a direct list(): every caller gets a listing of its own", async () => {
-      await seed(2);
-      const synced = new LibraryVault(directory, null, undefined, async () => new Set());
+    it("reuses the listing in flight for a synced folder instead of starting another", async () => {
+      await seed(3);
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const read = vi.fn(async (path: string) => {
+        await gate;
+        return readFile(path, "utf-8");
+      });
+      const synced = new LibraryVault(directory, null, { readText: read }, async () => new Set());
+
       const first = synced.list();
       const second = synced.list();
+      const other = new LibraryVault(directory, null, { readText: read }, async () => new Set());
+      const third = other.list();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      release();
+      const [a, b, c] = await Promise.all([first, second, third]);
+
+      expect(b).toBe(a);
+      expect(c).toBe(a);
+      expect(read).toHaveBeenCalledTimes(3);
+      // Settled: the next list() starts a fresh listing.
+      expect(await synced.list()).not.toBe(a);
+    });
+
+    it("keeps a plain vault listing every call on its own", async () => {
+      await seed(2);
+      const plain = new LibraryVault(directory);
+      const first = plain.list();
+      const second = plain.list();
       expect(second).not.toBe(first);
       await Promise.all([first, second]);
     });
