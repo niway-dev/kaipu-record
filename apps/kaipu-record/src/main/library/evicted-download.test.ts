@@ -12,7 +12,7 @@ class FakeChild extends EventEmitter implements DownloadChild {
   kill = vi.fn((_signal?: NodeJS.Signals) => true);
 }
 
-function setup() {
+function setup(sizesOverride?: () => Promise<{ size: number; allocated: number }>) {
   const children: FakeChild[] = [];
   const events: Array<{ path: string; status: DownloadStatus }> = [];
   let allocated = 0;
@@ -23,7 +23,7 @@ function setup() {
       children.push(child);
       return child;
     },
-    sizes: async () => ({ size: 1000, allocated }),
+    sizes: sizesOverride ?? (async () => ({ size: 1000, allocated })),
     invalidate,
     onUpdate: (path, status) => events.push({ path, status }),
   });
@@ -103,6 +103,16 @@ describe("EvictedDownloads", () => {
     expect(t.last()).toEqual({ state: "stalled" });
     t.downloads.start("/v/a.mp4");
     expect(t.children).toHaveLength(2);
+  });
+
+  it("gives up on a stat that never settles once the stall clock runs out", async () => {
+    const t = setup(() => new Promise(() => {}));
+    t.downloads.start("/v/a.mp4");
+    await vi.advanceTimersByTimeAsync(STALL_MS - 1000);
+    expect(t.children[0]!.kill).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(t.children[0]!.kill).toHaveBeenCalledWith("SIGKILL");
+    expect(t.last()).toEqual({ state: "stalled" });
   });
 
   it("growth resets the stall clock", async () => {

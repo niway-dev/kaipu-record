@@ -124,7 +124,15 @@ export class EvictedDownloads {
 
   private async poll(path: string): Promise<void> {
     const run = this.running.get(path);
-    if (!run || run.polling) return;
+    if (!run) return;
+    // Checked before `stat` is awaited: a `stat` the provider never answers must not keep the
+    // stall clock from running.
+    if (Date.now() - run.lastGrowthAt >= STALL_MS) {
+      this.end(path, run);
+      this.deps.onUpdate(path, { state: "stalled" });
+      return;
+    }
+    if (run.polling) return;
     run.polling = true;
     try {
       const { size, allocated } = await this.deps.sizes(path);
