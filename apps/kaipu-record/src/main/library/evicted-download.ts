@@ -96,7 +96,7 @@ export class EvictedDownloads {
 
   /** App quit or workspace switch: every read stops, and nobody is told. */
   killAll(): void {
-    for (const [path, run] of [...this.running]) this.end(path, run);
+    for (const [path, run] of this.running) this.end(path, run);
   }
 
   private end(path: string, run: Running): void {
