@@ -43,6 +43,26 @@ describe("EvictedDownload", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it("shares one subscription across every item and drops it with the last one", () => {
+    const unsubscribe = vi.fn();
+    const subscribe = vi.fn((cb: (event: EvictedDownloadEvent) => void) => {
+      push = cb;
+      return unsubscribe;
+    });
+    window.electronAPI = { ...window.electronAPI, onEvictedDownload: subscribe } as typeof real;
+    const first = render(<EvictedDownload id="a" />);
+    const second = render(<EvictedDownload id="b" />);
+    render(<EvictedDownload id="c" />).unmount();
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    act(() => push({ id: "b", status: { state: "downloading", percent: 7 } }));
+    expect(second.container.textContent).toContain("Downloading 7%");
+    expect(first.container.textContent).not.toContain("Downloading");
+    first.unmount();
+    expect(unsubscribe).not.toHaveBeenCalled();
+    second.unmount();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores another item's progress", () => {
     render(<EvictedDownload id="a" />);
     act(() => push({ id: "b", status: { state: "downloading", percent: 10 } }));
