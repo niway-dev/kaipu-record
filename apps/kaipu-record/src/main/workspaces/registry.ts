@@ -845,6 +845,8 @@ export class WorkspaceRegistry {
   ): Promise<AddOutcome> {
     if (this.readOnly) return { ok: false, reason: "read-only" };
     const known = this.key.entries.find((e) => samePath(e.path, path));
+    // `adoptId` only ever adds: a path that is already registered is refused, whatever it holds.
+    if (known && options.adoptId !== undefined) return { ok: false, reason: "unreadable" };
     if (known) return { ok: true, entry: known, created: false };
     if (!(await isDirectory(path))) return { ok: false, reason: "not-writable" };
     await this.connectionEntries([{ id: "", path }]);

@@ -93,3 +93,19 @@ it("adoptId refuses a folder with another id or no identity, writing nothing", a
   expect((await registry.add(plain, { adoptId: ID })).ok).toBe(false);
   expect((await readIdentity(plain)).kind).toBe("absent");
 });
+
+it("adoptId refuses a path that is already registered under another id", async () => {
+  const registry = await WorkspaceRegistry.open({
+    preferencesFile: join(root, "userData", "preferences.json"),
+    defaultDirectory: join(root, "Default"),
+    newId: () => "minted-should-not-be-used",
+  });
+  const folder = join(root, "Known");
+  await mkdir(folder);
+  await writeIdentity(folder, identityOf("0192f0c4-bbbb-7000-8000-000000000002"));
+  expect((await registry.add(folder)).ok).toBe(true);
+
+  const refused = await registry.add(folder, { adoptId: ID });
+
+  expect(refused.ok).toBe(false);
+});
