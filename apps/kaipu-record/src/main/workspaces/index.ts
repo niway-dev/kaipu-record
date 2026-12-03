@@ -471,7 +471,10 @@ async function listState(): Promise<WorkspacesState> {
             remainingMs: SYNCED_PROBE_TIMEOUT_MS - (Date.now() - startedAt),
           },
           {
-            count: () => new LibraryVault(entry.path).countMedia().catch(() => null),
+            count: () =>
+              new LibraryVault(entry.path)
+                .countMedia({ includeOutside: syncStates.of(entry) !== null })
+                .catch(() => null),
             device: () =>
               stat(entry.path).then(
                 (info) => String(info.dev),

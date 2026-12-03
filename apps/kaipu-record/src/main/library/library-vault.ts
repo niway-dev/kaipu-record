@@ -1572,9 +1572,21 @@ export class LibraryVault {
   }
 
   /** How many media files the root holds, without describing them (the switcher's counts). */
-  async countMedia(): Promise<number> {
+  async countMedia({ includeOutside = this.synced } = {}): Promise<number> {
     const entries = await readdir(this.directory);
-    return entries.filter((f) => ALL_EXTS.some((ext) => f.endsWith(ext))).length;
+    const own = entries.filter((f) => ALL_EXTS.some((ext) => f.endsWith(ext)));
+    if (!includeOutside) return own.length;
+    // The same discovery as `list()`: an exact item wins over a same-stem outside file, and
+    // case variants of one stem count once.
+    const taken = new Set(own.map((f) => basename(f, ALL_EXTS.find((ext) => f.endsWith(ext))!)));
+    let count = own.length;
+    for (const name of entries) {
+      const stem = outsideStem(name);
+      if (stem === null || taken.has(stem)) continue;
+      taken.add(stem);
+      count++;
+    }
+    return count;
   }
 
   /**
