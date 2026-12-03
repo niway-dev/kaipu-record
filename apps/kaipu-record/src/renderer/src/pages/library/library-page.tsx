@@ -80,8 +80,6 @@ export function LibraryPage(): React.JSX.Element {
   const { videos, isLoading, isRefreshing, hasError, refresh, sync, remove, setTags } =
     useLocalLibrary();
   const tagApi = useTags();
-  // Filters, layout and scroll are remembered per workspace, so opening an item and
-  // coming back lands where you left.
   const workspaceId = useOptionalWorkspaces()?.active?.id ?? "";
   // Outside videos come in through Export, the door for any video: the Library only lists.
   const canShowVaultBanner = hasError && videos.length > 0;
@@ -119,6 +117,7 @@ export function LibraryPage(): React.JSX.Element {
     clearFilters,
     layout: view,
     setLayout: setView,
+    viewKey,
   } = useLibraryFilters(videos, tagApi.tags, workspaceId);
 
   // What the summary line says is narrowing the list, so changed counts read as
@@ -216,7 +215,7 @@ export function LibraryPage(): React.JSX.Element {
     observer.observe(marker);
     return () => observer.disconnect();
   }, []);
-  useRememberedScroll(stuckSentinel, workspaceId, !isLoading && visibleItems.length > 0);
+  useRememberedScroll(stuckSentinel, workspaceId, !isLoading && visibleItems.length > 0, viewKey);
 
   // The tag drawer: open on an item (by asset id, so it survives a rescan) or on
   // the "all tags" tab alone. The item is looked up in `videos`, not

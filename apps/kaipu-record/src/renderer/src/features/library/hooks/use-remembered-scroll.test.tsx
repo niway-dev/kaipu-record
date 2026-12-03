@@ -7,9 +7,17 @@ import {
 } from "@renderer/features/library/library-view-memory";
 import { useRememberedScroll } from "./use-remembered-scroll";
 
-function Page({ ready, scope = "ws-1" }: { ready: boolean; scope?: string }) {
+function Page({
+  ready,
+  scope = "ws-1",
+  view = "same",
+}: {
+  ready: boolean;
+  scope?: string;
+  view?: string;
+}) {
   const anchor = useRef<HTMLDivElement>(null);
-  useRememberedScroll(anchor, scope, ready);
+  useRememberedScroll(anchor, scope, ready, view);
   return (
     <main data-testid="main">
       <div ref={anchor} />
@@ -47,5 +55,17 @@ describe("useRememberedScroll", () => {
     const back = render(<Page ready={false} />);
     scrollTo(back.getByTestId("main"), 0);
     expect(recallLibraryView("ws-1").scrollTop).toBe(640);
+  });
+
+  it("drops the saved place when the view changes before the list could show it", () => {
+    const first = render(<Page ready />);
+    scrollTo(first.getByTestId("main"), 640);
+    first.unmount();
+
+    // The remembered filters match nothing; the person clears them, and a list appears.
+    const back = render(<Page ready={false} view="filtered" />);
+    const main = back.getByTestId("main");
+    back.rerender(<Page ready view="cleared" />);
+    expect(main.scrollTop).toBe(0);
   });
 });

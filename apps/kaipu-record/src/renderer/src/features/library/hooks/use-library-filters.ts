@@ -43,9 +43,11 @@ export interface LibraryFilters {
   hasActiveFilters: boolean;
   /** Reset the kind/storage/tag filters and search; leave the sort order alone. */
   clearFilters(): void;
-  /** Grid or list; remembered with the filters. */
   layout: LibraryLayout;
   setLayout(layout: LibraryLayout): void;
+  /** Changes whenever a filter, the search, the sort or the layout changes. Built from
+   *  the raw tag selection, so tags still loading do not change it. */
+  viewKey: string;
 }
 
 /**
@@ -56,11 +58,11 @@ export interface LibraryFilters {
 export function useLibraryFilters(
   videos: LibraryVideo[],
   tags: readonly TagSummary[] = [],
-  /** Whose state to recall and remember: the active workspace. */
   scope = "",
 ): LibraryFilters {
   const [state, setState] = useState(() => ({ scope, ...recallLibraryView(scope) }));
-  // The workspace changed under a mounted page: show what that workspace had.
+  // Workspace switch while mounted: see "Failures" in
+  // apps/documentation/src/content/docs/specs/2026-12-03-library-remembers-its-view-design.md
   if (state.scope !== scope) setState({ scope, ...recallLibraryView(scope) });
   const { kindFilter, storageFilter, sortKey, searchTerm, tags: tagFilter, layout } = state;
 
@@ -131,5 +133,6 @@ export function useLibraryFilters(
       patch({ kindFilter: "all", storageFilter: "all", searchTerm: "", tags: [] }),
     layout,
     setLayout: (next) => patch({ layout: next }),
+    viewKey: JSON.stringify([kindFilter, storageFilter, sortKey, searchTerm, tagFilter, layout]),
   };
 }
