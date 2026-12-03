@@ -7,16 +7,17 @@ description: A workspace is an existing folder with Kaipu files in it; its id an
 
 ## Status
 
-| Field         | Value                                                                                                                                                                                                        |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Status        | Proposed — [several workspaces design](/specs/2026-10-29-several-workspaces-design/); parts 1 and 1b implemented (registry, switch, create and edit); moving items, per-workspace settings and cloud are not |
-| Date          | 2026-10-29                                                                                                                                                                                                   |
-| Supersedes    | —                                                                                                                                                                                                            |
-| Superseded by | —                                                                                                                                                                                                            |
-| Amended       | 2026-10-29, round 2, in place while Proposed: switcher, color and initials, synced folders, downgrade, settings                                                                                              |
-| Amended       | 2026-10-30, round 3, in place while Proposed: visible with one workspace, "Default workspace", orphan cloud entries                                                                                          |
-| Amended       | 2026-10-30, review round, in place while Proposed: identity file moved to `.kaipu/workspace/`, no reads of evicted files, capture-bound policy                                                               |
-| Amended       | 2026-11-01, part 1b (NIW2-599), owner's request: "New workspace…" creates a new folder (decision 1); the Default workspace wears Kaipu's brand color `kaipu` (decision 4 of the spec's data shapes)          |
+| Field         | Value                                                                                                                                                                                                                                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status        | Proposed — [several workspaces design](/specs/2026-10-29-several-workspaces-design/); parts 1 and 1b implemented (registry, switch, create and edit); moving items, per-workspace settings and cloud are not                                                                  |
+| Date          | 2026-10-29                                                                                                                                                                                                                                                                    |
+| Supersedes    | —                                                                                                                                                                                                                                                                             |
+| Superseded by | —                                                                                                                                                                                                                                                                             |
+| Amended       | 2026-10-29, round 2, in place while Proposed: switcher, color and initials, synced folders, downgrade, settings                                                                                                                                                               |
+| Amended       | 2026-10-30, round 3, in place while Proposed: visible with one workspace, "Default workspace", orphan cloud entries                                                                                                                                                           |
+| Amended       | 2026-10-30, review round, in place while Proposed: identity file moved to `.kaipu/workspace/`, no reads of evicted files, capture-bound policy                                                                                                                                |
+| Amended       | 2026-11-01, part 1b (NIW2-599), owner's request: "New workspace…" creates a new folder (decision 1); the Default workspace wears Kaipu's brand color `kaipu` (decision 4 of the spec's data shapes)                                                                           |
+| Amended       | 2026-12-03, by [ADR 0072](/architecture/decisions/0072-the-account-keeps-an-optional-directory-of-workspace-references/) (proposed): the non-goal "syncing the workspace list between machines" is narrowed; a workspace the user publishes may be offered on another machine |
 
 ## Context
 
@@ -199,7 +200,7 @@ The user-facing word is **workspace**. "Vault" survives only in existing code id
 
 Renaming code from vault to workspace; search across workspaces or a combined Library view;
 tags shared between workspaces; a destination per capture; syncing the workspace list between
-machines; workspaces on the web dashboard; shortcuts or a Kaipu Cloud account per workspace;
+machines (narrowed by [ADR 0072](/architecture/decisions/0072-the-account-keeps-an-optional-directory-of-workspace-references/): a workspace the user publishes may be offered on another machine, nothing syncs automatically); workspaces on the web dashboard; shortcuts or a Kaipu Cloud account per workspace;
 an integration with a provider's API (Drive, OneDrive); locking a synced workspace that is open
 on two Macs at once.
 
