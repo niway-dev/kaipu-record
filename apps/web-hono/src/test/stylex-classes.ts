@@ -11,6 +11,11 @@ export function classNamesOf(element: Element): string[] {
   return (element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
 }
 
+/** The StyleX class names an element carries itself (not its children). */
+export function styleXClassNames(element: Element): string[] {
+  return classNamesOf(element).filter((name) => STYLEX_CLASS.test(name));
+}
+
 /** Every class name under `root` (inclusive) that is neither StyleX output nor a library class. */
 export function nonStyleXClassNames(root: Element): string[] {
   const elements = [root, ...root.querySelectorAll("[class]")];

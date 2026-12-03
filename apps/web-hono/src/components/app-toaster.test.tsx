@@ -2,7 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { nonStyleXClassNames } from "@/test/stylex-classes";
+import { nonStyleXClassNames, styleXClassNames } from "@/test/stylex-classes";
 import { AppToaster } from "./app-toaster";
 
 // jsdom has no matchMedia; Sonner reads the colour scheme through it.
@@ -38,6 +38,8 @@ describe("AppToaster icons", () => {
     const icon = await iconOf("Saving");
     expect(icon.getAttribute("width")).toBe("16");
     expect(icon.getAttribute("height")).toBe("16");
+    // The spin comes from a StyleX class on the svg; without it the icon would sit still.
+    expect(styleXClassNames(icon).length).toBeGreaterThan(0);
     expect(nonStyleXClassNames(icon)).toEqual([]);
   });
 
