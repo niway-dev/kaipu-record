@@ -129,6 +129,7 @@ export async function registerWorkspaceDirectory(deps: DirectoryHostDeps): Promi
     account: deps.auth.getCurrentAccount,
     flagOn: () => flag,
     api: directoryApi(deps.serverUrl),
+    removeEntry: (id) => sync.removeEntry(id),
     home: homedir(),
     platform: process.platform,
     exists: isDirectory,
@@ -143,9 +144,13 @@ export async function registerWorkspaceDirectory(deps: DirectoryHostDeps): Promi
     if (result.ok) await deps.broadcastState();
     return result;
   });
-  ipcMain.handle(IPC_CHANNELS.directoryRemoveFromAccount, (_event, id: unknown) =>
-    typeof id === "string" ? opener.removeFromAccount(id) : { ok: false, reason: "failed" },
-  );
+  ipcMain.handle(IPC_CHANNELS.directoryRemoveFromAccount, async (_event, id: unknown) => {
+    if (typeof id !== "string") return { ok: false, reason: "failed" };
+    const result = await opener.removeFromAccount(id);
+    // The queue may have cleared this machine's cached `published` flag.
+    if (result.ok) await deps.broadcastState();
+    return result;
+  });
   ipcMain.handle(IPC_CHANNELS.directoryGetLabel, () => installation.label());
   ipcMain.handle(IPC_CHANNELS.directorySetLabel, async (_event, label: unknown) => {
     await installation.setLabel(typeof label === "string" ? label : "");

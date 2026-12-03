@@ -46,3 +46,50 @@ it("registers a folder under its identity id without touching the folder", async
     entries.filter((p) => p.startsWith("Drive copy")),
   );
 });
+
+const ID = "0192f0c4-aaaa-7000-8000-000000000001";
+const identityOf = (id: string) => ({
+  version: 1 as const,
+  id,
+  name: "Work",
+  color: "sky" as const,
+  createdAt: 5,
+});
+
+it("adoptId never mints a copy id for an id that is already registered", async () => {
+  const registry = await WorkspaceRegistry.open({
+    preferencesFile: join(root, "userData", "preferences.json"),
+    defaultDirectory: join(root, "Default"),
+    newId: () => "minted-should-not-be-used",
+  });
+  const first = join(root, "First");
+  const second = join(root, "Second");
+  await mkdir(first);
+  await mkdir(second);
+  await writeIdentity(first, identityOf(ID));
+  await writeIdentity(second, identityOf(ID));
+  expect((await registry.add(first, { adoptId: ID })).ok).toBe(true);
+  const before = await readFile(join(second, IDENTITY_FILE), "utf-8");
+
+  const again = await registry.add(second, { adoptId: ID });
+
+  expect(again.ok).toBe(false);
+  expect(await readFile(join(second, IDENTITY_FILE), "utf-8")).toBe(before);
+});
+
+it("adoptId refuses a folder with another id or no identity, writing nothing", async () => {
+  const registry = await WorkspaceRegistry.open({
+    preferencesFile: join(root, "userData", "preferences.json"),
+    defaultDirectory: join(root, "Default"),
+    newId: () => "minted-should-not-be-used",
+  });
+  const other = join(root, "Other");
+  const plain = join(root, "Plain");
+  await mkdir(other);
+  await mkdir(plain);
+  await writeIdentity(other, identityOf("0192f0c4-bbbb-7000-8000-000000000002"));
+
+  expect((await registry.add(other, { adoptId: ID })).ok).toBe(false);
+  expect((await registry.add(plain, { adoptId: ID })).ok).toBe(false);
+  expect((await readIdentity(plain)).kind).toBe("absent");
+});

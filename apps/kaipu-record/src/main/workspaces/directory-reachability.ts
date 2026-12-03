@@ -1,6 +1,7 @@
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { DirectoryVerdict } from "@shared/types/workspaces";
 import type { WireConnection } from "../cloud/workspace-directory-client";
+import { boundedProbe, SYNCED_PROBE_TIMEOUT_MS } from "./sync-state";
 
 /** What the machine says about itself; injectable so each row is testable on any host. */
 export interface ReachabilityEnv {
@@ -8,6 +9,8 @@ export interface ReachabilityEnv {
   platform: NodeJS.Platform;
   /** Metadata only: never lists a directory or reads a file. */
   exists(path: string): Promise<boolean>;
+  /** How long one `exists` may take; a cloud-provider path can stall. Defaults to the synced-folder bound. */
+  probeMs?: number;
 }
 
 export interface Reachability {
@@ -40,6 +43,22 @@ function platformName(platform: NodeJS.Platform): "linux" | "windows" | "other" 
   return platform === "linux" ? "linux" : platform === "win32" ? "windows" : "other";
 }
 
+/** True when `path` is `root` or below it. */
+export function stayedInside(root: string, path: string): boolean {
+  const inside = relative(root, path);
+  return !(inside === ".." || inside.startsWith("../") || isAbsolute(inside));
+}
+
+/** Metadata probe bounded by the synced-folder deadline; a silent provider answers "timeout". */
+function probe(env: ReachabilityEnv, path: string): Promise<boolean | "timeout"> {
+  const answer = env.exists(path).catch(() => false);
+  return boundedProbe<boolean | "timeout">(
+    answer,
+    "timeout",
+    env.probeMs ?? SYNCED_PROBE_TIMEOUT_MS,
+  );
+}
+
 /**
  * Whether this machine can open a directory entry, from the entry alone and without reading
  * media (ADR 0072, decision 4). The entry comes from the network, so `account`, `root` and
@@ -66,11 +85,11 @@ export async function reachabilityOf(
   const accountRoot = join(env.home, "Library", "CloudStorage", `GoogleDrive-${account}`);
   const providerRoot = join(accountRoot, root);
   const path = resolve(providerRoot, folder);
-  const inside = relative(providerRoot, path);
-  if (inside === ".." || inside.startsWith("../") || isAbsolute(inside)) {
-    return { verdict: "invalid" };
-  }
-  if (!(await env.exists(accountRoot))) return { verdict: "install-drive" };
-  if (!(await env.exists(path))) return { verdict: "waiting-sync" };
+  if (!stayedInside(providerRoot, path)) return { verdict: "invalid" };
+  const hasAccount = await probe(env, accountRoot);
+  if (hasAccount === "timeout") return { verdict: "waiting-sync" };
+  if (!hasAccount) return { verdict: "install-drive" };
+  const hasFolder = await probe(env, path);
+  if (hasFolder === "timeout" || !hasFolder) return { verdict: "waiting-sync" };
   return { verdict: "open", path };
 }
