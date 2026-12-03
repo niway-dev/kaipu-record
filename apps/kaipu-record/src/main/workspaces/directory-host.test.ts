@@ -91,6 +91,23 @@ describe("workspace directory host", () => {
     expect(writes).toEqual(["PATCH http://srv/api/v1/workspace-directory/w-2"]);
   });
 
+  it("a reconcile that clears a published flag re-lists the registry in every window", async () => {
+    fetchMock.mockImplementation(async (_url: unknown, init?: RequestInit) =>
+      init?.method === "PATCH"
+        ? new Response("{}", { status: 404 })
+        : new Response(
+            JSON.stringify({
+              data: { entries: [{ workspaceId: "w-2", name: "Home", seenOn: [] }] },
+              error: null,
+            }),
+          ),
+    );
+    const t = await setup();
+    await t.call("workspace-directory:set-flag", true);
+    await vi.waitFor(() => expect(t.rows.get("w-2")?.published).toBeUndefined());
+    expect(t.broadcast).toHaveBeenCalled();
+  });
+
   it("hearing true again (another window mounting) does not run a second reconcile", async () => {
     const t = await setup();
     await t.call("workspace-directory:set-flag", true);
