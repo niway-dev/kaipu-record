@@ -12,6 +12,7 @@ import {
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 
 import { useEffect } from "react";
+import * as stylex from "@stylexjs/stylex";
 
 import { I18nProvider, type Locale } from "@kaipu/i18n";
 
@@ -45,6 +46,11 @@ export interface RouterAppContext {
 }
 
 /** The routes that render the public nav (HomeShell / PublicShell). */
+const s = stylex.create({
+  // Minimum height of the small viewport (was the Tailwind `min-h-svh` utility).
+  shell: { minHeight: "100svh" },
+});
+
 function isMarketingPath(pathname: string): boolean {
   return (
     pathname === "/" ||
@@ -211,7 +217,7 @@ function RootDocument() {
           {/* The app header, footer and toaster live in the `auth` and
               `_authenticated` layouts (`AppShell`), so the public pages never
               download them. */}
-          <div className="min-h-svh">
+          <div {...stylex.props(s.shell)}>
             {isMarketing ? (
               <main>
                 <Outlet />
