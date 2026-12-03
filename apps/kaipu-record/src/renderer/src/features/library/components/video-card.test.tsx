@@ -50,6 +50,7 @@ describe("VideoCard", () => {
       />,
     );
     expect(screen.getByText("Still copying")).toBeInTheDocument();
+    expect(screen.getAllByRole("button")[0]).toHaveAttribute("aria-disabled", "true");
     // Read-only: no delete action while the provider is still delivering the file.
     expect(screen.queryByTitle("Delete")).toBeNull();
     rerender(<VideoCard video={video} onNavigate={vi.fn()} onDelete={vi.fn()} />);

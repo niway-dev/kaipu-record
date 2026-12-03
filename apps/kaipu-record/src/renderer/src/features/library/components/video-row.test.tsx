@@ -241,6 +241,10 @@ describe("VideoRow Transcribe button (NIW2-818)", () => {
     fireEvent.click(screen.getByRole("button", { name: /My Recording/ }));
     fireEvent.keyDown(screen.getByRole("button", { name: /My Recording/ }), { key: "Enter" });
     expect(onNavigate).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /My Recording/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     rerender(
       <VideoRow
         video={makeVideo({ notInLibrary: true })}

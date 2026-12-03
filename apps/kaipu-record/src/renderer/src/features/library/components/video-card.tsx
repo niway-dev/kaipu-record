@@ -84,7 +84,7 @@ export function VideoCard({
       className={styles.card}
       data-selected={selected || selection?.checked}
       aria-pressed={selection ? selection.checked : undefined}
-      aria-disabled={selection?.disabledReason ? true : undefined}
+      aria-disabled={selection?.disabledReason || video.stillCopying ? true : undefined}
       data-just-ready={justReady}
       onClick={(e) => activate(e.shiftKey)}
       role="button"
