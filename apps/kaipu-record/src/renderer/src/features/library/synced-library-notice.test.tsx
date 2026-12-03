@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SyncedLibraryNotice, SHARED_LIBRARY_HELP_URL } from "./synced-library-notice";
+import { SyncedLibraryNotice } from "./synced-library-notice";
 
 const gate = vi.hoisted(() => ({ on: true }));
 vi.mock("@renderer/features/workspaces/synced-library", () => ({
@@ -12,12 +12,16 @@ describe("SyncedLibraryNotice", () => {
     gate.on = true;
   });
 
-  it("links the help page and opens it outside the app", () => {
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
+  it("opens the help panel from the header link and closes it with Done", () => {
     render(<SyncedLibraryNotice checking={false} />);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Use one library on several Macs" }));
-    expect(open).toHaveBeenCalledWith(SHARED_LIBRARY_HELP_URL, "_blank");
-    expect(screen.queryByText("Checking the folder…")).toBeNull();
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog.textContent).toContain("Edit on one Mac at a time");
+    expect(dialog.textContent).toContain("Not in the library yet");
+    expect(dialog.querySelector('[data-ui-area="library.sharedLibraryHelp"]')).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("says the folder is being checked while a poll is stalled", () => {
