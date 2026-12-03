@@ -30,6 +30,8 @@ export interface LocalLibrary {
   isLoading: boolean;
   /** True while a re-list is in flight after the first one; the current list stays visible. */
   isRefreshing: boolean;
+  /** True while a poll of a synced workspace has run long enough that the provider looks slow. */
+  isCheckingFolder: boolean;
   /** True when the vault couldn't be read — distinct from "vault is empty". Cloud
    *  items from the cached catalog still show, so this drives a banner, not a
    *  blank page (see the Library page). */
