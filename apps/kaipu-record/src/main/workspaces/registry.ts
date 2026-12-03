@@ -66,6 +66,11 @@ export interface WorkspaceEntry {
    * changed meanwhile (on another Mac) is adopted and the upgrade is dropped.
    */
   pendingColorUpgrade?: true;
+  /**
+   * "Show on my other machines" is on for this workspace: a cache of the directory entry's
+   * existence on the server (the truth), so Settings can show the switch while signed out.
+   */
+  published?: true;
 }
 
 export interface WorkspacesKey {
@@ -130,6 +135,7 @@ function parseEntry(value: unknown): WorkspaceEntry | null {
     ...(record["pendingInit"] === true ? { pendingInit: true as const } : {}),
     ...(record["pendingIdentity"] === true ? { pendingIdentity: true as const } : {}),
     ...(record["pendingColorUpgrade"] === true ? { pendingColorUpgrade: true as const } : {}),
+    ...(record["published"] === true ? { published: true as const } : {}),
   };
 }
 
@@ -174,7 +180,10 @@ export type Availability =
 
 export type AddOutcome =
   | { ok: true; entry: WorkspaceEntry; created: boolean }
-  | { ok: false; reason: "not-writable" | "unreadable" | "read-only" | "needs-confirmation" };
+  | {
+      ok: false;
+      reason: "not-writable" | "unreadable" | "read-only" | "needs-confirmation";
+    };
 
 export type CreateOutcome =
   | { ok: true; entry: WorkspaceEntry }
@@ -340,7 +349,12 @@ export class WorkspaceRegistry {
           };
     return new WorkspaceRegistry(
       env,
-      { version: 1, activeId: entry.id, legacyCloudOwnerId: entry.id, entries: [entry] },
+      {
+        version: 1,
+        activeId: entry.id,
+        legacyCloudOwnerId: entry.id,
+        entries: [entry],
+      },
       true,
     );
   }
@@ -564,7 +578,10 @@ export class WorkspaceRegistry {
     if (this.readOnly) return { ok: false, reason: "read-only" };
     const checked = validateWorkspaceName(input.name, this.key.entries);
     if (!checked.ok) {
-      return { ok: false, reason: checked.reason === "taken" ? "name-taken" : "invalid-name" };
+      return {
+        ok: false,
+        reason: checked.reason === "taken" ? "name-taken" : "invalid-name",
+      };
     }
     if (!isTagColor(input.color)) return { ok: false, reason: "invalid-color" };
     const location = await this.checkNewLocation(checked.name);
@@ -580,7 +597,10 @@ export class WorkspaceRegistry {
         madeFolder = true;
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
-        return { ok: false, reason: code === "EEXIST" ? "exists" : "not-writable" };
+        return {
+          ok: false,
+          reason: code === "EEXIST" ? "exists" : "not-writable",
+        };
       }
     }
     const undo = async (): Promise<void> => {
@@ -612,7 +632,10 @@ export class WorkspaceRegistry {
       });
     } catch (error) {
       await undo();
-      return { ok: false, reason: error instanceof NameTakenError ? "name-taken" : "not-writable" };
+      return {
+        ok: false,
+        reason: error instanceof NameTakenError ? "name-taken" : "not-writable",
+      };
     }
     return { ok: true, entry };
   }
@@ -633,7 +656,10 @@ export class WorkspaceRegistry {
     if (patch.name !== undefined) {
       const checked = validateWorkspaceName(patch.name, this.key.entries, id);
       if (!checked.ok) {
-        return { ok: false, reason: checked.reason === "taken" ? "name-taken" : "invalid-name" };
+        return {
+          ok: false,
+          reason: checked.reason === "taken" ? "name-taken" : "invalid-name",
+        };
       }
       name = checked.name;
     }
@@ -663,7 +689,12 @@ export class WorkspaceRegistry {
     if (probe.availability.state === "available") {
       const next: WorkspaceIdentity =
         previous.kind === "ok"
-          ? { ...previous.identity, name, color, ...(initials ? { initials } : {}) }
+          ? {
+              ...previous.identity,
+              name,
+              color,
+              ...(initials ? { initials } : {}),
+            }
           : {
               version: 1,
               id: entry.id,
@@ -704,7 +735,10 @@ export class WorkspaceRegistry {
       } else if (savedToFolder && previous.kind === "absent") {
         await removeIdentity(entry.path);
       }
-      return { ok: false, reason: error instanceof NameTakenError ? "name-taken" : "not-writable" };
+      return {
+        ok: false,
+        reason: error instanceof NameTakenError ? "name-taken" : "not-writable",
+      };
     }
     return { ok: true, entry: this.get(entry.id) ?? entry, savedToFolder };
   }
@@ -722,7 +756,10 @@ export class WorkspaceRegistry {
     }
     const identity = await readIdentity(entry.path);
     if (identity.kind === "unreadable") {
-      return { availability: { state: "unavailable", reason: "unreadable" }, id };
+      return {
+        availability: { state: "unavailable", reason: "unreadable" },
+        id,
+      };
     }
     if (identity.kind === "ok") {
       if (identity.identity.id === entry.id) {
@@ -747,7 +784,10 @@ export class WorkspaceRegistry {
         if (entry.pendingColorUpgrade && !this.readOnly && isOldDefault(identity.identity)) {
           // Nobody touched the folder since the upgrade was cached: the file takes the new color.
           try {
-            await writeIdentity(entry.path, { ...identity.identity, color: entry.color });
+            await writeIdentity(entry.path, {
+              ...identity.identity,
+              color: entry.color,
+            });
             await this.refresh(() => void delete entry.pendingColorUpgrade);
           } catch {
             // stays pending; the next probe tries again
@@ -785,7 +825,10 @@ export class WorkspaceRegistry {
         });
         return { availability: { state: "available" }, id: adopted };
       }
-      return { availability: { state: "unavailable", reason: "different" }, id };
+      return {
+        availability: { state: "unavailable", reason: "different" },
+        id,
+      };
     }
     // No identity file (pending, or deleted by hand): Kaipu's own file, rewritten under the
     // registered id. A read-only folder stays usable, as before workspaces.
@@ -906,14 +949,23 @@ export class WorkspaceRegistry {
     if (!entry) return { ok: false, reason: "unknown" };
     if (!(await isDirectory(path))) return { ok: false, reason: "not-a-folder" };
     const other = this.key.entries.find((e) => e.id !== id && samePath(e.path, path));
-    if (other) return { ok: false, reason: "already-registered", workspaceName: other.name };
+    if (other)
+      return {
+        ok: false,
+        reason: "already-registered",
+        workspaceName: other.name,
+      };
 
     const identity = await readIdentity(path);
     if (identity.kind === "unreadable") return { ok: false, reason: "unreadable" };
     if (identity.kind === "ok") {
       return identity.identity.id === id
         ? { ok: true }
-        : { ok: false, reason: "different", workspaceName: identity.identity.name };
+        : {
+            ok: false,
+            reason: "different",
+            workspaceName: identity.identity.name,
+          };
     }
     // The folder it already points at, whose identity file was deleted by hand: a probe
     // rewrites it, so this is not a move.
@@ -994,6 +1046,19 @@ export class WorkspaceRegistry {
     );
   }
 
+  /** Cache whether the directory holds an entry for this workspace. False when it is unknown here. */
+  async setPublished(id: string, published: boolean): Promise<boolean> {
+    if (this.readOnly || !this.get(id)) return false;
+    if ((this.get(id)?.published === true) === published) return true;
+    await this.update((key) => {
+      const target = key.entries.find((e) => e.id === id);
+      if (!target) return;
+      if (published) target.published = true;
+      else delete target.published;
+    });
+    return true;
+  }
+
   async dismissHint(): Promise<void> {
     if (this.readOnly || this.key.hintDismissedAt !== undefined) return;
     await this.update((key) => {
@@ -1017,7 +1082,9 @@ export class WorkspaceRegistry {
    */
   private update(
     mutate: (key: WorkspacesKey) => void,
-    options: { mirrorVault: boolean; rollback?: boolean } = { mirrorVault: false },
+    options: { mirrorVault: boolean; rollback?: boolean } = {
+      mirrorVault: false,
+    },
   ): Promise<void> {
     return withLock(UPDATE_LOCK, async () => {
       const before = structuredClone(this.key);

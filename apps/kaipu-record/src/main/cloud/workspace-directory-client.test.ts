@@ -80,7 +80,11 @@ describe("workspace directory client", () => {
             initials: "WK",
             connection: { kind: "local" },
             seenOn: [
-              { installationId: "inst-1", label: "Mac", lastSeenAt: "2026-12-01T00:00:00Z" },
+              {
+                installationId: "inst-1",
+                label: "Mac",
+                lastSeenAt: "2026-12-01T00:00:00Z",
+              },
             ],
             publishedAt: "2026-12-01T00:00:00Z",
             updatedAt: "2026-12-01T00:00:00Z",
