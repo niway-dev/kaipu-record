@@ -201,6 +201,9 @@ window.electronAPI = {
     unpublish: () => Promise.resolve({ ok: true }),
     getInstallationLabel: () => Promise.resolve("Linux PC"),
     setInstallationLabel: (label: string) => Promise.resolve(label),
+    listForOpening: () => Promise.resolve({ ok: true, rows: [] }),
+    openFromDirectory: () => Promise.resolve({ ok: true }),
+    removeFromAccount: () => Promise.resolve({ ok: true }),
   },
   workspaces: {
     activeId: () => null,

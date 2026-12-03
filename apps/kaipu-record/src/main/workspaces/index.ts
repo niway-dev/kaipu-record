@@ -47,7 +47,9 @@ import { WorkspaceRegistry, type WorkspaceEntry } from "./registry";
 import { probeDataless, type EvictionProbe } from "../library/dataless";
 import { setStagingResolver, setSyncRootResolver } from "../library/atomic-write";
 import { syncRootOfPath } from "./synced-folder";
+import { readIdentity, type IdentityRead } from "./identity";
 import {
+  boundedProbe,
   probeWorkspaceFacts,
   scratchRoot,
   scratchTmp,
@@ -109,11 +111,56 @@ export async function startWorkspaceDirectory(
   const reg = requireRegistry();
   directory = await registerWorkspaceDirectory({
     ...deps,
+    opening: {
+      // The synced-folder safety read: a Drive file that is still downloading answers nothing
+      // within the bound, and that is "waiting", never "missing".
+      readIdentity: (folder) =>
+        boundedProbe<IdentityRead | "timeout">(
+          readIdentity(folder),
+          "timeout",
+          SYNCED_PROBE_TIMEOUT_MS,
+        ),
+      register: registerForDirectory,
+      switchTo: (id) => runSwitch(id),
+      pickFolder: pickCopyFolder,
+    },
     installationFile: join(app.getPath("userData"), "installation.json"),
     installationSource: await systemInstallationSource(),
     workspaces: reg,
     broadcastState,
   });
+}
+
+/** "Choose a copy…": the native folder picker, the same pattern as Add workspace. */
+async function pickCopyFolder(): Promise<string | null> {
+  const window = BrowserWindow.getFocusedWindow();
+  const t = createMainTranslator(getAppSettings().locale);
+  const options: Electron.OpenDialogOptions = {
+    title: t("dialogs.openCopyWorkspace"),
+    buttonLabel: t("dialogs.openCopyWorkspaceButton"),
+    properties: ["openDirectory"],
+  };
+  const picked = window
+    ? await dialog.showOpenDialog(window, options)
+    : await dialog.showOpenDialog(options);
+  return picked.canceled ? null : (picked.filePaths[0] ?? null);
+}
+
+/**
+ * Adds a folder whose identity.json already carries the entry's id: `reg.add` adopts that id and
+ * writes nothing (the caller checked the id first), and registering records the cloud-folder
+ * connection. The steps after it are the ones Add workspace runs; the switch is the caller's.
+ */
+async function registerForDirectory(
+  folder: string,
+): Promise<{ ok: true; id: string } | { ok: false }> {
+  const reg = requireRegistry();
+  const outcome = await reg.add(folder);
+  if (!outcome.ok) return { ok: false };
+  await syncStates.refresh(outcome.entry);
+  await reg.dismissHint();
+  await workspaceSettings?.refresh(outcome.entry.id);
+  return { ok: true, id: outcome.entry.id };
 }
 
 /** Opened, renamed, recolored or reconnected: update the account's entry, if there is one. */
@@ -249,7 +296,11 @@ async function resolveMoveSide(side: MoveSide): Promise<string | null> {
 function moveSideOf(entry: WorkspaceEntry, directory = entry.path): MoveSide {
   return syncStates.of(entry) === null
     ? { workspaceId: entry.id, directory }
-    : { workspaceId: entry.id, directory, scratch: scratchRoot(app.getPath("userData"), entry.id) };
+    : {
+        workspaceId: entry.id,
+        directory,
+        scratch: scratchRoot(app.getPath("userData"), entry.id),
+      };
 }
 
 /**
@@ -258,7 +309,10 @@ function moveSideOf(entry: WorkspaceEntry, directory = entry.path): MoveSide {
  */
 async function healPendingMoves(): Promise<void> {
   try {
-    const report = await healMoves({ journalDir: movesJournalDir(), resolve: resolveMoveSide });
+    const report = await healMoves({
+      journalDir: movesJournalDir(),
+      resolve: resolveMoveSide,
+    });
     if (report.healed > 0) host?.broadcastLibraryChanged();
     if (report.quarantined.length > 0) {
       console.error(
@@ -284,7 +338,10 @@ async function moveItems(
   input: unknown,
 ): Promise<MoveItemsResult> {
   const reg = requireRegistry();
-  const { items: rawItems, targetId } = (input ?? {}) as { items?: unknown; targetId?: unknown };
+  const { items: rawItems, targetId } = (input ?? {}) as {
+    items?: unknown;
+    targetId?: unknown;
+  };
   const items: MoveItemRef[] = Array.isArray(rawItems)
     ? rawItems.filter(
         (item): item is MoveItemRef =>
@@ -338,7 +395,11 @@ async function moveItems(
                 id: item.id,
                 expectedAssetId: item.assetId,
               },
-              { journalDir: movesJournalDir(), deviceId: () => device, dragLedger },
+              {
+                journalDir: movesJournalDir(),
+                deviceId: () => device,
+                dragLedger,
+              },
             );
             return outcome.ok
               ? {
@@ -648,7 +709,10 @@ async function addWorkspace(
   if (outcome.ok) await syncStates.refresh(outcome.entry);
   if (!outcome.ok) {
     if (outcome.reason !== "read-only") {
-      const message = { type: "error" as const, message: t("dialogs.folderUnusable") };
+      const message = {
+        type: "error" as const,
+        message: t("dialogs.folderUnusable"),
+      };
       const detail = t(
         outcome.reason === "unreadable"
           ? "dialogs.workspaceUnreadableDetail"
@@ -658,7 +722,10 @@ async function addWorkspace(
         ? dialog.showMessageBox(window, { ...message, detail })
         : dialog.showMessageBox({ ...message, detail }));
     }
-    return { ok: false, reason: outcome.reason === "read-only" ? "read-only" : "not-writable" };
+    return {
+      ok: false,
+      reason: outcome.reason === "read-only" ? "read-only" : "not-writable",
+    };
   }
   // Adding a workspace answers the "New: workspaces" hint too.
   await reg.dismissHint();

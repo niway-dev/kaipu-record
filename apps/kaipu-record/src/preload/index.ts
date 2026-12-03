@@ -238,6 +238,9 @@ const kaipuApi: KaipuElectronAPI = {
     unpublish: (id) => ipcRenderer.invoke(IPC_CHANNELS.directoryUnpublish, id),
     getInstallationLabel: () => ipcRenderer.invoke(IPC_CHANNELS.directoryGetLabel),
     setInstallationLabel: (label) => ipcRenderer.invoke(IPC_CHANNELS.directorySetLabel, label),
+    listForOpening: () => ipcRenderer.invoke(IPC_CHANNELS.directoryListForOpening),
+    openFromDirectory: (id) => ipcRenderer.invoke(IPC_CHANNELS.directoryOpen, id),
+    removeFromAccount: (id) => ipcRenderer.invoke(IPC_CHANNELS.directoryRemoveFromAccount, id),
   },
   workspaces: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.workspacesList),

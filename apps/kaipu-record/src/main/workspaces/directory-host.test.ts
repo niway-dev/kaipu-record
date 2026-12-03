@@ -75,6 +75,12 @@ async function setup(
       },
     },
     broadcastState: broadcast,
+    opening: {
+      readIdentity: async () => ({ kind: "absent" }),
+      register: async () => ({ ok: false }),
+      switchTo: async () => ({ ok: true }),
+      pickFolder: async () => null,
+    },
   });
   const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!({}, ...args);
   return { host, account, listeners, rows, broadcast, call };
@@ -223,7 +229,9 @@ describe("workspace directory host", () => {
     await t.call("workspace-directory:set-flag", true);
     await t.host.sync.reconcile();
     fetchMock.mockClear();
-    expect(await t.call("workspace-directory:publish", "w-1")).toEqual({ ok: true });
+    expect(await t.call("workspace-directory:publish", "w-1")).toEqual({
+      ok: true,
+    });
     expect(sent()).toEqual(["PUT http://srv/api/v1/workspace-directory/w-1"]);
     const body = JSON.parse((fetchMock.mock.calls[0]![1] as RequestInit).body as string);
     expect(body.seenOn).toEqual({
@@ -232,7 +240,9 @@ describe("workspace directory host", () => {
     });
     expect(t.rows.get("w-1")!.published).toBe(true);
     expect(t.broadcast).toHaveBeenCalledTimes(1);
-    expect(await t.call("workspace-directory:unpublish", "w-1")).toEqual({ ok: true });
+    expect(await t.call("workspace-directory:unpublish", "w-1")).toEqual({
+      ok: true,
+    });
     expect(sent()[1]).toBe("DELETE http://srv/api/v1/workspace-directory/w-1");
     expect(t.rows.get("w-1")!.published).toBeUndefined();
   });
