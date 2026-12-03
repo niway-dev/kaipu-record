@@ -3814,9 +3814,14 @@
     "chooseCopy": "Choose a copy…",
     "invalidEntry": "This entry cannot be opened",
     "removeFromAccount": "Remove from my account",
+    "empty": "No workspaces in your account yet.",
+    "removeFailed": "Couldn't remove it. Try again.",
+    "openLabel": "Open {name}",
+    "chooseCopyLabel": "Choose a copy of {name}",
+    "removeLabel": "Remove {name} from my account",
     "refusal_different": "This folder holds a different workspace",
     "refusal_not-a-workspace": "This folder is not a Kaipu workspace",
-    "refusal_waiting": "Google Drive is still downloading this workspace. Try again in a moment.",
+    "refusal_waiting": "Your cloud drive is still downloading this workspace. Try again in a moment.",
     "refusal_other": "Couldn't open this workspace. Try again.",
     "loadFailed": "Couldn't load your workspaces. Try again."
   }

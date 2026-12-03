@@ -475,7 +475,11 @@ export function WorkspacesSettingsPage(): React.JSX.Element {
         <OpenDirectoryDialog
           list={openList.list}
           refresh={openList.refresh}
-          onClose={() => setOpeningFromDirectory(false)}
+          onClose={() => {
+            setOpeningFromDirectory(false);
+            // An open or a remove changed what is offered: the entry point re-reads the list.
+            void openList.refresh();
+          }}
         />
       )}
       {removing && (

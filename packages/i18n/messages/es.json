@@ -3814,9 +3814,14 @@
     "chooseCopy": "Elegir una copia…",
     "invalidEntry": "Esta entrada no se puede abrir",
     "removeFromAccount": "Quitar de mi cuenta",
+    "empty": "Aún no hay espacios de trabajo en tu cuenta.",
+    "removeFailed": "No se pudo quitar. Inténtalo de nuevo.",
+    "openLabel": "Abrir {name}",
+    "chooseCopyLabel": "Elegir una copia de {name}",
+    "removeLabel": "Quitar {name} de mi cuenta",
     "refusal_different": "Esta carpeta contiene otro espacio de trabajo",
     "refusal_not-a-workspace": "Esta carpeta no es un espacio de trabajo de Kaipu",
-    "refusal_waiting": "Google Drive aún está descargando este espacio de trabajo. Inténtalo de nuevo en un momento.",
+    "refusal_waiting": "Tu unidad en la nube aún está descargando este espacio de trabajo. Inténtalo de nuevo en un momento.",
     "refusal_other": "No se pudo abrir este espacio de trabajo. Inténtalo de nuevo.",
     "loadFailed": "No se pudieron cargar tus espacios de trabajo. Inténtalo de nuevo."
   }
