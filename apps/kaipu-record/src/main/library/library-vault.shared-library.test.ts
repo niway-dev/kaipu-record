@@ -81,4 +81,20 @@ describe("LibraryVault.mediaFilePath", () => {
       await rm(directory, { recursive: true, force: true });
     }
   });
+
+  it("reads the folder once for several outside files within a few seconds", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "kaipu-shared-names-"));
+    try {
+      await writeFile(join(directory, "A.JPG"), "x");
+      await writeFile(join(directory, "B.JPG"), "x");
+      const synced = new LibraryVault(directory, "ws-1", undefined, async () => new Set());
+      expect(await synced.mediaFilePath("A")).toBe(join(directory, "A.JPG"));
+      // A file that arrives now is not known until the short cache expires: no second readdir.
+      await writeFile(join(directory, "C.JPG"), "x");
+      expect(await synced.mediaFilePath("B")).toBe(join(directory, "B.JPG"));
+      expect(await synced.mediaFilePath("C")).toBe(join(directory, "C.mp4"));
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
 });
