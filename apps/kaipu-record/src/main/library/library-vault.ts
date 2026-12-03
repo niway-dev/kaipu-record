@@ -703,7 +703,11 @@ export class LibraryVault {
    */
   async mediaFilePath(id: string): Promise<string> {
     const path = await this.filePath(id);
-    if (!this.synced || (await exists(path))) return path;
+    if (!this.synced) return path;
+    // `lstat`, not `exists`: a link in a synced folder could point anywhere on this disk. A
+    // non-regular file at the exact path is answered with a path that does not exist (a 404).
+    const exact = await lstat(path).catch(() => null);
+    if (exact) return exact.isFile() ? path : `${path}.not-a-file`;
     // The listing (or an earlier request) already read the folder: reuse its answer for a few
     // seconds, so a grid of outside photos does not read the provider's folder once per photo.
     const now = Date.now();
@@ -1583,6 +1587,14 @@ export class LibraryVault {
     for (const name of entries) {
       const stem = outsideStem(name);
       if (stem === null || taken.has(stem)) continue;
+      // Like `describeOutside`: only a regular file is an item (never a link or a folder).
+      if (
+        !(await lstat(join(this.directory, name)).then(
+          (i) => i.isFile(),
+          () => false,
+        ))
+      )
+        continue;
       taken.add(stem);
       count++;
     }

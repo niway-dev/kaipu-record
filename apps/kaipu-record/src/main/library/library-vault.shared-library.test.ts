@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LibraryVault } from "./library-vault";
@@ -111,6 +111,43 @@ describe("LibraryVault.mediaFilePath", () => {
       expect(await new LibraryVault(directory).countMedia({ includeOutside: true })).toBe(4);
     } finally {
       await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("never serves an exact <id>.mp4 that is a symbolic link in a synced folder, but a plain vault is unchanged", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "kaipu-shared-exact-"));
+    const elsewhere = await mkdtemp(join(tmpdir(), "kaipu-elsewhere-"));
+    try {
+      await writeFile(join(elsewhere, "secret.mp4"), "secret");
+      await symlink(join(elsewhere, "secret.mp4"), join(directory, "clip.mp4"));
+      await writeFile(join(directory, "real.mp4"), "x");
+      const synced = new LibraryVault(directory, "ws-1", undefined, async () => new Set());
+      const refused = await synced.mediaFilePath("clip");
+      expect(refused).not.toBe(join(directory, "clip.mp4"));
+      await expect(lstat(refused)).rejects.toThrow();
+      expect(await synced.mediaFilePath("real")).toBe(join(directory, "real.mp4"));
+      expect(await new LibraryVault(directory).mediaFilePath("clip")).toBe(
+        join(directory, "clip.mp4"),
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+      await rm(elsewhere, { recursive: true, force: true });
+    }
+  });
+
+  it("does not count an outside symbolic link or folder", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "kaipu-shared-count2-"));
+    const elsewhere = await mkdtemp(join(tmpdir(), "kaipu-elsewhere-"));
+    try {
+      await writeFile(join(elsewhere, "t.jpg"), "x");
+      await symlink(join(elsewhere, "t.jpg"), join(directory, "Link.JPG"));
+      await mkdir(join(directory, "Dir.JPG"));
+      await writeFile(join(directory, "Real.JPG"), "x");
+      const synced = new LibraryVault(directory, "ws-1", undefined, async () => new Set());
+      expect(await synced.countMedia()).toBe(1);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+      await rm(elsewhere, { recursive: true, force: true });
     }
   });
 
