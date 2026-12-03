@@ -198,16 +198,27 @@ export class DirectorySync {
     await this.serial(async () => {
       const gate = this.gate();
       if (typeof gate === "string") return;
-      for (const row of this.deps.workspaces.entries()) {
-        await this.patch(gate, row.id);
-      }
-      let remote: WireDirectoryEntry[];
+      let remote: WireDirectoryEntry[] | null = null;
       try {
         remote = await this.deps.api.list(gate.token);
       } catch (error) {
         console.error("[directory] list failed", error);
-        return;
       }
+      // The server is the authority on what this account published: the cache is one slot per
+      // machine, so another account may have overwritten it. Read-only: the registry writes nothing.
+      if (remote && !this.deps.workspaces.readOnly) {
+        const listed = new Set(remote.map((entry) => entry.workspaceId));
+        for (const row of this.deps.workspaces.entries()) {
+          if (listed.has(row.id)) await this.cache(row.id, true, gate.userId);
+          else if (row.published && row.publishedBy === gate.userId) {
+            await this.cache(row.id, false, gate.userId);
+          }
+        }
+      }
+      for (const row of this.deps.workspaces.entries()) {
+        await this.patch(gate, row.id);
+      }
+      if (!remote) return;
       // A read-only registry cannot know what is registered here, so it removes nothing.
       if (this.deps.workspaces.readOnly) return;
       for (const entry of remote) {
