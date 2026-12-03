@@ -49,6 +49,40 @@ function toResult(outcome: DirectoryOutcome): DirectoryChangeResult {
   return outcome === "ok" ? { ok: true } : { ok: false, reason: outcome };
 }
 
+/**
+ * Reconcile and refresh can change a cached `published` flag with no switch involved (an entry
+ * gone, a cache rebuilt from the account's list). Settings learns of registry changes through
+ * `broadcastState`, so any real change to the flag is broadcast.
+ */
+function broadcasting(
+  inner: DirectoryWorkspaces,
+  broadcastState: () => Promise<void>,
+): DirectoryWorkspaces {
+  return {
+    get readOnly() {
+      return inner.readOnly;
+    },
+    entries: () => inner.entries(),
+    get: (id) => inner.get(id),
+    connection: (id) => inner.connection(id),
+    setPublished: async (id, published, userId) => {
+      const before = inner.get(id);
+      const wasPublished = before?.published === true;
+      const wasBy = before?.publishedBy;
+      const result = await inner.setPublished(id, published, userId);
+      const after = inner.get(id);
+      if (after && ((after.published === true) !== wasPublished || after.publishedBy !== wasBy)) {
+        try {
+          await broadcastState();
+        } catch (error) {
+          console.error("[directory] broadcasting the published flag failed", error);
+        }
+      }
+      return result;
+    },
+  };
+}
+
 export async function registerWorkspaceDirectory(deps: DirectoryHostDeps): Promise<DirectoryHost> {
   const installation = await InstallationStore.open(deps.installationFile, deps.installationSource);
   let flag = false;
@@ -56,7 +90,7 @@ export async function registerWorkspaceDirectory(deps: DirectoryHostDeps): Promi
     account: deps.auth.getCurrentAccount,
     flagOn: () => flag,
     installation,
-    workspaces: deps.workspaces,
+    workspaces: broadcasting(deps.workspaces, deps.broadcastState),
     api: directoryApi(deps.serverUrl),
   });
   // At every sign-in. Signing out needs nothing: every call checks the account itself.
@@ -74,18 +108,14 @@ export async function registerWorkspaceDirectory(deps: DirectoryHostDeps): Promi
     async (_event, id: unknown): Promise<DirectoryChangeResult> => {
       if (typeof id !== "string") return { ok: false, reason: "unknown" };
       if (deps.workspaces.readOnly) return { ok: false, reason: "read-only" };
-      const result = toResult(await sync.publish(id));
-      if (result.ok) await deps.broadcastState();
-      return result;
+      return toResult(await sync.publish(id));
     },
   );
   ipcMain.handle(
     IPC_CHANNELS.directoryUnpublish,
     async (_event, id: unknown): Promise<DirectoryChangeResult> => {
       if (typeof id !== "string") return { ok: false, reason: "unknown" };
-      const result = toResult(await sync.unpublish(id));
-      if (result.ok) await deps.broadcastState();
-      return result;
+      return toResult(await sync.unpublish(id));
     },
   );
   ipcMain.handle(IPC_CHANNELS.directoryGetLabel, () => installation.label());
