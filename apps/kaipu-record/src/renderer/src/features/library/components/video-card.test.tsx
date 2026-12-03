@@ -30,7 +30,7 @@ const video: LibraryVideo = {
 const realElectronApi = window.electronAPI;
 
 describe("VideoCard", () => {
-  it("labels a file with no record and a file still arriving, and a still-copying one cannot be edited", () => {
+  it("labels a file with no record and a file still arriving, and hides Delete for a still-copying one", () => {
     const { rerender } = render(
       <VideoCard
         video={{ ...video, notInLibrary: true }}
