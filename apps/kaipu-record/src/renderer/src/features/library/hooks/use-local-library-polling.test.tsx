@@ -90,10 +90,70 @@ describe("useLocalLibrary polling (synced workspace)", () => {
     });
     expect(list).toHaveBeenCalledTimes(1); // ticks skipped while the poll runs
     expect(result.current.isCheckingFolder).toBe(true);
+    // The poll began at 15 s; 30 s have passed. Just before its 60 s mark: still one call.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIBRARY_POLL_ABANDON_MS - LIBRARY_POLL_INTERVAL_MS * 3 - 1);
+    });
+    expect(list).toHaveBeenCalledTimes(1);
+    // Past the mark the next tick abandons it and starts a fresh one.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIBRARY_POLL_INTERVAL_MS + 1);
+    });
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops the late result of an abandoned poll", async () => {
+    const stale = { ...empty, items: [], catalogVerifiedAt: 111 };
+    const fresh = { ...empty, catalogVerifiedAt: 222 };
+    const { result } = renderHook(() => useLocalLibrary());
+    await flush();
+    let releaseStale!: () => void;
+    list.mockImplementationOnce(() => new Promise((r) => (releaseStale = () => r(stale))));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIBRARY_POLL_INTERVAL_MS);
+    });
+    list.mockImplementation(async () => fresh);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(LIBRARY_POLL_ABANDON_MS);
     });
-    expect(list.mock.calls.length).toBeGreaterThan(1); // abandoned, a fresh one ran
+    expect(result.current.catalogVerifiedAt).toBe(222);
+    await act(async () => {
+      releaseStale();
+      await Promise.resolve();
+    });
+    expect(result.current.catalogVerifiedAt).toBe(222);
+  });
+
+  it("skips poll ticks while the window is hidden, and focus still polls", async () => {
+    renderHook(() => useLocalLibrary());
+    await flush();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIBRARY_POLL_INTERVAL_MS * 3);
+    });
+    expect(list).toHaveBeenCalledTimes(1);
+    hidden.mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await flush();
+    expect(list).toHaveBeenCalledTimes(2);
+    hidden.mockRestore();
+  });
+
+  it("does not spin the header refresh indicator for a quiet poll", async () => {
+    const { result } = renderHook(() => useLocalLibrary());
+    await flush();
+    let release!: () => void;
+    list.mockImplementationOnce(() => new Promise((r) => (release = () => r(empty))));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIBRARY_POLL_INTERVAL_MS);
+    });
+    expect(result.current.isRefreshing).toBe(false);
+    await act(async () => {
+      release();
+      await Promise.resolve();
+    });
   });
 
   it("clears 'checking' when the poll ends", async () => {

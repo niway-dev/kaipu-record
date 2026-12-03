@@ -107,7 +107,8 @@ export function useLocalLibrary(): LocalLibrary {
       // Stale-while-revalidate: only the first list shows "loading"; a re-list keeps the
       // current videos on screen so open pages (detail, editor home) do not blank.
       inFlight.current += 1;
-      setRefreshing(true);
+      // The header spinner means "you asked for this": a quiet re-list (a poll, a focus) skips it.
+      if (!quiet) setRefreshing(true);
       let applied = false;
       try {
         const result = await window.electronAPI.listLibraryItems();
@@ -332,7 +333,11 @@ export function useLocalLibrary(): LocalLibrary {
         setCheckingFolder(false);
       });
     };
-    const timer = setInterval(poll, LIBRARY_POLL_INTERVAL_MS);
+    // A hidden window skips its ticks (focus starts a poll when it comes back).
+    const tick = (): void => {
+      if (!document.hidden) poll();
+    };
+    const timer = setInterval(tick, LIBRARY_POLL_INTERVAL_MS);
     window.addEventListener("focus", poll);
     return () => {
       token += 1;
