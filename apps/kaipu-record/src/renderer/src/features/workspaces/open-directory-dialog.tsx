@@ -1,10 +1,10 @@
 import React from "react";
 import { useTranslations } from "@kaipu/i18n";
-import { Button, ModalActions, ModalButton, ModalOverlay, ModalTitle, Row } from "@kaipu/ui";
+import { Button, ModalActions, ModalButton, ModalOverlay, ModalTitle } from "@kaipu/ui";
 import type { DirectoryOpenList, DirectoryOpenRow, WorkspaceView } from "@shared/types/workspaces";
-import styles from "@renderer/pages/settings/settings-page.module.css";
 import { uiArea } from "@renderer/lib/ui-area";
 import { WorkspaceTile } from "./workspace-switcher";
+import styles from "./open-directory-dialog.module.css";
 
 /**
  * The directory's rows for "Open one of my workspaces…". Lists once on mount and again on demand
@@ -16,6 +16,8 @@ export function useOpenList(enabled: boolean): {
 } {
   const [list, setList] = React.useState<DirectoryOpenList | null>(null);
   const live = React.useRef(true);
+  // Refreshes can overlap (mount, focus, after a remove); only the latest one may apply.
+  const latest = React.useRef(0);
   React.useEffect(() => {
     live.current = true;
     return () => {
@@ -23,16 +25,22 @@ export function useOpenList(enabled: boolean): {
     };
   }, []);
   const refresh = React.useCallback(async (): Promise<void> => {
+    const sequence = ++latest.current;
+    const apply = (next: DirectoryOpenList): void => {
+      if (live.current && sequence === latest.current) setList(next);
+    };
     try {
-      const next = await window.electronAPI.workspaceDirectory.listForOpening();
-      if (live.current) setList(next);
+      apply(await window.electronAPI.workspaceDirectory.listForOpening());
     } catch {
-      if (live.current) setList({ ok: false, reason: "failed" });
+      apply({ ok: false, reason: "failed" });
     }
   }, []);
   React.useEffect(() => {
     if (enabled) void refresh();
-    else setList(null);
+    else {
+      latest.current += 1;
+      setList(null);
+    }
   }, [enabled, refresh]);
   return { list, refresh };
 }
@@ -45,7 +53,7 @@ export function hasOpenable(list: DirectoryOpenList | null): boolean {
 type Refusal = "different" | "not-a-workspace" | "waiting" | "other";
 
 function refusalOf(reason: string): Refusal | null {
-  if (reason === "cancelled") return null;
+  if (reason === "cancelled" || reason === "busy") return null;
   if (reason === "different" || reason === "not-a-workspace" || reason === "waiting") return reason;
   return "other";
 }
@@ -63,6 +71,7 @@ function DirectoryOpenRowView({
   const tCloud = useTranslations("workspaceCloud");
   const [busy, setBusy] = React.useState(false);
   const [refusal, setRefusal] = React.useState<Refusal | null>(null);
+  const [removeFailed, setRemoveFailed] = React.useState(false);
 
   const providerName = (id: string): string => {
     switch (id) {
@@ -135,49 +144,68 @@ function DirectoryOpenRowView({
       .finally(() => setBusy(false));
   };
   const remove = (): void => {
+    setRemoveFailed(false);
     void window.electronAPI.workspaceDirectory
       .removeFromAccount(row.workspaceId)
-      .catch(() => undefined)
-      .finally(onChanged);
+      .then((result) => {
+        if (result.ok) onChanged();
+        else setRemoveFailed(true);
+      })
+      .catch(() => setRemoveFailed(true));
   };
 
+  const name = row.name;
   return (
-    <div {...uiArea("openDirectory.row")}>
-      <Row
-        icon={
-          <WorkspaceTile
-            workspace={{
-              color: row.color as WorkspaceView["color"],
-              initials: row.initials,
-            }}
-            size={22}
-          />
-        }
-        label={row.name}
-        description={
-          <>
-            {connection && <div className={styles.pathValue}>{connection}</div>}
-            {status && <div className={styles.pathValue}>{status}</div>}
-            {refusal && (
-              <div role="alert" className={styles.pathValue}>
-                {t(`refusal_${refusal}`)}
-              </div>
-            )}
-          </>
-        }
-        action={
-          <>
-            {actionLabel && !row.alreadyHere && (
-              <Button variant="primary" size="sm" disabled={busy} onClick={act}>
-                {actionLabel}
-              </Button>
-            )}
-            <Button variant="outline" size="sm" onClick={remove}>
-              {t("removeFromAccount")}
-            </Button>
-          </>
-        }
+    <div {...uiArea("openDirectory.row")} className={styles.row}>
+      <WorkspaceTile
+        workspace={{
+          color: row.color as WorkspaceView["color"],
+          initials: row.initials,
+        }}
+        size={22}
       />
+      <div className={styles.text}>
+        <span className={styles.name} title={name}>
+          {name}
+        </span>
+        {connection && (
+          <span className={styles.connection} title={connection}>
+            {connection}
+          </span>
+        )}
+        {status && <span className={styles.verdict}>{status}</span>}
+        {refusal && (
+          <span role="alert" className={styles.error}>
+            {t(`refusal_${refusal}`)}
+          </span>
+        )}
+        {removeFailed && (
+          <span role="alert" className={styles.error}>
+            {t("removeFailed")}
+          </span>
+        )}
+      </div>
+      <div className={styles.actions}>
+        {actionLabel && !row.alreadyHere && (
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={busy}
+            aria-label={t(row.verdict === "open" ? "openLabel" : "chooseCopyLabel", { name })}
+            onClick={act}
+          >
+            {actionLabel}
+          </Button>
+        )}
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={t("removeLabel", { name })}
+          onClick={remove}
+        >
+          {t("removeFromAccount")}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -202,23 +230,37 @@ export function OpenDirectoryDialog({
   const rows = list?.ok ? list.rows : [];
   return (
     <ModalOverlay onCancel={onClose} labelledBy="open-directory-title" size="wide">
-      <div {...uiArea("openDirectory.dialog")}>
-        <ModalTitle id="open-directory-title">{t("openTitle")}</ModalTitle>
-        {list && !list.ok && <p role="status">{t("loadFailed")}</p>}
-        {list?.ok && rows.length === 0 && <p role="status">{t("loadFailed")}</p>}
-        {rows.map((row) => (
-          <DirectoryOpenRowView
-            key={row.workspaceId}
-            row={row}
-            onChanged={() => void refresh()}
-            onOpened={onClose}
-          />
-        ))}
-        <ModalActions>
-          <ModalButton variant="ghost" onClick={onClose}>
-            {tc("close")}
-          </ModalButton>
-        </ModalActions>
+      <div {...uiArea("openDirectory.dialog")} className={styles.dialog}>
+        <div className={styles.header}>
+          <ModalTitle id="open-directory-title">{t("openTitle")}</ModalTitle>
+        </div>
+        <div className={styles.body}>
+          {list && !list.ok && (
+            <p role="status" className={styles.message}>
+              {t("loadFailed")}
+            </p>
+          )}
+          {list?.ok && rows.length === 0 && (
+            <p role="status" className={styles.message}>
+              {t("empty")}
+            </p>
+          )}
+          {rows.map((row) => (
+            <DirectoryOpenRowView
+              key={row.workspaceId}
+              row={row}
+              onChanged={() => void refresh()}
+              onOpened={onClose}
+            />
+          ))}
+        </div>
+        <div className={styles.footer}>
+          <ModalActions>
+            <ModalButton variant="ghost" onClick={onClose}>
+              {tc("close")}
+            </ModalButton>
+          </ModalActions>
+        </div>
       </div>
     </ModalOverlay>
   );

@@ -195,7 +195,7 @@ describe("Open one of your workspaces dialog", () => {
     expect(
       await d.findByText("Google Drive · you@company.com · folder1/kaipu-assets"),
     ).toBeTruthy();
-    expect(d.getAllByRole("button", { name: "Open" })).toHaveLength(1);
+    expect(d.getAllByRole("button", { name: /^Open / })).toHaveLength(1);
     expect(
       d.getByText("Install Google Drive for desktop and sign in as you@company.com"),
     ).toBeTruthy();
@@ -203,16 +203,16 @@ describe("Open one of your workspaces dialog", () => {
     expect(d.getByText("Not available on Linux yet")).toBeTruthy();
     expect(d.getByText("Only on A, B")).toBeTruthy();
     expect(d.getByText("Not seen on any machine yet")).toBeTruthy();
-    expect(d.getAllByRole("button", { name: "Choose a copy…" })).toHaveLength(2);
+    expect(d.getAllByRole("button", { name: /^Choose a copy of / })).toHaveLength(2);
     expect(d.getByText("This entry cannot be opened")).toBeTruthy();
     expect(d.getByText("Already on this machine")).toBeTruthy();
-    expect(d.getAllByRole("button", { name: "Remove from my account" })).toHaveLength(8);
+    expect(d.getAllByRole("button", { name: /^Remove .* from my account$/ })).toHaveLength(8);
   });
 
   it("opens and closes the dialog on success", async () => {
     renderPage({ rows: [row({ workspaceId: "ws-x" })] });
     const dialog = await openDialog();
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Open" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Open Remote" }));
     await vi.waitFor(() => expect(open).toHaveBeenCalledWith("ws-x"));
     await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
@@ -223,10 +223,10 @@ describe("Open one of your workspaces dialog", () => {
       openResult: { ok: false, reason: "different" },
     });
     const dialog = await openDialog();
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Open" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Open Remote" }));
     expect(await screen.findByText("This folder holds a different workspace")).toBeTruthy();
     open.mockResolvedValueOnce({ ok: false, reason: "cancelled" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Open" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Open Remote" }));
     await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
     await vi.waitFor(() =>
       expect(screen.queryByText("This folder holds a different workspace")).toBeNull(),
@@ -239,7 +239,7 @@ describe("Open one of your workspaces dialog", () => {
       openResult: { ok: false, reason: "unreadable" },
     });
     const dialog = await openDialog();
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Open" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Open Remote" }));
     expect(await screen.findByText("Couldn't open this workspace. Try again.")).toBeTruthy();
   });
 
@@ -249,7 +249,7 @@ describe("Open one of your workspaces dialog", () => {
     const before = list.mock.calls.length;
     fireEvent.click(
       await within(dialog).findByRole("button", {
-        name: "Remove from my account",
+        name: "Remove Remote from my account",
       }),
     );
     await vi.waitFor(() => expect(removeFromAccount).toHaveBeenCalledWith("ws-x"));
@@ -264,5 +264,73 @@ describe("Open one of your workspaces dialog", () => {
     expect(
       await within(dialog).findByText("Couldn't load your workspaces. Try again."),
     ).toBeTruthy();
+  });
+
+  it("says the account is empty for an ok list with zero rows, not a load failure", async () => {
+    renderPage({ rows: [row({})] });
+    const dialog = await openDialog();
+    list.mockResolvedValue({ ok: true, rows: [] });
+    fireEvent.focus(window);
+    expect(await within(dialog).findByText("No workspaces in your account yet.")).toBeTruthy();
+    expect(within(dialog).queryByText("Couldn't load your workspaces. Try again.")).toBeNull();
+  });
+
+  it("shows an inline error when removing fails", async () => {
+    renderPage({ rows: [row({})] });
+    const dialog = await openDialog();
+    removeFromAccount.mockResolvedValueOnce({ ok: false });
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Remove Remote from my account" }),
+    );
+    expect(await within(dialog).findByText("Couldn't remove it. Try again.")).toBeTruthy();
+  });
+
+  it("labels the row buttons with the workspace name", async () => {
+    renderPage({
+      rows: [
+        row({ workspaceId: "1", name: "One", verdict: "open" }),
+        row({ workspaceId: "2", name: "Two", verdict: "choose-copy" }),
+      ],
+    });
+    const d = within(await openDialog());
+    expect(d.getByRole("button", { name: "Open One" })).toBeTruthy();
+    expect(d.getByRole("button", { name: "Choose a copy of Two" })).toBeTruthy();
+    expect(d.getByRole("button", { name: "Remove One from my account" })).toBeTruthy();
+    expect(d.getByRole("button", { name: "Remove Two from my account" })).toBeTruthy();
+  });
+
+  it("words the waiting refusal without naming a provider", async () => {
+    renderPage({ rows: [row({})], openResult: { ok: false, reason: "waiting" } });
+    const dialog = await openDialog();
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Open Remote" }));
+    expect(
+      await screen.findByText(
+        "Your cloud drive is still downloading this workspace. Try again in a moment.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("lists again when the dialog closes", async () => {
+    renderPage({ rows: [row({})] });
+    const dialog = await openDialog();
+    const before = list.mock.calls.length;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await vi.waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it("ignores a refresh that was overtaken by a newer one", async () => {
+    renderPage({ rows: [row({ name: "First" })] });
+    const dialog = await openDialog();
+    let releaseSlow: (v: DirectoryOpenList) => void = () => {};
+    list.mockImplementationOnce(() => new Promise((resolve) => (releaseSlow = resolve)));
+    list.mockResolvedValueOnce({ ok: true, rows: [row({ name: "Newest" })] });
+    fireEvent.focus(window);
+    fireEvent.focus(window);
+    expect(await within(dialog).findByText("Newest")).toBeTruthy();
+    releaseSlow({ ok: true, rows: [row({ name: "Stale" })] });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(within(dialog).queryByText("Stale")).toBeNull();
+    expect(within(dialog).getByText("Newest")).toBeTruthy();
   });
 });
