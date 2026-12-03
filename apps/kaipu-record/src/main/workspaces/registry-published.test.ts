@@ -32,10 +32,11 @@ describe("registry published flag", () => {
     const registry = await WorkspaceRegistry.open(env());
     const id = registry.active().id;
     expect(registry.get(id)?.published).toBeUndefined();
-    await registry.setPublished(id, true);
+    await registry.setPublished(id, true, "u1");
     expect(registry.get(id)?.published).toBe(true);
     const reopened = await WorkspaceRegistry.open(env());
     expect(reopened.get(id)?.published).toBe(true);
+    expect(reopened.get(id)?.publishedBy).toBe("u1");
     const prefs = JSON.parse(await readFile(join(userData, "preferences.json"), "utf-8"));
     expect(prefs.workspaces.entries[0].published).toBe(true);
   });
@@ -43,15 +44,23 @@ describe("registry published flag", () => {
   it("clears the flag by removing the key", async () => {
     const registry = await WorkspaceRegistry.open(env());
     const id = registry.active().id;
-    await registry.setPublished(id, true);
-    await registry.setPublished(id, false);
+    await registry.setPublished(id, true, "u1");
+    await registry.setPublished(id, false, "u1");
     expect(registry.get(id)?.published).toBeUndefined();
     const prefs = JSON.parse(await readFile(join(userData, "preferences.json"), "utf-8"));
     expect("published" in prefs.workspaces.entries[0]).toBe(false);
   });
 
+  it("another account cannot clear the flag the first account cached", async () => {
+    const registry = await WorkspaceRegistry.open(env());
+    const id = registry.active().id;
+    await registry.setPublished(id, true, "u1");
+    await registry.setPublished(id, false, "u2");
+    expect(registry.get(id)).toMatchObject({ published: true, publishedBy: "u1" });
+  });
+
   it("ignores an unknown workspace", async () => {
     const registry = await WorkspaceRegistry.open(env());
-    await expect(registry.setPublished("nope", true)).resolves.toBe(false);
+    await expect(registry.setPublished("nope", true, "u1")).resolves.toBe(false);
   });
 });

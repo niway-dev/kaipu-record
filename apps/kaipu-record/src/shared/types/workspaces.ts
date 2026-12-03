@@ -82,6 +82,8 @@ export interface WorkspaceView {
    * (ADR 0072), kept so Settings can show the switch while signed out.
    */
   published?: true;
+  /** The Kaipu user who published it; Settings shows the switch on only for that account. */
+  publishedBy?: string;
 }
 
 /** `workspaces:list` (and the `workspaces:changed` broadcast). */

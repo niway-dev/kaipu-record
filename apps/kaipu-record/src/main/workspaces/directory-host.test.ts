@@ -19,6 +19,7 @@ interface Row {
   color: string;
   initials?: string;
   published?: true;
+  publishedBy?: string;
 }
 
 let dir: string;
@@ -39,7 +40,7 @@ async function setup(opts: { signedIn?: boolean; connection?: WorkspaceConnectio
   const listeners: ((userId: string | null) => void)[] = [];
   const rows = new Map<string, Row>([
     ["w-1", { id: "w-1", name: "Work", color: "blue", initials: "WK" }],
-    ["w-2", { id: "w-2", name: "Home", color: "amber", published: true }],
+    ["w-2", { id: "w-2", name: "Home", color: "amber", published: true, publishedBy: "u1" }],
   ]);
   const broadcast = vi.fn(async () => undefined);
   const host = await registerWorkspaceDirectory({
@@ -58,11 +59,16 @@ async function setup(opts: { signedIn?: boolean; connection?: WorkspaceConnectio
       entries: () => [...rows.values()],
       get: (id) => rows.get(id),
       connection: () => opts.connection,
-      setPublished: async (id, published) => {
+      setPublished: async (id, published, userId) => {
         const row = rows.get(id);
         if (!row) return false;
-        if (published) row.published = true;
-        else delete row.published;
+        if (published) {
+          row.published = true;
+          row.publishedBy = userId;
+        } else {
+          delete row.published;
+          delete row.publishedBy;
+        }
         return true;
       },
     },

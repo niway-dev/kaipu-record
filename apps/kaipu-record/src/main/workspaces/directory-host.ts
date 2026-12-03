@@ -22,7 +22,7 @@ export interface DirectoryHostDeps {
   serverUrl: string;
   installationFile: string;
   installationSource: InstallationSource;
-  workspaces: DirectoryWorkspaces & { readonly readOnly: boolean };
+  workspaces: DirectoryWorkspaces;
   /** Re-list the registry in every window: a switch's cached `published` flag changed. */
   broadcastState(): Promise<void>;
 }

@@ -27,6 +27,8 @@ export function toWorkspaceView(
     itemCount: availability.state === "available" ? itemCount : null,
     device: availability.state === "available" ? device : null,
     sync,
-    ...(entry.published ? { published: true as const } : {}),
+    ...(entry.published && entry.publishedBy
+      ? { published: true as const, publishedBy: entry.publishedBy }
+      : {}),
   };
 }

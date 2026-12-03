@@ -26,10 +26,13 @@ export interface DirectoryApi {
 
 /** What the registry gives this module; `WorkspaceRegistry` satisfies it. */
 export interface DirectoryWorkspaces {
+  /** True when the registry is only a read-only fallback: it cannot know what is registered. */
+  readonly readOnly: boolean;
   entries(): readonly DirectoryRow[];
   get(id: string): DirectoryRow | undefined;
   connection(id: string): WorkspaceConnection | undefined;
-  setPublished(id: string, published: boolean): Promise<boolean>;
+  /** `userId` is the account that published; the flag is cached per machine, the entry per account. */
+  setPublished(id: string, published: boolean, userId: string): Promise<boolean>;
 }
 
 interface DirectoryRow {
@@ -38,6 +41,7 @@ interface DirectoryRow {
   color: string;
   initials?: string;
   published?: true;
+  publishedBy?: string;
 }
 
 export interface DirectorySyncDeps {
@@ -54,11 +58,11 @@ export class DirectorySync {
 
   constructor(private readonly deps: DirectorySyncDeps) {}
 
-  /** The token to send with, or why nothing may be sent. */
-  private gate(): { token: string } | "signed-out" | "flag-off" {
+  /** The account and token to send with, or why nothing may be sent. Read when a call runs. */
+  private gate(): { token: string; userId: string } | "signed-out" | "flag-off" {
     if (!this.deps.flagOn()) return "flag-off";
     const account = this.deps.account();
-    return account ? { token: account.token } : "signed-out";
+    return account ? { token: account.token, userId: account.userId } : "signed-out";
   }
 
   private body(row: DirectoryRow): WireEntryBody {
@@ -74,36 +78,54 @@ export class DirectorySync {
     return next;
   }
 
-  /** The switch turned on: create or replace the entry. The only call that can create one. */
-  async publish(id: string): Promise<DirectoryOutcome> {
-    const gate = this.gate();
-    if (typeof gate === "string") return gate;
+  /** The server already changed; a cache failure is logged and must not turn that into a failure. */
+  private async cache(id: string, published: boolean, userId: string): Promise<void> {
+    try {
+      await this.deps.workspaces.setPublished(id, published, userId);
+    } catch (error) {
+      console.error("[directory] caching the published flag failed", error);
+    }
+  }
+
+  /** Published by the signed-in account: the only entries this account may touch. */
+  private ownRow(id: string, userId: string): DirectoryRow | undefined {
     const row = this.deps.workspaces.get(id);
-    if (!row) return "unknown";
+    return row?.published && row.publishedBy === userId ? row : undefined;
+  }
+
+  /**
+   * The switch turned on: create or replace the entry. The only call that can create one.
+   * The account and the row are read when the call runs, after any earlier call has finished.
+   */
+  publish(id: string): Promise<DirectoryOutcome> {
     return this.serial(async () => {
+      const gate = this.gate();
+      if (typeof gate === "string") return gate;
+      const row = this.deps.workspaces.get(id);
+      if (!row) return "unknown";
       try {
         await this.deps.api.put(gate.token, id, this.body(row));
       } catch (error) {
         console.error("[directory] publish failed", error);
         return "failed";
       }
-      await this.deps.workspaces.setPublished(id, true);
+      await this.cache(id, true, gate.userId);
       return "ok";
     });
   }
 
   /** The switch turned off: delete the entry. Needs a sign-in; nothing is queued otherwise. */
-  async unpublish(id: string): Promise<DirectoryOutcome> {
-    const gate = this.gate();
-    if (typeof gate === "string") return gate;
+  unpublish(id: string): Promise<DirectoryOutcome> {
     return this.serial(async () => {
+      const gate = this.gate();
+      if (typeof gate === "string") return gate;
       try {
         await this.deps.api.delete(gate.token, id);
       } catch (error) {
         console.error("[directory] unpublish failed", error);
         return "failed";
       }
-      await this.deps.workspaces.setPublished(id, false);
+      await this.cache(id, false, gate.userId);
       return "ok";
     });
   }
@@ -115,19 +137,18 @@ export class DirectorySync {
 
   /** Name, color or connection changed, or the workspace was opened. Update-only; never throws. */
   async refresh(id: string): Promise<void> {
-    const row = this.deps.workspaces.get(id);
-    if (!row?.published) return;
-    const gate = this.gate();
-    if (typeof gate === "string") return;
-    await this.serial(() => this.patch(gate.token, id));
+    await this.serial(async () => {
+      const gate = this.gate();
+      if (typeof gate !== "string") await this.patch(gate, id);
+    });
   }
 
-  private async patch(token: string, id: string): Promise<void> {
-    const row = this.deps.workspaces.get(id);
-    if (!row?.published) return;
+  private async patch(gate: { token: string; userId: string }, id: string): Promise<void> {
+    const row = this.ownRow(id, gate.userId);
+    if (!row) return;
     try {
-      const result = await this.deps.api.patch(token, id, this.body(row));
-      if (result === "gone") await this.deps.workspaces.setPublished(id, false);
+      const result = await this.deps.api.patch(gate.token, id, this.body(row));
+      if (result === "gone") await this.cache(id, false, gate.userId);
     } catch (error) {
       console.error("[directory] refresh failed", error);
     }
@@ -158,7 +179,7 @@ export class DirectorySync {
     if (typeof gate === "string") return;
     await this.serial(async () => {
       for (const row of this.deps.workspaces.entries()) {
-        if (row.published) await this.patch(gate.token, row.id);
+        await this.patch(gate, row.id);
       }
       let remote: WireDirectoryEntry[];
       try {
@@ -167,6 +188,8 @@ export class DirectorySync {
         console.error("[directory] list failed", error);
         return;
       }
+      // A read-only registry cannot know what is registered here, so it removes nothing.
+      if (this.deps.workspaces.readOnly) return;
       for (const entry of remote) {
         if (this.deps.workspaces.get(entry.workspaceId)) continue;
         if (entry.seenOn.some((s) => s.installationId === this.deps.installation.id)) {

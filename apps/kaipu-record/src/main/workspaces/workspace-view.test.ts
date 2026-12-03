@@ -6,7 +6,12 @@ const available = { state: "available" } as const;
 
 describe("toWorkspaceView published", () => {
   it("carries the cached published flag, and omits it otherwise", () => {
-    expect(toWorkspaceView({ ...entry, published: true }, available, 0).published).toBe(true);
+    expect(
+      toWorkspaceView({ ...entry, published: true, publishedBy: "u1" }, available, 0).published,
+    ).toBe(true);
+    expect(
+      toWorkspaceView({ ...entry, published: true, publishedBy: "u1" }, available, 0).publishedBy,
+    ).toBe("u1");
     expect("published" in toWorkspaceView(entry, available, 0)).toBe(false);
   });
 });

@@ -120,10 +120,7 @@ describe("migration (first launch after the upgrade)", () => {
 
     const registry = await WorkspaceRegistry.open(env());
 
-    expect(registry.active()).toMatchObject({
-      path: custom,
-      name: "Default workspace",
-    });
+    expect(registry.active()).toMatchObject({ path: custom, name: "Default workspace" });
     const vaultAfter = await snapshot(custom);
     const added = Object.keys(vaultAfter).filter((file) => !(file in vaultBefore));
     expect(added).toEqual([IDENTITY_FILE]);
@@ -185,10 +182,7 @@ describe("migration (first launch after the upgrade)", () => {
     expect(registry.active().path).toBe(defaultDir);
     expect(await readFile(prefsFile(), "utf-8")).toBe("{ not json");
     expect((await readIdentity(defaultDir)).kind).toBe("absent");
-    expect(await registry.add(join(root, "Other"))).toEqual({
-      ok: false,
-      reason: "read-only",
-    });
+    expect(await registry.add(join(root, "Other"))).toEqual({ ok: false, reason: "read-only" });
     await expect(registry.setActive(registry.active().id)).rejects.toThrow(/read-only/);
   });
 
@@ -208,14 +202,9 @@ describe("migration (first launch after the upgrade)", () => {
     await expect(stat(drive)).rejects.toThrow();
 
     await mkdir(drive, { recursive: true });
-    expect((await registry.availability(id)).availability).toEqual({
-      state: "available",
-    });
+    expect((await registry.availability(id)).availability).toEqual({ state: "available" });
     expect(registry.active().pendingInit).toBeUndefined();
-    expect(await readIdentity(drive)).toMatchObject({
-      kind: "ok",
-      identity: { id },
-    });
+    expect(await readIdentity(drive)).toMatchObject({ kind: "ok", identity: { id } });
   });
 
   it("a pending entry adopts the identity it finds, and moves activeId and the cloud owner with it", async () => {
@@ -387,20 +376,14 @@ describe("add workspace", () => {
     it("mints as before when the synced folder has no .kaipu/ at all", async () => {
       const registry = await WorkspaceRegistry.open(env({ home: root }));
       const folder = await syncedFolder(false);
-      expect(await registry.add(folder)).toMatchObject({
-        ok: true,
-        created: true,
-      });
+      expect(await registry.add(folder)).toMatchObject({ ok: true, created: true });
     });
 
     it("keeps a plain local folder with .kaipu/ minting as today", async () => {
       const registry = await WorkspaceRegistry.open(env({ home: root }));
       const folder = join(root, "Local");
       await mkdir(join(folder, ".kaipu"), { recursive: true });
-      expect(await registry.add(folder)).toMatchObject({
-        ok: true,
-        created: true,
-      });
+      expect(await registry.add(folder)).toMatchObject({ ok: true, created: true });
     });
   });
 
@@ -421,11 +404,7 @@ describe("add workspace", () => {
 
     expect(result).toMatchObject({
       ok: true,
-      entry: {
-        id: "0192f0c3-bbbb-7000-8000-000000000001",
-        name: "Work",
-        color: "sky",
-      },
+      entry: { id: "0192f0c3-bbbb-7000-8000-000000000001", name: "Work", color: "sky" },
     });
   });
 
@@ -442,9 +421,7 @@ describe("add workspace", () => {
     const copied = await registry.add(copy);
     if (!copied.ok) throw new Error("copy add failed");
     expect(copied.entry.id).not.toBe(added.entry.id);
-    expect(await readIdentity(copy)).toMatchObject({
-      identity: { id: copied.entry.id },
-    });
+    expect(await readIdentity(copy)).toMatchObject({ identity: { id: copied.entry.id } });
 
     // The original is gone from its old path (renamed drive): adding it elsewhere relocates.
     const moved = join(root, "Work moved");
@@ -481,10 +458,7 @@ describe("add workspace", () => {
     await mkdir(join(folder, ".kaipu", "workspace"), { recursive: true });
     await writeFile(join(folder, IDENTITY_FILE), "garbage");
 
-    expect(await registry.add(folder)).toEqual({
-      ok: false,
-      reason: "unreadable",
-    });
+    expect(await registry.add(folder)).toEqual({ ok: false, reason: "unreadable" });
     expect(await readFile(join(folder, IDENTITY_FILE), "utf-8")).toBe("garbage");
   });
 });
@@ -515,10 +489,7 @@ describe("remove from list", () => {
     const added = await registry.add(folder);
     if (!added.ok) throw new Error("add failed");
     await registry.setActive(added.entry.id);
-    expect(await registry.remove(added.entry.id)).toEqual({
-      ok: false,
-      reason: "active",
-    });
+    expect(await registry.remove(added.entry.id)).toEqual({ ok: false, reason: "active" });
   });
 });
 
@@ -588,10 +559,7 @@ describe("availability", () => {
 
     await registry.availability(id);
 
-    expect(registry.active()).toMatchObject({
-      name: "Renamed elsewhere",
-      color: "iris",
-    });
+    expect(registry.active()).toMatchObject({ name: "Renamed elsewhere", color: "iris" });
     const stored = await readPreferences(prefsFile());
     expect(stored).toMatchObject({ kind: "ok" });
   });

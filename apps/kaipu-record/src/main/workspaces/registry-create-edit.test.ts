@@ -44,10 +44,7 @@ describe("the Default workspace's brand color", () => {
   it("is Kaipu's color in a new migration, in the folder and in the registry", async () => {
     const registry = await WorkspaceRegistry.open(env());
 
-    expect(registry.active()).toMatchObject({
-      name: "Default workspace",
-      color: "kaipu",
-    });
+    expect(registry.active()).toMatchObject({ name: "Default workspace", color: "kaipu" });
     expect(await readIdentity(defaultDir)).toMatchObject({
       kind: "ok",
       identity: { color: "kaipu" },
@@ -99,9 +96,7 @@ describe("the Default workspace's brand color", () => {
     const next = await WorkspaceRegistry.open(env());
 
     expect(next.active().color).toBe("rose");
-    expect(await readIdentity(defaultDir)).toMatchObject({
-      identity: { color: "rose" },
-    });
+    expect(await readIdentity(defaultDir)).toMatchObject({ identity: { color: "rose" } });
   });
 
   it("is idempotent: reopening an upgraded install rewrites nothing", async () => {
@@ -176,9 +171,7 @@ describe("the Default workspace's brand color", () => {
 
     expect(availability.state).toBe("available");
     expect(registry.active().color).toBe("kaipu");
-    expect(await readIdentity(defaultDir)).toMatchObject({
-      identity: { color: "kaipu" },
-    });
+    expect(await readIdentity(defaultDir)).toMatchObject({ identity: { color: "kaipu" } });
     expect((await readPrefs())["workspaces"].entries[0].pendingColorUpgrade).toBeUndefined();
   });
 
@@ -197,18 +190,11 @@ describe("the Default workspace's brand color", () => {
       expect(registry.active().color).toBe("kaipu");
 
       // Another Mac changes the folder's identity while it is away from this one.
-      await writeIdentity(unplugged, {
-        version: 1,
-        id,
-        ...changed,
-        createdAt: 1,
-      });
+      await writeIdentity(unplugged, { version: 1, id, ...changed, createdAt: 1 });
       await rename(unplugged, defaultDir);
       await registry.availability(id);
 
-      expect(await readIdentity(defaultDir)).toMatchObject({
-        identity: changed,
-      });
+      expect(await readIdentity(defaultDir)).toMatchObject({ identity: changed });
       expect(registry.active()).toMatchObject(changed);
       const stored = (await readPrefs())["workspaces"].entries[0];
       expect(stored).toMatchObject(changed);
@@ -288,10 +274,7 @@ describe("where a new workspace's folder goes", () => {
     await mkdir(taken);
     await writeFile(join(taken, "notes.txt"), "mine");
 
-    expect(await registry.checkNewLocation("Work")).toEqual({
-      path: taken,
-      state: "not-empty",
-    });
+    expect(await registry.checkNewLocation("Work")).toEqual({ path: taken, state: "not-empty" });
   });
 
   it("does not count Finder's .DS_Store as content", async () => {
@@ -315,20 +298,12 @@ describe("create workspace", () => {
   it("makes the folder, writes only Kaipu's identity in it, and registers it", async () => {
     const registry = await WorkspaceRegistry.open(env());
 
-    const result = await registry.create({
-      name: "  Client  Acme ",
-      color: "sky",
-    });
+    const result = await registry.create({ name: "  Client  Acme ", color: "sky" });
 
     const folder = join(moviesDir, "Kaipu Record — Client Acme");
     expect(result).toMatchObject({
       ok: true,
-      entry: {
-        path: folder,
-        name: "Client Acme",
-        color: "sky",
-        initials: "CA",
-      },
+      entry: { path: folder, name: "Client Acme", color: "sky", initials: "CA" },
     });
     expect(await readdir(folder)).toEqual([".kaipu"]);
     expect(await readdir(join(folder, ".kaipu"))).toEqual(["workspace"]);
@@ -423,11 +398,7 @@ describe("create workspace", () => {
 });
 
 describe("edit workspace", () => {
-  async function withWork(): Promise<{
-    registry: WorkspaceRegistry;
-    id: string;
-    folder: string;
-  }> {
+  async function withWork(): Promise<{ registry: WorkspaceRegistry; id: string; folder: string }> {
     const registry = await WorkspaceRegistry.open(env());
     const created = await registry.create({ name: "Work", color: "sky" });
     if (!created.ok) throw new Error("create failed");
@@ -437,10 +408,7 @@ describe("edit workspace", () => {
   it("renames and recolours in the folder's identity.json and in the registry", async () => {
     const { registry, id, folder } = await withWork();
 
-    const result = await registry.edit(id, {
-      name: "  Client   Acme ",
-      color: "iris",
-    });
+    const result = await registry.edit(id, { name: "  Client   Acme ", color: "iris" });
 
     expect(result).toMatchObject({
       ok: true,
@@ -486,9 +454,7 @@ describe("edit workspace", () => {
 
     await chmod(dir, 0o755);
     expect(result).toEqual({ ok: false, reason: "not-writable" });
-    expect(await readIdentity(folder)).toMatchObject({
-      identity: { name: "Work" },
-    });
+    expect(await readIdentity(folder)).toMatchObject({ identity: { name: "Work" } });
     expect(registry.get(id)?.name).toBe("Work");
   });
 
@@ -507,9 +473,7 @@ describe("edit workspace", () => {
     await registry.edit(id, { name: "Client Acme" });
 
     expect(registry.get(id)?.initials).toBe("WK");
-    expect(await readIdentity(folder)).toMatchObject({
-      identity: { initials: "WK" },
-    });
+    expect(await readIdentity(folder)).toMatchObject({ identity: { initials: "WK" } });
   });
 
   it("refuses a name another workspace uses, but lets the workspace keep its own", async () => {
@@ -528,19 +492,12 @@ describe("edit workspace", () => {
   it("refuses an empty name, an unknown colour and an unknown workspace", async () => {
     const { registry, id } = await withWork();
 
-    expect(await registry.edit(id, { name: "  " })).toEqual({
-      ok: false,
-      reason: "invalid-name",
-    });
+    expect(await registry.edit(id, { name: "  " })).toEqual({ ok: false, reason: "invalid-name" });
     expect(await registry.edit(id, { color: "nope" as never })).toEqual({
       ok: false,
       reason: "invalid-color",
     });
-    expect(
-      await registry.edit("0192f0c4-ffff-7000-8000-000000000000", {
-        name: "X",
-      }),
-    ).toEqual({
+    expect(await registry.edit("0192f0c4-ffff-7000-8000-000000000000", { name: "X" })).toEqual({
       ok: false,
       reason: "unknown",
     });
@@ -564,10 +521,7 @@ describe("edit workspace", () => {
     const { rename } = await import("node:fs/promises");
     await rename(folder, away);
 
-    const result = await registry.edit(id, {
-      name: "Client Acme",
-      color: "iris",
-    });
+    const result = await registry.edit(id, { name: "Client Acme", color: "iris" });
 
     expect(result).toMatchObject({
       ok: true,
@@ -582,17 +536,12 @@ describe("edit workspace", () => {
     await expect(readdir(folder)).rejects.toThrow();
 
     await rename(away, folder);
-    expect(await readIdentity(folder)).toMatchObject({
-      identity: { name: "Work" },
-    });
+    expect(await readIdentity(folder)).toMatchObject({ identity: { name: "Work" } });
     const { availability } = await registry.availability(id);
 
     expect(availability.state).toBe("available");
     // The registry's newer name wins over the folder's older file, instead of being undone by it.
-    expect(registry.get(id)).toMatchObject({
-      name: "Client Acme",
-      color: "iris",
-    });
+    expect(registry.get(id)).toMatchObject({ name: "Client Acme", color: "iris" });
     expect(await readIdentity(folder)).toMatchObject({
       identity: { name: "Client Acme", color: "iris", initials: "CA" },
     });
