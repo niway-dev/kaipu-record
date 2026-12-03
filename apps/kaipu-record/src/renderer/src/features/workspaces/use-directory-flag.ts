@@ -1,18 +1,16 @@
-import { useEffect, useRef } from "react";
-import { useFlag } from "@renderer/features/analytics/use-flag";
+import { useEffect } from "react";
+import { useFlagState } from "@renderer/features/analytics/use-flag";
 
 /**
- * Tells main when the `workspace-directory` flag is on, and when it goes off again. Main starts
- * with the flag off, so a window whose flag is off sends nothing: a `false` sent at mount, before
- * the flag resolved, would switch another window's `true` off and make its next `true` re-run a
- * full reconcile. Main sends nothing to the account's directory until it hears `true` (ADR 0072).
+ * Tells main the `workspace-directory` flag once it has resolved, true or false, so a reloaded
+ * window still reports a flag that went off while it was away. Before it resolves the value is
+ * only the code default, and a `false` sent then could switch another window's `true` off.
+ * Main treats the same value again as a no-op, so a mount never re-runs a reconcile.
  */
 export function useDirectoryFlag(): void {
-  const on = useFlag("workspace-directory");
-  const told = useRef(false);
+  const { value, resolved } = useFlagState("workspace-directory");
   useEffect(() => {
-    if (!on && !told.current) return;
-    told.current = on;
-    void window.electronAPI.workspaceDirectory.setFlag(on).catch(() => undefined);
-  }, [on]);
+    if (!resolved) return;
+    void window.electronAPI.workspaceDirectory.setFlag(value).catch(() => undefined);
+  }, [value, resolved]);
 }

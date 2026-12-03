@@ -137,6 +137,8 @@ function parseEntry(value: unknown): WorkspaceEntry | null {
     ...(record["pendingInit"] === true ? { pendingInit: true as const } : {}),
     ...(record["pendingIdentity"] === true ? { pendingIdentity: true as const } : {}),
     ...(record["pendingColorUpgrade"] === true ? { pendingColorUpgrade: true as const } : {}),
+    // No released build wrote `published` without `publishedBy` (the feature is unreleased, behind
+    // the `workspace-directory` flag); a cache with no known publisher reads as unpublished, the safe side.
     ...(record["published"] === true && typeof record["publishedBy"] === "string"
       ? { published: true as const, publishedBy: record["publishedBy"] }
       : {}),

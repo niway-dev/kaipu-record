@@ -1,16 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 
-const flag = vi.hoisted(() => ({ on: false }));
-vi.mock("@renderer/features/analytics/use-flag", () => ({ useFlag: () => flag.on }));
+const flag = vi.hoisted(() => ({ on: false, resolved: true }));
+vi.mock("@renderer/features/analytics/use-flag", () => ({
+  useFlagState: () => ({ value: flag.on, resolved: flag.resolved }),
+}));
 
 import { useDirectoryFlag } from "./use-directory-flag";
 
 describe("useDirectoryFlag", () => {
-  it("sends nothing while the flag is off at mount, so a window never sends false before true", () => {
+  it("sends nothing before the flag resolves, so a window never sends false before true", () => {
     const setFlag = vi.spyOn(window.electronAPI.workspaceDirectory, "setFlag");
     setFlag.mockClear();
     flag.on = false;
+    flag.resolved = false;
     const { rerender } = renderHook(() => useDirectoryFlag());
     rerender();
     expect(setFlag).not.toHaveBeenCalled();
@@ -20,8 +23,10 @@ describe("useDirectoryFlag", () => {
     const setFlag = vi.spyOn(window.electronAPI.workspaceDirectory, "setFlag");
     setFlag.mockClear();
     flag.on = false;
+    flag.resolved = false;
     const { rerender } = renderHook(() => useDirectoryFlag());
     flag.on = true;
+    flag.resolved = true;
     rerender();
     expect(setFlag).toHaveBeenCalledTimes(1);
     expect(setFlag).toHaveBeenLastCalledWith(true);
@@ -37,8 +42,19 @@ describe("useDirectoryFlag", () => {
     const setFlag = vi.spyOn(window.electronAPI.workspaceDirectory, "setFlag");
     setFlag.mockClear();
     flag.on = true;
+    flag.resolved = true;
     renderHook(() => useDirectoryFlag());
     expect(setFlag).toHaveBeenCalledTimes(1);
     expect(setFlag).toHaveBeenLastCalledWith(true);
+  });
+
+  it("a reloaded window whose flag resolved to false tells main false", () => {
+    const setFlag = vi.spyOn(window.electronAPI.workspaceDirectory, "setFlag");
+    setFlag.mockClear();
+    flag.on = false;
+    flag.resolved = true;
+    renderHook(() => useDirectoryFlag());
+    expect(setFlag).toHaveBeenCalledTimes(1);
+    expect(setFlag).toHaveBeenLastCalledWith(false);
   });
 });
