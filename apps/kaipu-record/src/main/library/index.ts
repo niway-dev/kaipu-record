@@ -1,5 +1,5 @@
 import { lstat } from "node:fs/promises";
-import { basename, dirname, extname, join } from "node:path";
+import { basename, dirname, extname, join, sep } from "node:path";
 import {
   app,
   BrowserWindow,
@@ -39,6 +39,7 @@ import {
   activeStagingDir,
   activeScratch,
   activeWorkspace,
+  onActiveWorkspaceCommitted,
   ownsLegacyCloud,
   workspaceGate,
 } from "../workspaces";
@@ -46,6 +47,9 @@ import { scratchDrag } from "../workspaces/sync-state";
 import { registerVideoEditSessionHandlers } from "./video-edit-session";
 import { MaintenanceError, vaultActivity, type ActivityKind } from "./vault-activity";
 import { skipPaths } from "./vault-reconcile";
+import { EvictedDownloadService } from "./evicted-download-service";
+import { readSizes, spawnReader } from "./evicted-download";
+import { evictions } from "./eviction-gate";
 
 /** A JPEG starts with FFD8FF; the renderer composites it, so main checks before it lands on disk. */
 function isJpeg(bytes: Buffer): boolean {
@@ -366,6 +370,32 @@ export function registerLibraryVaultHandlers(deps: {
     await currentVault().assertLocal([file]);
     const error = await shell.openPath(file);
     if (error) throw new Error(error);
+  });
+  // Shared library (AC3): "Download" reads an evicted item's file in a killable child. The renderer
+  // names an item id; the file is resolved inside the active vault. A read never outlives the
+  // workspace it started in, or the app.
+  const downloads = new EvictedDownloadService({
+    synced: () => activeEvictionProbe() !== null,
+    resolveFile: async (id) => {
+      const file = await localRecordingFile(id);
+      return file !== null && file.startsWith(vaultPath() + sep) ? file : null;
+    },
+    isEvicted: (file) => evictions.isEvicted(file),
+    invalidate: (file) => evictions.invalidate(file),
+    spawn: spawnReader,
+    sizes: readSizes,
+    publish: (event) => broadcast(IPC_CHANNELS.libraryDownloadProgress, event),
+    changed: broadcastLibraryChanged,
+  });
+  onActiveWorkspaceCommitted(() => downloads.killAll());
+  app.on("before-quit", () => downloads.killAll());
+  handleVault(IPC_CHANNELS.libraryDownloadStart, (id: unknown) => {
+    if (typeof id !== "string") throw new Error("download: invalid id");
+    return downloads.start(id);
+  });
+  handleVault(IPC_CHANNELS.libraryDownloadCancel, (id: unknown) => {
+    if (typeof id !== "string") throw new Error("download: invalid id");
+    return downloads.cancel(id);
   });
   handleVault(IPC_CHANNELS.localRecordingPath, (id: string) => localRecordingFile(id));
   // NIW2-217: GIF export. Bytes are validated (GIF89a, ≤ 64 MB) and the path is chosen here.

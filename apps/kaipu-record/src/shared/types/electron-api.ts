@@ -30,7 +30,7 @@ import type { FlagName, SerializedError } from "../analytics";
 import type { RecordingWriterKind } from "../webcam-track";
 import type { AppSettings, ShortcutAction, TagSummary, UpdateStatus } from "./ipc";
 import type { TagColor } from "@kaipu/domain/constants";
-import type { LocalRecording, RenameResult } from "./library-storage";
+import type { EvictedDownloadEvent, LocalRecording, RenameResult } from "./library-storage";
 import type { CanvasReadResult, CanvasSavePayload } from "./screenshot-canvas";
 import type {
   TranscriptFreshnessResult,
@@ -549,6 +549,11 @@ export interface KaipuElectronAPI {
    * user unticked; they are left as they are this run.
    */
   reconcileFix(skip?: string[]): Promise<ReconcileFixResult>;
+  /** Shared library: read an evicted item's file (a killable child) until it is local. */
+  startEvictedDownload(id: string): Promise<void>;
+  /** Shared library: stop that read. */
+  cancelEvictedDownload(id: string): Promise<void>;
+  onEvictedDownload(callback: (event: EvictedDownloadEvent) => void): () => void;
   /** NIW2-561: stop waiting for the vault to be idle; no effect once files are being fixed. */
   reconcileCancel(): Promise<void>;
   onReconcileProgress(callback: (progress: ReconcileProgress) => void): () => void;

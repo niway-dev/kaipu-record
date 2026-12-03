@@ -161,6 +161,11 @@ export class EvictionCache {
     private readonly windowMs: number = 15,
   ) {}
 
+  /** Forget a remembered answer (a download just ended): the next question probes again. */
+  invalidate(path: string): void {
+    this.evictedAt.delete(path);
+  }
+
   async isEvicted(path: string): Promise<boolean> {
     const at = this.evictedAt.get(path);
     if (at !== undefined && this.now() - at < this.ttlMs) return true;

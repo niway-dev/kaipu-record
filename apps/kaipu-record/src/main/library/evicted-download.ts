@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
+import type { EvictedDownloadStatus } from "@shared/types/library-storage";
 
 /**
  * "Download" for an evicted file in a shared library (spec layer 3, AC3; ADR 0071 decision 3).
@@ -16,13 +17,7 @@ export const POLL_MS = 1_000;
 /** How long the allocated size may stay the same before the read is given up. */
 export const STALL_MS = 60_000;
 
-export type DownloadStatus =
-  | { state: "downloading"; percent: number }
-  | { state: "stalled" }
-  | { state: "failed" }
-  | { state: "done" }
-  /** Cancelled: nothing is running and nothing went wrong. */
-  | { state: "idle" };
+export type DownloadStatus = EvictedDownloadStatus;
 
 /** The part of a child process the download uses (so tests need no process). */
 export interface DownloadChild {

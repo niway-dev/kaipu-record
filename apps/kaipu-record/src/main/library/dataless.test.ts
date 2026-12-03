@@ -137,6 +137,16 @@ describe("EvictionCache (the media protocol's gate)", () => {
     expect(await cache.isEvicted("/x")).toBe(true);
   });
 
+  it("invalidate forgets a remembered evicted answer, so a finished download is seen at once", async () => {
+    let evicted = true;
+    const probe = vi.fn(async (paths: string[]) => new Set(evicted ? paths : []));
+    const cache = new EvictionCache(probe, 2_000, () => 0, 0);
+    expect(await cache.isEvicted("/x")).toBe(true);
+    evicted = false;
+    cache.invalidate("/x");
+    expect(await cache.isEvicted("/x")).toBe(false);
+  });
+
   it("requests within the window share one probe (a grid of thumbnails)", async () => {
     const probe = vi.fn(async (paths: string[]) => new Set(paths.filter((p) => p.endsWith(".a"))));
     const cache = new EvictionCache(probe, 2_000, Date.now, 5);
