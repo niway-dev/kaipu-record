@@ -105,6 +105,18 @@ export interface LocalRecording {
    * written for the item until a later read succeeds.
    */
   metadataIssue?: MetadataIssue;
+  /**
+   * Synced workspaces only: the file has no `.kaipu` record yet (a photo or video another app
+   * or Mac put there, or a recording whose project files have not arrived). Listed read-only
+   * as "Not in the library yet"; nothing is written for it. Absent otherwise.
+   */
+  notInLibrary?: true;
+  /**
+   * Synced workspaces only: the file's size changed between two listings, or it appeared
+   * moments ago, so the provider may still be delivering it. It cannot be opened until two
+   * listings see the same size. Absent for files this Mac wrote itself.
+   */
+  stillCopying?: true;
 }
 
 /** Where recordings are stored, and whether the user picked a custom folder. */

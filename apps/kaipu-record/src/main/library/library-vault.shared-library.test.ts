@@ -1,0 +1,84 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { LibraryVault } from "./library-vault";
+
+/** Synced workspaces, layer 3 (spec: shared library design, AC2, AC5, AC9). */
+describe("LibraryVault — outside media in a synced workspace", () => {
+  let directory: string;
+  beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(), "kaipu-shared-"));
+    await mkdir(join(directory, ".kaipu"), { recursive: true });
+  });
+  afterEach(async () => {
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  const synced = () => new LibraryVault(directory, "ws-1", undefined, async () => new Set());
+  const old = async (name: string, bytes = 16) => {
+    const path = join(directory, name);
+    await writeFile(path, Buffer.alloc(bytes));
+    const past = new Date(Date.now() - 120_000);
+    await utimes(path, past, past);
+  };
+  const seedRecord = (id: string, assetId = `asset-${id}`) =>
+    writeFile(
+      join(directory, ".kaipu", `${id}.json`),
+      JSON.stringify({ sidecarVersion: 2, assetId, title: id }),
+    );
+
+  it("AC2: lists JPG, uppercase PNG and MOV as Not in the library yet, writing nothing", async () => {
+    await old("photo.JPG");
+    await old("pic.jpeg");
+    await old("image.PNG");
+    await old("clip.MOV");
+    const items = await synced().list();
+    expect(items.map((i) => i.id).sort()).toEqual(["clip", "image", "photo", "pic"]);
+    for (const item of items) {
+      expect(item.notInLibrary).toBe(true);
+      expect(item.metadataIssue).toBeDefined();
+    }
+    const byId = Object.fromEntries(items.map((i) => [i.id, i]));
+    expect(byId.photo).toMatchObject({ kind: "screenshot" });
+    expect(byId.photo!.thumbnailUrl).toContain("screenshot");
+    expect(byId.clip).toMatchObject({ kind: "recording", thumbnailUrl: null });
+    const { readdir } = await import("node:fs/promises");
+    expect(await readdir(join(directory, ".kaipu"))).toEqual([]);
+  });
+
+  it("AC2/AC7: a plain workspace still lists none of them", async () => {
+    await old("photo.JPG");
+    await old("clip.MOV");
+    expect(await new LibraryVault(directory).list()).toEqual([]);
+  });
+
+  it("AC9: a video without its sidecar is Not in the library yet, then the normal item with the same id", async () => {
+    await old("rec.mp4");
+    const vault = synced();
+    const before = await vault.list();
+    expect(before).toHaveLength(1);
+    expect(before[0]).toMatchObject({ id: "rec", notInLibrary: true });
+    await seedRecord("rec", "the-id");
+    const after = await vault.list();
+    expect(after).toHaveLength(1);
+    expect(after[0]).toMatchObject({ id: "rec", assetId: "the-id" });
+    expect(after[0]!.notInLibrary).toBeUndefined();
+  });
+});
+
+describe("LibraryVault.mediaFilePath", () => {
+  it("serves an outside photo by stem in a synced workspace only", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "kaipu-shared-path-"));
+    try {
+      await writeFile(join(directory, "Photo.JPG"), "x");
+      const synced = new LibraryVault(directory, "ws-1", undefined, async () => new Set());
+      expect(await synced.mediaFilePath("Photo")).toBe(join(directory, "Photo.JPG"));
+      expect(await new LibraryVault(directory).mediaFilePath("Photo")).toBe(
+        join(directory, "Photo.mp4"),
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+});
