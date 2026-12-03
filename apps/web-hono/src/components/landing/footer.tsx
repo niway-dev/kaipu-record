@@ -27,15 +27,12 @@ const s = stylex.create({
     fontWeight: 600,
     color: "var(--kaipu-text-secondary)",
   },
-  // `margin: 0` on the paragraphs: the top margin alone would leave the browser's bottom margin.
   signature: {
-    margin: 0,
     marginTop: "0.5rem",
     fontWeight: 500,
     color: "var(--kaipu-text-secondary)",
   },
   tagline: {
-    margin: 0,
     marginTop: "0.25rem",
   },
   links: {
