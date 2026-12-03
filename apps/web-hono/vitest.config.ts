@@ -36,7 +36,7 @@ const stylexBabel: [string, Record<string, unknown>] = [
 ];
 
 export default defineConfig({
-  // Resolves `@/` from each package's own tsconfig (this app's and @kaipu/web-ui's), so tests
+  // Resolves `@/` from each package's own tsconfig (this app's), so tests
   // import modules the way the app does. The cast is only because the plugin is typed against
   // vite 7.3.0 and Vitest runs 7.3.1: the same plugin, two declaration copies.
   plugins: [tsconfigPaths() as never, react({ babel: { plugins: [stylexBabel] } }) as never],
@@ -46,7 +46,7 @@ export default defineConfig({
   },
   test: {
     // Run the packages bound to the other React copy through Vite so the aliases apply to them.
-    server: { deps: { inline: [/use-intl/, /@base-ui/, /@kaipu\/web-ui/] } },
+    server: { deps: { inline: [/use-intl/] } },
     environment: "jsdom",
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
   },

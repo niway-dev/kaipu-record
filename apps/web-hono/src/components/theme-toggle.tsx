@@ -10,7 +10,7 @@ const s = stylex.create({
     borderWidth: 1,
     borderStyle: "solid",
     borderColor: "var(--kaipu-border-light)",
-    // The button's own background, as Tailwind's preflight set it; the reset is going away.
+    // The button's own background: the reset in styles/base.css does not need to supply it.
     backgroundColor: "transparent",
     padding: "0.375rem",
     color: {

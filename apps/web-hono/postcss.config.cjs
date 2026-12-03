@@ -1,8 +1,8 @@
 /**
  * Only here for StyleX: the plugin scans these files for stylex.create calls
  * and writes the generated atomic CSS where a stylesheet says `@stylex;`
- * (src/stylex.css). Tailwind v4 does NOT run through this config — its Vite
- * plugin owns its own pipeline — so the two systems coexist without touching.
+ * (src/stylex.css). Everything else (the reset in src/styles/base.css, the
+ * landing sheets, CSS modules) goes through Vite's own CSS pipeline untouched.
  */
 module.exports = {
   plugins: {
