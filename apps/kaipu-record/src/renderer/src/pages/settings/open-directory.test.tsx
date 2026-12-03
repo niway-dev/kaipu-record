@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type {
   DirectoryOpenList,
   DirectoryOpenRow,
@@ -310,6 +310,19 @@ describe("Open one of your workspaces dialog", () => {
     ).toBeTruthy();
   });
 
+  it("a refused switch after registering says so and re-lists the row as on this machine", async () => {
+    renderPage({ rows: [row({})], openResult: { ok: false, reason: "switch-refused" } });
+    const dialog = await openDialog();
+    list.mockResolvedValue({ ok: true, rows: [row({ alreadyHere: true })] });
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Open Remote" }));
+    expect(
+      await screen.findByText(
+        "Added to this machine, but Kaipu couldn't switch to it. Pick it from your workspaces.",
+      ),
+    ).toBeTruthy();
+    expect(await within(dialog).findByText("Already on this machine")).toBeTruthy();
+  });
+
   it("lists again when the dialog closes", async () => {
     renderPage({ rows: [row({})] });
     const dialog = await openDialog();
@@ -327,9 +340,10 @@ describe("Open one of your workspaces dialog", () => {
     fireEvent.focus(window);
     fireEvent.focus(window);
     expect(await within(dialog).findByText("Newest")).toBeTruthy();
-    releaseSlow({ ok: true, rows: [row({ name: "Stale" })] });
-    await Promise.resolve();
-    await Promise.resolve();
+    await act(async () => {
+      releaseSlow({ ok: true, rows: [row({ name: "Stale" })] });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
     expect(within(dialog).queryByText("Stale")).toBeNull();
     expect(within(dialog).getByText("Newest")).toBeTruthy();
   });

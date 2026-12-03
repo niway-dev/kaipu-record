@@ -50,11 +50,18 @@ export function hasOpenable(list: DirectoryOpenList | null): boolean {
   return list?.ok === true && list.rows.some((row) => !row.alreadyHere);
 }
 
-type Refusal = "different" | "not-a-workspace" | "waiting" | "other";
+type Refusal = "different" | "not-a-workspace" | "waiting" | "switch-refused" | "other";
 
 function refusalOf(reason: string): Refusal | null {
   if (reason === "cancelled" || reason === "busy") return null;
-  if (reason === "different" || reason === "not-a-workspace" || reason === "waiting") return reason;
+  if (
+    reason === "different" ||
+    reason === "not-a-workspace" ||
+    reason === "waiting" ||
+    reason === "switch-refused"
+  ) {
+    return reason;
+  }
   return "other";
 }
 
@@ -138,7 +145,12 @@ function DirectoryOpenRowView({
       .openFromDirectory(row.workspaceId)
       .then((result) => {
         if (result.ok) onOpened();
-        else setRefusal(refusalOf(result.reason));
+        else {
+          const next = refusalOf(result.reason);
+          setRefusal(next);
+          // Registered, then refused the switch: re-list so the row reads "Already on this machine".
+          if (next === "switch-refused") onChanged();
+        }
       })
       .catch(() => setRefusal("other"))
       .finally(() => setBusy(false));
