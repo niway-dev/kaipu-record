@@ -56,7 +56,9 @@ the select-mode selection (it already clears whenever the filters change).
   would leave the next test in list view. Test files that render the Library reset it with
   `forgetLibraryViews()` in `afterEach`.
 - **Workspace switch while the Library is open.** The page stays mounted; the hook notices the new
-  scope during render and loads that workspace's state.
+  scope during render and loads that workspace's state. That render is discarded by React, so
+  `useRememberedScroll` takes its view baseline in the effect, never during render: a baseline
+  taken in the discarded render would hold the old workspace's view and drop the new one's scroll.
 
 ## Verification
 

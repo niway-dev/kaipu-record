@@ -13,8 +13,7 @@ export function useRememberedScroll(
   view: string,
 ): void {
   const restoredFor = useRef<string | null>(null);
-  // Set in the effect, never in render: a render React discards (the workspace switch
-  // in useLibraryFilters) would otherwise leave the old workspace's view here.
+  // Set in the effect, never in render: see "Workspace switch" in the spec above.
   const viewAtStart = useRef<{ scope: string; view: string } | null>(null);
 
   useEffect(() => {
