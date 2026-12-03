@@ -447,9 +447,6 @@ const fsReader: VaultReader = { readText: (path) => readFile(path, "utf-8") };
  */
 export const SYNCED_SIDECAR_READ_TIMEOUT_MS = 5_000;
 
-/** The listing in flight for each synced folder, by path (see `LibraryVault.list`). */
-const SYNCED_LISTINGS = new Map<string, Promise<LocalRecording[]>>();
-
 /** How many items a synced vault describes (reads a sidecar of) at once in `list()`. */
 export const SYNCED_LIST_CONCURRENCY = 8;
 
@@ -1504,23 +1501,7 @@ export class LibraryVault {
     return kept;
   }
 
-  /**
-   * A synced folder lists once at a time per path: a call while a listing of the same folder is
-   * in flight gets that listing's promise, so renderer polls the provider is too slow to answer
-   * cannot pile listings up in main. A plain vault lists on every call.
-   */
-  list(): Promise<LocalRecording[]> {
-    if (!this.synced) return this.listNow();
-    const running = SYNCED_LISTINGS.get(this.directory);
-    if (running) return running;
-    const listing = this.listNow().finally(() => {
-      if (SYNCED_LISTINGS.get(this.directory) === listing) SYNCED_LISTINGS.delete(this.directory);
-    });
-    SYNCED_LISTINGS.set(this.directory, listing);
-    return listing;
-  }
-
-  private async listNow(): Promise<LocalRecording[]> {
+  async list(): Promise<LocalRecording[]> {
     // The root is never created here: a missing folder is a workspace that is not
     // connected (an unplugged drive), and recreating it would list it as empty.
     // Let a readdir failure propagate (unreadable folder, unreachable network

@@ -1,3 +1,4 @@
+import { SharedListing } from "./shared-listing";
 import { lstat } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import {
@@ -164,9 +165,12 @@ export function registerLibraryVaultHandlers(deps: {
     reveal: (path) => shell.showItemInFolder(path),
   });
 
+  const sharedListing = new SharedListing(() =>
+    activeEvictionProbe() !== null ? vaultPath() : null,
+  );
   ipcMain.handle(
     IPC_CHANNELS.listLibraryItems,
-    scopedAdmitted("library", () => service.list()),
+    scopedAdmitted("library", () => sharedListing.run(() => service.list())),
   );
   // The cloud is optional: this never rejects (the service folds every failure into a
   // result). Only a catalog that really differs re-lists the Library in every window.
