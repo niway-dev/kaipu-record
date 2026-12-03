@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LibraryVault } from "./library-vault";
@@ -79,6 +79,23 @@ describe("LibraryVault.mediaFilePath", () => {
       );
     } finally {
       await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("never serves or lists an outside symbolic link: its target may be anywhere", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "kaipu-shared-link-"));
+    const elsewhere = await mkdtemp(join(tmpdir(), "kaipu-elsewhere-"));
+    try {
+      await writeFile(join(elsewhere, "secret.jpg"), "secret");
+      await symlink(join(elsewhere, "secret.jpg"), join(directory, "Photo.JPG"));
+      await writeFile(join(directory, "Real.JPG"), "x");
+      const synced = new LibraryVault(directory, "ws-1", undefined, async () => new Set());
+      expect(await synced.mediaFilePath("Photo")).toBe(join(directory, "Photo.mp4"));
+      expect(await synced.mediaFilePath("Real")).toBe(join(directory, "Real.JPG"));
+      expect((await synced.list()).map((r) => r.id)).toEqual(["Real"]);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+      await rm(elsewhere, { recursive: true, force: true });
     }
   });
 

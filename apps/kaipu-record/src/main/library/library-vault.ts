@@ -4,6 +4,7 @@ import {
   access,
   copyFile,
   cp,
+  lstat,
   mkdir,
   open,
   readFile,
@@ -717,7 +718,12 @@ export class LibraryVault {
       this.copyState.rememberNames(byStem, now);
     }
     const outside = byStem.get(id);
-    return outside ? join(this.directory, outside) : path;
+    if (!outside) return path;
+    // A synced folder is written by other apps and Macs: a link there could point anywhere on
+    // this disk, and the media protocol would stream its target. Only a regular file is served.
+    const candidate = join(this.directory, outside);
+    const info = await lstat(candidate).catch(() => null);
+    return info?.isFile() ? candidate : path;
   }
 
   private metaDirectory(): string {
@@ -1700,10 +1706,11 @@ export class LibraryVault {
     const filePath = join(this.directory, name);
     let info;
     try {
-      info = await stat(filePath);
+      info = await lstat(filePath);
     } catch {
       return null;
     }
+    // `lstat`, not `stat`: a link is never listed (see `mediaFilePath`).
     if (!info.isFile()) return null;
     const item = await this.describeUnreadable(id, filePath, info, "unreadable", evicted, true);
     return { ...item, outside: true };
