@@ -385,7 +385,7 @@ export function registerLibraryVaultHandlers(deps: {
     publish: (event) => broadcast(IPC_CHANNELS.libraryDownloadProgress, event),
     changed: broadcastLibraryChanged,
   });
-  onActiveWorkspaceCommitted(() => downloads.killAll());
+  onActiveWorkspaceCommitted(() => downloads.killAll({ notify: true }));
   app.on("before-quit", () => downloads.killAll());
   handleVault(IPC_CHANNELS.libraryDownloadStart, (id: unknown) => {
     if (typeof id !== "string") throw new Error("download: invalid id");
