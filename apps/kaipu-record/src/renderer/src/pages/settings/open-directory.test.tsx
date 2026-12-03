@@ -356,12 +356,14 @@ describe("Open one of your workspaces dialog", () => {
 
   it("drops the previous account's list when the user id changes without signing out", async () => {
     renderPage({ rows: [row({ name: "Account A workspace" })] });
-    expect(await screen.findByRole("button", { name: MENU })).toBeTruthy();
+    const dialog = within(await openDialog());
+    expect(await dialog.findByText("Account A workspace")).toBeTruthy();
     let releaseA: (v: DirectoryOpenList) => void = () => {};
-    // A refresh for account A is still in flight when the credentials switch to account B.
+    // A focus refresh for account A (the dialog is open, so its listener is live) stays in flight.
     list.mockImplementationOnce(() => new Promise((resolve) => (releaseA = resolve)));
     list.mockResolvedValue({ ok: true, rows: [row({ name: "Account B workspace" })] });
     fireEvent.focus(window);
+    const callsBeforeSwitch = list.mock.calls.length;
     await act(async () => {
       emitAuth({
         kind: "signed-in",
@@ -371,12 +373,14 @@ describe("Open one of your workspaces dialog", () => {
         entitlements: FREE_ENTITLEMENTS,
       });
     });
+    // The switch itself must list again for account B.
+    await vi.waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(callsBeforeSwitch));
+    expect(await dialog.findByText("Account B workspace")).toBeTruthy();
     await act(async () => {
       releaseA({ ok: true, rows: [row({ name: "Account A workspace" })] });
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    const dialog = await openDialog();
-    expect(await within(dialog).findByText("Account B workspace")).toBeTruthy();
-    expect(within(dialog).queryByText("Account A workspace")).toBeNull();
+    expect(dialog.getByText("Account B workspace")).toBeTruthy();
+    expect(dialog.queryByText("Account A workspace")).toBeNull();
   });
 });
