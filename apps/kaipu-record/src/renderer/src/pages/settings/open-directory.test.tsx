@@ -5,6 +5,7 @@ import type {
   DirectoryOpenRow,
   WorkspacesState,
 } from "@shared/types/workspaces";
+import type { AuthStatus } from "@shared/types/auth";
 import { FREE_ENTITLEMENTS } from "@shared/entitlements";
 import { WorkspacesProvider } from "@renderer/features/workspaces/workspaces-context";
 import { WorkspacesSettingsPage } from "./settings-pages";
@@ -52,6 +53,7 @@ const realApi = window.electronAPI;
 let list: ReturnType<typeof vi.fn<() => Promise<DirectoryOpenList>>>;
 let open: ReturnType<typeof vi.fn>;
 let removeFromAccount: ReturnType<typeof vi.fn>;
+let emitAuth: (status: AuthStatus) => void = () => {};
 
 function renderPage(opts: {
   signedIn?: boolean;
@@ -73,6 +75,10 @@ function renderPage(opts: {
             name: "A",
             entitlements: FREE_ENTITLEMENTS,
           },
+    onAuthStatusChanged: (cb: (status: AuthStatus) => void) => {
+      emitAuth = cb;
+      return () => {};
+    },
     workspaceDirectory: {
       ...realApi.workspaceDirectory,
       listForOpening: list,
@@ -346,5 +352,31 @@ describe("Open one of your workspaces dialog", () => {
     });
     expect(within(dialog).queryByText("Stale")).toBeNull();
     expect(within(dialog).getByText("Newest")).toBeTruthy();
+  });
+
+  it("drops the previous account's list when the user id changes without signing out", async () => {
+    renderPage({ rows: [row({ name: "Account A workspace" })] });
+    expect(await screen.findByRole("button", { name: MENU })).toBeTruthy();
+    let releaseA: (v: DirectoryOpenList) => void = () => {};
+    // A refresh for account A is still in flight when the credentials switch to account B.
+    list.mockImplementationOnce(() => new Promise((resolve) => (releaseA = resolve)));
+    list.mockResolvedValue({ ok: true, rows: [row({ name: "Account B workspace" })] });
+    fireEvent.focus(window);
+    await act(async () => {
+      emitAuth({
+        kind: "signed-in",
+        userId: "other",
+        email: "b@b.c",
+        name: "B",
+        entitlements: FREE_ENTITLEMENTS,
+      });
+    });
+    await act(async () => {
+      releaseA({ ok: true, rows: [row({ name: "Account A workspace" })] });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText("Account B workspace")).toBeTruthy();
+    expect(within(dialog).queryByText("Account A workspace")).toBeNull();
   });
 });
