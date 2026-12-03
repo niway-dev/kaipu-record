@@ -1,0 +1,55 @@
+---
+title: "ADR 0071: A synced workspace is a shared library: other Macs' files are discovered, and raw media is listed before it is adopted"
+description: A workspace in a cloud folder is one library shared by several Macs. Kaipu watches the folder for files that arrive from other Macs, shows availability and upload state with "can't tell" kept apart from facts, lists media dropped from outside without minting an identity until the user adds it, and keeps both versions when two Macs edit the same thing.
+---
+
+# ADR 0071: A synced workspace is a shared library: other Macs' files are discovered, and raw media is listed before it is adopted
+
+## Status
+
+| Field   | Value                                                                                                                                                                                                                                                                                                                                           |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status  | Proposed, 2026-12-03. Design PR pending the owner's go. [NIW2-912](https://linear.app/niway/issue/NIW2-912).                                                                                                                                                                                                                                    |
+| Spec    | [Synced workspaces, part 2 — one library shared by several Macs](/specs/2026-12-03-synced-workspaces-shared-library-design/)                                                                                                                                                                                                                    |
+| Extends | [ADR 0070](/architecture/decisions/0070-a-workspace-is-the-root-and-accounts-are-optional-connections/), the workspace as root with optional connections, and [ADR 0069](/architecture/decisions/0069-kaipu-syncs-through-the-providers-own-client-and-evicts-never-deletes/), the provider's client as the only transport. Neither is changed. |
+
+## Context
+
+ADRs 0069 and 0070 made a workspace connectable to a cloud folder and kept the provider's own client as the transport. The first synced-workspaces plan treated the folder as storage used by one Mac at a time, and put everything visible in its last layers.
+
+The owner's goal, stated on 2026-12-03, is different: several Macs point at the same folder and see the same library, so a photo or video dropped on one Mac is available on the others. A read-only review of the code found that nothing watches the folder, that only a few lowercase media extensions are listed, and that every coordination mechanism (the write mutex, name reservation, tag and edit saves) works within one process on one Mac.
+
+## Decision
+
+1. **A synced workspace is a shared library, not one Mac's storage.** Every Mac that opens it is a peer. No Mac is the primary, and nothing assumes it is the only writer.
+2. **Kaipu discovers what other Macs add.** The active workspace is watched, and bounded rescans (on start, on focus, on overflow, on request) recover dropped events. Discovery never reads the data of a file that is not on this Mac.
+3. **State is reported in three dimensions, and "can't tell" is a value.** Availability (on this Mac, not downloaded, can't tell), transfer (waiting, uploading, uploaded, downloading, error, can't tell) and integrity (ready, waiting for project files, possible conflict). A missing or failed signal is shown as "can't tell", never as a fact. An "uploaded" state belongs to one version of a file and is cleared when the file changes.
+4. **Raw media is listed before it is adopted.** A photo or video that Kaipu did not create is listed as "Added outside Kaipu" and can be played, but no identity is minted for it. "Add to library" is an explicit action on one Mac, and only that action creates the item. This keeps the layer 1 rule that a synced vault never mints identities automatically.
+5. **Divergent work is kept, never merged away or dropped.** Items get storage names that are unique across Macs. An edit save checks the revision it started from, and a mismatch writes a sibling revision for the user to resolve. Shared registries such as tags merge entry by entry. A possible conflict copy is grouped with its original and never deleted automatically.
+6. **Other Macs are known only through what they write.** Each Mac writes its own receipt file in the shared folder. Kaipu shows another Mac as "last seen", never as "online".
+
+## Alternatives rejected
+
+- **A lock file in the shared folder that grants one Mac write access.** Drive syncs it late, and two offline Macs both take it. It would give false safety.
+- **Adopting raw media automatically after a delay.** Time passing does not prove a sidecar will never arrive, and two Macs adopting the same file at once would create two ids for one video.
+- **Hashing every file to give it a stable identity.** Hashing reads the data and would download every cloud-only file.
+- **Reading sync state from provider web APIs.** A file existing on the Drive server does not prove that this Mac's current version was uploaded, and Dropbox's API does not expose desktop sync state at all. It would also bring a login back, which ADR 0069 excludes.
+- **One shared database file (for example SQLite) in the folder as the library index.** Sync clients corrupt or fork databases written by two Macs. The index stays per Mac and can be rebuilt from the files.
+
+## Consequences
+
+- A watcher and rescans run while a synced workspace is open, and they must stay cheap during a 500-file copy.
+- Upload state needs a small signed native helper, because Electron cannot read Foundation URL resource keys. Where the helper or the provider gives no answer, the UI says "can't tell".
+- The editor gains a "two versions" state, and the edit format gains a base-revision field.
+- The workspace folder gains a `.kaipu/devices/` directory with one receipt file per Mac.
+
+## Non-goals
+
+- Real-time co-editing, presence, or merging two edits of the same timeline.
+- Any Kaipu server in the sharing path. The Kaipu Cloud catalog is a separate system.
+- Dropbox transfer state.
+
+## Reopen when
+
+- A provider offers a documented, public desktop sync-status API, or Apple exposes File Provider status for third-party domains. Decision 3 could then report more facts.
+- Users need simultaneous editing of one project. Decision 5 would then need a merge model.
