@@ -10,7 +10,7 @@ description: Several Macs open the same Google Drive folder and see the same lib
 
 ## Summary (one minute)
 
-The owner tested layers 1 and 2 and found that a synced workspace "is just one more folder": a file added on another Mac does not show up in Kaipu. What they want is simple: connect their Macs to the same Drive folder, and when a photo or video exists in the cloud, it appears in the folder and in Kaipu on every Mac. Google Drive for desktop already does the transport. In Stream mode a file reaches the other Mac's folder once its upload has finished, as a cloud-only placeholder. What is missing is Kaipu noticing. One layer adds that: Kaipu re-lists the workspace every few seconds and on focus, lists ordinary photos and videos, and marks cloud-only items with a cloud icon without downloading them. No provider API, no login inside Kaipu, no native helper, no conflict handling. Editing is one Mac at a time. Upload state, download progress and the rest are improvements that can follow the release.
+The owner tested layers 1 and 2 and found that a synced workspace "is just one more folder": a file added on another Mac does not show up in Kaipu. What they want is simple: connect their Macs to the same Drive folder, and when a photo or video exists in the cloud, it appears in the folder and in Kaipu on every Mac. Google Drive for desktop already does the transport. In Stream mode a file reaches the other Mac's folder once its upload has finished, as a cloud-only placeholder. What is missing is Kaipu noticing. One layer adds that: Kaipu re-lists the workspace every few seconds and on focus, lists ordinary photos and videos, and marks cloud-only items with a cloud icon without downloading them. No provider API, no login inside Kaipu, no native code, no conflict handling. Editing is one Mac at a time. Upload state, download progress and the rest are improvements that can follow the release.
 
 ## What changes
 
@@ -33,16 +33,16 @@ The owner tested layers 1 and 2 and found that a synced workspace "is just one m
 
 ## Layers
 
-| #   | What it builds                                                                                                                                                                                                                                                                                                                                                                                             | Criteria                     | Risk      | Depends on |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | --------- | ---------- |
-| 1   | Synced-folder safety (done, PR [#725](https://github.com/niway-dev/kaipu-record/pull/725))                                                                                                                                                                                                                                                                                                                 | first spec                   | 🟡 Medium | —          |
-| 2   | Connection model per Mac (done, PR [#732](https://github.com/niway-dev/kaipu-record/pull/732))                                                                                                                                                                                                                                                                                                             | first spec                   | 🟡 Medium | 1          |
-| 3   | **See what other Macs add.** A bounded re-list of the active synced workspace every ~15 s, on start and on focus, pushed from main to the open Library. Case-insensitive extensions, JPG and PNG added, raw media listed read-only as "Added outside Kaipu". A cloud icon for `SF_DATALESS` items, no reads to list them, and a "Download" action on open (fast trigger, no percentage). A short help page | AC1, AC2, AC3, AC4, AC5, AC6 | 🟡 Medium | 2          |
+| #   | What it builds                                                                                                                                                                                                                                                                                                                                                                                                              | Criteria                     | Risk      | Depends on |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | --------- | ---------- |
+| 1   | Synced-folder safety (done, PR [#725](https://github.com/niway-dev/kaipu-record/pull/725))                                                                                                                                                                                                                                                                                                                                  | first spec                   | 🟡 Medium | —          |
+| 2   | Connection model per Mac (done, PR [#732](https://github.com/niway-dev/kaipu-record/pull/732))                                                                                                                                                                                                                                                                                                                              | first spec                   | 🟡 Medium | 1          |
+| 3   | **See what other Macs add.** A bounded re-list of the active synced workspace every ~15 s, on start and on focus, pushed from main to the open Library. Case-insensitive extensions, JPG and PNG added, raw media listed read-only as "Added outside Kaipu". A cloud icon for `SF_DATALESS` items, no reads to list them, and a "Download" action on open (plain read with a percentage, no native code). A short help page | AC1, AC2, AC3, AC4, AC5, AC6 | 🟡 Medium | 2          |
 
 Layer 3 is the release. The improvements below are not planned layers; each gets its own issue and, if needed, its own design when the owner asks for it:
 
 - Upload state on the Mac that adds a file ("uploading", "in the cloud"), through a signed native helper reading the Foundation upload keys. The 2026-11-22 spike saw these keys on Google Drive Stream, without a percentage.
-- Download progress for a cloud-only item (the slower trigger that reports progress), and "Free up space" (first spec's layers 4 and 5).
+- A faster download through a signed helper (`startDownloadingUbiquitousItem`, about ten times faster on the measured link), and "Free up space" (first spec's layers 4 and 5).
 - "Add to library", which turns a raw photo or video into an editable item on one Mac.
 - HEIC, and folders below the workspace root.
 - Conflict-safe edits across Macs, if editing on two Macs at once becomes a real need.
@@ -54,7 +54,7 @@ None blocking. Defaults that hold unless the owner objects:
 
 1. **Folders.** Only the workspace root is listed, as today.
 2. **Recordings from another Mac** (accepted by the owner on 2026-12-03). A recording whose video arrives before its project files is listed as a raw, read-only video, and becomes the normal item when its sidecar arrives.
-3. **Download trigger.** Layer 3 uses the fast trigger without a percentage. This settles the first spec's open question 1 for now; progress is a later improvement.
+3. **Download trigger.** Layer 3 downloads with a plain read: real progress, no native code, about ten times slower than the helper trigger on the one 4 GB measurement of 2026-11-22. This settles the first spec's open question 1 as its option (a) for now; the faster helper is a later improvement.
 
 ## Out of scope
 
@@ -69,14 +69,15 @@ None blocking. Defaults that hold unless the owner objects:
 - A re-list over a large folder blocks the main process or freezes the Library.
 - A file still being copied into the folder on this Mac is listed as a broken item, or opened half-written.
 - Opening a cloud-only item fails with no way forward, or blocks the app while it downloads.
+- A stalled provider freezes the Library, or a hung poll stops every later poll for good.
 - A raw file is given an identity on two Macs and becomes two items.
 - A recording's video arrives before its sidecar and is shown as corrupt, or is given a new id.
 
 ## Acceptance criteria
 
-- [ ] **AC1** A supported file that arrives in the synced workspace on Mac B appears in Mac B's open Library within 20 seconds, with no restart, refresh or focus change. Focusing the window lists it at once.
+- [ ] **AC1** A supported file that arrives in the synced workspace on Mac B appears in Mac B's open Library within 20 seconds, with no restart, refresh or focus change. Focusing the window starts a poll when none is running. If the provider stalls a listing, the Library keeps its last list and the header shows "Checking the folder…" until the poll ends.
 - [ ] **AC2** `photo.JPG`, `image.png` and `clip.MOV` put in the workspace root are listed as "Added outside Kaipu", can be viewed, offer no edit action, and create no `.kaipu` file. A local outside photo shows itself as its thumbnail; an outside video shows a generic video poster, because posters live in `.kaipu/`. Uppercase extensions are listed as raw media only: "Check and fix files" keeps ignoring them for adoption, as `vault-reconcile.ts` does today.
-- [ ] **AC3** An item whose `SF_DATALESS` flag is set shows a cloud icon. Polling, listing and thumbnails never read its data; a test asserts no read happens. Opening it offers "Download". Download runs the layer 0 spike's fast trigger in a killable child process, shows "Downloading…" without a percentage, and opens the item when its data is local. A failed or timed-out download says so and leaves the item as it was.
+- [ ] **AC3** An item whose `SF_DATALESS` flag is set shows a cloud icon. Polling, listing and thumbnails never read its data; a test asserts no read happens. Opening it offers "Download". Download is a plain read in a killable child process (the layer 0 spike's trigger that needs no native code), shows a percentage from the file's growing allocated size, and opens the item when its data is local. A failed or timed-out download says so and leaves the item as it was.
 - [ ] **AC4** A re-list of a workspace with 1,000 files does not block the main process, and polls never overlap: a poll that is still running skips the next tick.
 - [ ] **AC5** A file whose size changed between two consecutive polls is listed as "Still copying" and cannot be opened until two polls see the same size. A file seen for the first time is listed normally, so AC1's bound holds.
 - [ ] **AC6** A help page "Use one library on several Macs" explains Stream mode, that files appear once they are uploaded, and that a project is edited on one Mac at a time. The synced-workspace header links it.
@@ -99,7 +100,7 @@ From a read-only review of the code on layer 2 (gpt-6.1-sol, 2026-12-03):
 
 - **No folder polling or watching.** `renderer/src/features/library/hooks/use-local-library.ts:247–280` subscribes only to events the app itself emits. The re-list on focus runs only when an evicted item is already listed.
 - **Narrow media list.** `main/library/library-vault.ts:53–63` lists only lowercase `.mp4 .webm .mov .m4v .png .gif`, at the root only. Media without a sidecar shows an unreadable-metadata placeholder.
-- **Identity rule.** Passive reads never mint an identity (`library-vault.ts:1761–1773`); an explicit recording or import does. Decision 4 keeps it.
+- **Identity rule.** In a synced vault, passive reads never mint an identity (`library-vault.ts:1761–1773`); an explicit recording or import does. Decision 4 keeps it.
 
 ### Why not the Drive API
 
