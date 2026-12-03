@@ -79,6 +79,7 @@ const confirmRemoval = async (): Promise<void> => {
 beforeEach(() => {
   showToast.mockClear();
   syncedFlag.on = false;
+  directoryFlagRef.on = false;
 });
 afterEach(() => {
   window.electronAPI = realApi;
@@ -372,26 +373,33 @@ describe("Settings → Workspaces → Show on my other machines", () => {
   function renderDirectory(opts: {
     signedIn: boolean;
     published?: boolean;
+    /** Who published it, as cached on this machine. */
+    publishedBy?: string;
+    /** The signed-in user. */
+    userId?: string;
+    authNeverResolves?: boolean;
     result?: DirectoryChangeResult;
   }): void {
     publish = vi.fn(async () => opts.result ?? { ok: true });
     unpublish = vi.fn(async () => opts.result ?? { ok: true });
     const first = {
       ...view("ws-a", "Alpha"),
-      ...(opts.published ? { published: true as const } : {}),
+      ...(opts.published ? { published: true as const, publishedBy: opts.publishedBy ?? "u" } : {}),
     };
     window.electronAPI = {
       ...realApi,
       getAuthStatus: async () =>
-        opts.signedIn
-          ? {
-              kind: "signed-in",
-              userId: "u",
-              email: "a@b.c",
-              name: "A",
-              entitlements: FREE_ENTITLEMENTS,
-            }
-          : { kind: "signed-out" },
+        opts.authNeverResolves
+          ? new Promise<never>(() => undefined)
+          : opts.signedIn
+            ? {
+                kind: "signed-in",
+                userId: opts.userId ?? "u",
+                email: "a@b.c",
+                name: "A",
+                entitlements: FREE_ENTITLEMENTS,
+              }
+            : { kind: "signed-out" },
       workspaceDirectory: { ...realApi.workspaceDirectory, publish, unpublish },
       workspaces: {
         ...realApi.workspaces,
@@ -407,6 +415,30 @@ describe("Settings → Workspaces → Show on my other machines", () => {
 
   beforeEach(() => {
     directoryFlagRef.on = true;
+  });
+
+  it("shows the switch on only for the account that published it", async () => {
+    renderDirectory({ signedIn: true, published: true, publishedBy: "u1", userId: "u2" });
+    expect(
+      await screen.findByRole("switch", { name: /Show on my other machines/ }),
+    ).not.toBeChecked();
+  });
+
+  it("shows the switch on for the account that published it", async () => {
+    renderDirectory({ signedIn: true, published: true, publishedBy: "u1", userId: "u1" });
+    expect(await screen.findByRole("switch", { name: /Show on my other machines/ })).toBeChecked();
+  });
+
+  it("hides the whole section when signed out and nothing is published", async () => {
+    renderDirectory({ signedIn: false });
+    await screen.findByText("Alpha");
+    expect(screen.queryByText("Your other machines")).toBeNull();
+  });
+
+  it("renders nothing for the section until the sign-in state is known", async () => {
+    renderDirectory({ signedIn: true, authNeverResolves: true });
+    await screen.findByText("Alpha");
+    expect(screen.queryByText("Your other machines")).toBeNull();
   });
 
   it("is hidden entirely with the flag off", async () => {
@@ -430,7 +462,7 @@ describe("Settings → Workspaces → Show on my other machines", () => {
     expect(screen.getByText("Sign in to remove it from your other machines")).toBeTruthy();
   });
 
-  it("publishes, then unpublishes, through the main process", async () => {
+  it("publishes through the main process", async () => {
     renderDirectory({ signedIn: true });
     const toggle = await screen.findByRole("switch", { name: /Show on my other machines/ });
     expect(toggle).not.toBeChecked();

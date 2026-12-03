@@ -278,11 +278,15 @@ export function WorkspacesSettingsPage(): React.JSX.Element {
   const tDirectory = useTranslations("workspaceDirectory");
   const providerNamed = useFlag("synced-workspaces");
   const directoryOn = useFlag("workspace-directory");
-  const signedIn = useAuthStatus().status.kind === "signed-in";
+  const auth = useAuthStatus();
+  const signedIn = auth.status.kind === "signed-in";
+  const userId = auth.status.kind === "signed-in" ? auth.status.userId : null;
   const { state, openCreateDialog, openEditDialog, remove, openFolder, changeFolder } =
     useWorkspaces();
   const [removing, setRemoving] = React.useState<WorkspaceView | null>(null);
   const count = state?.workspaces.length ?? 0;
+  // Signed in: every workspace can be published. Signed out: only the published ones, disabled.
+  const directoryRows = (state?.workspaces ?? []).filter((w) => signedIn || w.published);
   return (
     <SettingsPanel
       ui={uiArea("settingsWorkspaces.page")}
@@ -413,18 +417,20 @@ export function WorkspacesSettingsPage(): React.JSX.Element {
             ))}
         </Section>
       )}
-      {directoryOn && (
+      {directoryOn && auth.resolved && (directoryRows.length > 0 || signedIn) && (
         <Section ui={uiArea("settingsWorkspaces.directory")} title={tDirectory("sectionTitle")}>
-          {state?.workspaces
-            .filter((workspace) => signedIn || workspace.published)
-            .map((workspace) => (
-              <WorkspaceDirectoryRow
-                key={workspace.id}
-                workspace={workspace}
-                signedIn={signedIn}
-                readOnly={state.readOnly}
-              />
-            ))}
+          {directoryRows.map((workspace) => (
+            <WorkspaceDirectoryRow
+              key={workspace.id}
+              workspace={workspace}
+              // The directory is per account: another account's cached flag reads as off.
+              published={
+                workspace.published === true && (!signedIn || workspace.publishedBy === userId)
+              }
+              signedIn={signedIn}
+              readOnly={state?.readOnly ?? false}
+            />
+          ))}
           {signedIn && (
             <div {...uiArea("settingsWorkspaces.directoryName")}>
               <InstallationLabelField />
