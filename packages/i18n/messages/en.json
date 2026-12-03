@@ -3822,6 +3822,7 @@
     "refusal_different": "This folder holds a different workspace",
     "refusal_not-a-workspace": "This folder is not a Kaipu workspace",
     "refusal_waiting": "Your cloud drive is still downloading this workspace. Try again in a moment.",
+    "refusal_switch-refused": "Added to this machine, but Kaipu couldn't switch to it. Pick it from your workspaces.",
     "refusal_other": "Couldn't open this workspace. Try again.",
     "loadFailed": "Couldn't load your workspaces. Try again."
   }

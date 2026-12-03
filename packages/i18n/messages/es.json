@@ -3822,6 +3822,7 @@
     "refusal_different": "Esta carpeta contiene otro espacio de trabajo",
     "refusal_not-a-workspace": "Esta carpeta no es un espacio de trabajo de Kaipu",
     "refusal_waiting": "Tu unidad en la nube aún está descargando este espacio de trabajo. Inténtalo de nuevo en un momento.",
+    "refusal_switch-refused": "Se añadió a este equipo, pero Kaipu no pudo cambiar a él. Elígelo desde tus espacios de trabajo.",
     "refusal_other": "No se pudo abrir este espacio de trabajo. Inténtalo de nuevo.",
     "loadFailed": "No se pudieron cargar tus espacios de trabajo. Inténtalo de nuevo."
   }

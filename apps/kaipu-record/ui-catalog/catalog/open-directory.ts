@@ -13,11 +13,11 @@ export const openDirectory = catalog(
     notCapturable: {
       "openDirectory.dialog:list": nc(
         "needsSetup",
-        "Requires the workspace-directory flag, a signed-in account and a signed-in account whose directory lists at least one entry.",
+        "Requires the workspace-directory flag and a signed-in account whose directory lists at least one entry.",
       ),
       "openDirectory.dialog:empty": nc(
         "needsSetup",
-        "Requires the workspace-directory flag, a signed-in account and a signed-in account with an empty directory.",
+        "Requires the workspace-directory flag and a signed-in account with an empty directory.",
       ),
       "openDirectory.dialog:failed": nc(
         "needsSetup",
