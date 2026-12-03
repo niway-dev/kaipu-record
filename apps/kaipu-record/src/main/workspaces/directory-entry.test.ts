@@ -48,6 +48,12 @@ describe("toWireConnection", () => {
     });
   });
 
+  it("falls back to local for a folder with a home, backslash or drive prefix", () => {
+    for (const folder of ["~/x", "a\\b", "C:\\x", "C:/x", "\\\\host\\s"]) {
+      expect(toWireConnection({ ...drive, folder })).toEqual({ kind: "local" });
+    }
+  });
+
   it("falls back to local rather than send an absolute or escaping folder", () => {
     expect(
       toWireConnection({

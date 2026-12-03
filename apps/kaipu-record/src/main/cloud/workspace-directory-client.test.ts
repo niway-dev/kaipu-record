@@ -72,25 +72,27 @@ describe("workspace directory client", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValueOnce(
-        ok([
-          {
-            workspaceId: "w-1",
-            name: "Work",
-            color: "blue",
-            initials: "WK",
-            connection: { kind: "local" },
-            seenOn: [
-              {
-                installationId: "inst-1",
-                label: "Mac",
-                lastSeenAt: "2026-12-01T00:00:00Z",
-              },
-            ],
-            publishedAt: "2026-12-01T00:00:00Z",
-            updatedAt: "2026-12-01T00:00:00Z",
-          },
-          { nope: true },
-        ]),
+        ok({
+          entries: [
+            {
+              workspaceId: "w-1",
+              name: "Work",
+              color: "blue",
+              initials: "WK",
+              connection: { kind: "local" },
+              seenOn: [
+                {
+                  installationId: "inst-1",
+                  label: "Mac",
+                  lastSeenAt: "2026-12-01T00:00:00Z",
+                },
+              ],
+              publishedAt: "2026-12-01T00:00:00Z",
+              updatedAt: "2026-12-01T00:00:00Z",
+            },
+            { nope: true },
+          ],
+        }),
       ),
     );
     const entries = await listDirectory(config, "tok");

@@ -10,6 +10,8 @@ import { readFile, rename, writeFile } from "node:fs/promises";
  */
 
 const MAX_LABEL = 60;
+/** What the directory API accepts as an installation id. */
+const ID_FORMAT = /^[A-Za-z0-9_-]{8,64}$/;
 
 /** Where the model comes from; injected so the label is testable on any machine. */
 export interface InstallationSource {
@@ -73,7 +75,7 @@ export class InstallationStore {
     let custom: string | null = null;
     try {
       const parsed = JSON.parse(await readFile(file, "utf-8")) as Record<string, unknown>;
-      if (typeof parsed["id"] === "string" && parsed["id"].length >= 8) id = parsed["id"];
+      if (typeof parsed["id"] === "string" && ID_FORMAT.test(parsed["id"])) id = parsed["id"];
       if (typeof parsed["label"] === "string" && cleanLabel(parsed["label"])) {
         custom = cleanLabel(parsed["label"]);
       }
