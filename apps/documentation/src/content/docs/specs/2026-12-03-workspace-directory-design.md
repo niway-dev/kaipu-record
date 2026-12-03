@@ -129,9 +129,12 @@ Where "published" lives: the entry's existence on the server is the truth. Each 
 `published` flag on the workspace's registry entry in userData, so Settings can show the switch
 while signed out.
 
-At every sign-in the desktop reconciles: it pushes the current name, color and connection of every
-workspace it has cached as published, and removes this installation's `seenOn` line from entries
-whose workspace is no longer registered here.
+At every sign-in the desktop reconciles: for every workspace it has cached as published, it updates
+the name, color and connection **only if the entry still exists**, and clears the cached flag if it
+does not (the user unpublished it on another machine). It also removes this installation's `seenOn`
+line from entries whose workspace is no longer registered here. The same update-only rule applies to
+the refresh on open. Only the switch creates an entry, so no machine can re-publish a workspace the
+user turned off elsewhere.
 
 Lifecycle of an entry:
 
@@ -147,7 +150,9 @@ Lifecycle of an entry:
 
 Settings → Workspaces → **+** → **Open one of my workspaces…**, shown when signed in, the flag is on
 and the directory has at least one entry not already registered on this machine. Entries already
-registered here are listed as "Already on this machine".
+registered here are listed as "Already on this machine". Every entry has **Remove from my
+account**, so an entry whose workspace is not on this machine (or on any machine any more) can be
+removed from anywhere.
 
 For each entry the dialog checks reachability locally, without reading media:
 
@@ -163,6 +168,12 @@ Opening never creates the folder, never writes `identity.json`, and switches to 
 through the normal switch transaction of ADR 0032. An `identity.json` that is evicted by Drive is
 read with the rules of the synced-folder safety layer (a read that waits for the download, with its
 message), never treated as missing.
+
+Entries come from the network, so the desktop treats `account`, `root` and `folder` as untrusted
+before turning them into a path: `account` must match the provider's folder-name pattern, `root`
+must be one of the provider's known roots, `folder` must be relative with no `..` segment, and the
+resolved path must stay inside the provider's root. An entry that fails is shown as "This entry
+cannot be opened" with Remove from my account.
 
 ### Failures this must protect against
 
