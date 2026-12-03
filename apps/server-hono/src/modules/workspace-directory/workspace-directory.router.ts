@@ -15,9 +15,9 @@ const notFound = (): never => {
 };
 
 /**
- * No server-side flag evaluation exists in this API, so the routes are not gated: the desktop
- * layers gate the feature with the `workspace-directory` flag. Every call is scoped by the
- * session's user id; the workspace id from the URL is only a key inside that user's rows.
+ * The server has no flag evaluation; the desktop gates this feature behind the
+ * `workspace-directory` release flag. Every call is scoped by the session's user id; the
+ * workspace id from the URL is only a key inside that user's rows.
  */
 export const workspaceDirectoryRouter = impl.router({
   list: impl.list.use(authMiddleware).handler(async ({ context }) => ({

@@ -4,9 +4,9 @@ import { createTable } from "../utils/table-creator";
 import { userTable } from "./auth";
 
 /**
- * One published workspace reference per (user, workspace id) (ADR 0072). The primary key is the
- * pair, so a stranger who knows an id only ever collides inside their own account. The rows go
- * with the account through the cascade, like the cloud tables.
+ * The primary key is (user, workspace), so a stranger who knows a workspace id can only collide
+ * inside their own account (ADR 0072). The rows go with the account through the cascade, like
+ * the cloud tables.
  */
 export const workspaceDirectoryEntryTable = createTable(
   "workspace_directory_entry",

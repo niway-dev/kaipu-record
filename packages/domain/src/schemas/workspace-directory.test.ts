@@ -79,6 +79,32 @@ describe("publishEntrySchema", () => {
     }
   });
 
+  it.each([
+    ["name", { name: "A: Work" }],
+    ["account", { connection: { ...cloud, account: "Q:notes" } }],
+    ["root", { connection: { ...cloud, root: "A: Work" } }],
+    ["label", { seenOn: { installationId: "inst-0001", label: "Q:notes" } }],
+  ])("accepts a colon after one letter in the %s field", (_field, patch) => {
+    expect(publishEntrySchema.safeParse({ ...base, ...patch }).success).toBe(true);
+  });
+
+  it.each([
+    ["name", (p: string) => ({ name: p })],
+    ["account", (p: string) => ({ connection: { ...cloud, account: p } })],
+    ["root", (p: string) => ({ connection: { ...cloud, root: p } })],
+  ])("rejects a drive path in the %s field", (_field, patchFor) => {
+    for (const path of ["C:\\Users\\x", "C:/Users/x"]) {
+      expect(publishEntrySchema.safeParse({ ...base, ...patchFor(path) }).success).toBe(false);
+    }
+  });
+
+  it.each([
+    ["name", { name: "Wo\u0007rk" }],
+    ["initials", { initials: "W\tK" }],
+  ])("rejects a control character in the %s field", (_field, patch) => {
+    expect(publishEntrySchema.safeParse({ ...base, ...patch }).success).toBe(false);
+  });
+
   it("rejects a color outside the palette and oversize strings", () => {
     expect(publishEntrySchema.safeParse({ ...base, color: "pink" }).success).toBe(false);
     expect(publishEntrySchema.safeParse({ ...base, name: "x".repeat(200) }).success).toBe(false);
