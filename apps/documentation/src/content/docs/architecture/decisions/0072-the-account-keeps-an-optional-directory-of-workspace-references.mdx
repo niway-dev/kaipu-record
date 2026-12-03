@@ -41,8 +41,8 @@ account's authority over cloud assets would be undefined.
 3. **Opening an entry opens the same workspace or nothing.** The folder chosen on the new machine
    must carry the entry's id. The directory never mints, rewrites or links ids, so two workspaces
    with different ids stay two workspaces.
-4. **There is no machine entity.** An entry may list where it was seen (an installation label and a
-   last-seen date) as information only. The directory never claims a workspace is available on a
+4. **There is no machine entity.** An entry may list where it was seen (an installation label, by default
+   the machine model and OS and never the computer name, and a last-seen date) as information only. The directory never claims a workspace is available on a
    machine.
 5. **The directory grants nothing.** Entries are scoped to the Kaipu user; a workspace id is not a
    permission; two users may hold entries with the same id. Access to Kaipu Cloud assets is decided
@@ -80,7 +80,7 @@ user, how to reach each workspace they chose to publish.
 - The API gains one table and a small CRUD scoped to the user, purged with the account.
 - A new machine opens an existing workspace in a few clicks when it can reach it, and is told what
   is missing when it cannot.
-- The provider account address, and the installation label of `seenOn`, leave the machine when the
+- The provider account address leaves the machine when the
   user publishes a workspace (open question 1 of the spec).
 - A backup copy of a folder may appear as "seen" on a second machine: ADR 0032's copy rule fires
   only when the id is already registered on the same machine, so it does not catch this case. The
