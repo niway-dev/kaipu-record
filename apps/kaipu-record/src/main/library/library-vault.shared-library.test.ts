@@ -99,6 +99,21 @@ describe("LibraryVault.mediaFilePath", () => {
     }
   });
 
+  it("counts media like list() does: outside files by stem, an exact item winning, in a synced folder only", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "kaipu-shared-count-"));
+    try {
+      for (const name of ["a.mp4", "A.MP4", "Photo.JPG", "Photo.png", "Same.mp4", "Same.JPG"]) {
+        await writeFile(join(directory, name), "x");
+      }
+      const synced = new LibraryVault(directory, "ws-1", undefined, async () => new Set());
+      expect(await synced.countMedia()).toBe(4); // a, A, Photo, Same
+      expect(await new LibraryVault(directory).countMedia()).toBe(3); // a.mp4, Photo.png, Same.mp4
+      expect(await new LibraryVault(directory).countMedia({ includeOutside: true })).toBe(4);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it("reads the folder once for several outside files within a few seconds", async () => {
     const directory = await mkdtemp(join(tmpdir(), "kaipu-shared-names-"));
     try {
