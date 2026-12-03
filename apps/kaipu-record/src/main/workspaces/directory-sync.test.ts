@@ -164,6 +164,21 @@ describe("publish and unpublish (the switch)", () => {
     expect(t.rows.get("w-2")?.published).toBeUndefined();
   });
 
+  it("a queued reconcile and workspaceRemoved read the account when they run", async () => {
+    let release: () => void = () => undefined;
+    const first = new Promise<void>((resolve) => (release = resolve));
+    (t.api.put as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => first);
+    const one = t.sync.publish("w-2");
+    await vi.waitFor(() => expect(t.api.put).toHaveBeenCalledTimes(1));
+    const reconcile = t.sync.reconcile();
+    const removed = t.sync.workspaceRemoved("w-1", true);
+    t.state.signedIn = false;
+    release();
+    await Promise.all([one, reconcile, removed]);
+    expect(t.api.put).toHaveBeenCalledTimes(1);
+    expect(t.calls).toEqual([]);
+  });
+
   it("an unknown workspace sends nothing", async () => {
     await expect(t.sync.publish("nope")).resolves.toBe("unknown");
     expect(t.calls).toEqual([]);

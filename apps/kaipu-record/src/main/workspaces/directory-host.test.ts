@@ -102,6 +102,18 @@ describe("workspace directory host", () => {
     expect(sent()).toHaveLength(before);
   });
 
+  it("hearing false twice is a no-op, and true after it reconciles again", async () => {
+    const t = await setup();
+    await t.call("workspace-directory:set-flag", true);
+    await vi.waitFor(() => expect(sent().some((c) => c.startsWith("GET"))).toBe(true));
+    await t.host.sync.reconcile();
+    await t.call("workspace-directory:set-flag", false);
+    await t.call("workspace-directory:set-flag", false);
+    const before = sent().length;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(sent()).toHaveLength(before);
+  });
+
   it("at launch, flag on but signed out: nothing is sent", async () => {
     const t = await setup({ signedIn: false });
     await t.call("workspace-directory:set-flag", true);

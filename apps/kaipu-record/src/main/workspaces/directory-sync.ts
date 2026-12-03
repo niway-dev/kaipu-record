@@ -160,9 +160,11 @@ export class DirectorySync {
    */
   async workspaceRemoved(id: string, wasPublished: boolean): Promise<void> {
     if (!wasPublished) return;
-    const gate = this.gate();
-    if (typeof gate === "string") return;
-    await this.serial(() => this.dropSeenOn(gate.token, id));
+    await this.serial(async () => {
+      const gate = this.gate();
+      if (typeof gate === "string") return;
+      await this.dropSeenOn(gate.token, id);
+    });
   }
 
   private async dropSeenOn(token: string, id: string): Promise<void> {
@@ -175,9 +177,9 @@ export class DirectorySync {
 
   /** At every sign-in (and when the flag turns on while signed in). */
   async reconcile(): Promise<void> {
-    const gate = this.gate();
-    if (typeof gate === "string") return;
     await this.serial(async () => {
+      const gate = this.gate();
+      if (typeof gate === "string") return;
       for (const row of this.deps.workspaces.entries()) {
         await this.patch(gate, row.id);
       }
