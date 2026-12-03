@@ -90,7 +90,7 @@ describe("LibraryVault — still copying (AC5)", () => {
     expect((await synced().list())[0]!.stillCopying).toBeUndefined();
   });
 
-  it("an overlapping listing of the same folder joins the one in flight, and the growth is kept", async () => {
+  it("two overlapping listings on separate vault instances both complete with the shared history (the prune order itself is pinned in copy-state.test.ts)", async () => {
     await old("a.mp4", 8);
     await seedRecord("a");
     await synced().list(); // baseline: 8 bytes, not copying
@@ -105,9 +105,7 @@ describe("LibraryVault — still copying (AC5)", () => {
       return new Set();
     });
     const first = slow.list(); // A starts and waits on the provider
-    const secondPending = synced().list(); // B joins A: one listing per synced folder
-    release();
-    const second = await secondPending;
+    const second = await synced().list(); // B runs to its end meanwhile
     release();
     const firstDone = await first;
     expect(second[0]!.stillCopying).toBe(true);
