@@ -348,6 +348,14 @@ export function ownsLegacyCloud(): boolean {
   return reg.active().id === reg.state.legacyCloudOwnerId;
 }
 
+/** Listeners told after a workspace switch commits (a read bound to the old folder stops). */
+const committedListeners = new Set<() => void>();
+
+/** Run `listener` after every committed change of the active workspace. */
+export function onActiveWorkspaceCommitted(listener: () => void): void {
+  committedListeners.add(listener);
+}
+
 /** The active workspace's eviction probe, when it is synced (`LibraryVault`, the media protocol). */
 export function activeEvictionProbe(): EvictionProbe | null {
   return syncStates.of(requireRegistry().active()) === null ? null : probeDataless;
@@ -534,6 +542,7 @@ function activeTransactionDeps(): ActiveTransactionDeps {
     dropPendingCaptures: () => host?.dropPendingCaptures(),
     afterCommit: () => {
       // The new workspace's effective settings reach every window and every main listener.
+      for (const listener of committedListeners) listener();
       notifyOverridesChanged();
       refreshTitles();
       void broadcastState();

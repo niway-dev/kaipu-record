@@ -191,3 +191,19 @@ export const EDIT_PROJECT_UNAVAILABLE_MARKER = "vault-edit-project-unavailable";
 
 /** Added to that message when the project's files are offloaded: retrying never downloads them. */
 export const EDIT_PROJECT_CLOUD_ONLY_MARKER = "vault-edit-project-cloud-only";
+
+/** Where a shared library's "Download" of an evicted file stands (spec layer 3, AC3). */
+export type EvictedDownloadStatus =
+  | { state: "downloading"; percent: number }
+  /** Allocated size did not grow for a minute; Retry starts a new read. */
+  | { state: "stalled" }
+  | { state: "failed" }
+  | { state: "done" }
+  /** Cancelled: nothing is running. */
+  | { state: "idle" };
+
+/** Pushed to every window as a download moves; `id` is the item's local id when it started. */
+export interface EvictedDownloadEvent {
+  id: string;
+  status: EvictedDownloadStatus;
+}
