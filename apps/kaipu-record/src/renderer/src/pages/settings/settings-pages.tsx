@@ -13,6 +13,11 @@ import { useFlag } from "@renderer/features/analytics/use-flag";
 import { useOnboarding } from "@renderer/features/onboarding";
 import { usePermissions, useAccessibility } from "@renderer/features/permissions";
 import { useWorkspaces } from "@renderer/features/workspaces/workspaces-context";
+import {
+  InstallationLabelField,
+  WorkspaceDirectoryRow,
+} from "@renderer/features/workspaces/directory-controls";
+import { useAuthStatus } from "@renderer/features/auth/use-auth-status";
 import { isSyncedLibrary } from "@renderer/features/workspaces/synced-library";
 import { WorkspaceTile } from "@renderer/features/workspaces/workspace-switcher";
 import type { WorkspaceView } from "@shared/types/workspaces";
@@ -270,7 +275,10 @@ export function WorkspacesSettingsPage(): React.JSX.Element {
   const tw = useTranslations("workspaces");
   const tc = useTranslations("common");
   const tCloud = useTranslations("workspaceCloud");
+  const tDirectory = useTranslations("workspaceDirectory");
   const providerNamed = useFlag("synced-workspaces");
+  const directoryOn = useFlag("workspace-directory");
+  const signedIn = useAuthStatus().status.kind === "signed-in";
   const { state, openCreateDialog, openEditDialog, remove, openFolder, changeFolder } =
     useWorkspaces();
   const [removing, setRemoving] = React.useState<WorkspaceView | null>(null);
@@ -403,6 +411,25 @@ export function WorkspacesSettingsPage(): React.JSX.Element {
                 }
               />
             ))}
+        </Section>
+      )}
+      {directoryOn && (
+        <Section ui={uiArea("settingsWorkspaces.directory")} title={tDirectory("sectionTitle")}>
+          {state?.workspaces
+            .filter((workspace) => signedIn || workspace.published)
+            .map((workspace) => (
+              <WorkspaceDirectoryRow
+                key={workspace.id}
+                workspace={workspace}
+                signedIn={signedIn}
+                readOnly={state.readOnly}
+              />
+            ))}
+          {signedIn && (
+            <div {...uiArea("settingsWorkspaces.directoryName")}>
+              <InstallationLabelField />
+            </div>
+          )}
         </Section>
       )}
       <div className={styles.workspacesActions}>

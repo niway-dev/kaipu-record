@@ -8,13 +8,18 @@ import type {
   WorkspaceRelocateResult,
   WorkspaceRemoveResult,
   WorkspacesState,
+  DirectoryChangeResult,
 } from "@shared/types/workspaces";
+import { FREE_ENTITLEMENTS } from "@shared/entitlements";
 import { WorkspacesProvider } from "@renderer/features/workspaces/workspaces-context";
 import { WorkspacesSettingsPage } from "./settings-pages";
 
 const syncedFlag = vi.hoisted(() => ({ on: false }));
+const directoryFlagRef = vi.hoisted(() => ({ on: false }));
 vi.mock("@renderer/features/analytics/use-flag", () => ({
-  useFlag: (name: string) => name === "synced-workspaces" && syncedFlag.on,
+  useFlag: (name: string) =>
+    (name === "synced-workspaces" && syncedFlag.on) ||
+    (name === "workspace-directory" && directoryFlagRef.on),
 }));
 
 const showToast = vi.hoisted(() => vi.fn());
@@ -356,5 +361,109 @@ describe("Settings → Workspaces: a synced folder (decisions 13 and 15)", () =>
     renderSynced();
     expect(await screen.findByText("/Users/me/Bravo")).toBeTruthy();
     expect(screen.queryByText(/Synced by|Google Drive/)).toBeNull();
+  });
+});
+
+describe("Settings → Workspaces → Show on my other machines", () => {
+  const SWITCH = "Show on my other machines";
+  let publish: ReturnType<typeof vi.fn<(id: string) => Promise<DirectoryChangeResult>>>;
+  let unpublish: ReturnType<typeof vi.fn<(id: string) => Promise<DirectoryChangeResult>>>;
+
+  function renderDirectory(opts: {
+    signedIn: boolean;
+    published?: boolean;
+    result?: DirectoryChangeResult;
+  }): void {
+    publish = vi.fn(async () => opts.result ?? { ok: true });
+    unpublish = vi.fn(async () => opts.result ?? { ok: true });
+    const first = {
+      ...view("ws-a", "Alpha"),
+      ...(opts.published ? { published: true as const } : {}),
+    };
+    window.electronAPI = {
+      ...realApi,
+      getAuthStatus: async () =>
+        opts.signedIn
+          ? {
+              kind: "signed-in",
+              userId: "u",
+              email: "a@b.c",
+              name: "A",
+              entitlements: FREE_ENTITLEMENTS,
+            }
+          : { kind: "signed-out" },
+      workspaceDirectory: { ...realApi.workspaceDirectory, publish, unpublish },
+      workspaces: {
+        ...realApi.workspaces,
+        list: async () => ({ ...STATE, workspaces: [first] }),
+      },
+    };
+    render(
+      <WorkspacesProvider>
+        <WorkspacesSettingsPage />
+      </WorkspacesProvider>,
+    );
+  }
+
+  beforeEach(() => {
+    directoryFlagRef.on = true;
+  });
+
+  it("is hidden entirely with the flag off", async () => {
+    directoryFlagRef.on = false;
+    renderDirectory({ signedIn: true, published: true });
+    await screen.findByText("Alpha");
+    expect(screen.queryByText(SWITCH)).toBeNull();
+    expect(screen.queryByLabelText("This machine's name on your other machines")).toBeNull();
+  });
+
+  it("is hidden when signed out and the workspace is not published", async () => {
+    renderDirectory({ signedIn: false });
+    await screen.findByText("Alpha");
+    expect(screen.queryByText(SWITCH)).toBeNull();
+  });
+
+  it("is disabled with a helper when signed out and the workspace is published", async () => {
+    renderDirectory({ signedIn: false, published: true });
+    const toggle = await screen.findByRole("switch", { name: /Show on my other machines/ });
+    expect(toggle).toBeDisabled();
+    expect(screen.getByText("Sign in to remove it from your other machines")).toBeTruthy();
+  });
+
+  it("publishes, then unpublishes, through the main process", async () => {
+    renderDirectory({ signedIn: true });
+    const toggle = await screen.findByRole("switch", { name: /Show on my other machines/ });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    await vi.waitFor(() => expect(publish).toHaveBeenCalledWith("ws-a"));
+    expect(unpublish).not.toHaveBeenCalled();
+  });
+
+  it("unpublishes a published workspace", async () => {
+    renderDirectory({ signedIn: true, published: true });
+    const toggle = await screen.findByRole("switch", { name: /Show on my other machines/ });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    await vi.waitFor(() => expect(unpublish).toHaveBeenCalledWith("ws-a"));
+  });
+
+  it("reverts the switch and says so when the update fails", async () => {
+    renderDirectory({ signedIn: true, result: { ok: false, reason: "failed" } });
+    const toggle = await screen.findByRole("switch", { name: /Show on my other machines/ });
+    fireEvent.click(toggle);
+    expect(await screen.findByText("Couldn't update your other machines. Try again.")).toBeTruthy();
+    expect(toggle).not.toBeChecked();
+  });
+
+  it("saves the machine name on blur and shows the label in use", async () => {
+    renderDirectory({ signedIn: true });
+    const setLabel = vi.fn(async (label: string) => (label === "" ? "Linux PC" : label.trim()));
+    window.electronAPI.workspaceDirectory.setInstallationLabel = setLabel;
+    const field = await screen.findByLabelText("This machine's name on your other machines");
+    await vi.waitFor(() => expect(field).toHaveValue("Linux PC"));
+    fireEvent.change(field, { target: { value: " Desk " } });
+    fireEvent.blur(field);
+    await vi.waitFor(() => expect(setLabel).toHaveBeenCalledWith(" Desk "));
+    await vi.waitFor(() => expect(field).toHaveValue("Desk"));
   });
 });
