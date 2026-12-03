@@ -594,7 +594,21 @@ async function addWorkspace(
   const chosen = picked.filePaths[0];
   if (picked.canceled || !chosen) return { ok: false, reason: "cancelled" };
 
-  const outcome = await reg.add(chosen);
+  let outcome = await reg.add(chosen);
+  if (!outcome.ok && outcome.reason === "needs-confirmation") {
+    // The identity may still be syncing from another Mac: "Wait" writes nothing.
+    const ask: Electron.MessageBoxOptions = {
+      type: "question",
+      message: t("dialogs.sharedFolderNoIdentity"),
+      detail: t("dialogs.sharedFolderNoIdentityDetail"),
+      buttons: [t("dialogs.sharedFolderWait"), t("dialogs.sharedFolderUse")],
+      defaultId: 0,
+      cancelId: 0,
+    };
+    const answer = await (window ? dialog.showMessageBox(window, ask) : dialog.showMessageBox(ask));
+    if (answer.response !== 1) return { ok: false, reason: "cancelled" };
+    outcome = await reg.add(chosen, { mintIdentity: true });
+  }
   if (outcome.ok) await syncStates.refresh(outcome.entry);
   if (!outcome.ok) {
     if (outcome.reason !== "read-only") {
