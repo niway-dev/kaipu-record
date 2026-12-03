@@ -1,7 +1,30 @@
+import * as stylex from "@stylexjs/stylex";
 import { Moon, Sun } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "kaipu-theme";
+
+const s = stylex.create({
+  button: {
+    borderRadius: "calc(0.625rem - 2px)",
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "var(--kaipu-border-light)",
+    // The button's own background, as Tailwind's preflight set it; the reset is going away.
+    backgroundColor: "transparent",
+    padding: "0.375rem",
+    color: {
+      default: "var(--kaipu-text-secondary)",
+      "@media (hover: hover)": {
+        default: "var(--kaipu-text-secondary)",
+        ":hover": "var(--kaipu-text-primary)",
+      },
+    },
+    transitionProperty: "color, background-color, border-color, text-decoration-color",
+    transitionDuration: "150ms",
+    transitionTimingFunction: "cubic-bezier(0.4, 0, 0.2, 1)",
+  },
+});
 export type Theme = "dark" | "light";
 
 let listeners: Array<() => void> = [];
@@ -55,9 +78,9 @@ export function ThemeToggle() {
       aria-label={theme === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
       aria-pressed={theme === "light"}
       onClick={() => setTheme(next)}
-      className="rounded-md border border-[var(--kaipu-border-light)] p-1.5 text-[var(--kaipu-text-secondary)] transition hover:text-[var(--kaipu-text-primary)]"
+      {...stylex.props(s.button)}
     >
-      {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+      {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
     </button>
   );
 }
