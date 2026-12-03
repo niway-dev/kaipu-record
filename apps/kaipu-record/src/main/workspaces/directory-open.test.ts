@@ -70,6 +70,7 @@ function setup(
     switchTo,
     pickFolder,
     removeEntry,
+    setPublished: async () => true,
     ...over,
   };
   return {
@@ -264,6 +265,35 @@ describe("openFromDirectory", () => {
       reason: "switch-refused",
     });
     expect(t.register).toHaveBeenCalled();
+  });
+  it("marks the opened workspace as published by the signed-in user after registering", async () => {
+    const setPublished = vi.fn(async () => true);
+    const t = setup({ setPublished });
+    await t.opener.openFromDirectory("w-1");
+    expect(setPublished).toHaveBeenCalledWith("w-1", "u1");
+    expect(setPublished.mock.invocationCallOrder[0]).toBeLessThan(
+      t.switchTo.mock.invocationCallOrder[0]!,
+    );
+  });
+  it("a failing cache write does not fail the open", async () => {
+    const t = setup({
+      setPublished: async () => {
+        throw new Error("disk");
+      },
+    });
+    expect(await t.opener.openFromDirectory("w-1")).toEqual({ ok: true });
+  });
+  it("releases the id after a registration that throws", async () => {
+    const t = setup();
+    t.register.mockRejectedValueOnce(new Error("boom"));
+    expect(await t.opener.openFromDirectory("w-1")).toEqual({ ok: false, reason: "failed" });
+    expect(await t.opener.openFromDirectory("w-1")).toEqual({ ok: true });
+  });
+  it("a registration that stalls is waiting, and the id is released", async () => {
+    const t = setup({ registerMs: 5 });
+    t.register.mockImplementationOnce(() => new Promise(() => undefined));
+    expect(await t.opener.openFromDirectory("w-1")).toEqual({ ok: false, reason: "waiting" });
+    expect(await t.opener.openFromDirectory("w-1")).toEqual({ ok: true });
   });
   it("a registration that fails is reported", async () => {
     const t = setup();

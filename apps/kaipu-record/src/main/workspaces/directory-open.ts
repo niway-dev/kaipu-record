@@ -7,6 +7,7 @@ import type { WireDirectoryEntry } from "../cloud/workspace-directory-client";
 import type { DirectoryOutcome } from "./directory-sync";
 import { reachabilityOf, type ReachabilityEnv } from "./directory-reachability";
 import type { IdentityRead } from "./identity";
+import { boundedProbe, SYNCED_PROBE_TIMEOUT_MS } from "./sync-state";
 
 export interface DirectoryOpenerDeps extends ReachabilityEnv {
   account(): { userId: string; token: string } | null;
@@ -25,6 +26,13 @@ export interface DirectoryOpenerDeps extends ReachabilityEnv {
    * refuses a folder whose identity is not `workspaceId` or whose id is already registered.
    */
   register(folder: string, workspaceId: string): Promise<{ ok: true; id: string } | { ok: false }>;
+  /** How long `register` may take before the open answers "waiting". Defaults to the synced-folder bound. */
+  registerMs?: number;
+  /**
+   * Caches that the signed-in user's directory holds this workspace, so the update-only refresh
+   * after the switch adds this installation's seenOn line.
+   */
+  setPublished(workspaceId: string, userId: string): Promise<boolean>;
   /** The normal switch transaction (ADR 0032). */
   switchTo(workspaceId: string): Promise<{ ok: boolean }>;
   /** The native folder picker; null when cancelled. */
@@ -88,10 +96,10 @@ export class DirectoryOpener {
 
   constructor(private readonly deps: DirectoryOpenerDeps) {}
 
-  private gate(): { token: string } | "signed-out" | "flag-off" {
+  private gate(): { token: string; userId: string } | "signed-out" | "flag-off" {
     if (!this.deps.flagOn()) return "flag-off";
     const account = this.deps.account();
-    return account ? { token: account.token } : "signed-out";
+    return account ? { token: account.token, userId: account.userId } : "signed-out";
   }
 
   private async rowOf(entry: WireDirectoryEntry): Promise<OpenRow> {
@@ -214,10 +222,19 @@ export class DirectoryOpener {
     // The checks above awaited: look again, so a registration made meanwhile is never "added"
     // a second time (the registry would write a copy id into the folder).
     if (this.deps.isRegistered(workspaceId)) return this.switch(workspaceId);
-    const registered = await this.deps
-      .register(folder, workspaceId)
-      .catch(() => ({ ok: false as const }));
+    // Bounded like the identity read: a provider path that answered once can still stall. The
+    // guard in `openFromDirectory` releases either way. An abandoned registration that finishes
+    // later is safe: the registry only adopts a folder whose identity is this id, never twice.
+    const registered = await boundedProbe<{ ok: true; id: string } | { ok: false } | "timeout">(
+      this.deps.register(folder, workspaceId).catch(() => ({ ok: false as const })),
+      "timeout",
+      this.deps.registerMs ?? SYNCED_PROBE_TIMEOUT_MS,
+    );
+    if (registered === "timeout") return { ok: false, reason: "waiting" };
     if (!registered.ok || registered.id !== workspaceId) return { ok: false, reason: "failed" };
+    // The entry exists in this user's directory (it was just opened from it): mark the local row
+    // so the update-only refresh after the switch adds this installation's seenOn line.
+    await this.deps.setPublished(workspaceId, gate.userId).catch(() => false);
     return this.switch(workspaceId);
   }
 

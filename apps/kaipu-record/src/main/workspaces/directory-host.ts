@@ -135,6 +135,7 @@ export async function registerWorkspaceDirectory(deps: DirectoryHostDeps): Promi
     exists: isDirectory,
     isRegistered: (id) => deps.workspaces.get(id) !== undefined,
     readOnly: () => deps.workspaces.readOnly,
+    setPublished: (id, userId) => deps.workspaces.setPublished(id, true, userId),
     ...deps.opening,
   });
   ipcMain.handle(IPC_CHANNELS.directoryListForOpening, () => opener.listForOpening());
