@@ -331,6 +331,10 @@ export const libraryCatalog = catalog(
         "needsSetup",
         "needs a synced workspace whose provider stalls a listing; the seeded vault is not synced",
       ),
+      "library.sharedLibraryHelp:open": nc(
+        "needsSetup",
+        "needs a synced workspace with cloud folder features on; the seeded vault is not synced",
+      ),
       "library.helpLink:visible": nc(
         "needsSetup",
         "needs a synced workspace with cloud folder features on; the seeded vault is not synced",
