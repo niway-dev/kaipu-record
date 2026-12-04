@@ -192,7 +192,7 @@ export class DirectoryOpener {
       return { ok: false, reason: "failed" };
     }
     if (!found) return { ok: false, reason: "unknown" };
-    if (this.deps.isRegistered(workspaceId)) return this.switch(workspaceId);
+    if (this.deps.isRegistered(workspaceId)) return this.switchTo(workspaceId, gate.userId);
     const entry = wellFormed(found.raw);
     if (!entry) return { ok: false, reason: "not-openable" };
 
@@ -221,7 +221,7 @@ export class DirectoryOpener {
 
     // The checks above awaited: look again, so a registration made meanwhile is never "added"
     // a second time (the registry would write a copy id into the folder).
-    if (this.deps.isRegistered(workspaceId)) return this.switch(workspaceId);
+    if (this.deps.isRegistered(workspaceId)) return this.switchTo(workspaceId, gate.userId);
     // Bounded like the identity read: a provider path that answered once can still stall. The
     // guard in `openFromDirectory` releases either way. An abandoned registration that finishes
     // later is safe: the registry only adopts a folder whose identity is this id, never twice.
@@ -232,13 +232,16 @@ export class DirectoryOpener {
     );
     if (registered === "timeout") return { ok: false, reason: "waiting" };
     if (!registered.ok || registered.id !== workspaceId) return { ok: false, reason: "failed" };
-    // The entry exists in this user's directory (it was just opened from it): mark the local row
-    // so the update-only refresh after the switch adds this installation's seenOn line.
-    await this.deps.setPublished(workspaceId, gate.userId).catch(() => false);
-    return this.switch(workspaceId);
+    return this.switchTo(workspaceId, gate.userId);
   }
 
-  private async switch(workspaceId: string): Promise<DirectoryOpenResult> {
+  /**
+   * The entry is in this user's directory (it came from the list), so the local row is marked
+   * published first: the update-only refresh after the switch then adds this installation's
+   * seenOn line, also when an earlier attempt registered the folder and gave up waiting.
+   */
+  private async switchTo(workspaceId: string, userId: string): Promise<DirectoryOpenResult> {
+    await this.deps.setPublished(workspaceId, userId).catch(() => false);
     const result = await this.deps.switchTo(workspaceId).catch(() => ({ ok: false }));
     return result.ok ? { ok: true } : { ok: false, reason: "switch-refused" };
   }
