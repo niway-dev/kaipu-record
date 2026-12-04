@@ -124,6 +124,7 @@ export class DirectorySync {
    * still be the one that turned the switch.
    */
   publish(id: string): Promise<DirectoryOutcome> {
+    if (!this.deps.flagOn()) return Promise.resolve("flag-off");
     const initiator = this.initiator();
     return this.serial(async () => {
       const gate = this.gateFor(initiator);
@@ -143,6 +144,7 @@ export class DirectorySync {
 
   /** The switch turned off: delete the entry. Needs a sign-in; nothing is queued otherwise. */
   unpublish(id: string): Promise<DirectoryOutcome> {
+    if (!this.deps.flagOn()) return Promise.resolve("flag-off");
     const initiator = this.initiator();
     return this.serial(async () => {
       const gate = this.gateFor(initiator);

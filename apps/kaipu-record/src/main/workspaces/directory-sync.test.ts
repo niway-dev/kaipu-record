@@ -251,6 +251,23 @@ describe("nothing is sent when it must not be", () => {
     expect(t.calls).toEqual([]);
   });
 
+  it("a switch call made while the flag is off is dropped even when the flag turns on before it would run", async () => {
+    let release: () => void = () => undefined;
+    const first = new Promise<void>((resolve) => (release = resolve));
+    (t.api.put as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => first);
+    const one = t.sync.publish("w-1");
+    t.state.flag = false;
+    const two = t.sync.publish("w-2");
+    const three = t.sync.unpublish("w-1");
+    t.state.flag = true;
+    release();
+    await one;
+    await expect(two).resolves.toBe("flag-off");
+    await expect(three).resolves.toBe("flag-off");
+    expect(t.api.put).toHaveBeenCalledTimes(1);
+    expect(t.api.delete).not.toHaveBeenCalled();
+  });
+
   it("switch off (never published): a refresh or a rename sends nothing", async () => {
     await t.sync.refresh("w-1");
     await t.sync.refresh("w-2");
