@@ -141,6 +141,16 @@ describe("publish and unpublish (the switch)", () => {
     expect(t.rows.get("w-1")?.published).toBe(true);
   });
 
+  it("a 401 from the API reads as signed out, for publish and unpublish", async () => {
+    (t.api.put as ReturnType<typeof vi.fn>).mockRejectedValueOnce({ kind: "unauthorized" });
+    await expect(t.sync.publish("w-1")).resolves.toBe("signed-out");
+    expect(t.rows.get("w-1")?.published).toBeUndefined();
+    await t.sync.publish("w-1");
+    (t.api.delete as ReturnType<typeof vi.fn>).mockRejectedValueOnce({ kind: "unauthorized" });
+    await expect(t.sync.unpublish("w-1")).resolves.toBe("signed-out");
+    expect(t.rows.get("w-1")?.published).toBe(true);
+  });
+
   it("does not cache the flag when the PUT fails", async () => {
     (t.api.put as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("offline"));
     await expect(t.sync.publish("w-1")).resolves.toBe("failed");

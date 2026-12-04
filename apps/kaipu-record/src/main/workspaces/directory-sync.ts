@@ -1,5 +1,9 @@
 import type { WorkspaceConnection } from "@shared/types/workspaces";
-import type { WireDirectoryEntry, WireEntryBody } from "../cloud/workspace-directory-client";
+import type {
+  DirectoryError,
+  WireDirectoryEntry,
+  WireEntryBody,
+} from "../cloud/workspace-directory-client";
 import { buildEntryBody } from "./directory-entry";
 
 /**
@@ -15,6 +19,12 @@ import { buildEntryBody } from "./directory-entry";
  */
 
 export type DirectoryOutcome = "ok" | "signed-out" | "flag-off" | "unknown" | "failed";
+
+function failure(error: unknown): DirectoryOutcome {
+  return (error as Partial<DirectoryError> | null)?.kind === "unauthorized"
+    ? "signed-out"
+    : "failed";
+}
 
 export interface DirectoryApi {
   list(token: string): Promise<WireDirectoryEntry[]>;
@@ -124,7 +134,7 @@ export class DirectorySync {
         await this.deps.api.put(gate.token, id, this.body(row));
       } catch (error) {
         console.error("[directory] publish failed", error);
-        return "failed";
+        return failure(error);
       }
       await this.cache(id, true, gate.userId);
       return "ok";
@@ -141,7 +151,7 @@ export class DirectorySync {
         await this.deps.api.delete(gate.token, id);
       } catch (error) {
         console.error("[directory] unpublish failed", error);
-        return "failed";
+        return failure(error);
       }
       await this.cache(id, false, gate.userId);
       return "ok";
