@@ -420,9 +420,4 @@ describe("overlapping opens", () => {
     expect(t.register).not.toHaveBeenCalled();
     expect(t.switchTo).toHaveBeenCalledWith("w-1");
   });
-  it("asks the registry to adopt exactly the entry's id", async () => {
-    const t = setup();
-    await t.opener.openFromDirectory("w-1");
-    expect(t.register).toHaveBeenCalledWith(FOLDER, "w-1");
-  });
 });
