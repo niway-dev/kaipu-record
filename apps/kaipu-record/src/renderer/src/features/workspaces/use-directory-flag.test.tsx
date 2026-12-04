@@ -38,6 +38,22 @@ describe("useDirectoryFlag", () => {
     expect(setFlag).toHaveBeenLastCalledWith(false);
   });
 
+  it("a flag that was on and becomes unresolved (disabled in PostHog) tells main false once", () => {
+    const setFlag = vi.spyOn(window.electronAPI.workspaceDirectory, "setFlag");
+    setFlag.mockClear();
+    flag.on = true;
+    flag.resolved = true;
+    const { rerender } = renderHook(() => useDirectoryFlag());
+    expect(setFlag).toHaveBeenLastCalledWith(true);
+    flag.on = false;
+    flag.resolved = false;
+    rerender();
+    expect(setFlag).toHaveBeenCalledTimes(2);
+    expect(setFlag).toHaveBeenLastCalledWith(false);
+    rerender();
+    expect(setFlag).toHaveBeenCalledTimes(2);
+  });
+
   it("a window that mounts with the flag already on sends true once", () => {
     const setFlag = vi.spyOn(window.electronAPI.workspaceDirectory, "setFlag");
     setFlag.mockClear();
