@@ -71,20 +71,29 @@ export function WorkspaceDirectoryRow({
 export function InstallationLabelField(): React.JSX.Element {
   const t = useTranslations("workspaceDirectory");
   const [value, setValue] = React.useState("");
+  const saved = React.useRef<string | null>(null);
   React.useEffect(() => {
     let live = true;
     void window.electronAPI.workspaceDirectory
       .getInstallationLabel()
-      .then((label) => live && setValue(label))
+      .then((label) => {
+        if (!live) return;
+        saved.current = label;
+        setValue(label);
+      })
       .catch(() => undefined);
     return () => {
       live = false;
     };
   }, []);
   const save = (): void => {
+    if (saved.current === null || value === saved.current) return;
     void window.electronAPI.workspaceDirectory
       .setInstallationLabel(value)
-      .then(setValue)
+      .then((label) => {
+        saved.current = label;
+        setValue(label);
+      })
       .catch(() => undefined);
   };
   return (
