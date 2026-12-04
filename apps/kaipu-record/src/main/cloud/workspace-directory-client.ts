@@ -71,13 +71,11 @@ function check(res: Response, what: string, tolerate: readonly number[] = []): v
 
 const entryPath = (workspaceId: string): string => `/${encodeURIComponent(workspaceId)}`;
 
-function isEntry(value: unknown): value is WireDirectoryEntry {
-  if (!value || typeof value !== "object") return false;
-  const r = value as Record<string, unknown>;
+function hasWorkspaceId(value: unknown): value is WireDirectoryEntry {
   return (
-    typeof r["workspaceId"] === "string" &&
-    typeof r["name"] === "string" &&
-    Array.isArray(r["seenOn"])
+    !!value &&
+    typeof value === "object" &&
+    typeof (value as Record<string, unknown>)["workspaceId"] === "string"
   );
 }
 
@@ -92,9 +90,10 @@ export async function listDirectory(
   const json = (await res.json()) as { data?: { entries?: unknown } | null };
   const entries = json.data?.entries;
   if (!Array.isArray(entries)) throw new Error("directory list returned an invalid body");
-  return entries.filter(isEntry).map((entry) => ({
+  if (!entries.every(hasWorkspaceId)) throw new Error("directory list returned an invalid entry");
+  return entries.map((entry) => ({
     ...entry,
-    seenOn: entry.seenOn.filter(
+    seenOn: (Array.isArray(entry.seenOn) ? entry.seenOn : []).filter(
       (s) => s && typeof s.installationId === "string" && typeof s.label === "string",
     ),
   }));

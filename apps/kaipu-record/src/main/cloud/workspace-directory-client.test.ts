@@ -68,7 +68,7 @@ describe("workspace directory client", () => {
     await expect(patchDirectoryEntry(config, "tok", "w-1", body)).rejects.toThrow(/500/);
   });
 
-  it("lists entries and drops malformed rows", async () => {
+  it("lists entries and cleans their seen-on lines", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValueOnce(
@@ -90,13 +90,28 @@ describe("workspace directory client", () => {
               publishedAt: "2026-12-01T00:00:00Z",
               updatedAt: "2026-12-01T00:00:00Z",
             },
-            { nope: true },
+            { workspaceId: "w-2", seenOn: null },
           ],
         }),
       ),
     );
     const entries = await listDirectory(config, "tok");
-    expect(entries.map((e) => e.workspaceId)).toEqual(["w-1"]);
+    expect(entries.map((e) => e.workspaceId)).toEqual(["w-1", "w-2"]);
     expect(entries[0]!.seenOn[0]!.installationId).toBe("inst-1");
+    expect(entries[1]!.seenOn).toEqual([]);
+  });
+
+  it("rejects the whole list when a row has no workspace id, and accepts an empty one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          ok({ entries: [{ workspaceId: "w-1", seenOn: [] }, { nope: true }] }),
+        )
+        .mockResolvedValueOnce(ok({ entries: [] })),
+    );
+    await expect(listDirectory(config, "tok")).rejects.toThrow(/invalid/);
+    await expect(listDirectory(config, "tok")).resolves.toEqual([]);
   });
 });
