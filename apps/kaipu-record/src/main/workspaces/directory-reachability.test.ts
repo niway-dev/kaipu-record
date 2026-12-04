@@ -113,7 +113,7 @@ describe("reachabilityOf", () => {
     const exists = async (): Promise<boolean> => {
       throw new Error("must not read the disk");
     };
-    for (const folder of ["Computers/Laptop/x", "Shared drivesX/a", ""]) {
+    for (const folder of ["Computers/Laptop/x", "Shared drivesX/a", "Shared drives", ""]) {
       expect(await reachabilityOf(drive({ root: "", folder }), env({ exists }))).toEqual({
         verdict: "invalid",
       });

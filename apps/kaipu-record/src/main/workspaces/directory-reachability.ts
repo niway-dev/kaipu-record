@@ -20,8 +20,8 @@ export interface Reachability {
   platform?: "linux" | "windows" | "other";
 }
 
-/** The roots Google Drive for desktop mounts under an account folder. */
 const SHARED_DRIVES = "Shared drives";
+/** The roots Google Drive for desktop mounts under an account folder. */
 const GOOGLE_DRIVE_ROOTS: readonly string[] = ["My Drive", SHARED_DRIVES];
 /** Email-like: the provider names its folder after the signed-in account. */
 const ACCOUNT_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
@@ -75,7 +75,7 @@ export async function reachabilityOf(
   }
   const { account } = connection;
   let { root, folder } = connection;
-  if (root === "" && (folder === SHARED_DRIVES || folder.startsWith(`${SHARED_DRIVES}/`))) {
+  if (root === "" && folder.startsWith(`${SHARED_DRIVES}/`)) {
     root = SHARED_DRIVES;
     folder = folder.slice(SHARED_DRIVES.length + 1);
   }
