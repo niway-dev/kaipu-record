@@ -319,6 +319,15 @@ describe("Open one of your workspaces dialog", () => {
     await vi.waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before));
   });
 
+  it("refreshes the list on window focus with the dialog closed, so the entry point can appear", async () => {
+    renderPage({ rows: [] });
+    await vi.waitFor(() => expect(list).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: MENU })).toBeNull();
+    list.mockResolvedValue({ ok: true, rows: [row({})] });
+    fireEvent.focus(window);
+    expect(await screen.findByRole("button", { name: MENU })).toBeTruthy();
+  });
+
   it("says so when the list cannot load", async () => {
     renderPage({ rows: [row({})] });
     const dialog = await openDialog();
