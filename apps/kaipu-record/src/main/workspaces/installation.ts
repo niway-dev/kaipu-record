@@ -55,7 +55,12 @@ export async function systemInstallationSource(): Promise<InstallationSource> {
 }
 
 function cleanLabel(value: string): string {
-  return value.trim().slice(0, MAX_LABEL).trim();
+  let kept = "";
+  for (const char of value.trim()) {
+    if (kept.length + char.length > MAX_LABEL) break;
+    kept += char;
+  }
+  return kept.trim();
 }
 
 export class InstallationStore {
