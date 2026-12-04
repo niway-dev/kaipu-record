@@ -99,11 +99,18 @@ function DirectoryOpenRowView({
   const cloud = row.connection.kind === "cloud-folder" ? row.connection : null;
   const provider = cloud ? providerName(cloud.provider) : "";
   const account = cloud?.account ?? "";
+  const onMachines =
+    row.seenOn.length > 0 ? t("onMachines", { machines: row.seenOn.join(", ") }) : null;
+  // A cloud folder's meta line is its location; a choose-copy row has no other place to name
+  // the machines, so they join that line. Every other row names them only when it has no cloud folder.
   const connection = cloud
-    ? [provider, cloud.account, cloud.folder].join(" · ")
-    : row.seenOn.length > 0
-      ? t("onMachines", { machines: row.seenOn.join(", ") })
-      : null;
+    ? [
+        provider,
+        cloud.account,
+        cloud.folder,
+        ...(row.verdict === "choose-copy" && !row.alreadyHere && onMachines ? [onMachines] : []),
+      ].join(" · ")
+    : onMachines;
 
   let status: string;
   let actionLabel: string | null = null;
