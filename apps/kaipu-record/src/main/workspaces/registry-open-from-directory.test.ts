@@ -35,7 +35,7 @@ it("registers a folder under its identity id without touching the folder", async
   const mtime = (await stat(join(folder, IDENTITY_FILE))).mtimeMs;
   const entries = await readdir(root, { recursive: true });
 
-  const added = await registry.add(folder);
+  const added = await registry.add(folder, { adoptId: "0192f0c4-aaaa-7000-8000-000000000001" });
 
   expect(added.ok && added.entry.id).toBe("0192f0c4-aaaa-7000-8000-000000000001");
   expect(await readFile(join(folder, IDENTITY_FILE), "utf-8")).toBe(before);
