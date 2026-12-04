@@ -75,7 +75,6 @@ export async function reachabilityOf(
   }
   const { account } = connection;
   let { root, folder } = connection;
-  // A Shared drives folder is published with an empty root and its folder relative to the account.
   if (root === "" && (folder === SHARED_DRIVES || folder.startsWith(`${SHARED_DRIVES}/`))) {
     root = SHARED_DRIVES;
     folder = folder.slice(SHARED_DRIVES.length + 1);
