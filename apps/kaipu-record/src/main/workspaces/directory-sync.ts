@@ -196,11 +196,16 @@ export class DirectorySync {
   /** At every sign-in (and when the flag turns on while signed in). */
   async reconcile(): Promise<void> {
     await this.serial(async () => {
-      const gate = this.gate();
-      if (typeof gate === "string") return;
+      const start = this.gate();
+      if (typeof start === "string") return;
+      // Read again before every step: a sign-out, a flag-off or another account ends the run.
+      const live = () => {
+        const gate = this.gate();
+        return typeof gate !== "string" && gate.userId === start.userId ? gate : null;
+      };
       let remote: WireDirectoryEntry[] | null = null;
       try {
-        remote = await this.deps.api.list(gate.token);
+        remote = await this.deps.api.list(start.token);
       } catch (error) {
         console.error("[directory] list failed", error);
       }
@@ -209,6 +214,8 @@ export class DirectorySync {
       if (remote && !this.deps.workspaces.readOnly) {
         const listed = new Set(remote.map((entry) => entry.workspaceId));
         for (const row of this.deps.workspaces.entries()) {
+          const gate = live();
+          if (!gate) return;
           if (listed.has(row.id)) await this.cache(row.id, true, gate.userId);
           else if (row.published && row.publishedBy === gate.userId) {
             await this.cache(row.id, false, gate.userId);
@@ -216,6 +223,8 @@ export class DirectorySync {
         }
       }
       for (const row of this.deps.workspaces.entries()) {
+        const gate = live();
+        if (!gate) return;
         await this.patch(gate, row.id);
       }
       if (!remote) return;
@@ -224,6 +233,8 @@ export class DirectorySync {
       for (const entry of remote) {
         if (this.deps.workspaces.get(entry.workspaceId)) continue;
         if (entry.seenOn.some((s) => s.installationId === this.deps.installation.id)) {
+          const gate = live();
+          if (!gate) return;
           await this.dropSeenOn(gate.token, entry.workspaceId);
         }
       }
