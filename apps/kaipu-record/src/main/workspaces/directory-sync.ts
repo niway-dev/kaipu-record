@@ -138,6 +138,7 @@ export class DirectorySync {
         return failure(error);
       }
       await this.cache(id, true, gate.userId);
+      if (!this.deps.workspaces.get(id)) await this.dropSeenOn(gate.token, id);
       return "ok";
     });
   }
