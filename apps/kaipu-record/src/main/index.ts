@@ -1220,7 +1220,8 @@ app.whenReady().then(async () => {
     },
     broadcastLibraryChanged,
   });
-  // The directory must never block startup: if it cannot start, the feature is off this session.
+  // A bounded wait, before the window: its IPC handlers must exist when the renderer asks. A
+  // failure leaves the directory off this session.
   try {
     await startWorkspaceDirectory({ auth, serverUrl: authServerUrl.replace(/\/$/, "") });
   } catch (error) {
