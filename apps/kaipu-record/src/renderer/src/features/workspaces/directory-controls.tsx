@@ -71,7 +71,13 @@ export function WorkspaceDirectoryRow({
 export function InstallationLabelField(): React.JSX.Element {
   const t = useTranslations("workspaceDirectory");
   const [value, setValue] = React.useState("");
+  const [loaded, setLoaded] = React.useState(false);
+  const draft = React.useRef("");
   const saved = React.useRef<string | null>(null);
+  const show = (next: string): void => {
+    draft.current = next;
+    setValue(next);
+  };
   React.useEffect(() => {
     let live = true;
     void window.electronAPI.workspaceDirectory
@@ -79,7 +85,8 @@ export function InstallationLabelField(): React.JSX.Element {
       .then((label) => {
         if (!live) return;
         saved.current = label;
-        setValue(label);
+        show(label);
+        setLoaded(true);
       })
       .catch(() => undefined);
     return () => {
@@ -88,13 +95,17 @@ export function InstallationLabelField(): React.JSX.Element {
   }, []);
   const save = (): void => {
     if (saved.current === null || value === saved.current) return;
+    const sent = value;
+    // An answer changes the field only when nothing was typed since the request left.
     void window.electronAPI.workspaceDirectory
-      .setInstallationLabel(value)
+      .setInstallationLabel(sent)
       .then((label) => {
         saved.current = label;
-        setValue(label);
+        if (draft.current === sent) show(label);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (draft.current === sent && saved.current !== null) show(saved.current);
+      });
   };
   return (
     <Row
@@ -103,7 +114,8 @@ export function InstallationLabelField(): React.JSX.Element {
         <Input
           aria-label={t("machineNameLabel")}
           value={value}
-          onChange={(event) => setValue(event.target.value)}
+          disabled={!loaded}
+          onChange={(event) => show(event.target.value)}
           onBlur={save}
           onKeyDown={(event) => {
             if (event.key === "Enter") event.currentTarget.blur();
