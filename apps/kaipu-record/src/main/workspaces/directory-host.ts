@@ -147,7 +147,7 @@ export async function registerWorkspaceDirectory(deps: DirectoryHostDeps): Promi
     if (typeof id !== "string") return { ok: false, reason: "unknown" };
     const result = await opener.openFromDirectory(id);
     // A refused open may still have registered the folder (a slow drive, a refused switch).
-    await broadcastQuietly(deps.broadcastState, "after an open");
+    void broadcastQuietly(deps.broadcastState, "after an open");
     return result;
   });
   ipcMain.handle(IPC_CHANNELS.directoryRemoveFromAccount, async (_event, id: unknown) => {
