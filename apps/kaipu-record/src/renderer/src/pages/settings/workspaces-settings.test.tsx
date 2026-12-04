@@ -369,6 +369,16 @@ describe("Settings → Workspaces → Show on my other machines", () => {
   const SWITCH = "Show on my other machines";
   let publish: ReturnType<typeof vi.fn<(id: string) => Promise<DirectoryChangeResult>>>;
   let unpublish: ReturnType<typeof vi.fn<(id: string) => Promise<DirectoryChangeResult>>>;
+  let authAsked: ReturnType<typeof vi.fn<() => void>>;
+
+  /** The list is loaded and the auth answer has been applied, so an absence is a real one. */
+  async function listAndAuthSettled(): Promise<void> {
+    await screen.findByText("Alpha");
+    await vi.waitFor(() => expect(authAsked).toHaveBeenCalled());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
 
   function renderDirectory(opts: {
     signedIn: boolean;
@@ -382,24 +392,26 @@ describe("Settings → Workspaces → Show on my other machines", () => {
   }): void {
     publish = vi.fn(async () => opts.result ?? { ok: true });
     unpublish = vi.fn(async () => opts.result ?? { ok: true });
+    authAsked = vi.fn<() => void>();
     const first = {
       ...view("ws-a", "Alpha"),
       ...(opts.published ? { published: true as const, publishedBy: opts.publishedBy ?? "u" } : {}),
     };
     window.electronAPI = {
       ...realApi,
-      getAuthStatus: async () =>
-        opts.authNeverResolves
-          ? new Promise<never>(() => undefined)
-          : opts.signedIn
-            ? {
-                kind: "signed-in",
-                userId: opts.userId ?? "u",
-                email: "a@b.c",
-                name: "A",
-                entitlements: FREE_ENTITLEMENTS,
-              }
-            : { kind: "signed-out" },
+      getAuthStatus: async () => {
+        authAsked();
+        if (opts.authNeverResolves) return new Promise<never>(() => undefined);
+        return opts.signedIn
+          ? {
+              kind: "signed-in",
+              userId: opts.userId ?? "u",
+              email: "a@b.c",
+              name: "A",
+              entitlements: FREE_ENTITLEMENTS,
+            }
+          : { kind: "signed-out" };
+      },
       workspaceDirectory: { ...realApi.workspaceDirectory, publish, unpublish },
       workspaces: {
         ...realApi.workspaces,
@@ -442,7 +454,7 @@ describe("Settings → Workspaces → Show on my other machines", () => {
 
   it("hides the whole section when signed out and nothing is published", async () => {
     renderDirectory({ signedIn: false });
-    await screen.findByText("Alpha");
+    await listAndAuthSettled();
     expect(screen.queryByText("Your other machines")).toBeNull();
   });
 
@@ -455,14 +467,14 @@ describe("Settings → Workspaces → Show on my other machines", () => {
   it("is hidden entirely with the flag off", async () => {
     directoryFlagRef.on = false;
     renderDirectory({ signedIn: true, published: true });
-    await screen.findByText("Alpha");
+    await listAndAuthSettled();
     expect(screen.queryByText(SWITCH)).toBeNull();
     expect(screen.queryByLabelText("This machine's name on your other machines")).toBeNull();
   });
 
   it("is hidden when signed out and the workspace is not published", async () => {
     renderDirectory({ signedIn: false });
-    await screen.findByText("Alpha");
+    await listAndAuthSettled();
     expect(screen.queryByText(SWITCH)).toBeNull();
   });
 
