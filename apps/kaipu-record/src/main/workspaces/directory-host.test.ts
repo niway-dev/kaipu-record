@@ -462,4 +462,26 @@ describe("opening handlers", () => {
     });
     expect(t.broadcast).toHaveBeenCalledTimes(1);
   });
+
+  it("a broadcast that rejects does not change the open or remove result", async () => {
+    listing();
+    const t = await setup({
+      opening: {
+        pickFolder: async () => "/x/copy",
+        readIdentity: async () => ({
+          kind: "ok",
+          identity: { version: 1, id: "w-3", name: "Remote", color: "rose", createdAt: 1 },
+        }),
+        register: async () => ({ ok: true, id: "w-3" }),
+      },
+    });
+    await t.call("workspace-directory:set-flag", true);
+    await t.host.sync.reconcile();
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    t.broadcast.mockRejectedValue(new Error("list failed"));
+
+    expect(await t.call("workspace-directory:open", "w-3")).toEqual({ ok: true });
+    expect(await t.call("workspace-directory:remove-from-account", "w-3")).toEqual({ ok: true });
+    error.mockRestore();
+  });
 });

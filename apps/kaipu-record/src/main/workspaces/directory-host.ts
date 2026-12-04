@@ -61,6 +61,14 @@ function toResult(outcome: DirectoryOutcome): DirectoryChangeResult {
  * gone, a cache rebuilt from the account's list). Settings learns of registry changes through
  * `broadcastState`, so any real change to the flag is broadcast.
  */
+async function broadcastQuietly(broadcastState: () => Promise<void>, what: string): Promise<void> {
+  try {
+    await broadcastState();
+  } catch (error) {
+    console.error(`[directory] broadcasting ${what} failed`, error);
+  }
+}
+
 function broadcasting(
   inner: DirectoryWorkspaces,
   broadcastState: () => Promise<void>,
@@ -79,11 +87,7 @@ function broadcasting(
       const result = await inner.setPublished(id, published, userId);
       const after = inner.get(id);
       if (after && ((after.published === true) !== wasPublished || after.publishedBy !== wasBy)) {
-        try {
-          await broadcastState();
-        } catch (error) {
-          console.error("[directory] broadcasting the published flag failed", error);
-        }
+        await broadcastQuietly(broadcastState, "the published flag");
       }
       return result;
     },
@@ -143,14 +147,14 @@ export async function registerWorkspaceDirectory(deps: DirectoryHostDeps): Promi
     if (typeof id !== "string") return { ok: false, reason: "unknown" };
     const result = await opener.openFromDirectory(id);
     // A refused open may still have registered the folder (a slow drive, a refused switch).
-    await deps.broadcastState();
+    await broadcastQuietly(deps.broadcastState, "after an open");
     return result;
   });
   ipcMain.handle(IPC_CHANNELS.directoryRemoveFromAccount, async (_event, id: unknown) => {
     if (typeof id !== "string") return { ok: false, reason: "failed" };
     const result = await opener.removeFromAccount(id);
     // The queue may have cleared this machine's cached `published` flag.
-    if (result.ok) await deps.broadcastState();
+    if (result.ok) await broadcastQuietly(deps.broadcastState, "after a removal");
     return result;
   });
   ipcMain.handle(IPC_CHANNELS.directoryGetLabel, () => installation.label());
