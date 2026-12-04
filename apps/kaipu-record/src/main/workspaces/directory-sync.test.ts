@@ -308,6 +308,43 @@ describe("reconcile at sign-in", () => {
     expect(gone.rows.get("w-2")?.published).toBeUndefined();
   });
 
+  it("stops sending when the account signs out or the flag turns off during the run", async () => {
+    await t.sync.publish("w-1");
+    await t.sync.publish("w-2");
+    t.calls.length = 0;
+    vi.mocked(t.api.patch).mockImplementationOnce(async (_t, id) => {
+      t.calls.push({ op: "patch", id });
+      t.state.signedIn = false;
+      return "ok";
+    });
+    await t.sync.reconcile();
+    expect(t.calls.filter((c) => c.op === "patch")).toHaveLength(1);
+
+    t.state.signedIn = true;
+    t.calls.length = 0;
+    vi.mocked(t.api.patch).mockImplementationOnce(async (_t, id) => {
+      t.calls.push({ op: "patch", id });
+      t.state.flag = false;
+      return "ok";
+    });
+    await t.sync.reconcile();
+    expect(t.calls.filter((c) => c.op === "patch")).toHaveLength(1);
+  });
+
+  it("stops when another account signs in during the run, and writes nothing for it", async () => {
+    await t.sync.publish("w-1");
+    await t.sync.publish("w-2");
+    t.calls.length = 0;
+    vi.mocked(t.api.patch).mockImplementationOnce(async (_t, id) => {
+      t.calls.push({ op: "patch", id });
+      t.state.userId = "u2";
+      return "ok";
+    });
+    await t.sync.reconcile();
+    expect(t.calls.filter((c) => c.op === "patch")).toHaveLength(1);
+    expect(t.rows.get("w-2")?.publishedBy).toBe("u1");
+  });
+
   it("removes this installation's seen-on line from entries no longer registered here", async () => {
     const entry = (workspaceId: string, installationIds: string[]): WireDirectoryEntry => ({
       workspaceId,
