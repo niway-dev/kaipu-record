@@ -7,7 +7,6 @@ export const DIRECTORY_NAME_MAX = 100;
 export const DIRECTORY_LABEL_MAX = 60;
 export const DIRECTORY_PATH_MAX = 300;
 
-/** The providers of the desktop connection model (SyncProvider, NIW2-912). */
 export const DIRECTORY_PROVIDERS = [
   "google-drive",
   "onedrive",
@@ -72,8 +71,7 @@ export type DirectoryConnection = z.infer<typeof directoryConnectionSchema>;
 
 export const installationIdSchema = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
 
-// The server stamps lastSeenAt, not the client: a clock on another machine
-// must not reorder the list.
+// Why the client sends no lastSeenAt: apps/documentation/src/content/docs/backend/workspace-directory-api.md
 export const seenOnInputSchema = z
   .object({ installationId: installationIdSchema, label: text(DIRECTORY_LABEL_MAX) })
   .strict();

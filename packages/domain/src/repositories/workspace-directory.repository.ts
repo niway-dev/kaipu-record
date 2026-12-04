@@ -4,11 +4,7 @@ import type {
   RefreshEntryInput,
 } from "../schemas/workspace-directory";
 
-/**
- * The signed-in user's workspace directory. Every method takes the user id first and touches
- * only that user's rows. A workspace id alone never grants access, because the same id can
- * exist under two accounts (ADR 0072).
- */
+/** Why every method takes the user id first: ADR 0072 and backend/workspace-directory-api. */
 export interface IWorkspaceDirectoryRepository {
   list(userId: string): Promise<DirectoryEntry[]>;
   upsert(
