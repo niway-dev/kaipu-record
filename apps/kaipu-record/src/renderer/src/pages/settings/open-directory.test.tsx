@@ -194,6 +194,18 @@ describe("Open one of your workspaces dialog", () => {
         }),
         row({ workspaceId: "7", name: "Seven", verdict: "invalid" }),
         row({ workspaceId: "8", name: "Eight", alreadyHere: true }),
+        row({
+          workspaceId: "9",
+          name: "Nine",
+          verdict: "choose-copy",
+          seenOn: ["C", "D"],
+          connection: {
+            kind: "cloud-folder",
+            provider: "onedrive",
+            account: "you@company.com",
+            folder: "f9",
+          },
+        }),
       ],
     });
     const dialog = await openDialog();
@@ -207,12 +219,17 @@ describe("Open one of your workspaces dialog", () => {
     ).toBeTruthy();
     expect(d.getByText("Waiting for Google Drive to sync this folder")).toBeTruthy();
     expect(d.getByText("Not available on Linux yet")).toBeTruthy();
-    expect(d.getByText("Pick where this workspace's folder is on this machine")).toBeTruthy();
     expect(d.getByText("Not seen on any machine yet")).toBeTruthy();
-    expect(d.getAllByRole("button", { name: /^Choose a copy of / })).toHaveLength(2);
+    // A local choose-copy row names its machines in the meta line, once.
+    expect(d.getAllByText("On A, B")).toHaveLength(1);
+    // A cloud choose-copy row keeps them too, on its location line, once.
+    expect(d.getByText("OneDrive · you@company.com · f9 · On C, D")).toBeTruthy();
+    expect(d.getAllByText(/C, D/)).toHaveLength(1);
+    expect(d.getAllByText("Pick where this workspace's folder is on this machine")).toHaveLength(2);
+    expect(d.getAllByRole("button", { name: /^Choose a copy of / })).toHaveLength(3);
     expect(d.getByText("This entry cannot be opened")).toBeTruthy();
     expect(d.getByText("Already on this machine")).toBeTruthy();
-    expect(d.getAllByRole("button", { name: /^Remove .* from my account$/ })).toHaveLength(8);
+    expect(d.getAllByRole("button", { name: /^Remove .* from my account$/ })).toHaveLength(9);
   });
 
   it("opens and closes the dialog on success", async () => {
