@@ -13,7 +13,7 @@ import styles from "./open-directory-dialog.module.css";
 
 /**
  * The directory's rows for "Open one of my workspaces…". Lists once on mount and again on demand
- * (`refresh`), which the dialog also calls whenever the window regains focus. It is keyed by the
+ * (`refresh`), which the hook also calls whenever the window regains focus. It is keyed by the
  * signed-in user id (null: nothing to list): credentials can move from one account to another
  * with no signed-out step, and the previous account's rows must not show under the new one.
  */
@@ -49,6 +49,11 @@ export function useOpenList(userId: string | null): {
     setList(null);
     if (userId !== null) void refresh();
   }, [userId, refresh]);
+  React.useEffect(() => {
+    const onFocus = (): void => void refresh();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [refresh]);
   return { list, refresh };
 }
 
@@ -265,11 +270,6 @@ export function OpenDirectoryDialog({
 }): React.JSX.Element {
   const t = useTranslations("workspaceDirectory");
   const tc = useTranslations("common");
-  React.useEffect(() => {
-    const onFocus = (): void => void refresh();
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [refresh]);
   const rows = list?.ok ? list.rows : [];
   return (
     <ModalOverlay onCancel={onClose} labelledBy="open-directory-title" size="wide">
