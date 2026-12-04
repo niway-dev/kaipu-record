@@ -36,7 +36,12 @@ afterEach(async () => {
 });
 
 async function setup(
-  opts: { signedIn?: boolean; connection?: WorkspaceConnection; readOnly?: boolean } = {},
+  opts: {
+    signedIn?: boolean;
+    connection?: WorkspaceConnection;
+    readOnly?: boolean;
+    opening?: Partial<Parameters<typeof registerWorkspaceDirectory>[0]["opening"]>;
+  } = {},
 ) {
   const account = { current: opts.signedIn === false ? null : { userId: "u1", token: "tok" } };
   const listeners: ((userId: string | null) => void)[] = [];
@@ -75,6 +80,13 @@ async function setup(
       },
     },
     broadcastState: broadcast,
+    opening: {
+      readIdentity: async () => ({ kind: "absent" }),
+      register: async () => ({ ok: false }),
+      switchTo: async () => ({ ok: true }),
+      pickFolder: async () => null,
+      ...opts.opening,
+    },
   });
   const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!({}, ...args);
   return { host, account, listeners, rows, broadcast, call };
@@ -298,5 +310,199 @@ describe("workspace directory host", () => {
     expect(await t.call("workspace-directory:get-label")).toBe("Linux PC");
     expect(await t.call("workspace-directory:set-label", "Studio Mac")).toBe("Studio Mac");
     expect(await t.call("workspace-directory:set-label", "")).toBe("Linux PC");
+  });
+});
+
+describe("opening handlers", () => {
+  const remoteEntry = {
+    workspaceId: "w-3",
+    name: "Remote",
+    color: "rose",
+    initials: "RM",
+    connection: { kind: "local" },
+    seenOn: [],
+    publishedAt: "",
+    updatedAt: "",
+  };
+  const listing = () =>
+    fetchMock.mockImplementation(
+      async (_url: unknown, init: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            data: init.method === "GET" ? { entries: [remoteEntry] } : {},
+            error: null,
+          }),
+        ),
+    );
+
+  it("answers flag-off and signed-out without asking the network", async () => {
+    const off = await setup();
+    expect(await off.call("workspace-directory:list-for-opening")).toEqual({
+      ok: false,
+      reason: "flag-off",
+    });
+    expect(await off.call("workspace-directory:open", "w-3")).toEqual({
+      ok: false,
+      reason: "flag-off",
+    });
+    expect(await off.call("workspace-directory:remove-from-account", "w-3")).toEqual({
+      ok: false,
+      reason: "flag-off",
+    });
+    const out = await setup({ signedIn: false });
+    await out.call("workspace-directory:set-flag", true);
+    expect(await out.call("workspace-directory:list-for-opening")).toEqual({
+      ok: false,
+      reason: "signed-out",
+    });
+    expect(await out.call("workspace-directory:open", "w-3")).toEqual({
+      ok: false,
+      reason: "signed-out",
+    });
+    expect(await out.call("workspace-directory:remove-from-account", "w-3")).toEqual({
+      ok: false,
+      reason: "signed-out",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a non-string id without reaching the opener", async () => {
+    const t = await setup();
+    await t.call("workspace-directory:set-flag", true);
+    await t.host.sync.reconcile();
+    fetchMock.mockClear();
+    expect(await t.call("workspace-directory:open", 7)).toEqual({ ok: false, reason: "unknown" });
+    expect(await t.call("workspace-directory:remove-from-account", {})).toEqual({
+      ok: false,
+      reason: "failed",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(t.broadcast).not.toHaveBeenCalled();
+  });
+
+  it("flag on: lists, and removal goes through the queue and broadcasts", async () => {
+    listing();
+    const t = await setup();
+    await t.call("workspace-directory:set-flag", true);
+    await t.host.sync.reconcile();
+    const listed = (await t.call("workspace-directory:list-for-opening")) as {
+      ok: boolean;
+      rows: { workspaceId: string }[];
+    };
+    expect(listed.ok && listed.rows.map((r) => r.workspaceId)).toEqual(["w-3"]);
+    fetchMock.mockClear();
+    t.broadcast.mockClear();
+    expect(await t.call("workspace-directory:remove-from-account", "w-3")).toEqual({ ok: true });
+    expect(sent()).toEqual(["DELETE http://srv/api/v1/workspace-directory/w-3"]);
+    expect(t.broadcast).toHaveBeenCalledTimes(1);
+  });
+
+  it("open from the directory caches the entry as published, then one PATCH carries this installation's seenOn, no PUT", async () => {
+    listing();
+    const holder: { rows?: Map<string, Row>; refresh?: (id: string) => Promise<void> } = {};
+    const t = await setup({
+      opening: {
+        pickFolder: async () => "/x/copy",
+        readIdentity: async () => ({
+          kind: "ok",
+          identity: { version: 1, id: "w-3", name: "Remote", color: "rose", createdAt: 1 },
+        }),
+        register: async () => {
+          holder.rows!.set("w-3", { id: "w-3", name: "Remote", color: "rose" });
+          return { ok: true, id: "w-3" };
+        },
+        // The real switch transaction ends in `refreshDirectory(active)`.
+        switchTo: async (id) => {
+          await holder.refresh!(id);
+          return { ok: true };
+        },
+      },
+    });
+    holder.rows = t.rows;
+    holder.refresh = (id) => t.host.sync.refresh(id);
+    await t.call("workspace-directory:set-flag", true);
+    await t.host.sync.reconcile();
+    fetchMock.mockClear();
+
+    expect(await t.call("workspace-directory:open", "w-3")).toEqual({ ok: true });
+
+    expect(t.rows.get("w-3")).toMatchObject({ published: true, publishedBy: "u1" });
+    expect(sent().filter((c) => !c.startsWith("GET"))).toEqual([
+      "PATCH http://srv/api/v1/workspace-directory/w-3",
+    ]);
+    const patch = fetchMock.mock.calls.find(
+      ([, init]) => (init as RequestInit).method === "PATCH",
+    )!;
+    expect(JSON.parse((patch[1] as RequestInit).body as string).seenOn).toEqual({
+      installationId: expect.stringMatching(/^[A-Za-z0-9_-]{8,64}$/),
+      label: "Linux PC",
+    });
+  });
+
+  it("a refused open still broadcasts: the folder may be registered already", async () => {
+    listing();
+    const t = await setup({
+      opening: {
+        pickFolder: async () => "/x/copy",
+        readIdentity: async () => ({
+          kind: "ok",
+          identity: { version: 1, id: "w-3", name: "Remote", color: "rose", createdAt: 1 },
+        }),
+        register: async () => ({ ok: true, id: "w-3" }),
+        switchTo: async () => ({ ok: false }),
+      },
+    });
+    await t.call("workspace-directory:set-flag", true);
+    await t.host.sync.reconcile();
+    t.broadcast.mockClear();
+
+    expect(await t.call("workspace-directory:open", "w-3")).toEqual({
+      ok: false,
+      reason: "switch-refused",
+    });
+    expect(t.broadcast).toHaveBeenCalledTimes(1);
+  });
+
+  it("an open answers while the state broadcast is still pending", async () => {
+    listing();
+    const t = await setup({
+      opening: {
+        pickFolder: async () => "/x/copy",
+        readIdentity: async () => ({
+          kind: "ok",
+          identity: { version: 1, id: "w-3", name: "Remote", color: "rose", createdAt: 1 },
+        }),
+        register: async () => ({ ok: true, id: "w-3" }),
+      },
+    });
+    await t.call("workspace-directory:set-flag", true);
+    await t.host.sync.reconcile();
+    t.broadcast.mockClear();
+    t.broadcast.mockImplementation(() => new Promise<undefined>(() => {}));
+
+    expect(await t.call("workspace-directory:open", "w-3")).toEqual({ ok: true });
+    expect(t.broadcast).toHaveBeenCalledTimes(1);
+  });
+
+  it("a broadcast that rejects does not change the open or remove result", async () => {
+    listing();
+    const t = await setup({
+      opening: {
+        pickFolder: async () => "/x/copy",
+        readIdentity: async () => ({
+          kind: "ok",
+          identity: { version: 1, id: "w-3", name: "Remote", color: "rose", createdAt: 1 },
+        }),
+        register: async () => ({ ok: true, id: "w-3" }),
+      },
+    });
+    await t.call("workspace-directory:set-flag", true);
+    await t.host.sync.reconcile();
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    t.broadcast.mockRejectedValue(new Error("list failed"));
+
+    expect(await t.call("workspace-directory:open", "w-3")).toEqual({ ok: true });
+    expect(await t.call("workspace-directory:remove-from-account", "w-3")).toEqual({ ok: true });
+    error.mockRestore();
   });
 });

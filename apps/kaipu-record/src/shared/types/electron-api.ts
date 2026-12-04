@@ -65,6 +65,8 @@ import type {
   MoveProgress,
   WorkspaceAddResult,
   DirectoryChangeResult,
+  DirectoryOpenList,
+  DirectoryOpenResult,
   WorkspaceCreateResult,
   WorkspaceEditRequest,
   WorkspaceEditResult,
@@ -257,6 +259,17 @@ export interface WorkspaceDirectoryBridge {
   getInstallationLabel(): Promise<string>;
   /** Rename it; empty goes back to the default. Returns the label now in use. */
   setInstallationLabel(label: string): Promise<string>;
+  /** "Open one of my workspaces…": one row per entry with what this machine needs. Nothing while the flag is off or signed out. */
+  listForOpening(): Promise<DirectoryOpenList>;
+  /**
+   * Open the entry's workspace: the folder's identity.json must carry its id, else a refusal.
+   * "Choose a copy…" rows open the native folder picker in main; no path crosses this bridge.
+   */
+  openFromDirectory(id: string): Promise<DirectoryOpenResult>;
+  /** Delete the entry from the account, for any row. */
+  removeFromAccount(
+    id: string,
+  ): Promise<{ ok: true } | { ok: false; reason: "signed-out" | "flag-off" | "failed" }>;
 }
 
 /**

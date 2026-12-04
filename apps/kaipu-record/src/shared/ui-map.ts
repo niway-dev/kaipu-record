@@ -803,6 +803,29 @@ export const UI_MAP = {
       },
       // This machine's name on the account's list; shown signed in only.
       directoryName: { states: ["default"], gatedBy: [{ flag: "workspace-directory" }] },
+      // The "Open one of my workspaces…" button beside New workspace: shown only signed in with
+      // at least one directory entry that is not on this machine.
+      openFromDirectory: { states: ["default"], gatedBy: [{ flag: "workspace-directory" }] },
+    },
+  },
+  // The dialog behind that button (ADR 0072). One row per directory entry; its look follows the
+  // entry's verdict, and `alreadyHere` replaces the action whatever the verdict.
+  openDirectory: {
+    kind: "overlay",
+    areas: {
+      dialog: { states: ["list", "empty", "failed"], gatedBy: [{ flag: "workspace-directory" }] },
+      row: {
+        states: [
+          "open",
+          "installDrive",
+          "waitingSync",
+          "unsupportedPlatform",
+          "chooseCopy",
+          "invalid",
+          "alreadyHere",
+        ],
+        gatedBy: [{ flag: "workspace-directory" }],
+      },
     },
   },
   settingsApp: {

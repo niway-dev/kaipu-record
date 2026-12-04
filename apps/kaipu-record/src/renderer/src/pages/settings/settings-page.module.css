@@ -104,6 +104,7 @@
 .workspacesActions {
   display: flex;
   justify-content: flex-start;
+  gap: var(--space-sm);
   margin-top: var(--space-sm);
 }
 
