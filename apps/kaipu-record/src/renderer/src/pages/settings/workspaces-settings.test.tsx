@@ -561,6 +561,24 @@ describe("Settings → Workspaces → Show on my other machines", () => {
     await vi.waitFor(() => expect(field).toHaveValue("Linux PC"));
   });
 
+  it("sends the saved name again when it is typed back while a save is pending", async () => {
+    renderDirectory({ signedIn: true });
+    const resolvers: ((label: string) => void)[] = [];
+    const setLabel = vi.fn(
+      (label: string) => new Promise<string>((resolve) => resolvers.push(() => resolve(label))),
+    );
+    window.electronAPI.workspaceDirectory.setInstallationLabel = setLabel;
+    const field = await screen.findByLabelText("This machine's name on your other machines");
+    await vi.waitFor(() => expect(field).toHaveValue("Linux PC"));
+    fireEvent.change(field, { target: { value: "Desk" } });
+    fireEvent.blur(field);
+    fireEvent.change(field, { target: { value: "Linux PC" } });
+    fireEvent.blur(field);
+    expect(setLabel.mock.calls.map(([label]) => label)).toEqual(["Desk", "Linux PC"]);
+    for (const resolve of resolvers) resolve("");
+    await vi.waitFor(() => expect(field).toHaveValue("Linux PC"));
+  });
+
   it("keeps the machine name disabled when it could not be loaded", async () => {
     window.electronAPI.workspaceDirectory.getInstallationLabel = () =>
       Promise.reject(new Error("x"));
