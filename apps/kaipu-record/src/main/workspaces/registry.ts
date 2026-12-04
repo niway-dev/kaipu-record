@@ -893,7 +893,16 @@ export class WorkspaceRegistry {
         return { ok: true, entry, created: true };
       }
       const entry = entryFromIdentity(identity.identity, path, now);
-      await this.update((key) => void key.entries.push(entry));
+      let raced = false;
+      await this.update((key) => {
+        // Another add of this id may have pushed while this one waited for the lock.
+        if (options.adoptId !== undefined && this.get(options.adoptId)) {
+          raced = true;
+          return;
+        }
+        key.entries.push(entry);
+      });
+      if (raced) return { ok: false, reason: "unreadable" };
       return { ok: true, entry, created: true };
     }
 

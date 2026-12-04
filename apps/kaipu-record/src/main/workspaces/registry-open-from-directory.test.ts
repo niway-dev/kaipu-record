@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IDENTITY_FILE, readIdentity, writeIdentity } from "./identity";
+import { withLock } from "../library/atomic-write";
 import { WorkspaceRegistry } from "./registry";
 
 /** Opening from the account directory registers a folder with the id already in it, and writes nothing. */
@@ -75,6 +76,35 @@ it("adoptId never mints a copy id for an id that is already registered", async (
 
   expect(again.ok).toBe(false);
   expect(await readFile(join(second, IDENTITY_FILE), "utf-8")).toBe(before);
+});
+
+it("two concurrent adoptId adds for one id leave one registry entry", async () => {
+  const registry = await WorkspaceRegistry.open({
+    preferencesFile: join(root, "userData", "preferences.json"),
+    defaultDirectory: join(root, "Default"),
+    newId: () => "minted-should-not-be-used",
+  });
+  const folder = join(root, "Folder");
+  await mkdir(folder);
+  await writeIdentity(folder, identityOf(ID));
+
+  // Hold the registry's update lock so both adds pass their pre-checks before either pushes.
+  let release!: () => void;
+  const held = withLock(
+    "workspaces:registry:update",
+    () => new Promise<void>((resolve) => (release = resolve)),
+  );
+  const pending = Promise.all([
+    registry.add(folder, { adoptId: ID }),
+    registry.add(folder, { adoptId: ID }),
+  ]);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  release();
+  await held;
+  const results = await pending;
+
+  expect(results.filter((r) => r.ok)).toHaveLength(1);
+  expect(registry.entries().filter((e) => e.id === ID)).toHaveLength(1);
 });
 
 it("adoptId refuses a folder with another id or no identity, writing nothing", async () => {
