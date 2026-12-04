@@ -940,7 +940,6 @@ export class WorkspaceRegistry {
         key.entries.push(entry);
       });
       if (raced) {
-        // An adoption is refused; an ordinary add starts over and takes the copy or relocation path.
         return options.adoptId !== undefined
           ? { ok: false, reason: "unreadable" }
           : this.add(path, options);

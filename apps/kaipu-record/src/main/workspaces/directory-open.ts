@@ -102,7 +102,6 @@ export class DirectoryOpener {
     return account ? { token: account.token, userId: account.userId } : "signed-out";
   }
 
-  /** The account the open began under, still signed in; else the refusal to answer with. */
   private stillSignedInAs(userId: string): DirectoryOpenResult | null {
     return this.deps.account()?.userId === userId ? null : { ok: false, reason: "signed-out" };
   }
