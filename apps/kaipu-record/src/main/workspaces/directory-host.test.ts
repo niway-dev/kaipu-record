@@ -35,7 +35,9 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-async function setup(opts: { signedIn?: boolean; connection?: WorkspaceConnection } = {}) {
+async function setup(
+  opts: { signedIn?: boolean; connection?: WorkspaceConnection; readOnly?: boolean } = {},
+) {
   const account = { current: opts.signedIn === false ? null : { userId: "u1", token: "tok" } };
   const listeners: ((userId: string | null) => void)[] = [];
   const rows = new Map<string, Row>([
@@ -55,7 +57,7 @@ async function setup(opts: { signedIn?: boolean; connection?: WorkspaceConnectio
     installationFile: join(dir, "installation.json"),
     installationSource: { platform: "linux", macModel: () => null },
     workspaces: {
-      readOnly: false,
+      readOnly: opts.readOnly ?? false,
       entries: () => [...rows.values()],
       get: (id) => rows.get(id),
       connection: () => opts.connection,
@@ -133,6 +135,52 @@ describe("workspace directory host", () => {
     const listsBefore = lists();
     await t.call("workspace-directory:set-flag", true);
     await vi.waitFor(() => expect(lists()).toBe(listsBefore + 1));
+  });
+
+  it("a read-only registry refuses publish before anything is sent", async () => {
+    const t = await setup({ readOnly: true });
+    await t.call("workspace-directory:set-flag", true);
+    await vi.waitFor(() => expect(sent().some((c) => c.startsWith("GET"))).toBe(true));
+    await t.host.sync.reconcile();
+    const before = sent().length;
+    await expect(t.call("workspace-directory:publish", "w-1")).resolves.toEqual({
+      ok: false,
+      reason: "read-only",
+    });
+    expect(sent()).toHaveLength(before);
+  });
+
+  it("a non-string id is refused as unknown, for publish and unpublish", async () => {
+    const t = await setup();
+    await t.call("workspace-directory:set-flag", true);
+    await vi.waitFor(() => expect(sent().some((c) => c.startsWith("GET"))).toBe(true));
+    await t.host.sync.reconcile();
+    const before = sent().length;
+    for (const id of [undefined, 7, { id: "w-1" }]) {
+      await expect(t.call("workspace-directory:publish", id)).resolves.toEqual({
+        ok: false,
+        reason: "unknown",
+      });
+      await expect(t.call("workspace-directory:unpublish", id)).resolves.toEqual({
+        ok: false,
+        reason: "unknown",
+      });
+    }
+    expect(sent()).toHaveLength(before);
+  });
+
+  it("only a literal true turns the flag on", async () => {
+    const t = await setup();
+    for (const value of ["true", 1, undefined, null]) {
+      await t.call("workspace-directory:set-flag", value);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(fetchMock).not.toHaveBeenCalled();
+    await expect(t.call("workspace-directory:publish", "w-1")).resolves.toEqual({
+      ok: false,
+      reason: "flag-off",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("at launch, flag on but signed out: nothing is sent", async () => {
