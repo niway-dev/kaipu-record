@@ -509,4 +509,30 @@ describe("Settings → Workspaces → Show on my other machines", () => {
     await vi.waitFor(() => expect(setLabel).toHaveBeenCalledWith(" Desk "));
     await vi.waitFor(() => expect(field).toHaveValue("Desk"));
   });
+
+  it("does not save the machine name on a blur that changed nothing", async () => {
+    renderDirectory({ signedIn: true });
+    const setLabel = vi.fn(async (label: string) => label);
+    window.electronAPI.workspaceDirectory.setInstallationLabel = setLabel;
+    const field = await screen.findByLabelText("This machine's name on your other machines");
+    await vi.waitFor(() => expect(field).toHaveValue("Linux PC"));
+    fireEvent.blur(field);
+    fireEvent.change(field, { target: { value: "Desk" } });
+    fireEvent.blur(field);
+    await vi.waitFor(() => expect(setLabel).toHaveBeenCalledTimes(1));
+    fireEvent.blur(field);
+    expect(setLabel).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not save the machine name before it has loaded", async () => {
+    renderDirectory({ signedIn: true });
+    const setLabel = vi.fn(async (label: string) => label);
+    window.electronAPI.workspaceDirectory.setInstallationLabel = setLabel;
+    window.electronAPI.workspaceDirectory.getInstallationLabel = () =>
+      Promise.reject(new Error("x"));
+    const field = await screen.findByLabelText("This machine's name on your other machines");
+    fireEvent.blur(field);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(setLabel).not.toHaveBeenCalled();
+  });
 });
