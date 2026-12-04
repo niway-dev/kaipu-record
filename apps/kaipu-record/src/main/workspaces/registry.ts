@@ -896,13 +896,18 @@ export class WorkspaceRegistry {
       let raced = false;
       await this.update((key) => {
         // Another add of this id may have pushed while this one waited for the lock.
-        if (options.adoptId !== undefined && this.get(options.adoptId)) {
+        if (this.get(entry.id)) {
           raced = true;
           return;
         }
         key.entries.push(entry);
       });
-      if (raced) return { ok: false, reason: "unreadable" };
+      if (raced) {
+        // An adoption is refused; an ordinary add starts over and takes the copy or relocation path.
+        return options.adoptId !== undefined
+          ? { ok: false, reason: "unreadable" }
+          : this.add(path, options);
+      }
       return { ok: true, entry, created: true };
     }
 

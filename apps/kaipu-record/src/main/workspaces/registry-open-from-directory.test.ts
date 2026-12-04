@@ -107,6 +107,39 @@ it("two concurrent adoptId adds for one id leave one registry entry", async () =
   expect(registry.entries().filter((e) => e.id === ID)).toHaveLength(1);
 });
 
+it("an ordinary add that raced an adoptId add of the same id keeps the ids unique", async () => {
+  let minted = 0;
+  const registry = await WorkspaceRegistry.open({
+    preferencesFile: join(root, "userData", "preferences.json"),
+    defaultDirectory: join(root, "Default"),
+    newId: () => `minted-${++minted}`,
+  });
+  const adopted = join(root, "Adopted");
+  const ordinary = join(root, "Ordinary");
+  for (const folder of [adopted, ordinary]) {
+    await mkdir(folder);
+    await writeIdentity(folder, identityOf(ID));
+  }
+
+  let release!: () => void;
+  const held = withLock(
+    "workspaces:registry:update",
+    () => new Promise<void>((resolve) => (release = resolve)),
+  );
+  const pending = Promise.all([registry.add(adopted, { adoptId: ID }), registry.add(ordinary)]);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  release();
+  await held;
+  const [first, second] = await pending;
+
+  expect(first.ok).toBe(true);
+  expect(second.ok).toBe(true);
+  const ids = registry.entries().map((e) => e.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(ids).toContain(ID);
+  expect(ids).toHaveLength(3);
+});
+
 it("adoptId refuses a folder with another id or no identity, writing nothing", async () => {
   const registry = await WorkspaceRegistry.open({
     preferencesFile: join(root, "userData", "preferences.json"),
