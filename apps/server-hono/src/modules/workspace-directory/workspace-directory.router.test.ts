@@ -3,14 +3,10 @@ import { DIRECTORY_MAX_ENTRIES } from "@kaipu/domain/schemas";
 import { call } from "@orpc/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-/**
- * The router's real wiring runs (authMiddleware, contract validation, the handlers). Unit tests
- * have no database, so the repository is an in-memory twin keyed by (user, workspace), the same
- * key as the table. The twin re-implements the cap and scoping, so the infra-db integration
- * suite is what covers the SQL.
- */
+// Why the repository is an in-memory twin: apps/documentation/src/content/docs/backend/workspace-directory-api.md
 const state = vi.hoisted(() => ({
   userId: "user-a",
+  signedIn: true,
   rows: new Map<string, DirectoryEntry>(),
   env: { DATABASE_URL: "postgres://test" },
 }));
@@ -20,10 +16,13 @@ vi.mock("@kaipu/infra-db/client", () => ({ createDatabaseClient: () => ({}) }));
 vi.mock("../../lib/auth", () => ({
   auth: {
     api: {
-      getSession: async () => ({
-        user: { id: state.userId, email: "a@b.c", emailVerified: true },
-        session: { id: "s1" },
-      }),
+      getSession: async () =>
+        state.signedIn
+          ? {
+              user: { id: state.userId, email: "a@b.c", emailVerified: true },
+              session: { id: "s1" },
+            }
+          : null,
     },
   },
 }));
@@ -97,7 +96,28 @@ const laptop = { installationId: "laptop-0001", label: "Laptop 1" };
 describe("workspace directory router", () => {
   beforeEach(() => {
     state.userId = "user-a";
+    state.signedIn = true;
     state.rows.clear();
+  });
+
+  it("rejects every route with UNAUTHORIZED when there is no session, and stores nothing", async () => {
+    state.signedIn = false;
+    const calls = [
+      () => call(r.list, undefined, { context }),
+      () => call(r.put, { workspaceId: W, ...body }, { context }),
+      () => call(r.patch, { workspaceId: W, name: "x" }, { context }),
+      () => call(r.remove, { workspaceId: W }, { context }),
+      () =>
+        call(
+          r.removeSeenOn,
+          { workspaceId: W, installationId: laptop.installationId },
+          { context },
+        ),
+    ];
+    for (const run of calls) {
+      await expect(run()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    }
+    expect(state.rows.size).toBe(0);
   });
 
   it("scopes every operation by the session user, even with the same workspaceId", async () => {
