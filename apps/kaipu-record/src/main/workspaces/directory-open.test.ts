@@ -288,6 +288,32 @@ describe("openFromDirectory", () => {
       t.switchTo.mock.invocationCallOrder[0]!,
     );
   });
+  it("an account change during the checks registers and switches nothing", async () => {
+    let userId: string | null = "u1";
+    const t = setup({ account: () => (userId ? { userId, token: "tok" } : null) });
+    t.readIdentity.mockImplementationOnce(async () => {
+      userId = "u2";
+      return identity("w-1");
+    });
+    expect(await t.opener.openFromDirectory("w-1")).toEqual({ ok: false, reason: "signed-out" });
+    expect(t.register).not.toHaveBeenCalled();
+    expect(t.switchTo).not.toHaveBeenCalled();
+  });
+  it("a sign-out during the registration records and switches nothing", async () => {
+    let signedIn = true;
+    const setPublished = vi.fn(async () => true);
+    const t = setup({
+      account: () => (signedIn ? { userId: "u1", token: "tok" } : null),
+      setPublished,
+    });
+    t.register.mockImplementationOnce(async () => {
+      signedIn = false;
+      return { ok: true as const, id: "w-1" };
+    });
+    expect(await t.opener.openFromDirectory("w-1")).toEqual({ ok: false, reason: "signed-out" });
+    expect(setPublished).not.toHaveBeenCalled();
+    expect(t.switchTo).not.toHaveBeenCalled();
+  });
   it("a failing cache write does not fail the open", async () => {
     const t = setup({
       setPublished: async () => {

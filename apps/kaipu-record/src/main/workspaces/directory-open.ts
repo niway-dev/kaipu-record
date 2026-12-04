@@ -102,6 +102,11 @@ export class DirectoryOpener {
     return account ? { token: account.token, userId: account.userId } : "signed-out";
   }
 
+  /** The account the open began under, still signed in; else the refusal to answer with. */
+  private stillSignedInAs(userId: string): DirectoryOpenResult | null {
+    return this.deps.account()?.userId === userId ? null : { ok: false, reason: "signed-out" };
+  }
+
   private async rowOf(entry: WireDirectoryEntry): Promise<OpenRow> {
     const reach = await reachabilityOf(entry.connection, this.deps);
     const seen = [...entry.seenOn].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
@@ -219,6 +224,8 @@ export class DirectoryOpener {
     if (identity.kind === "absent") return { ok: false, reason: "not-a-workspace" };
     if (identity.identity.id !== workspaceId) return { ok: false, reason: "different" };
 
+    const changed = this.stillSignedInAs(gate.userId);
+    if (changed) return changed;
     // The checks above awaited: look again, so a registration made meanwhile is never "added"
     // a second time (the registry would write a copy id into the folder).
     if (this.deps.isRegistered(workspaceId)) return this.switchTo(workspaceId, gate.userId);
@@ -241,6 +248,8 @@ export class DirectoryOpener {
    * seenOn line, also when an earlier attempt registered the folder and gave up waiting.
    */
   private async switchTo(workspaceId: string, userId: string): Promise<DirectoryOpenResult> {
+    const changed = this.stillSignedInAs(userId);
+    if (changed) return changed;
     await this.deps.setPublished(workspaceId, userId).catch(() => false);
     const result = await this.deps.switchTo(workspaceId).catch(() => ({ ok: false }));
     return result.ok ? { ok: true } : { ok: false, reason: "switch-refused" };
