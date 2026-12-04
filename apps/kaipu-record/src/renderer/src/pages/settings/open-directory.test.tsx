@@ -240,7 +240,7 @@ describe("Open one of your workspaces dialog", () => {
     await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 
-  it("says why a folder was refused, and stays quiet on cancel", async () => {
+  it("says why a folder was refused", async () => {
     renderPage({
       rows: [row({})],
       openResult: { ok: false, reason: "different" },
@@ -248,12 +248,52 @@ describe("Open one of your workspaces dialog", () => {
     const dialog = await openDialog();
     fireEvent.click(await within(dialog).findByRole("button", { name: "Open Remote" }));
     expect(await screen.findByText("This folder holds a different workspace")).toBeTruthy();
-    open.mockResolvedValueOnce({ ok: false, reason: "cancelled" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Open Remote" }));
+  });
+
+  it.each(["cancelled", "busy"])("a %s open shows no message", async (reason) => {
+    renderPage({
+      rows: [row({})],
+      openResult: { ok: false, reason: "different" },
+    });
+    const dialog = await openDialog();
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Open Remote" }));
+    expect(await within(dialog).findByRole("alert")).toBeTruthy();
+    open.mockResolvedValueOnce({ ok: false, reason });
+    const button = within(dialog).getByRole("button", { name: "Open Remote" });
+    fireEvent.click(button);
     await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
-    await vi.waitFor(() =>
-      expect(screen.queryByText("This folder holds a different workspace")).toBeNull(),
-    );
+    await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+  });
+
+  it.each(["unknown", "not-openable"])("a %s open lists again", async (reason) => {
+    renderPage({ rows: [row({})], openResult: { ok: false, reason } });
+    const dialog = await openDialog();
+    const before = list.mock.calls.length;
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Open Remote" }));
+    await vi.waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it("closes when the account signs out", async () => {
+    renderPage({ rows: [row({})] });
+    await openDialog();
+    await act(async () => {
+      emitAuth({ kind: "signed-out" });
+    });
+    await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("sends one removal for a double click", async () => {
+    renderPage({ rows: [row({ workspaceId: "ws-x" })] });
+    const dialog = await openDialog();
+    removeFromAccount.mockImplementation(() => new Promise(() => undefined));
+    const button = await within(dialog).findByRole("button", {
+      name: "Remove Remote from my account",
+    });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(removeFromAccount).toHaveBeenCalledTimes(1);
+    expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("falls back to a generic message for other refusals", async () => {

@@ -1,7 +1,12 @@
 import React from "react";
 import { useTranslations } from "@kaipu/i18n";
 import { Button, ModalActions, ModalButton, ModalOverlay, ModalTitle } from "@kaipu/ui";
-import type { DirectoryOpenList, DirectoryOpenRow, WorkspaceView } from "@shared/types/workspaces";
+import type {
+  DirectoryOpenList,
+  DirectoryOpenRefusal,
+  DirectoryOpenRow,
+  WorkspaceView,
+} from "@shared/types/workspaces";
 import { uiArea } from "@renderer/lib/ui-area";
 import { WorkspaceTile } from "./workspace-switcher";
 import styles from "./open-directory-dialog.module.css";
@@ -54,17 +59,25 @@ export function hasOpenable(list: DirectoryOpenList | null): boolean {
 
 type Refusal = "different" | "not-a-workspace" | "waiting" | "switch-refused" | "other";
 
-function refusalOf(reason: string): Refusal | null {
-  if (reason === "cancelled" || reason === "busy") return null;
-  if (
-    reason === "different" ||
-    reason === "not-a-workspace" ||
-    reason === "waiting" ||
-    reason === "switch-refused"
-  ) {
-    return reason;
+function refusalOf(reason: DirectoryOpenRefusal): Refusal | null {
+  switch (reason) {
+    case "cancelled":
+    case "busy":
+      return null;
+    case "different":
+    case "not-a-workspace":
+    case "waiting":
+    case "switch-refused":
+      return reason;
+    case "signed-out":
+    case "flag-off":
+    case "unknown":
+    case "not-openable":
+    case "read-only":
+    case "unreadable":
+    case "failed":
+      return "other";
   }
-  return "other";
 }
 
 function DirectoryOpenRowView({
@@ -81,6 +94,7 @@ function DirectoryOpenRowView({
   const [busy, setBusy] = React.useState(false);
   const [refusal, setRefusal] = React.useState<Refusal | null>(null);
   const [removeFailed, setRemoveFailed] = React.useState(false);
+  const [removing, setRemoving] = React.useState(false);
 
   const providerName = (id: string): string => {
     switch (id) {
@@ -155,14 +169,22 @@ function DirectoryOpenRowView({
         else {
           const next = refusalOf(result.reason);
           setRefusal(next);
-          // Registered, then refused the switch: re-list so the row reads "Already on this machine".
-          if (next === "switch-refused") onChanged();
+          // The row is out of date: re-list it (registered then refused the switch, removed from
+          // the account elsewhere, or no longer openable).
+          if (
+            result.reason === "switch-refused" ||
+            result.reason === "unknown" ||
+            result.reason === "not-openable"
+          ) {
+            onChanged();
+          }
         }
       })
       .catch(() => setRefusal("other"))
       .finally(() => setBusy(false));
   };
   const remove = (): void => {
+    setRemoving(true);
     setRemoveFailed(false);
     void window.electronAPI.workspaceDirectory
       .removeFromAccount(row.workspaceId)
@@ -170,7 +192,8 @@ function DirectoryOpenRowView({
         if (result.ok) onChanged();
         else setRemoveFailed(true);
       })
-      .catch(() => setRemoveFailed(true));
+      .catch(() => setRemoveFailed(true))
+      .finally(() => setRemoving(false));
   };
 
   const name = row.name;
@@ -219,6 +242,7 @@ function DirectoryOpenRowView({
         <Button
           variant="outline"
           size="sm"
+          disabled={removing}
           aria-label={t("removeLabel", { name })}
           onClick={remove}
         >
