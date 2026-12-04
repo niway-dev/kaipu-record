@@ -63,9 +63,9 @@
 }
 
 .connection {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Wraps instead of truncating: a choose-copy row names its machines at the
+     end of this line, and an ellipsis would hide them. */
+  overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-secondary);
