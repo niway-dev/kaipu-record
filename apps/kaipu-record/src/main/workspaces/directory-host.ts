@@ -56,11 +56,6 @@ function toResult(outcome: DirectoryOutcome): DirectoryChangeResult {
   return outcome === "ok" ? { ok: true } : { ok: false, reason: outcome };
 }
 
-/**
- * Reconcile and refresh can change a cached `published` flag with no switch involved (an entry
- * gone, a cache rebuilt from the account's list). Settings learns of registry changes through
- * `broadcastState`, so any real change to the flag is broadcast.
- */
 async function broadcastQuietly(broadcastState: () => Promise<void>, what: string): Promise<void> {
   try {
     await broadcastState();
@@ -69,6 +64,11 @@ async function broadcastQuietly(broadcastState: () => Promise<void>, what: strin
   }
 }
 
+/**
+ * Reconcile and refresh can change a cached `published` flag with no switch involved (an entry
+ * gone, a cache rebuilt from the account's list). Settings learns of registry changes through
+ * `broadcastState`, so any real change to the flag is broadcast.
+ */
 function broadcasting(
   inner: DirectoryWorkspaces,
   broadcastState: () => Promise<void>,
