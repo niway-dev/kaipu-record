@@ -215,6 +215,19 @@ describe("publish and unpublish (the switch)", () => {
     expect(t.rows.get("w-2")).toMatchObject({ published: true, publishedBy: "u1" });
   });
 
+  it("a workspace removed while its PUT was in flight loses this installation's seen-on line", async () => {
+    let release: () => void = () => undefined;
+    const first = new Promise<void>((resolve) => (release = resolve));
+    (t.api.put as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => first);
+    const one = t.sync.publish("w-2");
+    await vi.waitFor(() => expect(t.api.put).toHaveBeenCalledTimes(1));
+    t.rows.delete("w-2");
+    await t.sync.workspaceRemoved("w-2", false);
+    release();
+    await expect(one).resolves.toBe("ok");
+    expect(t.calls).toContainEqual({ op: "seen-on", id: "w-2", installationId: "inst-1" });
+  });
+
   it("an unknown workspace sends nothing", async () => {
     await expect(t.sync.publish("nope")).resolves.toBe("unknown");
     expect(t.calls).toEqual([]);
