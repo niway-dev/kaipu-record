@@ -74,6 +74,7 @@ export function InstallationLabelField(): React.JSX.Element {
   const [loaded, setLoaded] = React.useState(false);
   const draft = React.useRef("");
   const saved = React.useRef<string | null>(null);
+  const pending = React.useRef<string | null>(null);
   const show = (next: string): void => {
     draft.current = next;
     setValue(next);
@@ -94,16 +95,22 @@ export function InstallationLabelField(): React.JSX.Element {
     };
   }, []);
   const save = (): void => {
-    if (saved.current === null || value === saved.current) return;
+    if (saved.current === null || value === (pending.current ?? saved.current)) return;
     const sent = value;
+    pending.current = sent;
+    const settle = (): void => {
+      if (pending.current === sent) pending.current = null;
+    };
     // An answer changes the field only when nothing was typed since the request left.
     void window.electronAPI.workspaceDirectory
       .setInstallationLabel(sent)
       .then((label) => {
         saved.current = label;
+        settle();
         if (draft.current === sent) show(label);
       })
       .catch(() => {
+        settle();
         if (draft.current === sent && saved.current !== null) show(saved.current);
       });
   };
