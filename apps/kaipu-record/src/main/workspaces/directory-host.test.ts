@@ -463,6 +463,27 @@ describe("opening handlers", () => {
     expect(t.broadcast).toHaveBeenCalledTimes(1);
   });
 
+  it("an open answers while the state broadcast is still pending", async () => {
+    listing();
+    const t = await setup({
+      opening: {
+        pickFolder: async () => "/x/copy",
+        readIdentity: async () => ({
+          kind: "ok",
+          identity: { version: 1, id: "w-3", name: "Remote", color: "rose", createdAt: 1 },
+        }),
+        register: async () => ({ ok: true, id: "w-3" }),
+      },
+    });
+    await t.call("workspace-directory:set-flag", true);
+    await t.host.sync.reconcile();
+    t.broadcast.mockClear();
+    t.broadcast.mockImplementation(() => new Promise<undefined>(() => {}));
+
+    expect(await t.call("workspace-directory:open", "w-3")).toEqual({ ok: true });
+    expect(t.broadcast).toHaveBeenCalledTimes(1);
+  });
+
   it("a broadcast that rejects does not change the open or remove result", async () => {
     listing();
     const t = await setup({
