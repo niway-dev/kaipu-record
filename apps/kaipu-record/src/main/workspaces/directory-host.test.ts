@@ -129,6 +129,10 @@ describe("workspace directory host", () => {
     const before = sent().length;
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(sent()).toHaveLength(before);
+    const lists = () => sent().filter((c) => c.startsWith("GET")).length;
+    const listsBefore = lists();
+    await t.call("workspace-directory:set-flag", true);
+    await vi.waitFor(() => expect(lists()).toBe(listsBefore + 1));
   });
 
   it("at launch, flag on but signed out: nothing is sent", async () => {
