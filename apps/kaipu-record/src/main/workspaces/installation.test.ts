@@ -80,6 +80,14 @@ describe("InstallationStore", () => {
     expect(store.label()).toBe("MacBook Air · macOS");
   });
 
+  it("cuts a long label at a code point, never inside a surrogate pair", async () => {
+    const store = await InstallationStore.open(file, mac("MacBookAir10,1"));
+    await store.setLabel(`${"x".repeat(59)}😀tail`);
+    expect(store.label()).toBe("x".repeat(59));
+    await store.setLabel("😀".repeat(40));
+    expect(store.label()).toBe("😀".repeat(30));
+  });
+
   it("keeps the old label when the write fails", async () => {
     const store = await InstallationStore.open(file, mac(null));
     await store.setLabel("Laptop 1");
