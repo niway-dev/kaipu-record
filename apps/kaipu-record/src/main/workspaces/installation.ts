@@ -60,6 +60,7 @@ function cleanLabel(value: string): string {
 
 export class InstallationStore {
   private customLabel: string | null;
+  private writes: Promise<unknown> = Promise.resolve();
 
   private constructor(
     private readonly file: string,
@@ -102,17 +103,20 @@ export class InstallationStore {
 
   /** An empty name goes back to the default label. */
   async setLabel(value: string): Promise<void> {
-    this.customLabel = cleanLabel(value) || null;
-    await this.write();
+    const next = cleanLabel(value) || null;
+    const run = this.writes.then(() => this.write(next));
+    this.writes = run.catch(() => undefined);
+    await run;
+    this.customLabel = next;
   }
 
-  private async write(): Promise<void> {
+  private async write(label: string | null = this.customLabel): Promise<void> {
     const temp = `${this.file}.${randomUUID()}.tmp`;
     await writeFile(
       temp,
       JSON.stringify({
         id: this.id,
-        ...(this.customLabel ? { label: this.customLabel } : {}),
+        ...(label ? { label } : {}),
       }),
       "utf-8",
     );

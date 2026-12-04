@@ -80,6 +80,25 @@ describe("InstallationStore", () => {
     expect(store.label()).toBe("MacBook Air · macOS");
   });
 
+  it("keeps the old label when the write fails", async () => {
+    const store = await InstallationStore.open(file, mac(null));
+    await store.setLabel("Laptop 1");
+    await rm(dir, { recursive: true, force: true });
+    await expect(store.setLabel("Laptop 2")).rejects.toBeDefined();
+    expect(store.label()).toBe("Laptop 1");
+    await mkdir(dir, { recursive: true });
+    await store.setLabel("Laptop 3");
+    expect(store.label()).toBe("Laptop 3");
+  });
+
+  it("overlapping renames land in call order, in memory and on disk", async () => {
+    const store = await InstallationStore.open(file, mac(null));
+    const names = Array.from({ length: 25 }, (_, i) => `Name ${i}`);
+    await Promise.all(names.map((name) => store.setLabel(name)));
+    expect(store.label()).toBe("Name 24");
+    expect(JSON.parse(await readFile(file, "utf-8")).label).toBe("Name 24");
+  });
+
   it("replaces a stored id the server would reject", async () => {
     for (const bad of ["has space1", "short", "x".repeat(65), "naïve-id-12"]) {
       await writeFile(file, JSON.stringify({ id: bad }), "utf-8");
