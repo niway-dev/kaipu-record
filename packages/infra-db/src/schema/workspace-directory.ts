@@ -3,11 +3,8 @@ import { index, jsonb, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 import { createTable } from "../utils/table-creator";
 import { userTable } from "./auth";
 
-/**
- * The primary key is (user, workspace), so a stranger who knows a workspace id can only collide
- * inside their own account (ADR 0072). The rows go with the account through the cascade, like
- * the cloud tables.
- */
+// Why the key is (user, workspace) and why rows cascade:
+// apps/documentation/src/content/docs/backend/workspace-directory-api.md
 export const workspaceDirectoryEntryTable = createTable(
   "workspace_directory_entry",
   {

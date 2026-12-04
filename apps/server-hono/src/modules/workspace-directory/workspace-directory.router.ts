@@ -14,11 +14,8 @@ const notFound = (): never => {
   throw new ORPCError("NOT_FOUND", { message: "Directory entry not found" });
 };
 
-/**
- * The server has no flag evaluation; the desktop gates this feature behind the
- * `workspace-directory` release flag. Every call is scoped by the session's user id; the
- * workspace id from the URL is only a key inside that user's rows.
- */
+// Where the flag is checked and how calls are scoped:
+// apps/documentation/src/content/docs/backend/workspace-directory-api.md
 export const workspaceDirectoryRouter = impl.router({
   list: impl.list.use(authMiddleware).handler(async ({ context }) => ({
     data: { entries: await repo.list(context.user.id) },
