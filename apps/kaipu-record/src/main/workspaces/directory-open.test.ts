@@ -281,6 +281,9 @@ describe("openFromDirectory", () => {
     const t = setup({ setPublished });
     await t.opener.openFromDirectory("w-1");
     expect(setPublished).toHaveBeenCalledWith("w-1", "u1");
+    expect(t.register.mock.invocationCallOrder[0]).toBeLessThan(
+      setPublished.mock.invocationCallOrder[0]!,
+    );
     expect(setPublished.mock.invocationCallOrder[0]).toBeLessThan(
       t.switchTo.mock.invocationCallOrder[0]!,
     );
