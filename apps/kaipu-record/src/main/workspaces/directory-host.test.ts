@@ -442,4 +442,28 @@ describe("opening handlers", () => {
       label: "Linux PC",
     });
   });
+
+  it("a refused open still broadcasts: the folder may be registered already", async () => {
+    listing();
+    const t = await setup({
+      opening: {
+        pickFolder: async () => "/x/copy",
+        readIdentity: async () => ({
+          kind: "ok",
+          identity: { version: 1, id: "w-3", name: "Remote", color: "rose", createdAt: 1 },
+        }),
+        register: async () => ({ ok: true, id: "w-3" }),
+        switchTo: async () => ({ ok: false }),
+      },
+    });
+    await t.call("workspace-directory:set-flag", true);
+    await t.host.sync.reconcile();
+    t.broadcast.mockClear();
+
+    expect(await t.call("workspace-directory:open", "w-3")).toEqual({
+      ok: false,
+      reason: "switch-refused",
+    });
+    expect(t.broadcast).toHaveBeenCalledTimes(1);
+  });
 });

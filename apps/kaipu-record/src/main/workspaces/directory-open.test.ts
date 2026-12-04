@@ -189,6 +189,16 @@ describe("openFromDirectory", () => {
     expect(t.register).not.toHaveBeenCalled();
     expect(t.switchTo).toHaveBeenCalledWith("w-1");
   });
+  it("already registered: marks it published first, so the refresh adds this machine", async () => {
+    const setPublished = vi.fn(async () => true);
+    const t = setup({ setPublished });
+    t.registered.add("w-1");
+    await t.opener.openFromDirectory("w-1");
+    expect(setPublished).toHaveBeenCalledWith("w-1", "u1");
+    expect(setPublished.mock.invocationCallOrder[0]).toBeLessThan(
+      t.switchTo.mock.invocationCallOrder[0]!,
+    );
+  });
   it("choose-copy: asks for a folder, then the same checks apply", async () => {
     const t = setup({ entries: [entry({ connection: { kind: "local" } })] });
     expect(await t.opener.openFromDirectory("w-1")).toEqual({ ok: true });
