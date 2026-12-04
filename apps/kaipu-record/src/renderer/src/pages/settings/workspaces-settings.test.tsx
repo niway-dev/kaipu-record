@@ -536,6 +536,40 @@ describe("Settings → Workspaces → Show on my other machines", () => {
     expect(setLabel).toHaveBeenCalledTimes(1);
   });
 
+  it("a save answer does not overwrite text typed while it was pending", async () => {
+    renderDirectory({ signedIn: true });
+    let answer: (label: string) => void = () => undefined;
+    const setLabel = vi.fn(() => new Promise<string>((resolve) => (answer = resolve)));
+    window.electronAPI.workspaceDirectory.setInstallationLabel = setLabel;
+    const field = await screen.findByLabelText("This machine's name on your other machines");
+    await vi.waitFor(() => expect(field).toHaveValue("Linux PC"));
+    fireEvent.change(field, { target: { value: "Desk" } });
+    fireEvent.blur(field);
+    fireEvent.change(field, { target: { value: "Studio" } });
+    await act(async () => answer("Desk"));
+    expect(field).toHaveValue("Studio");
+  });
+
+  it("puts the saved machine name back when a save fails", async () => {
+    renderDirectory({ signedIn: true });
+    const setLabel = vi.fn(() => Promise.reject(new Error("x")));
+    window.electronAPI.workspaceDirectory.setInstallationLabel = setLabel;
+    const field = await screen.findByLabelText("This machine's name on your other machines");
+    await vi.waitFor(() => expect(field).toHaveValue("Linux PC"));
+    fireEvent.change(field, { target: { value: "Desk" } });
+    fireEvent.blur(field);
+    await vi.waitFor(() => expect(field).toHaveValue("Linux PC"));
+  });
+
+  it("keeps the machine name disabled when it could not be loaded", async () => {
+    window.electronAPI.workspaceDirectory.getInstallationLabel = () =>
+      Promise.reject(new Error("x"));
+    renderDirectory({ signedIn: true });
+    const field = await screen.findByLabelText("This machine's name on your other machines");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(field).toBeDisabled();
+  });
+
   it("does not save the machine name before it has loaded", async () => {
     renderDirectory({ signedIn: true });
     const setLabel = vi.fn(async (label: string) => label);
