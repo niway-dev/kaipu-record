@@ -291,6 +291,9 @@ export function WorkspacesSettingsPage(): React.JSX.Element {
   const [removing, setRemoving] = React.useState<WorkspaceView | null>(null);
   const [openingFromDirectory, setOpeningFromDirectory] = React.useState(false);
   const openList = useOpenList(directoryOn ? userId : null);
+  React.useEffect(() => {
+    if (!directoryOn || !signedIn) setOpeningFromDirectory(false);
+  }, [directoryOn, signedIn]);
   const count = state?.workspaces.length ?? 0;
   // Signed in: every workspace can be published. Signed out: only the published ones, disabled.
   const directoryRows = (state?.workspaces ?? []).filter((w) => signedIn || w.published);
