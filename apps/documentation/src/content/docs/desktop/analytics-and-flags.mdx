@@ -61,10 +61,20 @@ Ventana principal          Ventanas secundarias
 | `timeline-levels`         | `false` | owner devices only | Add from Library… in the video editor's Captures panel (NIW2-772); with it on, the button opens the Add from Library modal, whose destination chooser can add the image over the video (NIW2-771, NIW2-829).                                                                                                                                                                                                       |
 | `zoom-filmstrip`          | `false` | not created yet    | The video editor's Clips and Webcam filmstrips decode a frame of each tile's own time when the timeline is zoomed in (NIW2-844). The PostHog flag is the owner's to create.                                                                                                                                                                                                                                        |
 | `synced-workspaces`       | `false` | not created yet    | Provider-named surfaces of a workspace in a synced folder (Google Drive, OneDrive, iCloud): the "Synced by" label, the provider as the workspace location, and the "Synced folder · copies" label on a Move to row (it reads "Other drive · copies" with the flag off) (NIW2-912). The safety rules and the neutral "Not downloaded" and delete guards run with it off. The PostHog flag is the owner's to create. |
+| `workspace-directory`     | `false` | not created yet    | "Show on my other machines" in Settings → Workspaces and every call to the account's workspace directory (publish, refresh on change and on open, reconcile at sign-in). With it off nothing is shown and nothing is sent (NIW2-945). The PostHog flag is the owner's to create.                                                                                                                                   |
 
 posthog-js (≥ 1.261.8) returns `undefined` for a **disabled** or missing flag, so the code
 default applies, and `false` for an enabled flag the user does not match. A PostHog value
 otherwise wins over the default.
+
+#### Flags that main also reads
+
+`workspace-directory` is also reported to the main process, which sends nothing to the
+account's directory while it is off. The Settings hook (`use-directory-flag.ts`) reports a
+flag only once it has resolved, so a window that has not resolved yet cannot switch another
+window's `true` off. A `true` this window reported becomes `false` when the flag stops
+resolving, which is how a flag disabled in PostHog turns main off. Main treats the same value
+again as a no-op, so a mount never re-runs a reconcile.
 
 ### Admin mode: how the owner tests unreleased features
 

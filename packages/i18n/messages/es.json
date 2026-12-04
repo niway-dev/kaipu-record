@@ -3800,5 +3800,13 @@
     "location_cloud-provider": "Un proveedor en la nube",
     "syncedBy": "Sincronizado por {provider}",
     "syncedFolder": "Carpeta sincronizada"
+  },
+  "workspaceDirectory": {
+    "switchLabel": "Mostrar en mis otros equipos",
+    "switchDescription": "Muestra en tu cuenta de Kaipu los espacios de trabajo que actives, para que puedas abrirlos en otro equipo.",
+    "signedOutHelper": "Inicia sesión para quitarlo de tus otros equipos",
+    "updateFailed": "No se pudieron actualizar tus otros equipos. Inténtalo de nuevo.",
+    "sectionTitle": "Tus otros equipos",
+    "machineNameLabel": "El nombre de este equipo en tus otros equipos"
   }
 }

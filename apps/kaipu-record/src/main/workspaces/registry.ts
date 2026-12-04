@@ -66,6 +66,13 @@ export interface WorkspaceEntry {
    * changed meanwhile (on another Mac) is adopted and the upgrade is dropped.
    */
   pendingColorUpgrade?: true;
+  /**
+   * "Show on my other machines" is on for this workspace: a cache of the directory entry's
+   * existence on the server (the truth), so Settings can show the switch while signed out.
+   */
+  published?: true;
+  /** The Kaipu user who published it: the directory is per account, this cache is per machine. */
+  publishedBy?: string;
 }
 
 export interface WorkspacesKey {
@@ -130,6 +137,11 @@ function parseEntry(value: unknown): WorkspaceEntry | null {
     ...(record["pendingInit"] === true ? { pendingInit: true as const } : {}),
     ...(record["pendingIdentity"] === true ? { pendingIdentity: true as const } : {}),
     ...(record["pendingColorUpgrade"] === true ? { pendingColorUpgrade: true as const } : {}),
+    // No released build wrote `published` without `publishedBy` (the feature is unreleased, behind
+    // the `workspace-directory` flag); a cache with no known publisher reads as unpublished, the safe side.
+    ...(record["published"] === true && typeof record["publishedBy"] === "string"
+      ? { published: true as const, publishedBy: record["publishedBy"] }
+      : {}),
   };
 }
 
@@ -992,6 +1004,32 @@ export class WorkspaceRegistry {
       },
       { mirrorVault: true },
     );
+  }
+
+  /** Cache whether the directory holds an entry for this workspace. False when it is unknown here. */
+  async setPublished(id: string, published: boolean, userId: string): Promise<boolean> {
+    const current = this.get(id);
+    if (this.readOnly || !current) return false;
+    // Another account's flag is not this user's to clear.
+    if (!published && current.publishedBy !== undefined && current.publishedBy !== userId) {
+      return true;
+    }
+    const unchanged = published
+      ? current.published === true && current.publishedBy === userId
+      : current.published !== true;
+    if (unchanged) return true;
+    await this.update((key) => {
+      const target = key.entries.find((e) => e.id === id);
+      if (!target) return;
+      if (published) {
+        target.published = true;
+        target.publishedBy = userId;
+      } else {
+        delete target.published;
+        delete target.publishedBy;
+      }
+    });
+    return true;
   }
 
   async dismissHint(): Promise<void> {

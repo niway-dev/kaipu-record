@@ -321,6 +321,7 @@ describe("RELEASE_FLAGS", () => {
         "synced-workspaces",
         "timeline-levels",
         "transcription",
+        "workspace-directory",
         "zoom-filmstrip",
       ].sort(),
     );

@@ -795,6 +795,14 @@ export const UI_MAP = {
       page: { states: ["list"] },
       list: { states: ["one", "several", "notConnected"] },
       connections: { states: ["off", "on", "unavailable"] },
+      // Behind `workspace-directory` (ADR 0072): one "Show on my other machines" row per
+      // workspace. `signedOutPublished` is the disabled look with its sign-in helper.
+      directory: {
+        states: ["off", "on", "signedOutPublished"],
+        gatedBy: [{ flag: "workspace-directory" }],
+      },
+      // This machine's name on the account's list; shown signed in only.
+      directoryName: { states: ["default"], gatedBy: [{ flag: "workspace-directory" }] },
     },
   },
   settingsApp: {
