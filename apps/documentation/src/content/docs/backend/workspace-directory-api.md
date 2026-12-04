@@ -3,8 +3,8 @@ title: Workspace directory API
 description: Why the account's workspace directory is keyed, scoped, written and capped the way it is on the server side.
 ---
 
-The API behind [ADR 0072](../architecture/decisions/0072-the-account-keeps-an-optional-directory-of-workspace-references.mdx):
-five routes under `/api/v1/workspace-directory` that keep an optional list of workspace
+The API behind ADR 0072, "the account keeps an optional directory of workspace references"
+(it lands with the design pull request, so it is not linked from here yet): five routes under `/api/v1/workspace-directory` that keep an optional list of workspace
 references for the signed-in user. Code comments point here instead of carrying the reasoning.
 
 ## Key and cascade
@@ -18,7 +18,9 @@ removes its directory, like the cloud tables.
 
 Every repository method takes `userId` first and filters by it. The handlers read the user id
 from the session (`authMiddleware`), never from the request. The workspace id in the URL is only a
-key inside that user's rows, so another user's id answers 404 as if it did not exist.
+key inside that user's rows. For another user's id, PATCH and the delete of a `seenOn` line
+answer 404 as if the entry did not exist, DELETE of an entry succeeds without touching anything
+(it is idempotent), and PUT creates a row in the caller's own account.
 
 ## The flag
 
