@@ -100,6 +100,25 @@ describe("reachabilityOf", () => {
       ),
     ).toEqual({ verdict: "open", path: root });
   });
+  it("accepts what the publisher emits for a Shared drives folder: empty root, folder under it", async () => {
+    const path = `${ACCOUNT_ROOT}/Shared drives/Team/assets`;
+    expect(
+      await reachabilityOf(
+        drive({ root: "", folder: "Shared drives/Team/assets" }),
+        env({ present: [ACCOUNT_ROOT, path] }),
+      ),
+    ).toEqual({ verdict: "open", path });
+  });
+  it("an empty root stays invalid for any other folder", async () => {
+    const exists = async (): Promise<boolean> => {
+      throw new Error("must not read the disk");
+    };
+    for (const folder of ["Computers/Laptop/x", "Shared drivesX/a", ""]) {
+      expect(await reachabilityOf(drive({ root: "", folder }), env({ exists }))).toEqual({
+        verdict: "invalid",
+      });
+    }
+  });
   it("dot and empty segments normalise and stay inside the root", async () => {
     const path = `${ACCOUNT_ROOT}/My Drive/a/b/c`;
     expect(

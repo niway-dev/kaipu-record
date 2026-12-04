@@ -21,7 +21,8 @@ export interface Reachability {
 }
 
 /** The roots Google Drive for desktop mounts under an account folder. */
-const GOOGLE_DRIVE_ROOTS: readonly string[] = ["My Drive", "Shared drives"];
+const SHARED_DRIVES = "Shared drives";
+const GOOGLE_DRIVE_ROOTS: readonly string[] = ["My Drive", SHARED_DRIVES];
 /** Email-like: the provider names its folder after the signed-in account. */
 const ACCOUNT_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 
@@ -72,7 +73,13 @@ export async function reachabilityOf(
   if (connection.kind === "local" || connection.provider !== "google-drive") {
     return { verdict: "choose-copy" };
   }
-  const { account, root, folder } = connection;
+  const { account } = connection;
+  let { root, folder } = connection;
+  // A Shared drives folder is published with an empty root and its folder relative to the account.
+  if (root === "" && (folder === SHARED_DRIVES || folder.startsWith(`${SHARED_DRIVES}/`))) {
+    root = SHARED_DRIVES;
+    folder = folder.slice(SHARED_DRIVES.length + 1);
+  }
   if (!validAccount(account) || !GOOGLE_DRIVE_ROOTS.includes(root) || !validFolder(folder)) {
     return { verdict: "invalid" };
   }
