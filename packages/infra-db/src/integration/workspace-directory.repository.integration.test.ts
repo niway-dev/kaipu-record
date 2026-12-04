@@ -86,6 +86,28 @@ describe("WorkspaceDirectoryRepository (real database)", () => {
     expect(after?.seenOn.map((l) => l.installationId)).toEqual(["laptop-0002"]);
   });
 
+  it("a refresh with fields and seenOn commits both, and on a missing entry changes nothing", async () => {
+    expect(
+      await repo.update(
+        A,
+        W,
+        { name: "Ghost", seenOn: { installationId: "laptop-0001", label: "L1" } },
+        now(),
+      ),
+    ).toBeNull();
+    expect(await repo.list(A)).toEqual([]);
+    await repo.upsert(A, W, input({ name: "Before" }), now());
+    const e = await repo.update(
+      A,
+      W,
+      { name: "After", seenOn: { installationId: "laptop-0001", label: "L1" } },
+      now(),
+    );
+    expect(e?.name).toBe("After");
+    expect(e?.seenOn.map((l) => l.installationId)).toEqual(["laptop-0001"]);
+    expect((await repo.list(A))[0]?.name).toBe("After");
+  });
+
   it("concurrent seenOn refreshes from two installations both land", async () => {
     await repo.upsert(A, W, input(), now());
     await Promise.all([

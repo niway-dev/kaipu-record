@@ -14,7 +14,7 @@ import { workspaceDirectoryEntryTable as entries } from "../schema/workspace-dir
 
 type Row = typeof entries.$inferSelect;
 
-/** The neon-http driver has no interactive transactions, so a seenOn change is compare-and-set. */
+// Why compare-and-set: apps/documentation/src/content/docs/backend/workspace-directory-api.md
 const CAS_ATTEMPTS = 5;
 
 function toEntry(row: Row): DirectoryEntry {
@@ -57,7 +57,7 @@ export class WorkspaceDirectoryRepository implements IWorkspaceDirectoryReposito
       .from(entries)
       .where(this.scope(userId, workspaceId));
     if (!existing) {
-      // The cap is soft: the count and the insert are separate neon-http calls with no transaction.
+      // Why the cap is soft: apps/documentation/src/content/docs/backend/workspace-directory-api.md
       const [counted] = await this.db
         .select({ n: sql<number>`count(*)::int` })
         .from(entries)
@@ -93,17 +93,21 @@ export class WorkspaceDirectoryRepository implements IWorkspaceDirectoryReposito
   ): Promise<DirectoryEntry | null> {
     const { seenOn, ...fields } = input;
     const defined = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
+    if (seenOn) {
+      return this.mutateSeenOn(
+        userId,
+        workspaceId,
+        now,
+        (l) => mergeSeenOn(l, seenOn, now),
+        defined,
+      );
+    }
     const [row] = await this.db
       .update(entries)
       .set({ ...defined, updatedAt: now })
       .where(this.scope(userId, workspaceId))
       .returning();
-    if (!row) return null;
-    if (!seenOn) return toEntry(row);
-    return (
-      (await this.mutateSeenOn(userId, workspaceId, now, (l) => mergeSeenOn(l, seenOn, now))) ??
-      null
-    );
+    return row ? toEntry(row) : null;
   }
 
   async delete(userId: string, workspaceId: string): Promise<void> {
@@ -126,13 +130,14 @@ export class WorkspaceDirectoryRepository implements IWorkspaceDirectoryReposito
     workspaceId: string,
     now: Date,
     change: (lines: SeenOnLine[]) => SeenOnLine[],
+    fields: Partial<typeof entries.$inferInsert> = {},
   ): Promise<DirectoryEntry | null> {
     for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
       const [current] = await this.db.select().from(entries).where(this.scope(userId, workspaceId));
       if (!current) return null;
       const [row] = await this.db
         .update(entries)
-        .set({ seenOn: change(current.seenOn), updatedAt: now })
+        .set({ ...fields, seenOn: change(current.seenOn), updatedAt: now })
         .where(
           and(
             this.scope(userId, workspaceId),
