@@ -727,7 +727,6 @@ export const UI_MAP = {
     kind: "route",
     route: "/settings/transcription",
     areas: {
-      // Always in the nav; where the engine cannot run it says so (the `unavailable` model state).
       page: { states: ["default"] },
       // The speech model offer. Its look follows the model's state on this machine, and
       // `unavailable` is the engine that cannot run here, whatever the model's own state.

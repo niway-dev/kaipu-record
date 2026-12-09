@@ -3,7 +3,7 @@ import { catalog, type Step } from "../types";
 const page: Step = { navigate: "/settings/transcription" };
 
 /**
- * Settings → Transcription (`#/settings/transcription`), reachable on every platform. The page's own look is the `page` state. The model
+ * Settings → Transcription (`#/settings/transcription`). The page's own look is the `page` state. The model
  * offer inside it follows what main reports about the speech model and the engine, so each of
  * its five looks has a profile that pins it with `KAIPU_TRANSCRIPTION` (unpackaged builds only;
  * see `src/main/transcription/dev-override.ts`). While pinned, nothing downloads or is removed.

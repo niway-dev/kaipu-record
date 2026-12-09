@@ -646,7 +646,7 @@ export function EditorToolRail({
           <Images size={19} />
         </button>
       )}
-      {/* The words of the edited video (NIW2-818), behind the `transcription` flag. */}
+      {/* The words of the edited video (NIW2-818). */}
       {onToggleTranscript && (
         <button
           type="button"

@@ -42,7 +42,6 @@ function mockElectronAPI(overrides: Partial<KaipuElectronAPI> = {}): {
     requestAccessibility: vi.fn().mockResolvedValue("not-required"),
     // The overlay raises the window's minimum size while it is mounted.
     setOnboardingWindowMode: vi.fn(),
-    // The Transcription offer reads the engine status; this machine cannot run it, so no step.
     getTranscriptionStatus: vi.fn().mockResolvedValue({
       availability: { status: "unavailable", reason: "unsupported-platform" },
       defaultModelId: "parakeet-tdt-0.6b-v3-int8",
