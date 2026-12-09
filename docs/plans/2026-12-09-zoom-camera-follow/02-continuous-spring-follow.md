@@ -92,13 +92,30 @@ Alternative, if the owner vetoes the default (see the overview's decisions table
 pointer jitter, but the camera would still ignore small pointing moves, and that is the complaint. The
 cursor track the camera reads is already smoothed (`use-camera-path.ts:39-42`).
 
+## Tests this change breaks (measured)
+
+Dry run on 2026-12-09: this issue's production change was applied on top of the previous issues, and the
+Verification command was run before any test edit. Exactly these tests failed. The acceptance
+criteria below fix every one of them, and no other test may fail:
+
+- `camera-path.test.ts > tracks the pointer when it leaves the deadzone (AC3)`
+- `camera-path.test.ts > aims once at the cursor where the zoom-in is going, and never turns back during it (AC4)`
+- `camera-path.test.ts > uses the anchor, when the segment has one, as its first aim (AC5)`
+
+`ignores pointer motion inside the deadzone` keeps passing after the production change. Its 0.02 pointer wiggle moves the camera by less than its `toBeCloseTo(0.5, 3)` tolerance. AC2 still rewrites it, because its title states the old rule. Red before green is measured: with issue 01's code, AC2, AC3, AC4 and AC6 fail.
+
+The verified result of this issue (production code and tests) is
+[`reference/02.patch`](./reference/02.patch). It applies on the previous issue's result with
+`git apply`. Build from the acceptance criteria. Use the patch to compare, or when a criterion and the
+code disagree.
+
 ## Acceptance criteria
 
 - [ ] **AC1** (mechanical) `MOTION_PROFILES` has `deadzone: 0` on every preset and `followOmega` `5 / 3.2 / 2.2` (quick / smooth / cinematic). `ZOOM_COMPOSE_REVISION === "zoom8-continuous-follow"`.
 - [ ] **AC2** (judgment) `ignores pointer motion inside the deadzone` (`camera-path.test.ts:232`) becomes `moves with a small pointer motion`. Same track. Assert `cameraAt(path, 3.1).cx` is not close to `0.5`, i.e. `Math.abs(cx - 0.5) > 1e-5`.
 - [ ] **AC3** (mechanical) `tracks the pointer when it leaves the deadzone` (`camera-path.test.ts:242`) is renamed `tracks the pointer`, and expects `cameraAt(path, 6).cx` `toBeCloseTo(0.7, 2)`.
 - [ ] **AC4** (judgment) `aims once at the cursor where the zoom-in is going, and never turns back during it` (`camera-path.test.ts:252`) is replaced by `follows the pointer during the zoom-in`: track `{ t: [0, 9000], x: [0.3, 0.3], y: [0.5, 0.5] }`, segment `seg({ start: 1, end: 8, anchor: { x: 0.6, y: 0.5 }, preset: "smooth" })`. Assert `cameraAt(path, s.start + rampIn).cx < 0.45`.
-- [ ] **AC5** (mechanical) `uses the anchor, when the segment has one, as its first aim` (`camera-path.test.ts:273`) keeps its track and segment. Its assertion moves early in the ramp: `cameraAt(path, s.start + 0.25 * rampIn).cx < 0.5`. The camera is still leaning toward the anchor (0.3) and has not yet reached the target. The pointer is at 0.9, so the target is clamped to `1 - half` = 0.75.
+- [ ] **AC5** (mechanical) `uses the anchor, when the segment has one, as its first aim` (`camera-path.test.ts:273`) keeps its track and segment. After issue 01 its assertion reads `cameraAt(path, s.start + rampIn - 1 / FPS).cx` `toBeCloseTo(0.3, 3)`. Replace it with an earlier check: `cameraAt(path, s.start + 0.25 * rampIn).cx < 0.5`. The camera is still leaning toward the anchor (0.3) and has not yet reached the target. The pointer is at 0.9, so the target is clamped to `1 - half` = 0.75.
 - [ ] **AC6** (judgment) New test `keeps settling during the zoom-out toward the target it had when the zoom-out began`. Setup: `s = seg({ start: 1, end: 8, preset: "smooth" })`, `rampOutStart = s.end - motionRamps(s).rampOut`, and two tracks.
   - `sampleCursor` interpolates linearly between keyframes, so every jump is two keyframes 1 ms apart. With `R = rampOutStart * 1000`:
   - Track A: `t: [0, R - 100, R - 99, 9000]`, `x: [0.3, 0.3, 0.7, 0.7]`.
@@ -132,4 +149,4 @@ cannot reach its target at this layer. Issue 03 measures it.
 - `camera-path.ts:280-307` does not match the structure quoted in Problem, for example because issue 01 left it different.
 - Any `camera-path-incremental.test.ts` test fails. That means the checkpoint state no longer reproduces a full build.
 - `pointerVisibleShare` (N1 in `outcomes.md`) falls below `0.97` on any fixture.
-- A test not named in AC2–AC7 fails in the Verification command. For example, the random-zoom property test in `camera-path.test.ts` or the follow cases in `camera-path-incremental.test.ts`. A prototype of the whole plan showed no other failure.
+- A test not listed in "Tests this change breaks" fails, or a listed test still fails after its criterion.

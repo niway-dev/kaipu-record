@@ -54,7 +54,7 @@ Out of scope:
 | Modify | `zoom/detect-zoom-segments.ts:236-241`            | The condition becomes `last && c.start - last.end <= DETECTION.mergeGapMs`. The `track` parameter of `merge` becomes unused: remove it and its argument at the call site (`:364`). |
 | Modify | `zoom/detect-zoom-segments.calibration.test.ts:8` | `MAX_COVERAGE = 0.6`                                                                                                                                                               |
 
-Why 0.60: merging raises the share of time spent zoomed in. A prototype of the whole plan measured
+Why 0.60: merging raises the share of time spent zoomed in. The dry run of the whole plan measured
 `zoomedShare` 0.464 / 0.373 / 0.525 on the three fixtures. The owner asked for longer zooms that
 follow, so the budget moves with it. N2 in `outcomes.md` caps it at 0.60.
 
@@ -63,6 +63,24 @@ follow, so the budget moves with it. N2 in `outcomes.md` caps it at 0.60.
 | Two clicks at opposite corners, 1.5 s apart          | One follow segment. The anchor is the click-count-weighted centroid (`mergeBoxes`, `:217-229`) |
 | Two clicks more than 2.6 s apart after lead and hold | Two segments, a rest between them                                                              |
 | A click inside a long dwell                          | One click segment that lasts as long as the dwell (≤ `dwellMaxZoomMs` + hold)                  |
+
+## Tests this change breaks (measured)
+
+Dry run on 2026-12-09: this issue's production change was applied on top of the previous issues, and the
+Verification command was run before any test edit. Exactly these tests failed. The acceptance
+criteria below fix every one of them, and no other test may fail:
+
+- `detect-zoom-segments.test.ts > keeps far-apart clicks as separate segments with a gap between them (AC2)`
+- `detect-zoom-segments.test.ts > hands over at the next start when far-apart segments would overlap (AC3)`
+- `detect-zoom-segments.test.ts > lets the later click win when the earlier one cannot keep the minimum length (AC4)`
+- `detect-zoom-segments.test.ts > never overlaps segments and never drops one below the minimum length (AC5)`
+- `detect-zoom-segments.test.ts > proposes the pauses from the dwell sensitivity floor (AC6)`
+- `detect-zoom-segments.test.ts > keeps the click and the part of a long dwell that outlasts it (AC7)`
+
+The verified result of this issue (production code and tests) is
+[`reference/04.patch`](./reference/04.patch). It applies on the previous issue's result with
+`git apply`. Build from the acceptance criteria. Use the patch to compare, or when a criterion and the
+code disagree.
 
 ## Acceptance criteria
 
@@ -95,6 +113,6 @@ tool. Paste the JSON summary into this PR's Evidence section.
 
 - `merge` (`detect-zoom-segments.ts:231-252`) has any condition other than the gap and the distance.
 - AC7's merged segment ends at or before 14 s, or a dwell segment remains.
-- A test not named in AC2–AC8 fails, for example `keeps a click followed by another click where the pointer lands` A prototype of the whole plan showed no other failure.
+- A test not listed in "Tests this change breaks" fails, or a listed test still fails after its criterion.
 - AC6 still yields one segment after moving the pause. That means a dwell rule this plan did not read is merging them.
 - `zoomedShare` is above `0.60` (N2) or `pointerVisibleShare` is below `0.97` (N1) on any fixture.

@@ -64,6 +64,27 @@ Resulting scale by source height (illustrative arithmetic, `min(1.51, max(1.35, 
 | Session saved with a fixed auto segment | Loads unchanged (stored `mode: "fixed"`). Re-running detection replaces it with a follow segment, as re-detection already replaces autos |
 | Inspector soft-zoom warning             | Uses the new 690 floor through `isSoftZoom`, with no other change                                                                        |
 
+## Tests this change breaks (measured)
+
+Dry run on 2026-12-09: this issue's production change was applied on top of the previous issues, and the
+Verification command was run before any test edit. Exactly these tests failed. The acceptance
+criteria below fix every one of them, and no other test may fail:
+
+- `detect-zoom-segments.test.ts > keeps a dwell zoom sharp on a 1080p recording (AC4)`
+- `detect-zoom-segments.test.ts > aims a single click's segment at the click, locked, ending its ramp as the click lands (AC2)`
+- `detect-zoom-segments.test.ts > locks a tight cluster on its centroid (AC3)`
+- `detect-zoom-segments.test.ts > stays sharp on a 1080p recording (AC4)`
+- `detect-zoom-segments.test.ts > caps the scale so every click of a merged group fits with padding (AC5)`
+- `recording-zooms.test.ts > scales each recording's zooms to its own source height (AC6)`
+- `initial-zooms.test.ts > scales the opened recording's zooms to the height it is given (AC6)`
+
+`bun run check-types` also fails at `detect-zoom-segments.test.ts:423` (`clusterPadding` no longer exists) until AC5 replaces that test.
+
+The verified result of this issue (production code and tests) is
+[`reference/03.patch`](./reference/03.patch). It applies on the previous issue's result with
+`git apply`. Build from the acceptance criteria. Use the patch to compare, or when a criterion and the
+code disagree.
+
 ## Acceptance criteria
 
 - [ ] **AC1** (mechanical) Constants as in the Design table. After AC5, `grep -rn "tightClusterDiag\|clusterPadding\|function clickScale" apps/kaipu-record/src` returns nothing.
@@ -95,5 +116,5 @@ command exits `0`. Measure O1 and O2 with the plan's tool (command in `outcomes.
 
 - `detect-zoom-segments.ts:385-391` does not set `mode` from `tightClusterDiag`.
 - Code outside `detect-zoom-segments.ts` and its test file uses `DETECTION.tightClusterDiag`, `DETECTION.clusterPadding` or the local `clickScale(box, sharpScale)` function. `DETECTION.clickScale` in `zoom-edits.ts:99` is expected and stays.
-- A test outside the ones listed here fails.
+- A test not listed in "Tests this change breaks" fails, or a listed test still fails after its criterion.
 - `followShare` (O1) is below `0.85` on any fixture.

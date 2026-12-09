@@ -79,7 +79,29 @@ Leave `ease` in place: `easeWarp` calls it.
 
 Decisions: warped quintic, settled. Rejected: Gemini's `quintic(x^α)`. It has the same early peak,
 but its jerk is infinite at `x = 0`, and that breaks the bounded-acceleration test at
-`camera-path.test.ts:165`. A prototype of this design on 2026-12-09 passed that test unchanged.
+`camera-path.test.ts:165`. The dry run passed that test unchanged.
+
+## Tests this change breaks (measured)
+
+Dry run on 2026-12-09: this issue's production change was applied on top of the previous issues, and the
+Verification command was run before any test edit. Exactly these tests failed. The acceptance
+criteria below fix every one of them, and no other test may fail:
+
+- `zoom-model.test.ts > returns the preset's own ramps when the segment is long enough (AC1)`
+- `zoom-model.test.ts > does not scale a segment whose ramps already leave 15% plateau (AC2)`
+- `camera-path.test.ts > interpolates the scale in log space: a 4x zoom is 2x halfway (AC4)`
+- `camera-path.test.ts > zooms out inside the block, over the preset's ramp (AC5)`
+- `camera-path.test.ts > reports d(ln scale)/dt: the quintic's peak rate halfway up the ramp (AC6)`
+- `camera-path.test.ts > hands off directly from one zoom to the next instead of bouncing through 1x (AC9)`
+- `camera-path.test.ts > aims once at the cursor where the zoom-in is going, and never turns back during it (AC10)`
+- `camera-path.test.ts > uses the anchor, when the segment has one, as its first aim (AC11)`
+
+AC9–AC11 share one cause: each test reads the camera at a fixed time that was inside or after the 0.62 s ramp. With a 1.05 s ramp, that time moves to another phase of the zoom.
+
+The verified result of this issue (production code and tests) is
+[`reference/01.patch`](./reference/01.patch). It applies on the previous issue's result with
+`git apply`. Build from the acceptance criteria. Use the patch to compare, or when a criterion and the
+code disagree.
 
 ## Acceptance criteria
 
@@ -97,6 +119,10 @@ but its jerk is infinite at `x = 0`, and that breaks the bounded-acceleration te
 - [ ] **AC7** (mechanical) `ZOOM_COMPOSE_REVISION === "zoom7-warped-ramps"`. `export/export-reuse.test.ts:325-326` reads the constant and passes unchanged.
 - [ ] **AC8** (mechanical) `camera-path.test.ts:165` (`has a bounded, continuous acceleration across the whole ramp`) and every test in `camera-path-incremental.test.ts` pass without edits.
 
+- [ ] **AC9** (mechanical) `hands off directly from one zoom to the next instead of bouncing through 1x` (`camera-path.test.ts:323`): its loop starts at `a.start + 1`, which is now inside `a`'s 1.05 s ramp-in, where the scale is still below 2. Change the loop start to `a.start + motionRamps(a).rampIn + 1 / FPS`. Nothing else changes.
+- [ ] **AC10** (mechanical) `aims once at the cursor where the zoom-in is going, and never turns back during it` (`camera-path.test.ts:252`): `i1 = Math.round((s.start + rampIn) * FPS)` was frame 97, inside the old ramp. Now `(1 + 1.05) × 60` is exactly 123, the first frame after the ramp, where follow starts and the camera turns. Change it to `const i1 = Math.ceil((s.start + rampIn) * FPS) - 1;`, the last frame inside the ramp. Issue 02 replaces this test.
+- [ ] **AC11** (mechanical) `uses the anchor, when the segment has one, as its first aim` (`camera-path.test.ts:273`): for the same reason, read the camera one frame earlier: `cameraAt(path, s.start + rampIn - 1 / FPS).cx` `toBeCloseTo(0.3, 3)`. Issue 02 changes this assertion again.
+
 ## Verification
 
 ```sh
@@ -109,7 +135,7 @@ bunx oxfmt --check .
 
 Add `easeWarp` to the existing `./camera-path` import at the top of `camera-path.test.ts` (`:3`), and `MOTION_PROFILES` to the `./zoom-model` import (`:15`).
 
-Before the fix, the AC3 `easeWarp` tests fail (the import is `undefined`, so calling it throws), and AC1 fails with `expected { rampIn: 0.62, … }`. After it, every command exits `0`.
+Before the fix, the AC3 `easeWarp` tests fail (the import is `undefined`, so calling it throws), and AC1 fails with `expected { rampIn: 0.62, … }`. After it, every command exits `0` (dry run: 3901 tests passed).
 
 Then measure O5, O6 and O7 with the command in `outcomes.md`, on all three fixtures. They must hold: `medianRampInSeconds ≥ 0.70`, `medianRampOutSeconds` below `medianRampInSeconds`, and `medianRampOutPeakAt ≤ 0.45`. Paste the JSON into the PR's Evidence section.
 
@@ -117,6 +143,6 @@ Then measure O5, O6 and O7 with the command in `outcomes.md`, on all three fixtu
 
 - `camera-path.ts:80-83`, `:273`, `:284` or `:305` do not contain the `ease(...)` calls quoted above.
 - `camera-path.test.ts:165` or any `camera-path-incremental.test.ts` test fails after the change.
-- A test outside AC1–AC6 fails anywhere in the Verification command. A prototype of the whole plan showed no other failure.
+- A test not listed in "Tests this change breaks" fails, or a listed test still fails after its criterion.
 - Any O5–O7 target fails on any fixture.
 - The acceleration bound in `camera-path.test.ts:165` fails after the change.

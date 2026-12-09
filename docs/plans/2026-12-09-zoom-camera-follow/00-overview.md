@@ -70,6 +70,35 @@ The default applies unless the owner vetoes it in a PR comment.
 
 Index order is build order: the issues form one chain.
 
+## Dry run
+
+On 2026-12-09 every issue was applied in order on `ec734142a`, exactly as its doc says, in a scratch
+checkout. After each one, the Verification command ran twice: once before the test edits, to list
+the tests the production change breaks, and once after. Each doc's "Tests this change breaks" section
+is that measured list. The verified result of each issue is in [`reference/`](./reference/).
+
+At the top of the stack, every check passes: 3902 tests, `check-types`, and `oxlint` with the base's
+29 warnings and no new ones. The metrics, measured with `tools/camera-path-metrics.ts`:
+
+| Outcome                  | A           | B           | C           | Target    |
+| ------------------------ | ----------- | ----------- | ----------- | --------- |
+| O1 `followShare`         | 0.949       | 0.963       | 0.959       | ≥ 0.85    |
+| O2 `medianPeakScale`     | 1.51        | 1.51        | 1.51        | 1.50–1.51 |
+| O3 `pumpsPerMinute`      | 0           | 0           | 0           | ≤ 0.25    |
+| O4 `medianHoldSeconds`   | 6.46        | 5.58        | 5.0         | ≥ 4.5     |
+| O5 `medianRampInSeconds` | 0.75        | 0.75        | 0.75        | ≥ 0.70    |
+| O6 ramp-out vs ramp-in   | 0.52 < 0.75 | 0.52 < 0.75 | 0.52 < 0.75 | out < in  |
+| O7 `medianRampOutPeakAt` | 0.42        | 0.42        | 0.42        | ≤ 0.45    |
+| N1 `pointerVisibleShare` | 0.985       | 0.992       | 0.991       | ≥ 0.97    |
+| N2 `zoomedShare`         | 0.464       | 0.373       | 0.525       | ≤ 0.60    |
+
+With issue 01 alone, O5–O7 also hold: 0.73 s in, 0.50 s out, peak at 0.42–0.43.
+
+The first version of this plan listed the broken tests from a single run of all four issues
+together, and assigned each failure to an issue by reasoning. That run cannot show which layer
+breaks a test. Three tests that read the camera at a fixed time broke at issue 01, not at 02, and the
+build stopped there. Every list in this plan now comes from a per-layer run.
+
 ## Deferred
 
 - An in-repo vitest harness for the outcome metrics: the realistic fixtures are the owner's
