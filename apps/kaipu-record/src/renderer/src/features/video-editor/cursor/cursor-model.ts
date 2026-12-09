@@ -80,6 +80,11 @@ export function overlayLayerData(
 ): CursorLayerData | null {
   return track?.t.length ? { track, settings } : null;
 }
+const CLICK_EFFECT_MS = 500;
+const CLICK_BOUNCE_MS = 240;
+const POINTER_STEP_MS = 1000 / 60;
+const POINTER_MOVE_EPSILON = 0.25 / 2560;
+
 export interface CursorFrame {
   x: number;
   y: number;
@@ -126,7 +131,7 @@ export function prepareCursor(track: CursorTrack, settings: CursorSettings) {
   const filtered = { ...track, x, y };
   const clicks = track.clicksAvailable ? track.clicks : [];
   const clickTimes = clicks.map((c) => c.t);
-  return (
+  const frameAt = (
     sourceSeconds: number,
     camera: CameraState,
     width: number,
@@ -165,13 +170,47 @@ export function prepareCursor(track: CursorTrack, settings: CursorSettings) {
       ...at,
       size: (settings.size * height) / 1080,
       style: settings.style,
-      bounce: settings.clickBounce && age < 240 ? 1 - 0.15 * Math.sin((age / 240) * Math.PI) : 1,
+      bounce:
+        settings.clickBounce && age < CLICK_BOUNCE_MS
+          ? 1 - 0.15 * Math.sin((age / CLICK_BOUNCE_MS) * Math.PI)
+          : 1,
       click:
-        click && age < 500 && effect !== "none" && isOnDisplay(click)
-          ? { ...project(click), progress: age / 500, effect }
+        click && age < CLICK_EFFECT_MS && effect !== "none" && isOnDisplay(click)
+          ? { ...project(click), progress: age / CLICK_EFFECT_MS, effect }
           : null,
     };
   };
+  const animatingAt = (sourceSeconds: number): boolean => {
+    const t = sourceSeconds * 1000;
+    if (
+      !settings.visible ||
+      !track.t.length ||
+      t < 0 ||
+      (track.truncatedAtMs !== undefined && t >= track.truncatedAtMs)
+    )
+      return false;
+    const now = sampleCursor(filtered, t);
+    if (!now || !isOnDisplay(now)) return false;
+    const ci = lastIndexAtOrBefore(clickTimes, t);
+    const click = ci >= 0 ? clicks[ci] : null;
+    const age = click ? t - click.t : Infinity;
+    if (settings.clickEffect !== "none" && age < CLICK_EFFECT_MS && isOnDisplay(click!))
+      return true;
+    if (settings.clickBounce && age < CLICK_BOUNCE_MS) return true;
+    const before = sampleCursor(filtered, t - POINTER_STEP_MS);
+    return (
+      !!before &&
+      isOnDisplay(before) &&
+      Math.hypot(now.x - before.x, now.y - before.y) > POINTER_MOVE_EPSILON
+    );
+  };
+  return Object.assign(frameAt, { animatingAt });
+}
+
+export type PreparedCursor = ReturnType<typeof prepareCursor>;
+
+export function isCursorAnimatingAt(prepared: PreparedCursor, sourceSeconds: number): boolean {
+  return prepared.animatingAt(sourceSeconds);
 }
 /** The exact same Canvas2D painter runs in the editor and export. No source pixels read. */
 export function drawCursor(
