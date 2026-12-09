@@ -85,7 +85,6 @@ export interface ExportPlan {
    * The composer draws them from `mediaAt` over the finished picture, under the webcam.
    */
   floating?: FloatingMediaPlan;
-  /** Velocity motion blur on the zoom camera; absent when the scene has it off. */
   motionBlur?: true;
 }
 
