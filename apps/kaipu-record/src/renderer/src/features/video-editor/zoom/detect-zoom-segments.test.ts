@@ -9,8 +9,9 @@ import {
   minClusterScore,
   minDwellMs,
   replaceAutoSegments,
+  sharpAutoScale,
 } from "./detect-zoom-segments";
-import { ZOOM_DEFAULTS, type ZoomSegment } from "./zoom-model";
+import { ZOOM_DEFAULTS, ZOOM_LIMITS, isSoftZoom, type ZoomSegment } from "./zoom-model";
 
 const DISPLAY = { id: "1", width: 1600, height: 1000, scaleFactor: 2 };
 
@@ -297,6 +298,123 @@ describe("drag suppression", () => {
       clicks: [click(5000, 0.3, 0.5), click(5300, 0.42, 0.5)],
     });
     expect(detectZoomSegments(tr, 20, sensitivity)).toHaveLength(1);
+  });
+});
+
+describe("spatial-temporal merging", () => {
+  const sensitivity = ZOOM_DEFAULTS.sensitivity;
+  const detect = (clicks: ReturnType<typeof click>[]) =>
+    detectZoomSegments(track({ clicks }), 30, sensitivity);
+
+  it("fuses nearby interactions that follow each other", () => {
+    const segs = detect([click(5000, 0.3, 0.3), click(7000, 0.5, 0.3)]);
+    expect(segs).toHaveLength(1);
+    expect(segs[0].start).toBeCloseTo(5 - DETECTION.clickLeadMs / 1000, 9);
+    expect(segs[0].end).toBeCloseTo(7 + DETECTION.clickHoldMs / 1000, 9);
+    expect(segs[0].mode).toBe("follow");
+  });
+  it("keeps far-apart clicks as separate segments with a gap between them", () => {
+    const segs = detect([click(5000, 0.1, 0.1), click(8000, 0.9, 0.9)]);
+    expect(segs).toHaveLength(2);
+    expect(segs[0].end).toBeLessThan(segs[1].start);
+    expect(segs.map((s) => s.anchor)).toEqual([
+      { x: 0.1, y: 0.1 },
+      { x: 0.9, y: 0.9 },
+    ]);
+  });
+  it("hands over at the next start when far-apart segments would overlap", () => {
+    const segs = detect([click(5000, 0.1, 0.1), click(6500, 0.9, 0.9)]);
+    expect(segs).toHaveLength(2);
+    expect(segs[0].end).toBe(segs[1].start);
+  });
+  it("lets the later click win when the earlier one cannot keep the minimum length", () => {
+    const segs = detect([click(5000, 0.1, 0.1), click(5300, 0.9, 0.9)]);
+    expect(segs.map((s) => s.anchor)).toEqual([{ x: 0.9, y: 0.9 }]);
+  });
+  it("never overlaps segments and never drops one below the minimum length", () => {
+    const clicks = [0.1, 0.9, 0.1, 0.9, 0.1, 0.9].map((v, i) => click(5000 + i * 700, v, v));
+    const segs = detect(clicks);
+    for (const [i, seg] of segs.entries()) {
+      expect(seg.end - seg.start).toBeGreaterThanOrEqual(ZOOM_LIMITS.minSeconds);
+      if (i > 0) expect(segs[i - 1].end).toBeLessThanOrEqual(seg.start);
+    }
+  });
+});
+
+describe("resolution-aware scale", () => {
+  const one = (sourceHeight?: number) =>
+    detectZoomSegments(
+      track({ clicks: [click(5000, 0.5, 0.5)] }),
+      20,
+      ZOOM_DEFAULTS.sensitivity,
+      sourceHeight,
+    )[0];
+
+  it("stays sharp on a 1080p recording", () => {
+    const scale = one(1080).scale;
+    expect(scale).toBeLessThanOrEqual(1.5);
+    expect(isSoftZoom(1080, scale)).toBe(false);
+  });
+  it("uses the maximum auto scale on 1440p and 2160p recordings", () => {
+    for (const height of [1440, 2160]) {
+      const { scale } = one(height);
+      expect(scale).toBe(DETECTION.maxAutoScale);
+      expect(isSoftZoom(height, scale)).toBe(false);
+    }
+  });
+  it("falls back to the unknown-source scale when the height is 0", () => {
+    expect(one(0).scale).toBe(DETECTION.unknownSourceScale);
+  });
+  it("reads the height from the display when none is given", () => {
+    expect(one().scale).toBe(sharpAutoScale(DISPLAY.height * DISPLAY.scaleFactor));
+    const small = detectZoomSegments(
+      track({
+        display: { ...DISPLAY, scaleFactor: 1, height: 1080 },
+        clicks: [click(5000, 0.5, 0.5)],
+      }),
+      20,
+      ZOOM_DEFAULTS.sensitivity,
+    )[0];
+    expect(small.scale).toBe(sharpAutoScale(1080));
+  });
+  it("never goes below the minimum auto scale on a small recording", () => {
+    expect(one(300).scale).toBe(DETECTION.minAutoScale);
+  });
+  it("caps the scale so every click of a merged group fits with padding", () => {
+    const segs = detectZoomSegments(
+      track({
+        clicks: [
+          click(5000, 0.1, 0.5),
+          click(7300, 0.3, 0.5),
+          click(9600, 0.48, 0.5),
+          click(11_900, 0.54, 0.5),
+        ],
+      }),
+      30,
+      ZOOM_DEFAULTS.sensitivity,
+      2160,
+    );
+    expect(segs).toHaveLength(1);
+    expect(segs[0].scale).toBeCloseTo(1 / (0.44 + DETECTION.clusterPadding), 9);
+    expect(segs[0].scale).toBeLessThan(DETECTION.maxAutoScale);
+  });
+});
+
+describe("passive pointer pauses", () => {
+  const paused = track({
+    clicksAvailable: false,
+    ...concat(
+      idle(0, 500, 0.1, 0.1),
+      idle(3000, 7000, 0.5, 0.5),
+      idle(10_000, 14_000, 0.7, 0.7),
+      idle(20_000, 20_000, 0.2, 0.2),
+    ),
+  });
+  it("proposes nothing at the default sensitivity, even with long pauses", () => {
+    expect(detectZoomSegments(paused, 30, ZOOM_DEFAULTS.sensitivity)).toEqual([]);
+  });
+  it("proposes the pauses from the dwell sensitivity floor", () => {
+    expect(detectZoomSegments(paused, 30, DETECTION.dwellSensitivityFloor)).toHaveLength(2);
   });
 });
 
