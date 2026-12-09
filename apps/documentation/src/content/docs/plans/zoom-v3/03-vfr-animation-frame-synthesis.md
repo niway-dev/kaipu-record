@@ -7,7 +7,7 @@ sidebar:
 
 # Issue 03 — VFR Animation Frame Synthesis (Export & Preview)
 
-> **Status: 🟢 Ready to validate (prod review pending) — implemented in this PR** · **Priority: P0** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/) · **Blocks:** 04, 05
+> **Status: 🟢 Ready to validate (prod review pending)** · **Priority: P0** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/) · **Blocks:** 04, 05
 
 ## Problem & Evidence
 
