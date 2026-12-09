@@ -85,6 +85,15 @@ laptops:
   60 fps ramps on export, native 1440p sharpness on HiDPI displays), and keep `max` at
   `2160p @ 60fps` (or `1440p @ 60fps`).
 
+### Fill grid
+
+The synthesized fills of a clip (screen and webcam) sit on one fixed grid, `gridOrigin + k / fps`,
+where `gridOrigin` is the clip's source start minus its timeline start. A fill never restarts from
+a decoded frame's own timestamp: decoded timestamps can jitter by a millisecond, and a restart at
+each one leaves uneven gaps of about 32, 17 and 18 ms in a 60 fps ramp. A screen frame within half
+a period of a slot takes that slot, and a tie at exactly half a period goes to the screen frame,
+because a fill repeats content while the screen frame carries new content.
+
 ### 3. Hardware-Encoder Measurement Gate (Before Merging)
 
 Before flipping `QUALITY_PRESETS.balanced` and `QUALITY_TIERS.balanced`, run the existing benchmark

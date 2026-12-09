@@ -229,6 +229,10 @@ describe("webcamFillTimes on a fixed grid", () => {
     expect(webcamFillTimes(0, 1.4 * period, 10, 60, 0)).toEqual([]);
   });
 
+  it("lets a screen frame exactly half a period from a slot win the tie", () => {
+    expect(webcamFillTimes(0, 2.5 * period, 10, 60, 0)).toEqual([period]);
+  });
+
   it("still keeps a whole period before the clip's end", () => {
     expect(webcamFillTimes(0, 10, 3 * period, 60, 0)).toEqual([period, 2 * period]);
   });
