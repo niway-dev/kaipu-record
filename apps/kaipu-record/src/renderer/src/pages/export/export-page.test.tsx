@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LibraryItem } from "@shared/types/library-item";
 import { dismissToast, getToasts } from "@renderer/ui/toast-store";
+import { encodeFingerprint } from "@renderer/features/video-editor/export/export-presets";
 import { wholeFingerprint } from "@renderer/features/video-editor/export/export-reuse";
 import { seedWebcamScene } from "@renderer/features/video-editor/webcam/webcam-model";
 import { ExportPage, LegacyPrepareRedirect } from "./export-page";
@@ -116,7 +117,7 @@ const preparedCopy: LibraryItem = recording({
     title: "Demo (for sharing)",
     sizeBytes: 22_000_000,
     derivedFromAssetId: "asset-1",
-    export: { preset: "balanced", fingerprint: "whole#q30-24fps-kfi10" },
+    export: { preset: "balanced", fingerprint: encodeFingerprint("whole", "balanced") },
   },
 });
 
