@@ -6,6 +6,7 @@ import {
   cursorLayerData,
   cursorSizeToSlider,
   cursorSliderToSize,
+  isCursorAnimatingAt,
   parseCursorSettings,
   prepareCursor,
 } from "./cursor-model";
@@ -151,5 +152,44 @@ describe("editable cursor", () => {
     // Equal slider distances give equal size ratios.
     const ratio = (a: number, b: number) => cursorSliderToSize(b) / cursorSliderToSize(a);
     expect(ratio(25, 50)).toBeCloseTo(ratio(50, 75), 1);
+  });
+
+  describe("isCursorAnimatingAt", () => {
+    const still: CursorTrack = {
+      ...track,
+      t: [0, 3000],
+      x: [0.5, 0.5],
+      y: [0.5, 0.5],
+      clicks: [{ t: 1000, x: 0.5, y: 0.5, button: 0 }],
+    };
+    const settings = { ...DEFAULT_CURSOR, smoothing: 0 };
+
+    it("is true while the pointer travels and false once it rests", () => {
+      const prepared = prepareCursor(track, settings);
+      expect(isCursorAnimatingAt(prepared, 0.25)).toBe(true);
+      expect(isCursorAnimatingAt(prepared, 1.5)).toBe(false);
+    });
+
+    it("is true while a click ripple is visible, false before and after it", () => {
+      const prepared = prepareCursor(still, { ...settings, clickEffect: "ripple" });
+      expect(isCursorAnimatingAt(prepared, 0.5)).toBe(false);
+      expect(isCursorAnimatingAt(prepared, 1.3)).toBe(true);
+      expect(isCursorAnimatingAt(prepared, 1.6)).toBe(false);
+    });
+
+    it("follows the bounce alone when the click effect is off", () => {
+      const prepared = prepareCursor(still, {
+        ...settings,
+        clickEffect: "none",
+        clickBounce: true,
+      });
+      expect(isCursorAnimatingAt(prepared, 1.1)).toBe(true);
+      expect(isCursorAnimatingAt(prepared, 1.3)).toBe(false);
+    });
+
+    it("is false when the cursor layer is hidden", () => {
+      const prepared = prepareCursor(still, { ...settings, visible: false });
+      expect(isCursorAnimatingAt(prepared, 1.1)).toBe(false);
+    });
   });
 });
