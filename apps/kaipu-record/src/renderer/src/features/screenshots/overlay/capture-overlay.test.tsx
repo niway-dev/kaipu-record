@@ -4077,3 +4077,108 @@ describe("CaptureOverlay — expanded is always one row (NIW2-883)", () => {
     expect(widget()).not.toHaveAttribute("data-fit");
   });
 });
+
+describe("when the OS places the overlay window below its display origin", () => {
+  const OFFSET = { x: 0, y: 38 };
+  const CLAMPED_FRAME: OverlayState = { ...FRAME_ON_42, windowOffset: OFFSET };
+
+  it("paints the frame where its display coordinate really is", async () => {
+    const { api } = fakeApi({}, CLAMPED_FRAME);
+    render(<CaptureOverlay enabledModes={CAPTURE_MODES} query={query("frame")} api={api} />);
+
+    await screen.findByTestId("capture-frame");
+    // The same box as without an offset (y = 220 on the display), 38 px higher in the window.
+    expect(frameGeometry()).toEqual({ x: 320, y: 182, width: 960, height: 585 });
+  });
+
+  it("answers display-relative DIP for a box drawn in window coordinates", async () => {
+    const { api, answer } = fakeApi({}, CLAMPED_FRAME);
+    const { container } = render(
+      <CaptureOverlay enabledModes={CAPTURE_MODES} query={query("frame")} api={api} />,
+    );
+    await screen.findByTestId("capture-frame");
+    const sheet = container.firstElementChild as HTMLElement;
+
+    fireEvent.pointerDown(sheet, { button: 0, clientX: 20, clientY: 112 });
+    fireEvent.pointerMove(sheet, { clientX: 220, clientY: 312 });
+    fireEvent.pointerUp(sheet, { clientX: 220, clientY: 312 });
+    expect(frameGeometry()).toEqual({ x: 20, y: 112, width: 200, height: 200 });
+
+    fireEvent.click(screen.getByRole("button", { name: "Capture" }));
+    await waitFor(() =>
+      expect(answer).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ rect: { x: 20, y: 150, width: 200, height: 200 } }),
+      ),
+    );
+  });
+
+  it("moves a box by the pointer's travel, not by the offset", async () => {
+    const { api, answer } = fakeApi(
+      { "42": { x: 100, y: 120, width: 400, height: 300 } },
+      CLAMPED_FRAME,
+    );
+    const { container } = render(
+      <CaptureOverlay enabledModes={CAPTURE_MODES} query={query("frame")} api={api} />,
+    );
+    await screen.findByTestId("capture-frame");
+    const sheet = container.firstElementChild as HTMLElement;
+
+    // Inside the box: display (300, 270) is window (300, 232).
+    fireEvent.pointerDown(sheet, { button: 0, clientX: 300, clientY: 232 });
+    fireEvent.pointerMove(sheet, { clientX: 350, clientY: 252 });
+    fireEvent.pointerUp(sheet, { clientX: 350, clientY: 252 });
+
+    fireEvent.click(screen.getByRole("button", { name: "Capture" }));
+    await waitFor(() =>
+      expect(answer).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ rect: { x: 150, y: 140, width: 400, height: 300 } }),
+      ),
+    );
+  });
+
+  it("docks the widget to the work area's real edge", async () => {
+    const top = (state: OverlayState): number => {
+      const { api } = fakeApi({}, state);
+      const { unmount } = render(
+        <CaptureOverlay enabledModes={CAPTURE_MODES} query={query("screen")} api={api} />,
+      );
+      const value = parseFloat(screen.getByTestId("capture-widget").style.top);
+      unmount();
+      return value;
+    };
+
+    expect(top({ ...SCREEN, windowOffset: OFFSET })).toBe(top(SCREEN) - 38);
+  });
+
+  it("highlights the window under the pointer in window coordinates", () => {
+    const editor = {
+      id: "11",
+      title: "Editor",
+      ownerName: "Kaipu Record",
+      displayId: 42,
+      rect: { x: 100, y: 100, width: 600, height: 400 },
+      fullSize: { width: 600, height: 400 },
+    };
+    const browser = {
+      id: "22",
+      title: "Docs",
+      ownerName: "Safari",
+      displayId: 42,
+      rect: { x: 0, y: 25, width: 1200, height: 800 },
+      fullSize: { width: 1200, height: 800 },
+    };
+    const { api } = fakeApi(
+      {},
+      { ...SCREEN, mode: "window", windows: [editor, browser], windowOffset: OFFSET },
+    );
+    render(<CaptureOverlay enabledModes={CAPTURE_MODES} query={query("window")} api={api} />);
+
+    // Window y = 72 is display y = 110: inside the editor (y 100-500), which is in front.
+    fireEvent.pointerMove(screen.getByTestId("window-picker"), { clientX: 300, clientY: 72 });
+
+    const highlight = screen.getByTestId("window-highlight");
+    expect(highlight).toHaveAttribute("data-window-id", "11");
+    expect(highlight.style.top).toBe("62px");
+    expect(highlight.style.left).toBe("100px");
+  });
+});

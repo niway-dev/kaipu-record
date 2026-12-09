@@ -15,6 +15,7 @@ import {
 } from "@shared/types/screenshot-capture";
 import { useTranslations } from "@kaipu/i18n";
 import { sanitizeCountdownSeconds } from "@shared/types/ipc";
+import type { WindowOriginOffset } from "@shared/capture-geometry";
 import { FrameBox } from "./frame-box";
 import {
   createControlTap,
@@ -503,6 +504,7 @@ export function CaptureOverlay({
         hoverDisplayId={state.hoverDisplayId}
         chrome={chrome}
         send={request}
+        offset={state.windowOffset}
       />
     ) : mode === "window" && enabledModes.includes("window") ? (
       <WindowPicker
@@ -513,6 +515,7 @@ export function CaptureOverlay({
         cursor={state.cursor ?? null}
         chrome={chrome}
         send={request}
+        offset={state.windowOffset}
       />
     ) : (
       <FrameMode
@@ -522,6 +525,7 @@ export function CaptureOverlay({
         chrome={chrome}
         send={request}
         session={state.session}
+        offset={state.windowOffset}
       />
     );
   return (
@@ -554,6 +558,7 @@ function FrameMode({
   chrome,
   send,
   session,
+  offset,
 }: {
   query: OverlayQuery;
   api: CaptureOverlayApi;
@@ -561,6 +566,7 @@ function FrameMode({
   chrome: OverlayChrome;
   send: SendAnswer;
   session: number | undefined;
+  offset: WindowOriginOffset | undefined;
 }): React.JSX.Element {
   const bridge = api.captureOverlay;
 
@@ -584,7 +590,16 @@ function FrameMode({
       </div>
     );
   }
-  return <ActiveFrame query={query} api={api} chrome={chrome} send={send} session={session} />;
+  return (
+    <ActiveFrame
+      query={query}
+      api={api}
+      chrome={chrome}
+      send={send}
+      session={session}
+      offset={offset}
+    />
+  );
 }
 
 function MoveFrameHint(): React.JSX.Element {
@@ -602,12 +617,14 @@ function ActiveFrame({
   chrome,
   send,
   session,
+  offset,
 }: {
   query: OverlayQuery;
   api: CaptureOverlayApi;
   chrome: OverlayChrome;
   send: SendAnswer;
   session: number | undefined;
+  offset: WindowOriginOffset | undefined;
 }): React.JSX.Element {
   const key = String(query.displayId);
   // A recording area and a screenshot frame are remembered apart (ADR 0030): the overlay
@@ -693,6 +710,7 @@ function ActiveFrame({
       query={query}
       remembered={remembered}
       chrome={chrome}
+      offset={offset}
       onConfirm={confirm}
       onSettled={settled}
     />

@@ -1,5 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslations } from "@kaipu/i18n";
+import {
+  displayRectToWindowLocal,
+  ZERO_WINDOW_OFFSET,
+  type WindowOriginOffset,
+} from "@shared/capture-geometry";
 import type { CaptureOverlayBridge } from "@shared/types/electron-api";
 import type { CaptureAction } from "@shared/types/screenshot-capture";
 import type { SendAnswer } from "./capture-overlay";
@@ -18,6 +23,8 @@ interface ScreenCardProps {
   hoverDisplayId: number | null;
   chrome: OverlayChrome;
   send: SendAnswer;
+  /** Where the OS put this window relative to its display. */
+  offset?: WindowOriginOffset;
 }
 
 /**
@@ -34,6 +41,7 @@ export function ScreenCard({
   hoverDisplayId,
   chrome,
   send,
+  offset = ZERO_WINDOW_OFFSET,
 }: ScreenCardProps): React.JSX.Element {
   const t = useTranslations("screenshots");
   const { displayId, index } = query;
@@ -72,7 +80,10 @@ export function ScreenCard({
     bridge.hover(next);
   };
 
-  const area = useMemo(() => workAreaInWindow(query), [query]);
+  const area = useMemo(
+    () => displayRectToWindowLocal(workAreaInWindow(query), offset),
+    [query, offset],
+  );
   const pixels = devicePixelSize(query.bounds, query.scaleFactor ?? 1);
   const size = `${query.bounds.width} × ${query.bounds.height}`;
   const kind = query.internal ? t("overlay.builtIn") : t("overlay.external");
