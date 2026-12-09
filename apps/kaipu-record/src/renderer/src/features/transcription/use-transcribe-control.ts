@@ -1,4 +1,7 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
+import type { AppSettings } from "@shared/types";
+import { useSettings } from "@renderer/features/settings/settings-store";
+import { resolveActiveModel } from "./active-model";
 import {
   STARTABLE,
   transcribeControlState,
@@ -14,6 +17,9 @@ import {
 import { useOptionalWorkspaces } from "@renderer/features/workspaces/workspaces-context";
 import { useTranscriptionJob } from "./use-transcription-job";
 import { useTranscriptionStatus, type TranscriptionStatusApi } from "./use-transcription-status";
+
+const pickPreferredModelId = (settings: AppSettings): string | null =>
+  settings.transcriptionModelId;
 
 export interface TranscribeControlItem {
   id: string;
@@ -51,6 +57,12 @@ export interface TranscribeControl {
    * download offer a control opens changes the same state the control shows.
    */
   offer: TranscriptionStatusApi;
+  /**
+   * The model this control transcribes with (and whose download state it shows): the user's
+   * pick when installed, else the default, else any installed or downloading one. `null` until
+   * the status arrives. Optional so a stand-in control built by a test need not set it.
+   */
+  activeModelId?: string | null;
 }
 
 /**
@@ -71,12 +83,14 @@ export function useTranscribeControl(item: TranscribeControlItem): TranscribeCon
     () => (getSnapshot().doneCounts[item.id] ?? 0) > 0,
   );
 
-  const defaultModel = status?.models.find((m) => m.id === status.defaultModelId);
+  const preferredModelId = useSettings(pickPreferredModelId);
+  const activeModel = resolveActiveModel(status, preferredModelId);
+  const activeModelId = activeModel?.id ?? null;
   const input = {
     hasLocalMedia: item.mediaUrl !== null,
     availability: status?.availability ?? null,
-    defaultModelReady: status ? defaultModel?.status.state === "ready" : null,
-    downloading: defaultModel?.status.state === "downloading",
+    activeModelReady: status ? activeModel?.status.state === "ready" : null,
+    downloading: activeModel?.status.state === "downloading",
     transcript:
       item.transcriptStale !== true &&
       (item.transcribedAt !== null || item.hasTranscript === true || doneThisSession)
@@ -99,14 +113,14 @@ export function useTranscribeControl(item: TranscribeControlItem): TranscribeCon
     state,
     canStartAutomatically,
     item,
-    modelId: status?.defaultModelId ?? null,
+    modelId: activeModelId,
     workspaceId: activeWorkspaceId,
   });
   latest.current = {
     state,
     canStartAutomatically,
     item,
-    modelId: status?.defaultModelId ?? null,
+    modelId: activeModelId,
     workspaceId: activeWorkspaceId,
   };
 
@@ -140,5 +154,5 @@ export function useTranscribeControl(item: TranscribeControlItem): TranscribeCon
     if (latest.current.state.kind === "running") cancelRunningTranscription();
   }, []);
 
-  return { state, start, cancel, offer, canStartAutomatically };
+  return { state, start, cancel, offer, canStartAutomatically, activeModelId };
 }

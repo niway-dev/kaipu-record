@@ -5,9 +5,9 @@ export interface TranscribeControlInput {
   hasLocalMedia: boolean;
   /** `null`: the engine status is not loaded yet. */
   availability: TranscriptionStatus["availability"] | null;
-  /** Whether the default model is installed; `null` when unknown. */
-  defaultModelReady: boolean | null;
-  /** The default model is being downloaded now. */
+  /** Whether the active model (see `resolveActiveModel`) is installed; `null` when unknown. */
+  activeModelReady: boolean | null;
+  /** The active model is being downloaded now. */
   downloading: boolean;
   transcript: "none" | "ready" | "stale" | "invalid" | "unknown";
   /** The job running for this item, if any. */
@@ -49,7 +49,7 @@ export type TranscribeControlState =
  *    shows that instead (a retry would be refused); the failure returns once they end.
  * 6. `done`, `stale`, `invalid`: a transcript file exists (ready, out of date, unreadable).
  * 7. `busy-elsewhere`: another item's job holds the engine.
- * 8. `model-downloading`, then `needs-model`: the default model is not installed.
+ * 8. `model-downloading`, then `needs-model`: the active model is not installed.
  * 9. `idle`: nothing stands in the way of starting.
  *
  * A transcript that exists outranks a busy engine or a missing model because opening it needs
@@ -66,7 +66,7 @@ export function transcribeControlState(input: TranscribeControlInput): Transcrib
     };
   }
   if (input.availability?.status === "unavailable") return { kind: "unavailable" };
-  if (input.availability === null || input.defaultModelReady === null) return { kind: "loading" };
+  if (input.availability === null || input.activeModelReady === null) return { kind: "loading" };
   const hasNoTranscript = input.transcript === "none" || input.transcript === "unknown";
   const retryBlocked = input.busyElsewhere || input.downloading;
   if (input.failure !== null && hasNoTranscript && !retryBlocked) {
@@ -77,7 +77,7 @@ export function transcribeControlState(input: TranscribeControlInput): Transcrib
   if (input.transcript === "invalid") return { kind: "invalid" };
   if (input.busyElsewhere) return { kind: "busy-elsewhere" };
   if (input.downloading) return { kind: "model-downloading" };
-  if (!input.defaultModelReady) return { kind: "needs-model" };
+  if (!input.activeModelReady) return { kind: "needs-model" };
   return { kind: "idle" };
 }
 

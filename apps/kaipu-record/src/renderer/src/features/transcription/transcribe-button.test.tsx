@@ -247,6 +247,61 @@ describe("TranscribeButton", () => {
     expect(screen.getByRole("button", { name: "Downloading model…" })).toBeDisabled();
   });
 
+  describe("with an active model other than the default", () => {
+    const V2_ID = "parakeet-tdt-0.6b-v2-int8";
+
+    /** Default v3 is missing; the control resolved v2 (the one installed or downloading). */
+    function setControlWithV2(
+      state: TranscribeControlState,
+      v2Status: TranscriptionModelInfo["status"],
+      failures: TranscribeControl["offer"]["failures"] = {},
+    ): void {
+      setControl(state);
+      const control = hook.control as TranscribeControl;
+      control.activeModelId = V2_ID;
+      control.offer = {
+        ...control.offer,
+        failures,
+        status: {
+          availability: { status: "available" },
+          defaultModelId: MODEL_ID,
+          models: [
+            modelOf({ state: "missing" }),
+            { ...modelOf(v2Status), id: V2_ID, label: "Parakeet TDT 0.6B v2" },
+          ],
+          job: null,
+        },
+      };
+    }
+
+    it("model-downloading: shows the percent of the active model, not the default's", () => {
+      setControlWithV2(
+        { kind: "model-downloading" },
+        { state: "downloading", receivedBytes: 160, totalBytes: 640 },
+      );
+      mount();
+      expect(screen.getByRole("button", { name: "Downloading model… 25%" })).toBeDisabled();
+    });
+
+    it("needs-model: a failure of the active model shows the failed-download hint", () => {
+      setControlWithV2({ kind: "needs-model" }, { state: "missing" }, { [V2_ID]: "unknown" });
+      mount("detail");
+      expect(screen.getByRole("button", { name: "Transcribe" })).toHaveAttribute(
+        "data-failed",
+        "true",
+      );
+    });
+
+    it("needs-model: the dialog offers the active model", () => {
+      setControlWithV2({ kind: "needs-model" }, { state: "missing" });
+      mount("detail");
+      fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
+      expect(
+        within(screen.getByRole("alertdialog")).getByText(/Parakeet TDT 0.6B v2/),
+      ).toBeTruthy();
+    });
+  });
+
   it("running: shows segments done of total and a Cancel that cancels", () => {
     const fns = setControl({
       kind: "running",
