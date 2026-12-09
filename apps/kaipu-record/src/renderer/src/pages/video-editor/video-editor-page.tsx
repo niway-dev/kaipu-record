@@ -2205,10 +2205,11 @@ function VideoEditor({
     (tool: EditorTool) => {
       // Drawing a region starts from a clean slate: no zoom/region box competing with it.
       if (isPrivacyTool(tool)) clearSelection();
+      else if (tool !== "select" && selectedKind === "zoom") selectKind("zoom", null);
       setSidePanel(null);
       videoTools.setTool(tool);
     },
-    [clearSelection, videoTools],
+    [clearSelection, selectKind, selectedKind, videoTools],
   );
 
   const handleCreateRegion = useCallback(
@@ -2245,8 +2246,8 @@ function VideoEditor({
     [redactionEdits, selectKind],
   );
 
-  // Preview camera (doc 09). Result view applies the camera; selecting a zoom switches to
-  // the zoom-edit view (full frame + camera box); holding "original" shows the raw frame.
+  // Preview camera (doc 09). The camera stays applied while a zoom is selected; the full frame
+  // + camera box only shows while Adjust framing is on; holding "original" shows the raw frame.
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [holdingOriginal, setHoldingOriginal] = useState(false);
   // Decoded source height, as STATE. It feeds the soft-zoom hint, and it cannot be read
@@ -2254,9 +2255,14 @@ function VideoEditor({
   // lands and changing it never re-renders, so the hint would appear or not depending on
   // whether some unrelated render happened to arrive after the metadata did.
   const [sourceHeight, setSourceHeight] = useState(0);
+  const [framingZoomId, setFramingZoomId] = useState<string | null>(null);
+  useEffect(() => {
+    setFramingZoomId(null);
+  }, [selectedZoomId]);
+  const framing = selectedZoom !== null && framingZoomId === selectedZoom.id;
   const cameraApplied =
     !holdingOriginal &&
-    selectedZoom === null &&
+    (selectedZoom === null || (!framing && videoTools.tool === "select")) &&
     selectedRedaction === null &&
     privacyTool === null &&
     !onSlide;
@@ -2700,7 +2706,7 @@ function VideoEditor({
               }
               chrome={
                 <>
-                  {selectedZoom && !holdingOriginal && !onSlide && (
+                  {selectedZoom && framing && !holdingOriginal && !onSlide && (
                     <CameraBox
                       videoRef={playback.videoRef}
                       path={cameraPath}
@@ -3035,6 +3041,8 @@ function VideoEditor({
                       sourceTimeAtTimeline(layout, playback.timelineTime) ?? selectedZoom.start,
                     )
                   }
+                  framing={framing}
+                  onFramingChange={(open) => setFramingZoomId(open ? selectedZoom.id : null)}
                   onRemoved={() => selectKind("zoom", null)}
                 />
               ) : scene.webcam && webcamTarget ? (

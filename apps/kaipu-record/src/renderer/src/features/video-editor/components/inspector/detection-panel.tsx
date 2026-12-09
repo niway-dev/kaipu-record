@@ -4,10 +4,11 @@
  * why there is nothing to detect instead of showing dead controls.
  */
 import { useEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Trash2 } from "lucide-react";
 import { useTranslations } from "@kaipu/i18n";
 import type { ZoomEditing } from "../../zoom/use-zoom-editing";
 import { HistorySlider } from "../history-slider";
+import { uiArea } from "@renderer/lib/ui-area";
 import styles from "./inspector.module.css";
 
 /** Minimum gap between two summary previews while the Sensitivity pointer is down. */
@@ -68,7 +69,11 @@ export function DetectionPanel({
   useEffect(() => clearTrailing, []);
   const shown = preview ?? { count: zooms.visibleZooms.length, coverage: zooms.coverage };
   return (
-    <section className={styles.panel} aria-label={t("detectionTitle")}>
+    <section
+      {...uiArea("editorVideo.detectionPanel")}
+      className={styles.panel}
+      aria-label={t("detectionTitle")}
+    >
       <h2 className={styles.title}>{t("detectionTitle")}</h2>
       {zooms.canDetect ? (
         <>
@@ -94,6 +99,15 @@ export function DetectionPanel({
           <button type="button" className={styles.secondaryButton} onClick={zooms.reanalyse}>
             <RefreshCw size={14} />
             {t("reanalyse")}
+          </button>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            disabled={zooms.visibleZooms.length === 0}
+            onClick={zooms.clearAll}
+          >
+            <Trash2 size={14} />
+            {t("clearZooms")}
           </button>
           {!clicksAvailable && <p className={styles.hint}>{t("clicksUnavailableHint")}</p>}
         </>

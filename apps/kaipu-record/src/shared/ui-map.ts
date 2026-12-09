@@ -280,7 +280,11 @@ export const UI_MAP = {
     route: ROUTES.editorVideo,
     areas: {
       page: { states: ["loaded"] },
-      preview: { states: ["frame", "zoomSelected", "overlaySelected", "differentAspect"] },
+      // zoomSelected: the live zoomed picture while a zoom is selected; framingBox: the full frame
+      // with the dashed camera box, shown while Adjust framing is on.
+      preview: {
+        states: ["frame", "zoomSelected", "framingBox", "overlaySelected", "differentAspect"],
+      },
       cursor: { states: ["visible"], gatedBy: [{ flag: "native-cursor-capture" }] },
       cursorInspector: { states: ["open"], gatedBy: [{ flag: "native-cursor-capture" }] },
       // The Captures panel (NIW2-764): this video's frame captures, in the right column in
@@ -399,6 +403,11 @@ export const UI_MAP = {
         gatedBy: [{ flag: "transcription" }],
       },
       transcribeModelDialog: { states: ["open"], gatedBy: [{ flag: "transcription" }] },
+      // The selected zoom's panel: `liveZoomed` is the panel with the stage still zoomed (Level,
+      // Motion presets, the framing mini-map); `framing` the same with Adjust framing on.
+      zoomInspector: { states: ["liveZoomed", "framing"] },
+      // The panel with nothing selected: `withZooms` has zooms, so Clear zooms is enabled.
+      detectionPanel: { states: ["withZooms"] },
       // webcamBlock: a camera part or hidden range selected; `webcam` is the bubble selected
       // (the Camera panel opens on it, see `webcamPanel`).
       inspector: {

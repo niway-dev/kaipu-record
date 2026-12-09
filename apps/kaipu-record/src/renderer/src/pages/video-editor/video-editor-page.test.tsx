@@ -1008,6 +1008,45 @@ describe("VideoEditorPage — shortcuts leave dropdowns alone", () => {
   });
 });
 
+describe("VideoEditorPage — a selected zoom keeps the live zoomed preview", () => {
+  async function selectNewZoom(): Promise<void> {
+    renderEditor();
+    await waitForEditorLoaded();
+    fireEvent.click(screen.getByRole("button", { name: "Zoom" }));
+    await screen.findByRole("heading", { name: "Zoom 1" });
+  }
+
+  it("does not swap the stage for the camera box on selection", async () => {
+    await selectNewZoom();
+    expect(screen.queryByTestId("camera-box")).toBeNull();
+  });
+
+  it("Adjust framing brings the camera box out and a second press puts it away", async () => {
+    await selectNewZoom();
+    const adjust = screen.getByRole("button", { name: "Adjust framing" });
+    fireEvent.click(adjust);
+    expect(screen.getByTestId("camera-box")).toBeInTheDocument();
+    fireEvent.click(adjust);
+    expect(screen.queryByTestId("camera-box")).toBeNull();
+  });
+
+  it("selecting another zoom or none closes the framing box", async () => {
+    await selectNewZoom();
+    fireEvent.click(screen.getByRole("button", { name: "Adjust framing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove this zoom" }));
+    await waitFor(() => expect(screen.queryByTestId("camera-box")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Zoom" }));
+    await screen.findByRole("heading", { name: "Zoom 1" });
+    expect(screen.queryByTestId("camera-box")).toBeNull();
+  });
+
+  it("picking an annotation tool deselects the zoom", async () => {
+    await selectNewZoom();
+    fireEvent.click(screen.getByRole("button", { name: "Box" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Zoom 1" })).toBeNull());
+  });
+});
+
 describe("VideoEditorPage — Delete works while an inspector slider holds focus", () => {
   // Selecting a zoom moves focus into the inspector (focusInspectorFirstControl), whose
   // first control is the Level range input. A range input edits no text, so Delete and
