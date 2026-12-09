@@ -6,8 +6,8 @@ description: A finished screen recording starts its transcript on its own when a
 # Automatic transcription of finished recordings
 
 > **Status: 🟢 Ready to validate (prod review pending).** Built as layer 5 of the transcript
-> prod-readiness stack; fold the lasting parts into a `desktop/` reference doc after it is
-> validated in a production build. Plan: issue 06 of the transcript prod-readiness plan.
+> prod-readiness stack (PR #766); lasting behavior and decisions are absorbed into
+> [Local transcription](/desktop/local-transcription/).
 
 ## Behaviour
 

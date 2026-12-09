@@ -5,11 +5,10 @@ description: The editor's Transcript panel also lives as a tab on the Library de
 
 # Transcript tab on the Library detail page — design
 
-**Status: 🟡 In progress · [NIW2-870](https://linear.app/niway/issue/NIW2-870/transcript-tab-on-the-library-detail-page-with-a-transcribe-now-call).**
-Written alone under GSD on 2026-11-18; every choice the owner was not asked about is a
-`Yes, your call` row below. It is the next layer of the
-[local transcription](/specs/2026-11-15-local-transcription-design/) stack, on top of the
-in-app engine download (PR #668); nothing in that stack is on `main` yet.
+**Status: 🟢 Ready to validate · [NIW2-870](https://linear.app/niway/issue/NIW2-870/transcript-tab-on-the-library-detail-page-with-a-transcribe-now-call).**
+Shipped on `main` and absorbed into the living reference at
+[Local transcription](/desktop/local-transcription/) (note: the `transcription` release flag was
+later retired in favor of platform availability guards). Kept here as the historical design spec.
 
 ## Summary (one minute)
 
