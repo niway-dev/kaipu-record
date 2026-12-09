@@ -12,7 +12,6 @@ class FakeWindow {
   setVisibleOnAllWorkspaces = vi.fn();
   setContentProtection = vi.fn();
   setIgnoreMouseEvents = vi.fn();
-  /** Where the fake OS actually puts the window, relative to what `setBounds` asked for. */
   osOffset = { x: 0, y: 0 };
   private bounds: { x: number; y: number; width: number; height: number };
   setBounds = vi.fn((bounds: { x: number; y: number; width: number; height: number }) => {

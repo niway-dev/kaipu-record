@@ -102,15 +102,9 @@ export function toGlobal(rect: Rectangle, display: DisplayLike): Rectangle {
   return { ...rect, x: rect.x + display.bounds.x, y: rect.y + display.bounds.y };
 }
 
-/**
- * Where the OS actually placed an overlay or shade window, relative to the display's
- * origin, in DIP. Display-relative DIP stays the canonical space everywhere else; this
- * is only the window-renderer boundary translation.
- */
+/** The OS can place a window off its display's origin; display-relative DIP stays canonical. */
 export interface WindowOriginOffset {
-  /** `actualWindowBounds.x - displayBounds.x`. Zero when unclamped. */
   x: number;
-  /** `actualWindowBounds.y - displayBounds.y`. Positive when pushed below a menu bar. */
   y: number;
 }
 
@@ -126,12 +120,10 @@ export function windowOriginOffset(
   return { x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0 };
 }
 
-/** A display-relative DIP rectangle as window-local CSS coordinates, for painting. */
 export function displayRectToWindowLocal(rect: Rectangle, offset: WindowOriginOffset): Rectangle {
   return { ...rect, x: rect.x - offset.x, y: rect.y - offset.y };
 }
 
-/** A window-local point (`clientX`, `clientY`) as a display-relative DIP point. */
 export function windowPointToDisplay(
   point: { x: number; y: number },
   offset: WindowOriginOffset,

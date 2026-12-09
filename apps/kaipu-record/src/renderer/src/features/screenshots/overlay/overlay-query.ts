@@ -14,10 +14,9 @@ import {
  *    &bounds=x,y,w,h&work=x,y,w,h&ids=<id1>,<id2>,…[&internal=1]&scale=<n>&spare=1
  *
  * `bounds` and `work` are the display's bounds and work area in DIP, absolute in screen
- * coordinates (x can be negative). The OS can place the window lower than `bounds` (a menu bar),
- * so window-local (0,0) is `bounds.x, bounds.y` plus `OverlayState.windowOffset`. `ids` lists
- * every picked display in order. `internal=1` marks the built-in display (the Screen card says
- * "Built-in" or "External").
+ * coordinates (x can be negative); window-local (0,0) is `bounds` plus `OverlayState.windowOffset`.
+ * `ids` lists every picked display in order. `internal=1` marks the built-in display (the
+ * Screen card says "Built-in" or "External").
  */
 export interface OverlayQuery {
   displayId: number;

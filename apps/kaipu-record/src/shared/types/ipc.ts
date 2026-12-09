@@ -931,11 +931,7 @@ export type RecordingShadeState =
  */
 export type RecordingShadeView = RecordingShadeState & {
   rect?: CaptureRect | null;
-  /**
-   * Where the OS put the shade window minus the display's origin, in DIP. Absent means
-   * `{ x: 0, y: 0 }`. The rect stays display-relative; the renderer subtracts this to
-   * paint it where the display coordinate really is.
-   */
+  /** The window's origin minus the display's, in DIP; the renderer subtracts it to paint `rect`. */
   windowOffset?: WindowOriginOffset;
 };
 

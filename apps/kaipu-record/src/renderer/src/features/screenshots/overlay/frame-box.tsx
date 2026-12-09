@@ -119,10 +119,6 @@ interface FrameBoxProps {
   /** The remembered rectangle; a recording area also carries the ratio it was drawn with. */
   remembered: RememberedArea | null;
   chrome: OverlayChrome;
-  /**
-   * Where the OS put this window relative to its display. The frame stays display-relative
-   * DIP; pointer input and painted CSS are translated at the DOM boundary.
-   */
   offset?: WindowOriginOffset;
   /**
    * The confirmed frame, display-relative DIP, with the action bar's choice and, when the

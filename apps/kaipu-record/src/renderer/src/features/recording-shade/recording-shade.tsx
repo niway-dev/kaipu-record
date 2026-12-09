@@ -45,8 +45,6 @@ export function RecordingShade({
   // The region travels with the state (the window is reused across takes); a view without
   // one keeps the last.
   const [rect, setRect] = useState<CaptureRect | null>(initialRect);
-  // Where the OS put this window, relative to its display: the rect is display-relative, the
-  // CSS below is window-local.
   const [offset, setOffset] = useState<WindowOriginOffset>(ZERO_WINDOW_OFFSET);
   useEffect(
     () =>
