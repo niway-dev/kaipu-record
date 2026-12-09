@@ -271,6 +271,18 @@ describe("ZoomInspector", () => {
         expect(window.style.left).toBe("25%");
         expect(window.style.top).toBe("25%");
       });
+      it("a right or middle press does not start a drag or lock the zoom", () => {
+        const z = zooms();
+        renderInspector({ zooms: z, segment: { ...SEGMENT, scale: 2 } });
+        const map = mapElement();
+        for (const button of [1, 2]) {
+          fireEvent.pointerDown(map, { pointerId: 1, button, clientX: 200, clientY: 100 });
+          fireEvent.pointerUp(map, { pointerId: 1, button });
+        }
+        expect(z.begin).not.toHaveBeenCalled();
+        expect(z.liveLock).not.toHaveBeenCalled();
+        expect(z.end).not.toHaveBeenCalled();
+      });
       it("dragging reframes live and ends once, with the window kept inside the frame", () => {
         const z = zooms();
         renderInspector({ zooms: z, segment: { ...SEGMENT, scale: 2 } });

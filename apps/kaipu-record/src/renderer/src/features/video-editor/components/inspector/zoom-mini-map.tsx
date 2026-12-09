@@ -53,6 +53,7 @@ export function ZoomMiniMap({
       aria-label={t("zoomMiniMap")}
       data-testid="zoom-minimap"
       onPointerDown={(event) => {
+        if (event.button !== 0) return;
         const point = pointAt(event);
         if (!point) return;
         event.currentTarget.setPointerCapture?.(event.pointerId);
