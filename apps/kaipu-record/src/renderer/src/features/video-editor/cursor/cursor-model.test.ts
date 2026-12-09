@@ -360,6 +360,28 @@ describe("editable cursor", () => {
           expect(isCursorAnimatingAt(prepared, 1.1)).toBe(false);
         }
       });
+
+      it("is false when residual drift is too small to tilt visibly", () => {
+        const drift = 1e-9;
+        const settled: CursorTrack = {
+          ...track,
+          t,
+          x: [
+            0.5,
+            0.5,
+            0.5 + drift / 4,
+            0.5 + drift / 2,
+            0.5 + (3 * drift) / 4,
+            0.5 + drift,
+            0.5 + drift,
+          ],
+          y: t.map(() => 0.5),
+          clicks: [],
+        };
+        const prepared = prepareCursor(settled, settings);
+        expect(isCursorAnimatingAt(prepared, 1.0)).toBe(false);
+        expect(isCursorAnimatingAt(prepared, 1.1)).toBe(false);
+      });
     });
 
     it("is false when the cursor layer is hidden", () => {
