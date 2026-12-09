@@ -56,6 +56,62 @@ describe("createFrameRateCap", () => {
   });
 });
 
+describe("createFrameRateCap with a ramp rate", () => {
+  const keptTimes = (
+    sourceFps: number,
+    seconds: number,
+    isRamp: (t: number) => boolean,
+    maxFps = 30,
+    rampFps: number | null = 60,
+  ): number[] => {
+    const cap = createFrameRateCap(maxFps, rampFps);
+    const kept: number[] = [];
+    for (let i = 0; i < sourceFps * seconds; i++) {
+      const t = i / sourceFps;
+      if (cap.keep(t, isRamp(t))) kept.push(t);
+    }
+    return kept;
+  };
+  const gaps = (times: number[]): number[] => times.slice(1).map((t, i) => t - times[i]!);
+
+  it("keeps a 30 fps recording whole and a 60 fps one at every other frame outside ramps", () => {
+    expect(keptTimes(30, 4, () => false)).toHaveLength(120);
+    const sixty = keptTimes(60, 4, () => false);
+    expect(sixty).toHaveLength(120);
+    for (const gap of gaps(sixty)) expect(gap).toBeCloseTo(1 / 30, 6);
+  });
+
+  it("keeps every frame of a 60 fps recording inside a ramp", () => {
+    const kept = keptTimes(60, 4, () => true);
+    expect(kept).toHaveLength(240);
+    for (const gap of gaps(kept)) expect(gap).toBeCloseTo(1 / 60, 6);
+  });
+
+  it("emits even 60 fps intervals through a ramp and even 30 fps intervals around it", () => {
+    const inRamp = (t: number) => t >= 1 && t < 2;
+    const kept = keptTimes(60, 3, inRamp);
+    const ramp = kept.filter(inRamp);
+    expect(ramp).toHaveLength(60);
+    for (const gap of gaps(ramp)) expect(gap).toBeCloseTo(1 / 60, 6);
+    for (const gap of gaps(kept.filter((t) => t < 1))) expect(gap).toBeCloseTo(1 / 30, 6);
+    for (const gap of gaps(kept.filter((t) => t >= 2))) expect(gap).toBeCloseTo(1 / 30, 6);
+  });
+
+  it("never keeps frames closer than a ramp slot when the rate changes", () => {
+    const kept = keptTimes(120, 3, (t) => Math.floor(t * 4) % 2 === 0);
+    for (const gap of gaps(kept)) expect(gap).toBeGreaterThanOrEqual(1 / 60 - 1e-9);
+  });
+
+  it("treats a ramp frame as an ordinary one without a ramp rate", () => {
+    expect(keptTimes(60, 4, () => true, 30, null)).toHaveLength(120);
+  });
+
+  it("keeps everything without a cap, ramp or not", () => {
+    const cap = createFrameRateCap(null, 60);
+    expect([cap.keep(0, false), cap.keep(0.001, true)]).toEqual([true, true]);
+  });
+});
+
 describe("cappedSlideFps", () => {
   it("synthesizes slides at the cap when it is lower", () => {
     expect(cappedSlideFps(30, 24)).toBe(24);
