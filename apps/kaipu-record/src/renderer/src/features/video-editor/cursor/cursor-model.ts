@@ -208,6 +208,7 @@ export function prepareCursor(track: CursorTrack, settings: CursorSettings) {
     if (settings.clickEffect !== "none" && age < CLICK_EFFECT_MS && isOnDisplay(click!))
       return true;
     if (settings.clickBounce && age < CLICK_BOUNCE_MS) return true;
+    if (settings.style === "arrow" && tiltAt(t, 1) !== 0) return true;
     const before = sampleCursor(filtered, t - POINTER_STEP_MS);
     return (
       !!before &&
