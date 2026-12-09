@@ -137,7 +137,7 @@ export function webcamFillTimes(
 export interface WebcamFillState<T> {
   from: number;
   face: T | null;
-  /** Whether a floating image was drawn on the last frame added (see `live` below). */
+  /** Whether the last frame added drew something animated: a floating image, the camera or the cursor (see `live`). */
   live?: boolean;
 }
 
@@ -170,9 +170,9 @@ export async function fillWebcamGap<T>(opts: {
   moving?(sourceTime: number): boolean;
   frameAt(sourceTime: number): Promise<T | null>;
   /**
-   * A floating image is on screen at `sourceTime`: its fades change every frame, so a fill is
-   * added at each time it is, and once more on the first time it is not (to remove it) —
-   * with or without a webcam.
+   * Something animated is on screen at `sourceTime` (a floating image's fades, the zoom
+   * camera, the cursor): a fill is added at each time it is, and once more on the first time
+   * it is not (to draw the settled state) — with or without a webcam.
    */
   live?(sourceTime: number): boolean;
   emit(sourceTime: number, face: T | null, duration: number): Promise<boolean>;

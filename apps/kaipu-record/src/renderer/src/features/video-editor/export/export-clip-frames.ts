@@ -47,7 +47,7 @@ export interface ClipFramesOptions<F extends ClipFrame, W> {
    */
   sourceEndSeconds?: number;
   webcamImageOf(face: W | null): WebcamImage | null;
-  /** Rate of the webcam fills over a still screen (the webcam's, or the preset's cap). */
+  /** Rate of the fills over a still screen (the webcam's or the animation's, capped by the preset). */
   fillFps: number;
   cap: FrameRateCap;
   /** One cap slot (0 without a cap): the shortest duration a kept frame is given. */
@@ -60,6 +60,12 @@ export interface ClipFramesOptions<F extends ClipFrame, W> {
    * at its own times, not at the next decoded frame's.
    */
   floatingLive?: (outTs: number) => boolean;
+  /**
+   * The zoom camera or the cursor overlay moves at this SOURCE time (undefined: neither is in
+   * the plan). Over a still screen the held frame is re-composed at `fillFps` while it does,
+   * and once more when it stops, so the zoom settles instead of stopping mid-ramp.
+   */
+  motionLive?: (sourceTime: number) => boolean;
   compose: Pick<OutputComposer, "clip">;
   /** Hand the composed canvas to the encoder at `outTs` for `duration` seconds. */
   emit(outTs: number, duration: number): Promise<void>;
@@ -69,7 +75,7 @@ export interface ClipFramesOptions<F extends ClipFrame, W> {
 export async function exportClipFrames<F extends ClipFrame, W>(
   opts: ClipFramesOptions<F, W>,
 ): Promise<number | null> {
-  const { segment, webcamCursor, layer, cap, compose, floatingLive } = opts;
+  const { segment, webcamCursor, layer, cap, compose, floatingLive, motionLive } = opts;
   const outTimeOf = (t: number): number => segment.timelineStart + (t - segment.sourceStart);
   let prevOutTs = opts.prevOutTs;
   // The latest screen frame decoded (kept or not): what the source shows until the next
@@ -81,7 +87,7 @@ export async function exportClipFrames<F extends ClipFrame, W>(
   const stateAt = (scene: WebcamScene, t: number) =>
     webcamStateAt({ webcam: scene }, t, endSeconds);
   const fillUntil = async (nextFrame: number): Promise<void> => {
-    if (!held || ((!webcamCursor || !layer) && !floatingLive)) return;
+    if (!held || ((!webcamCursor || !layer) && !floatingLive && !motionLive)) return;
     const frame = held;
     fills = await fillWebcamGap({
       state: fills,
@@ -93,7 +99,10 @@ export async function exportClipFrames<F extends ClipFrame, W>(
       // A slide moves the bubble between webcam frames: those fills are due too (ADR 0039).
       moving: (t) => layer !== null && !!stateAt(layer, t)?.from,
       frameAt: (t) => (webcamCursor ? webcamCursor.frameAt(t) : Promise.resolve(null)),
-      live: floatingLive ? (t) => floatingLive(outTimeOf(t)) : undefined,
+      live:
+        floatingLive || motionLive
+          ? (t) => (floatingLive?.(outTimeOf(t)) ?? false) || (motionLive?.(t) ?? false)
+          : undefined,
       // `duration` reaches the gap's end: the last fill of a clip must (see fillWebcamGap).
       emit: async (t, face, duration) => {
         const outTs = outTimeOf(t);
@@ -151,7 +160,7 @@ export async function exportClipFrames<F extends ClipFrame, W>(
     fills = {
       ...fills,
       face: layer && stateAt(layer, webcamTime) ? face : null,
-      live: floatingLive?.(outTs) ?? false,
+      live: (floatingLive?.(outTs) ?? false) || (motionLive?.(webcamTime) ?? false),
     };
     // The frame's own decoded duration (at least one cap slot); the muxer stretches it to
     // the next kept frame anyway.
