@@ -3,6 +3,7 @@ import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LibraryItem } from "@shared/types/library-item";
 import type { WebcamTrackMeta } from "@shared/webcam-track";
+import type { TranscriptionStatus } from "@shared/types/transcription";
 import { DEFAULT_SETTINGS } from "@shared/types";
 import { dismissToast, getToasts } from "@renderer/ui/toast-store";
 import { StatusStackProvider } from "@renderer/features/status-cards/status-stack";
@@ -57,9 +58,6 @@ vi.mock("@renderer/features/video-editor/export/export-runner", async (importAct
     },
   };
 });
-
-const transcribeFlag = vi.hoisted(() => ({ on: false }));
-vi.mock("@renderer/features/analytics/use-flag", () => ({ useFlag: () => transcribeFlag.on }));
 
 /** A cloud-only screenshot: no local file at all. Exercises the actions that
  *  require a local copy (Reveal, Edit, Copy, Delete) and confirms they are all
@@ -2004,9 +2002,13 @@ describe("LibraryDetailPage — frame captures of a video (NIW2-764)", () => {
 describe("LibraryDetailPage Transcribe button (NIW2-818)", () => {
   const realElectronApi = window.electronAPI;
 
-  function stubStatus(): ReturnType<typeof vi.fn> {
+  const UNSUPPORTED = { status: "unavailable", reason: "unsupported-platform" } as const;
+
+  function stubStatus(
+    availability: TranscriptionStatus["availability"] = { status: "available" },
+  ): ReturnType<typeof vi.fn> {
     const getTranscriptionStatus = vi.fn(async () => ({
-      availability: { status: "available" as const },
+      availability,
       defaultModelId: "m",
       models: [
         {
@@ -2026,7 +2028,6 @@ describe("LibraryDetailPage Transcribe button (NIW2-818)", () => {
   }
 
   beforeEach(() => {
-    transcribeFlag.on = false;
     window.electronAPI.onLibraryChanged = () => () => {};
   });
 
@@ -2042,8 +2043,7 @@ describe("LibraryDetailPage Transcribe button (NIW2-818)", () => {
     }));
   }
 
-  it("sits in the header actions of a local recording with the flag on", async () => {
-    transcribeFlag.on = true;
+  it("sits in the header actions of a local recording by default, with no flag", async () => {
     stubStatus();
     list(exportedOnlyItem);
     renderDetail("asset-b");
@@ -2053,18 +2053,17 @@ describe("LibraryDetailPage Transcribe button (NIW2-818)", () => {
     expect(button.closest('[data-ui-area="libraryDetail.actions"]')).not.toBeNull();
   });
 
-  it("shows nothing and reads nothing with the flag off", async () => {
-    const getStatus = stubStatus();
+  it("shows nothing where the engine cannot run (Windows, Linux, Intel Mac)", async () => {
+    const getStatus = stubStatus(UNSUPPORTED);
     list(exportedOnlyItem);
     renderDetail("asset-b");
     await waitForLoaded();
+    await waitFor(() => expect(getStatus).toHaveBeenCalled());
     await act(async () => {});
     expect(screen.queryByRole("button", { name: "Transcribe" })).toBeNull();
-    expect(getStatus).not.toHaveBeenCalled();
   });
 
   it("is hidden once the file is read and has no audio track", async () => {
-    transcribeFlag.on = true;
     stubStatus();
     probe.mockResolvedValueOnce({
       width: 1280,
@@ -2082,7 +2081,6 @@ describe("LibraryDetailPage Transcribe button (NIW2-818)", () => {
   });
 
   it("is not offered for a cloud-only screenshot", async () => {
-    transcribeFlag.on = true;
     stubStatus();
     list(cloudOnlyItem);
     renderDetail("cloud-1");
@@ -2092,7 +2090,6 @@ describe("LibraryDetailPage Transcribe button (NIW2-818)", () => {
   });
 
   it("clicking it stays on the page", async () => {
-    transcribeFlag.on = true;
     stubStatus();
     list(exportedOnlyItem);
     const router = renderDetail("asset-b");
@@ -2127,7 +2124,10 @@ describe("LibraryDetailPage Transcript tab (NIW2-870)", () => {
 
   let readTranscript: ReturnType<typeof vi.fn>;
 
-  function stubApi(transcript: unknown): void {
+  function stubApi(
+    transcript: unknown,
+    availability: TranscriptionStatus["availability"] = { status: "available" },
+  ): void {
     readTranscript = vi.fn(async (_id: string) =>
       transcript ? { status: "ready", transcript, stale: false } : { status: "none" },
     );
@@ -2135,7 +2135,7 @@ describe("LibraryDetailPage Transcript tab (NIW2-870)", () => {
       ...realElectronApi,
       readTranscript,
       getTranscriptionStatus: vi.fn(async () => ({
-        availability: { status: "available" as const },
+        availability,
         defaultModelId: "m",
         models: [
           {
@@ -2161,9 +2161,6 @@ describe("LibraryDetailPage Transcript tab (NIW2-870)", () => {
     }));
   }
 
-  beforeEach(() => {
-    transcribeFlag.on = true;
-  });
   afterEach(async () => {
     window.electronAPI = realElectronApi;
     const { resetTranscriptionJobStore } =
@@ -2178,7 +2175,7 @@ describe("LibraryDetailPage Transcript tab (NIW2-870)", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "Transcript" }));
   }
 
-  it("T1: sits right before Details with the flag on, and the default tab does not change", async () => {
+  it("T1: sits right before Details on an available engine, and the default tab does not change", async () => {
     stubApi(null);
     list(exportedOnlyItem);
     renderDetail("asset-b");
@@ -2188,15 +2185,23 @@ describe("LibraryDetailPage Transcript tab (NIW2-870)", () => {
     expect(screen.getByRole("tab", { name: "Export" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("T1: no tab, and nothing read, with the flag off", async () => {
-    transcribeFlag.on = false;
-    stubApi(null);
+  it("T1: no tab, and nothing read, where the engine cannot run and no transcript exists", async () => {
+    stubApi(null, { status: "unavailable", reason: "unsupported-platform" });
     list(exportedOnlyItem);
     renderDetail("asset-b");
     await waitForLoaded();
+    await waitFor(() => expect(window.electronAPI.getTranscriptionStatus).toHaveBeenCalled());
     await act(async () => {});
     expect(screen.queryByRole("tab", { name: "Transcript" })).toBeNull();
     expect(readTranscript).not.toHaveBeenCalled();
+  });
+
+  it("T1: the tab stays where the engine cannot run but a transcript already exists", async () => {
+    stubApi(TRANSCRIPT, { status: "unavailable", reason: "unsupported-platform" });
+    list({ ...exportedOnlyItem, transcribedAt: 99 });
+    renderDetail("asset-b");
+    await waitForLoaded();
+    expect(await screen.findByRole("tab", { name: "Transcript" })).toBeInTheDocument();
   });
 
   it("T1: no tab for a cloud-only screenshot", async () => {
