@@ -12,6 +12,7 @@ import {
   even,
   fixedVideoBitrate,
   githubFit,
+  isQualityTier,
   githubPlans,
   isExportFraming,
   KEY_FRAME_INTERVAL_SEC,
@@ -171,7 +172,7 @@ describe("framing", () => {
   });
 });
 
-describe("Balanced (recommended default: 1080p · 24 fps · AVC q30, keyframe every 10 s)", () => {
+describe("Balanced (recommended default: 1080p · 30 fps base, 60 fps ramps · AVC q30, keyframe every 10 s)", () => {
   it("keeps a 1080p-or-smaller source at its own size (never upscales)", () => {
     expect(pick(resolveExportTarget("balanced", SOURCES.macbook, 60))).toEqual([1662, 1080]);
     expect(pick(resolveExportTarget("balanced", SOURCES["16:9"], 60))).toEqual([1920, 1080]);
@@ -184,19 +185,19 @@ describe("Balanced (recommended default: 1080p · 24 fps · AVC q30, keyframe ev
     expect(pick(resolveExportTarget("balanced", src(2160, 3840), 60))).toEqual([1080, 1920]);
   });
 
-  it("encodes q30 at ≤ 24 fps, 2.5 Mbps as the fallback, ~7 MB a minute with audio", () => {
+  it("encodes q30 at ≤ 30 fps with 60 fps ramps, 3.1 Mbps as the fallback, ~8.7 MB a minute with audio", () => {
     const t = resolveExportTarget("balanced", src(1920, 1080, { fps: 60 }), 60);
     expect(t.quantizer).toBe(30);
-    expect(t.videoBitrate).toBe(2_500_000);
+    expect(t.videoBitrate).toBe(3_100_000);
     expect(t.keyFrameInterval).toBe(KEY_FRAME_INTERVAL_SEC);
     expect(KEY_FRAME_INTERVAL_SEC).toBe(10);
     expect(t.audioBitrate).toBe(FIXED_AUDIO_BITRATE);
     expect(t.audioChannels).toBeNull();
-    expect(t.maxFps).toBe(24);
+    expect(t.maxFps).toBe(30);
+    expect(t.rampFps).toBe(60);
     expect(t.fastStart).toBe("reserve");
-    // 6 MB of video (the measured 5.4, rounded up) + 0.96 MB of AAC + the moov reservation.
-    expect(t.estimateBytes! / MB).toBeGreaterThan(7.1);
-    expect(t.estimateBytes! / MB).toBeLessThan(7.2);
+    expect(t.estimateBytes! / MB).toBeGreaterThan(8.6);
+    expect(t.estimateBytes! / MB).toBeLessThan(8.8);
   });
 
   it("scales the estimate and the fallback by pixel count", () => {
@@ -217,6 +218,36 @@ describe("Balanced (recommended default: 1080p · 24 fps · AVC q30, keyframe ev
       (FIXED_AUDIO_BITRATE * 60) / 8 - 50_000,
     );
     expect(silent.packetCounts.audio).toBe(0);
+  });
+});
+
+describe("export size budget", () => {
+  const BYTES_PER_MINUTE = (id: "balanced" | "light") => QUALITY_TIERS[id].videoBytesPerMinute;
+
+  it("a tier's video stays within 8 MB a minute at 1080p", () => {
+    expect(BYTES_PER_MINUTE("balanced")).toBeLessThanOrEqual(8 * MB);
+    expect(BYTES_PER_MINUTE("light")).toBeLessThan(BYTES_PER_MINUTE("balanced"));
+  });
+
+  it("a 10-minute 1080p Balanced export, audio and reservation included, fits GitHub's paid limit", () => {
+    const t = resolveExportTarget("balanced", SOURCES["16:9"], 600);
+    expect(githubFit(t.estimateBytes!)).toBe("fits");
+  });
+
+  it("the cap and the ramp rate are what the 8 MB figure was scaled for", () => {
+    for (const id of ["balanced", "light"] as const) {
+      expect(QUALITY_TIERS[id].maxFps).toBe(30);
+      expect(QUALITY_TIERS[id].rampFps).toBe(60);
+    }
+  });
+
+  it("only the tiers ramp: uncapped presets already keep every frame", () => {
+    for (const id of EXPORT_PRESET_IDS) {
+      if (isQualityTier(id)) continue;
+      const t = resolveExportTarget(id, SOURCES["16:9"], 60);
+      expect(t.maxFps).toBeNull();
+      expect(t.rampFps).toBeNull();
+    }
   });
 });
 
@@ -340,14 +371,15 @@ describe("Light (Balanced at q33)", () => {
     expect(pick(light)).toEqual([1920, 1080]);
     expect(pick(light)).toEqual(pick(balanced));
     expect(light.quantizer).toBe(33);
-    expect(light.videoBitrate).toBe(1_600_000);
-    expect(light.maxFps).toBe(24);
+    expect(light.videoBitrate).toBe(2_000_000);
+    expect(light.maxFps).toBe(30);
+    expect(light.rampFps).toBe(60);
     expect(light.keyFrameInterval).toBe(10);
     expect(light.audioBitrate).toBe(FIXED_AUDIO_BITRATE);
     expect(light.audioChannels).toBeNull();
     expect(light.estimateBytes!).toBeLessThan(balanced.estimateBytes!);
-    expect(light.estimateBytes! / MB).toBeGreaterThan(5.8);
-    expect(light.estimateBytes! / MB).toBeLessThan(5.9);
+    expect(light.estimateBytes! / MB).toBeGreaterThan(7.0);
+    expect(light.estimateBytes! / MB).toBeLessThan(7.2);
   });
 
   it("caps the short side at 1080, never upscales, at the source aspect", () => {
@@ -370,11 +402,11 @@ describe("githubFit (100 MB, paid plans)", () => {
     expect(githubFit(100 * MB + 1)).toBe("too-big");
   });
 
-  it("seventeen minutes of Light fit; eighteen do not", () => {
-    expect(githubFit(resolveExportTarget("light", src(2560, 1440), 17 * 60).estimateBytes!)).toBe(
+  it("fourteen minutes of Light fit; fifteen do not", () => {
+    expect(githubFit(resolveExportTarget("light", src(2560, 1440), 14 * 60).estimateBytes!)).toBe(
       "fits",
     );
-    expect(githubFit(resolveExportTarget("light", src(2560, 1440), 18 * 60).estimateBytes!)).toBe(
+    expect(githubFit(resolveExportTarget("light", src(2560, 1440), 15 * 60).estimateBytes!)).toBe(
       "too-big",
     );
   });
@@ -390,11 +422,16 @@ describe("githubPlans (Free 10 MB, Pro / Team / Enterprise 100 MB)", () => {
 
 describe("encodeFingerprint", () => {
   it("adds the tiers' encode revision, so files made with older numbers never match", () => {
-    expect(encodeFingerprint("whole", "light")).toBe("whole#q33-24fps-kfi10");
-    expect(encodeFingerprint("edit:abc", "balanced")).toBe("edit:abc#q30-24fps-kfi10");
+    expect(encodeFingerprint("whole", "light")).toBe("whole#q33-30fps-ramp60-kfi10");
+    expect(encodeFingerprint("edit:abc", "balanced")).toBe("edit:abc#q30-30fps-ramp60-kfi10");
     // Unchanged encodes keep the bare fingerprint (their older files still match).
     expect(encodeFingerprint("whole", "vertical")).toBe("whole");
     expect(encodeFingerprint("whole", "maximum")).toBe("whole");
+  });
+
+  it("never matches a file encoded under the 24 fps revisions", () => {
+    expect(encodeFingerprint("whole", "balanced")).not.toBe("whole#q30-24fps-kfi10");
+    expect(encodeFingerprint("whole", "light")).not.toBe("whole#q33-24fps-kfi10");
   });
 
   it("revisions the YouTube canvases, so an old 1920×1080 file never passes for one", () => {

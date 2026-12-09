@@ -81,7 +81,7 @@ import { exportClipFrames } from "./export-clip-frames";
 import { exportCanvasSinkOptions } from "./canvas-sink-options";
 import { createOutputComposer } from "./compose-output-frame";
 import { floatingLiveAt } from "./floating-frame";
-import { ANIMATION_FPS, motionLiveOf } from "./export-motion";
+import { exportRatesOf, motionLiveOf } from "./export-motion";
 import {
   audioEncodingCandidates,
   packetCountsFor,
@@ -90,8 +90,7 @@ import {
   type ResolvedExportTarget,
 } from "./export-presets";
 import { cappedSlideFps, createFrameRateCap } from "./frame-rate-cap";
-import { chooseVideoEncoding, type VideoEncodingChoice } from "./video-encoding";
-import { WEBCAM_FPS } from "@shared/webcam-track";
+import { chooseVideoEncoding, rampFpsFor, type VideoEncodingChoice } from "./video-encoding";
 import { openWebcamSourceOrNone, webcamImageOf, type WebcamSource } from "./webcam-source";
 import { clipFramesOf, clipSource, clipWebcamCursorOf } from "./joined-media";
 import { createAudioPump, createInterleavedFeed } from "./audio-pump";
@@ -296,16 +295,18 @@ async function runExportWithInput(
   // and the hook retries once without fast start).
   const stats = await videoTrack.computePacketStats(240).catch(() => null);
   const motionLive = motionLiveOf(msg.camera, msg.cursor);
-  const fillFps = motionLive
-    ? cappedSlideFps(ANIMATION_FPS, preset.maxFps)
-    : Math.min(WEBCAM_FPS, preset.maxFps ?? WEBCAM_FPS);
+  const rampFps = rampFpsFor(preset, encoding, await probeRamp(preset, size, encoding));
+  const { fillFps, packetCapFps } = exportRatesOf(
+    { maxFps: preset.maxFps, rampFps },
+    { motion: motionLive !== undefined },
+  );
   const sourceFps = stats?.averagePacketRate ?? 30;
   // Floating images add frames over a still screen too, at the same rate.
   const floatingItems = (plan.floating?.items.length ?? 0) > 0;
   const workerCounts = packetCountsFor({
     durationSec: plan.totalDuration,
     fps: webcams.size > 0 || floatingItems || motionLive ? Math.max(sourceFps, fillFps) : sourceFps,
-    maxFps: preset.maxFps,
+    maxFps: packetCapFps,
     slideFrames: slideFrameCount(plan.segments, plan.slideFps),
     hasAudio: audioSource !== null,
     sampleRate: silenceSampleRate,
@@ -417,7 +418,7 @@ async function runExportWithInput(
     // ---------------------------------------------------------------------------
     let prevOutTs: number | null = null;
     // fps cap (the quality tiers, 24 fps): one frame per 1/maxFps slot, see frame-rate-cap.ts.
-    const cap = createFrameRateCap(preset.maxFps);
+    const cap = createFrameRateCap(preset.maxFps, rampFps);
     const minFrameGap = preset.maxFps ? 1 / preset.maxFps : 0;
     const slideFps = cappedSlideFps(plan.slideFps, preset.maxFps);
     for (const segment of plan.segments) {
@@ -532,6 +533,25 @@ async function pickVideoEncoding(
     preset.quantizer !== null && (await probe(new Quality({ quantizer: preset.quantizer })));
   const hardwareBitrate = hardwareQuantizer || (await probe(bitrateQuality(preset.videoBitrate)));
   return chooseVideoEncoding(preset, { hardwareQuantizer, hardwareBitrate });
+}
+
+/** Whether the hardware encoder takes the preset's ramp rate at the chosen rate control. */
+async function probeRamp(
+  preset: ResolvedExportTarget,
+  size: { width: number; height: number },
+  choice: VideoEncodingChoice,
+): Promise<boolean> {
+  if (preset.rampFps === null || choice.softwareFallback) return false;
+  return canEncodeVideo("avc", {
+    width: size.width,
+    height: size.height,
+    quality:
+      choice.rateControl === "quantizer" && choice.quantizer !== null
+        ? new Quality({ quantizer: choice.quantizer })
+        : bitrateQuality(choice.bitrate),
+    hardwareAcceleration: "prefer-hardware",
+    frameRate: preset.rampFps,
+  }).catch(() => false);
 }
 
 /**

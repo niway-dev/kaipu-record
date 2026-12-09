@@ -56,6 +56,7 @@ function run(opts: {
   screens: ClipFrame[];
   webcam?: { layer: WebcamScene; seconds: number; fps?: number } | null;
   maxFps?: number | null;
+  rampFps?: number | null;
   prevOutTs?: number | null;
   /** The recording's end in source seconds (the plan's `sourceDurationSeconds`). */
   recordingEnd?: number;
@@ -72,7 +73,7 @@ function run(opts: {
     layer: opts.webcam?.layer ?? null,
     webcamImageOf: imageOf,
     fillFps: opts.fillFps ?? 30,
-    cap: createFrameRateCap(opts.maxFps ?? null),
+    cap: createFrameRateCap(opts.maxFps ?? null, opts.rampFps ?? null),
     minFrameGap: opts.maxFps ? 1 / opts.maxFps : 0,
     prevOutTs: opts.prevOutTs ?? null,
     sourceEndSeconds: opts.recordingEnd,
@@ -524,6 +525,36 @@ describe("exportClipFrames over a still screen with a zoom", () => {
     }).video;
     expect(out.emitted.length).toBeGreaterThan(zooms.length);
     expect(out.emitted.length).toBeLessThanOrEqual(reserved);
+  });
+
+  it("keeps the ramp rate through a capped export, and the cap rate outside the ramps", async () => {
+    const out = run({
+      segment: clipSegment,
+      screens: [screen(0, 5), screen(5, 1)],
+      fillFps: FILL_FPS,
+      maxFps: 30,
+      rampFps: 60,
+      motionLive: (t) => isCameraMovingAt(path, t),
+    });
+    await out.result;
+    const fills = out.emitted.map((e) => e.outTs).filter((t) => t > 0 && t < 5);
+    const mid = fills.filter((t) => t > zoom.start + 0.1 * rampIn && t < zoom.start + 0.9 * rampIn);
+    expect(mid.length).toBeGreaterThan(3);
+    for (let i = 1; i < mid.length; i++) expect(mid[i]! - mid[i - 1]!).toBeCloseTo(1 / 60, 6);
+  });
+
+  it("thins the same ramp to the cap rate when the cap has no ramp rate", async () => {
+    const out = run({
+      segment: clipSegment,
+      screens: [screen(0, 5), screen(5, 1)],
+      fillFps: 30,
+      maxFps: 30,
+      motionLive: (t) => isCameraMovingAt(path, t),
+    });
+    await out.result;
+    const fills = out.emitted.map((e) => e.outTs).filter((t) => t > 0 && t < 5);
+    for (let i = 1; i < fills.length; i++)
+      expect(fills[i]! - fills[i - 1]!).toBeGreaterThan(1 / 30 - 1e-6);
   });
 
   it("adds nothing on a take without zoom, cursor or webcam", async () => {

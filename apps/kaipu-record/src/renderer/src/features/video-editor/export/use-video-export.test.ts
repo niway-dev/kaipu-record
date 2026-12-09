@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { encodeFingerprint } from "./export-presets";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LocalRecording } from "@shared/types/library-storage";
 import { initialScene, type VideoScene } from "../scene";
@@ -322,7 +323,7 @@ describe("useVideoExport", () => {
     expect(createdWorkers[0].postMessage.mock.calls[0][0].camera).toBeNull();
   });
 
-  it("Balanced by default: source size (≤ 1080p), q30, ≤ 24 fps, moov at the front", async () => {
+  it("Balanced by default: source size (≤ 1080p), q30, ≤ 30 fps with 60 fps ramps, moov at the front", async () => {
     const { result } = renderHook(() => useVideoExport());
     await act(async () => {
       await result.current.start(startArgs());
@@ -335,7 +336,8 @@ describe("useVideoExport", () => {
       framing: "identity",
       quantizer: 30,
       keyFrameInterval: 10,
-      maxFps: 24,
+      maxFps: 30,
+      rampFps: 60,
       fastStart: "reserve",
     });
     // The bitrate mediabunny falls back to where quantizer mode is unsupported.
@@ -406,7 +408,7 @@ describe("useVideoExport", () => {
         title: "My recording (for sharing)",
         exportPreset: "balanced",
         // The content plus Balanced's encode revision ("already exported" reuse).
-        exportFingerprint: "whole#q30-24fps-kfi10",
+        exportFingerprint: encodeFingerprint("whole", "balanced"),
       }),
     );
   });
@@ -423,7 +425,7 @@ describe("useVideoExport", () => {
       expect.any(String),
       expect.objectContaining({
         title: "My recording (edited)",
-        exportFingerprint: "edit:abc#q30-24fps-kfi10",
+        exportFingerprint: encodeFingerprint("edit:abc", "balanced"),
       }),
     );
   });

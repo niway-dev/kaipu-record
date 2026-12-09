@@ -102,7 +102,7 @@ export async function exportClipFrames<F extends ClipFrame, W>(
       emit: async (t, face, duration) => {
         const outTs = outTimeOf(t);
         if (prevOutTs !== null && outTs <= prevOutTs) return false;
-        if (!cap.keep(outTs)) return false;
+        if (!cap.keep(outTs, motionLive?.(t) ?? false)) return false;
         const image = opts.webcamImageOf(face);
         // The held frame's own source span decides its redactions; the zoom crop follows
         // the camera at the fill's time, like the face's shrink (E9).
@@ -141,7 +141,7 @@ export async function exportClipFrames<F extends ClipFrame, W>(
     // fps cap: drop a frame whose slot is taken. The kept frame's sample lasts until the
     // next kept one (the muxer derives durations from timestamp deltas), so timestamps stay
     // monotonic and the timeline length is unchanged.
-    if (!cap.keep(outTs)) continue;
+    if (!cap.keep(outTs, motionLive?.(webcamTime) ?? false)) continue;
     const face = webcamCursor ? await webcamCursor.frameAt(webcamTime) : null;
     const webcamImage = opts.webcamImageOf(face);
     compose.clip(

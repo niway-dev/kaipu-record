@@ -60,3 +60,12 @@ export function chooseVideoEncoding(
     softwareFallback: !support.hardwareBitrate,
   };
 }
+
+/** The ramp rate the export can use: only a hardware encoder that accepts it keeps the ramp. */
+export function rampFpsFor(
+  target: Pick<ResolvedExportTarget, "rampFps">,
+  choice: Pick<VideoEncodingChoice, "softwareFallback">,
+  hardwareTakesRamp: boolean,
+): number | null {
+  return choice.softwareFallback || !hardwareTakesRamp ? null : target.rampFps;
+}
