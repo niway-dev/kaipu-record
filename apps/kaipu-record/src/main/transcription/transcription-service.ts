@@ -34,7 +34,7 @@ import { DEFAULT_MODEL_ID, listModels, type ModelCatalogEntry } from "./models/c
 import { DownloadError } from "./download-file";
 import type { ModelStore } from "./models/model-store";
 import { PcmWriter, computeFrameLevelsDb, writeSegmentWav } from "./pcm";
-import { planSegments, type Segment } from "./segment";
+import { isAllSilent, planSegments, type Segment } from "./segment";
 import { buildTranscript, writeTranscriptFileAtomic } from "./transcript-file";
 import { groupTokens, type Word } from "./words";
 
@@ -783,6 +783,9 @@ export class TranscriptionService {
 
     const levels = await computeFrameLevelsDb(job.pcmPath);
     this.ensureLive(job);
+    // A track that is digital silence (a recording with the mic and system audio off) has nothing
+    // to transcribe: fail before the plan, the partial file and any engine batch.
+    if (isAllSilent(levels)) throw new JobFailure("no-audio");
     const plan = planSegments({ durationMs: audioMs, levels });
     const key: PartialKey = {
       mediaHash: contentHash,
