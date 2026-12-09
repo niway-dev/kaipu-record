@@ -78,7 +78,7 @@ the tests the production change breaks, and once after. Each doc's "Tests this c
 is that measured list. The verified result of each issue is in [`reference/`](./reference/).
 
 At the top of the stack, every check passes: 3902 tests, `check-types`, and `oxlint` with the base's
-29 warnings and no new ones. Every outcome target was met; the numbers are in `outcomes.md`, which
+29 warnings and no new ones. Every measured target (O1–O7, N1, N2) was met; O8 is the owner's judgment after the build. The numbers are in `outcomes.md`, which
 the build does not read.
 
 The first version of this plan listed the broken tests from a single run of all four issues
