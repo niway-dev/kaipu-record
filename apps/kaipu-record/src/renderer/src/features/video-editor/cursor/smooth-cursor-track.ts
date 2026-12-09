@@ -86,11 +86,6 @@ function pinnable(track: CursorTrack, click: CursorClick): boolean {
   return near.every((k) => isOnDisplay({ x: track.x[k], y: track.y[k] }));
 }
 
-/**
- * The pointer path the cursor overlay and the follow camera both read: a zero-phase
- * exponential filter, bent through every click so the smoothed pointer is exactly on the
- * click point at the click's instant. Pure; clicks are only pinned when they were captured.
- */
 export function smoothCursorTrack(track: CursorTrack, smoothing: number): CursorTrack {
   const tau = smoothing * TAU_PER_SMOOTHING_MS;
   if (tau <= 0 || track.t.length === 0) return track;
