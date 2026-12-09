@@ -16,6 +16,8 @@ import { markRecordTiming } from "./record-timing";
 export interface ShadeDisplay {
   id: number;
   bounds: { x: number; y: number; width: number; height: number };
+  /** Backing scale; a window is never moved across two scales, it is made again. */
+  scaleFactor?: number;
 }
 
 /**
@@ -48,6 +50,8 @@ export class RecordingShadeWindow {
   private rect: CaptureRect | null = null;
   /** The display the window was asked to cover; the offset is measured against its origin. */
   private displayBounds: ShadeDisplay["bounds"] | null = null;
+  /** The display the window was last placed on, whatever its visibility. */
+  private windowDisplay: ShadeDisplay | null = null;
   private state: RecordingShadeState = { phase: "idle" };
   /** The page has painted once; before that, showing the window would show nothing. */
   private ready = false;
@@ -66,7 +70,7 @@ export class RecordingShadeWindow {
    */
   prewarm(): void {
     if (this.disposed) return;
-    this.ensureWindow(screen.getPrimaryDisplay().bounds);
+    this.ensureWindow(screen.getPrimaryDisplay());
   }
 
   /** Quit: drop the window for good (no `beforeunload` round trip) and never create another. */
@@ -75,6 +79,7 @@ export class RecordingShadeWindow {
     this.hide();
     if (this.window && !this.window.isDestroyed()) this.window.destroy();
     this.window = null;
+    this.windowDisplay = null;
   }
 
   /**
@@ -94,14 +99,22 @@ export class RecordingShadeWindow {
       return;
     }
     const key = JSON.stringify([display.id, display.bounds, rect]);
-    if (this.window && !this.window.isDestroyed() && this.visible && this.key === key) {
+    if (this.hasWindow() && this.visible && this.key === key) {
       this.update(state);
       onShown?.();
       return;
     }
-    const reused = this.window !== null && !this.window.isDestroyed() && this.ready;
-    const window = this.ensureWindow(display.bounds);
-    window.setBounds(display.bounds);
+    if (this.hasWindow() && this.scaleChanged(display)) this.dropWindow();
+    const existed = this.hasWindow();
+    const reused = existed && this.ready;
+    let window = this.ensureWindow(display);
+    this.applyDisplayBounds(window, display.bounds);
+    if (existed && !this.fitsDisplay(window, display.bounds)) {
+      this.dropWindow();
+      window = this.ensureWindow(display);
+      this.applyDisplayBounds(window, display.bounds);
+    }
+    this.windowDisplay = display;
     this.key = key;
     this.rect = rect;
     this.displayBounds = display.bounds;
@@ -141,6 +154,53 @@ export class RecordingShadeWindow {
     if (this.ready) this.send(window);
   }
 
+  private hasWindow(): boolean {
+    return this.window !== null && !this.window.isDestroyed();
+  }
+
+  private scaleChanged(display: ShadeDisplay): boolean {
+    const known = this.windowDisplay?.scaleFactor;
+    return (
+      known !== undefined && display.scaleFactor !== undefined && known !== display.scaleFactor
+    );
+  }
+
+  /** Destroy the window now; the next `ensureWindow` loads another. */
+  private dropWindow(): void {
+    const window = this.window;
+    this.window = null;
+    this.windowDisplay = null;
+    this.ready = false;
+    this.visible = false;
+    this.key = null;
+    if (window && !window.isDestroyed()) window.destroy();
+  }
+
+  /**
+   * A non-resizable panel can keep its old size when it is moved onto a display of another
+   * size, so the lock is lifted only for the move. The shade is frameless and click-through,
+   * so nobody can drag its edge in the meantime.
+   */
+  private applyDisplayBounds(window: BrowserWindow, bounds: ShadeDisplay["bounds"]): void {
+    if (process.platform !== "darwin") {
+      window.setBounds(bounds);
+      return;
+    }
+    window.setResizable(true);
+    window.setBounds(bounds);
+    window.setResizable(false);
+  }
+
+  /**
+   * Whether the window took the display's size. A frame the OS pushed down (menu bar clamp)
+   * is fine: it moves `y` and shortens the height together.
+   */
+  private fitsDisplay(window: BrowserWindow, bounds: ShadeDisplay["bounds"]): boolean {
+    const actual = window.getBounds();
+    if (actual.width !== bounds.width) return false;
+    return actual.y !== bounds.y || actual.height === bounds.height;
+  }
+
   /** Where the OS really put the window, which a frame constraint can move off the display. */
   private measureOffset(window: BrowserWindow): WindowOriginOffset {
     return this.displayBounds
@@ -169,10 +229,12 @@ export class RecordingShadeWindow {
     onShown?.();
   }
 
-  private ensureWindow(bounds: ShadeDisplay["bounds"]): BrowserWindow {
+  private ensureWindow(display: ShadeDisplay): BrowserWindow {
     if (this.window && !this.window.isDestroyed()) return this.window;
     this.ready = false;
     this.visible = false;
+    this.windowDisplay = display;
+    const bounds = display.bounds;
     const { x, y, width, height } = bounds;
     const window = new BrowserWindow({
       x,

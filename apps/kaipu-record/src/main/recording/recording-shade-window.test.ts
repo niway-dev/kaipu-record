@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+type Bounds = { x: number; y: number; width: number; height: number };
 const created: FakeWindow[] = [];
 
 class FakeWindow {
@@ -14,8 +15,13 @@ class FakeWindow {
   setIgnoreMouseEvents = vi.fn();
   osOffset = { x: 0, y: 0 };
   private bounds: { x: number; y: number; width: number; height: number };
+  /** The OS keeps the size the window had, as AppKit can for a locked panel. */
+  refuseResize = false;
+  setResizable = vi.fn((resizable: boolean) => this.log.push(`resizable ${resizable}`));
   setBounds = vi.fn((bounds: { x: number; y: number; width: number; height: number }) => {
-    this.bounds = bounds;
+    this.bounds = this.refuseResize
+      ? { ...bounds, width: this.bounds.width, height: this.bounds.height }
+      : bounds;
     this.log.push(`bounds ${JSON.stringify(bounds)}`);
   });
   getBounds = () => ({
@@ -55,10 +61,16 @@ class FakeWindow {
   }
 }
 
+const screenState: {
+  primary: { id: number; bounds: Bounds; scaleFactor?: number };
+  all: { id: number; bounds: Bounds; scaleFactor?: number }[];
+} = { primary: { id: 1, bounds: { x: 0, y: 0, width: 1512, height: 982 } }, all: [] };
+
 vi.mock("electron", () => ({
   BrowserWindow: FakeWindow,
   screen: {
-    getPrimaryDisplay: () => ({ id: 1, bounds: { x: 0, y: 0, width: 1512, height: 982 } }),
+    getPrimaryDisplay: () => screenState.primary,
+    getAllDisplays: () => screenState.all,
   },
 }));
 vi.mock("@electron-toolkit/utils", () => ({ is: { dev: false } }));
@@ -78,6 +90,8 @@ const sent = (window: FakeWindow) =>
 
 beforeEach(() => {
   created.length = 0;
+  screenState.primary = { id: 1, bounds: { x: 0, y: 0, width: 1512, height: 982 } };
+  screenState.all = [];
 });
 
 describe("the recording shade: preloaded and reused", () => {
@@ -343,5 +357,124 @@ describe("the recording shade on quit", () => {
 
     expect(created).toHaveLength(0);
     expect(onShown).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the recording shade: across displays", () => {
+  const realPlatform = process.platform;
+  const setPlatform = (value: string): void => {
+    Object.defineProperty(process, "platform", { value, configurable: true });
+  };
+  const MACBOOK = { id: 1, bounds: { x: 0, y: 0, width: 1512, height: 982 }, scaleFactor: 2 };
+  const EXTERNAL_2X = {
+    id: 4,
+    bounds: { x: 1512, y: 0, width: 2560, height: 1440 },
+    scaleFactor: 2,
+  };
+  const EXTERNAL_1X = { ...EXTERNAL_2X, scaleFactor: 1 };
+
+  beforeEach(() => {
+    setPlatform("darwin");
+    screenState.primary = MACBOOK;
+    screenState.all = [MACBOOK, EXTERNAL_2X];
+  });
+  afterEach(() => setPlatform(realPlatform));
+
+  it("reuses the window on the same display and unlocks the size only around setBounds", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.paint();
+    const before = created[0]!.log.length;
+
+    shade.show(MACBOOK, AREA, undefined, COUNTDOWN);
+
+    expect(created).toHaveLength(1);
+    expect(created[0]!.destroy).not.toHaveBeenCalled();
+    expect(created[0]!.log.slice(before, before + 3)).toEqual([
+      "resizable true",
+      `bounds ${JSON.stringify(MACBOOK.bounds)}`,
+      "resizable false",
+    ]);
+  });
+
+  it("does not touch the resizable flag off macOS", () => {
+    setPlatform("win32");
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.paint();
+
+    shade.show(MACBOOK, AREA, undefined, COUNTDOWN);
+
+    expect(created[0]!.setResizable).not.toHaveBeenCalled();
+    expect(created[0]!.setBounds).toHaveBeenCalledWith(MACBOOK.bounds);
+  });
+
+  it("resizes the same window onto a display of the same scale", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.paint();
+
+    shade.show(EXTERNAL_2X, null);
+
+    expect(created).toHaveLength(1);
+    expect(created[0]!.getBounds()).toEqual(EXTERNAL_2X.bounds);
+    expect(created[0]!.showInactive).toHaveBeenCalledTimes(1);
+  });
+
+  it("recreates the window on the target display when the OS kept the old size", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.paint();
+    created[0]!.refuseResize = true;
+
+    shade.show(EXTERNAL_2X, null);
+
+    expect(created).toHaveLength(2);
+    expect(created[0]!.destroy).toHaveBeenCalledTimes(1);
+    expect(created[1]!.options).toMatchObject({ x: 1512, y: 0, width: 2560, height: 1440 });
+    created[1]!.paint();
+    expect(created[1]!.showInactive).toHaveBeenCalledTimes(1);
+    expect(created[0]!.showInactive).not.toHaveBeenCalled();
+  });
+
+  it("accepts a height the OS clamped below the menu bar", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.paint();
+    created[0]!.osOffset = { x: 0, y: 38 };
+
+    shade.show(EXTERNAL_2X, null);
+
+    expect(created).toHaveLength(1);
+  });
+
+  it("recreates the window when the target display has another scale factor", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.paint();
+
+    shade.show(EXTERNAL_1X, null);
+
+    expect(created).toHaveLength(2);
+    expect(created[0]!.destroy).toHaveBeenCalledTimes(1);
+    expect(created[0]!.setBounds).toHaveBeenCalledTimes(1);
+    expect(created[1]!.options).toMatchObject({ width: 2560, height: 1440 });
+    created[1]!.paint();
+    expect(created[1]!.showInactive).toHaveBeenCalledTimes(1);
+  });
+
+  it("tracks the scale factor of the display it moved to", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.paint();
+    shade.show(EXTERNAL_2X, null);
+    shade.hide();
+
+    shade.show(EXTERNAL_2X, null);
+    expect(created).toHaveLength(1);
+
+    shade.hide();
+    shade.show(EXTERNAL_1X, null);
+    expect(created).toHaveLength(2);
   });
 });
