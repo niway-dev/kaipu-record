@@ -221,7 +221,8 @@ describe("window origin offset", () => {
 
   it("is invariant to a display placed left of or above the primary", () => {
     const left = { x: -2560, y: 0, width: 2560, height: 1440 };
-    expect(windowOriginOffset({ ...left, y: 25, height: 1415 }, left)).toEqual({ x: 0, y: 25 });
+    const clamped = { x: -2560, y: 25, width: 2560, height: 1415 };
+    expect(windowOriginOffset(clamped, left)).toEqual({ x: 0, y: 25 });
     const above = { x: 100, y: -1080, width: 1920, height: 1080 };
     expect(windowOriginOffset({ ...above, x: 100, y: -1042 }, above)).toEqual({ x: 0, y: 38 });
   });

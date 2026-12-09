@@ -5,6 +5,7 @@
  * workspace package.
  */
 
+import type { WindowOriginOffset } from "../capture-geometry";
 import type { ScreenshotAfterCapture, ScreenshotCopyMode } from "./ipc";
 
 export const CAPTURE_MODES = ["frame", "window", "screen"] as const; // pill order = keys 1-3
@@ -272,6 +273,11 @@ export interface OverlayState {
   frameDisplayId: number | null;
   windows: ListedWindow[] | null;
   cursor?: { x: number; y: number };
+  /**
+   * Where the OS put this overlay's window minus its display's origin, in DIP, measured
+   * by main per window. Absent means `{ x: 0, y: 0 }`.
+   */
+  windowOffset?: WindowOriginOffset;
 }
 
 /** Main → toast window. */

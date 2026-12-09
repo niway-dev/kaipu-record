@@ -10,6 +10,7 @@ import type { TagColor } from "@kaipu/domain/constants";
 
 import { DEFAULT_QUALITY, type RecordingQuality } from "../recording-quality";
 import type { Locale } from "@kaipu/i18n";
+import type { WindowOriginOffset } from "../capture-geometry";
 import type { ExportDestinationId, ExportPresetId, ExportQuality } from "./export-preset";
 import type { RecordingCapture } from "../recording-capture";
 import type { WebcamTrackMeta } from "../webcam-track";
@@ -930,6 +931,12 @@ export type RecordingShadeState =
  */
 export type RecordingShadeView = RecordingShadeState & {
   rect?: CaptureRect | null;
+  /**
+   * Where the OS put the shade window minus the display's origin, in DIP. Absent means
+   * `{ x: 0, y: 0 }`. The rect stays display-relative; the renderer subtracts this to
+   * paint it where the display coordinate really is.
+   */
+  windowOffset?: WindowOriginOffset;
 };
 
 /** Source identity for placing the bar on the recorded screen. */
