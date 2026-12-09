@@ -138,7 +138,7 @@ export const BITRATE_STEP_LABELS: Record<
  */
 export const QUALITY_PRESETS: Record<NamedPresetId, RecordingQuality> = {
   light: { resolution: 720, fps: 24, bitrate: "light" },
-  balanced: { resolution: 1080, fps: 30, bitrate: "medium" },
+  balanced: { resolution: 1440, fps: 30, bitrate: "medium" },
   max: { resolution: 1440, fps: 60, bitrate: "high" },
 };
 

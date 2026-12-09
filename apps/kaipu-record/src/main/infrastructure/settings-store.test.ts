@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IPC_CHANNELS } from "@shared/types/ipc";
 import type { AppSettings } from "@shared/types/ipc";
+import { QUALITY_PRESETS } from "@shared/recording-quality";
+import { RECORDING_QUALITY_VERSION } from "../services/settings.service";
 
 const mockState = vi.hoisted(() => ({
   userDataDir: "",
@@ -537,5 +539,60 @@ describe("shortcuts written before the trim", () => {
     expect(shortcuts.captureInstant).toBe("Command+Shift+2");
     expect(shortcuts.startRecording).toBe("Command+Control+C");
     expect(new Set(Object.values(shortcuts)).size).toBe(Object.values(shortcuts).length);
+  });
+});
+
+describe("recording quality written before Balanced captured at 1440p", () => {
+  beforeEach(async () => {
+    mockState.userDataDir = await mkdtemp(join(tmpdir(), "kaipu-settings-"));
+    mockState.handlers.clear();
+  });
+
+  afterEach(async () => {
+    await rm(mockState.userDataDir, { recursive: true, force: true });
+  });
+
+  const file = () => join(mockState.userDataDir, "settings.json");
+  const OLD_BALANCED = { resolution: 1080, fps: 30, bitrate: "medium" };
+
+  it("moves a file still on the old Balanced to the new one, and stamps the version", async () => {
+    await writeFile(file(), JSON.stringify({ recordingQuality: OLD_BALANCED }));
+    const store = await loadStore();
+    store.registerSettings();
+
+    expect(store.getAppSettings().recordingQuality).toEqual(QUALITY_PRESETS.balanced);
+    const onDisk = JSON.parse(await readFile(file(), "utf-8"));
+    expect(onDisk.recordingQuality).toEqual(QUALITY_PRESETS.balanced);
+    expect(onDisk.recordingQualityVersion).toBe(RECORDING_QUALITY_VERSION);
+  });
+
+  it("keeps the old values picked after the upgrade, as a custom quality", async () => {
+    await writeFile(
+      file(),
+      JSON.stringify({
+        recordingQualityVersion: RECORDING_QUALITY_VERSION,
+        recordingQuality: OLD_BALANCED,
+      }),
+    );
+    const store = await loadStore();
+    store.registerSettings();
+
+    expect(store.getAppSettings().recordingQuality).toEqual(OLD_BALANCED);
+  });
+
+  it("leaves another quality alone", async () => {
+    const custom = { resolution: 2160, fps: 60, bitrate: "high" };
+    await writeFile(file(), JSON.stringify({ recordingQuality: custom }));
+    const store = await loadStore();
+    store.registerSettings();
+
+    expect(store.getAppSettings().recordingQuality).toEqual(custom);
+  });
+
+  it("stamps a first run so a later 1080p pick is never migrated", async () => {
+    const store = await loadStore();
+    store.registerSettings();
+    const onDisk = JSON.parse(await readFile(file(), "utf-8"));
+    expect(onDisk.recordingQualityVersion).toBe(RECORDING_QUALITY_VERSION);
   });
 });

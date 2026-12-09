@@ -263,10 +263,10 @@ describe("startEngine", () => {
     expect(mandatory.maxWidth).toBeGreaterThanOrEqual(3024);
     expect(mandatory.maxHeight).toBeGreaterThanOrEqual(1964);
 
-    // Re-framed to the real AR at the 1080 height cap → 1662×1080, not 1920×1080.
+    // Re-framed to the real AR at the 1440 height cap → 2218×1440, not 2560×1440.
     expect(startRecordingCompositor).toHaveBeenCalledWith(
       expect.anything(),
-      { width: 1662, height: 1080 },
+      { width: 2218, height: 1440 },
       null,
       expect.any(Number),
     );
@@ -326,7 +326,7 @@ describe("startEngine", () => {
     );
     expect(startRecordingCompositor).toHaveBeenCalledWith(
       expect.anything(),
-      { width: 1800, height: 1080 },
+      { width: 2000, height: 1200 },
       null,
       expect.any(Number),
       { x: 200, y: 100, width: 2000, height: 1200 },
@@ -341,7 +341,7 @@ describe("startEngine", () => {
     await startEngine(baseOptions());
     expect(startRecordingCompositor).toHaveBeenCalledWith(
       expect.anything(),
-      { width: 1662, height: 1080 },
+      { width: 2218, height: 1440 },
       null,
       expect.any(Number),
     );

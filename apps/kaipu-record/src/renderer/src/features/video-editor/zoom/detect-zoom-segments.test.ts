@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CursorTrack } from "@shared/cursor-track";
+import { DEFAULT_QUALITY, RESOLUTION_DIMENSIONS, fitToCap } from "@shared/recording-quality";
 import {
   DETECTION,
   activityMarks,
@@ -510,5 +511,13 @@ describe("activityMarks", () => {
       { kind: "dwell", start: 0, end: 0.6, strength: 0 },
       { kind: "dwell", start: 0.7, end: 4.7, strength: 1 },
     ]);
+  });
+});
+
+describe("the default capture quality", () => {
+  it("keeps the default auto-zoom sharp on a Retina capture", () => {
+    const capHeight = RESOLUTION_DIMENSIONS[DEFAULT_QUALITY.resolution].height;
+    const { height } = fitToCap(3024, 1964, capHeight);
+    expect(isSoftZoom(height, DETECTION.maxAutoScale)).toBe(false);
   });
 });
