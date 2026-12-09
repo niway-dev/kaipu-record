@@ -360,6 +360,7 @@ async function runExportWithInput(
     },
     // ADR 0051: the preset's background around the picture, drawn last; `none` draws nothing.
     background: plan.background,
+    motionBlur: plan.motionBlur ? { fps: fillFps } : null,
     framing: view
       ? {
           view,

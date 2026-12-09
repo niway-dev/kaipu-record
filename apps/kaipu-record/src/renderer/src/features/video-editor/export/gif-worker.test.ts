@@ -171,6 +171,13 @@ describe("gif-worker wiring", () => {
     }
   });
 
+  it("composes without motion blur: a GIF's palette and size would pay for the gray levels", async () => {
+    await runWorker(message(LAYER));
+    expect(createOutputComposer).toHaveBeenCalledWith(
+      expect.objectContaining({ motionBlur: null }),
+    );
+  });
+
   it("without a webcam layer, composes with none and opens no webcam decoder", async () => {
     await runWorker(message(null));
     expect(createOutputComposer).toHaveBeenCalledWith(expect.objectContaining({ webcam: null }));
