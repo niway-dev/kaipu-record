@@ -130,9 +130,9 @@ describe("export runner (NIW2-218 background export)", () => {
       width: 1920,
       height: 1080,
     });
-    // 78 s of Light: 4.7 MB/min of video + 128 kbps of audio + the moov reservation.
-    expect(job!.estimateBytes).toBeGreaterThan(7_400_000);
-    expect(job!.estimateBytes).toBeLessThan(7_800_000);
+    // 78 s of Light: 5.9 MB/min of video + 128 kbps of audio + the moov reservation.
+    expect(job!.estimateBytes).toBeGreaterThan(9_000_000);
+    expect(job!.estimateBytes).toBeLessThan(9_400_000);
   });
 
   it("logs an export without hardware H.264 or without quantizer mode, and nothing else", async () => {

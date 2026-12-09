@@ -335,8 +335,9 @@ describe("findReusableExports", () => {
   const whole = WHOLE_RECORDING_FINGERPRINT;
 
   it("finds the newest export per preset with the same content", () => {
-    const old = exported("old", 1, { preset: "balanced", fingerprint: "whole#q30-24fps-kfi10" });
-    const fresh = exported("new", 2, { preset: "balanced", fingerprint: "whole#q30-24fps-kfi10" });
+    const balanced = encodeFingerprint(whole, "balanced");
+    const old = exported("old", 1, { preset: "balanced", fingerprint: balanced });
+    const fresh = exported("new", 2, { preset: "balanced", fingerprint: balanced });
     const yt = exported("yt", 3, { preset: "youtube-1440", fingerprint: "whole#2560x1440-v1" });
     const sq = exported("sq", 4, { preset: "square", fingerprint: whole });
     const found = findReusableExports([old, fresh, yt, sq], whole);
@@ -362,7 +363,7 @@ describe("findReusableExports", () => {
   it("never reuses a file with different content (an edit vs the whole recording, an older edit)", () => {
     const edit = exported("edit", 1, {
       preset: "balanced",
-      fingerprint: "edit:abc#q30-24fps-kfi10",
+      fingerprint: encodeFingerprint("edit:abc", "balanced"),
     });
     expect(findReusableExports([edit], whole)).toEqual({});
     expect(findReusableExports([edit], "edit:def")).toEqual({});
@@ -373,9 +374,21 @@ describe("findReusableExports", () => {
     // Before the quality tiers: Balanced was 30 fps · 3 Mbps, and small-10 reads as Light.
     const oldBalanced = exported("old-balanced", 1, { preset: "balanced", fingerprint: whole });
     const oldSmall = exported("old-small", 2, { preset: "light", fingerprint: whole });
-    const fresh = exported("light", 3, { preset: "light", fingerprint: "whole#q33-24fps-kfi10" });
+    const fresh = exported("light", 3, {
+      preset: "light",
+      fingerprint: encodeFingerprint(whole, "light"),
+    });
     expect(findReusableExports([oldBalanced, oldSmall], whole)).toEqual({});
     expect(findReusableExports([oldBalanced, oldSmall, fresh], whole).light?.assetId).toBe("light");
+  });
+
+  it("never reuses a 24 fps tier file once the tiers cap at 30 fps with 60 fps ramps", () => {
+    const balanced = exported("b24", 1, {
+      preset: "balanced",
+      fingerprint: "whole#q30-24fps-kfi10",
+    });
+    const light = exported("l24", 2, { preset: "light", fingerprint: "whole#q33-24fps-kfi10" });
+    expect(findReusableExports([balanced, light], whole)).toEqual({});
   });
 
   it("never reuses a bitrate-tier file (15 fps) once the tiers encode by quantizer", () => {
