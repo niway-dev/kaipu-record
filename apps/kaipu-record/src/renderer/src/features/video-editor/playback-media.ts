@@ -29,6 +29,8 @@ export type PlaybackMedia = Pick<
 
 /** What the frame clock subscribes to. */
 export type FrameSource = Pick<HTMLVideoElement, "currentTime"> & {
+  readonly paused?: boolean;
+  readonly ended?: boolean;
   addEventListener(type: string, listener: () => void): void;
   removeEventListener(type: string, listener: () => void): void;
   requestVideoFrameCallback?(callback: VideoFrameRequestCallback): number;
