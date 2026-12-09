@@ -370,6 +370,28 @@ describe("parseSession — v2 fields", () => {
     expect(result.scene.zoomSensitivity).toBe(ZOOM_DEFAULTS.sensitivity);
   });
 
+  it("opens a session without motionBlur with it off, so a saved project does not change", () => {
+    const old = JSON.stringify({ version: 1, scene: { items: [CLIP_ITEM], overlays: [] } });
+    expect(parseSession(old)!.scene.motionBlur).toBeFalsy();
+  });
+
+  it("round-trips motionBlur as an additive version 1 key", () => {
+    const scene = { ...initialScene(10), motionBlur: true };
+    const json = serializeSession(scene);
+    expect(JSON.parse(json).version).toBe(1);
+    expect(parseSession(json)!.scene.motionBlur).toBe(true);
+    const off = serializeSession({ ...scene, motionBlur: false });
+    expect(parseSession(off)!.scene.motionBlur).toBeFalsy();
+  });
+
+  it("ignores a motionBlur of the wrong type instead of rejecting the session", () => {
+    const json = JSON.stringify({
+      version: 1,
+      scene: { items: [CLIP_ITEM], overlays: [], motionBlur: "yes" },
+    });
+    expect(parseSession(json)!.scene.motionBlur).toBeFalsy();
+  });
+
   it("clamps a too-weak blur intensity on load", () => {
     const json = JSON.stringify({
       version: 1,

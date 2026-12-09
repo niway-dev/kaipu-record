@@ -85,6 +85,8 @@ export interface ExportPlan {
    * The composer draws them from `mediaAt` over the finished picture, under the webcam.
    */
   floating?: FloatingMediaPlan;
+  /** Velocity motion blur on the zoom camera; absent when the scene has it off. */
+  motionBlur?: true;
 }
 
 /** The scene has nothing to encode: the one failure `buildExportPlan` expects (a user can cause it). */
@@ -155,6 +157,7 @@ export function buildExportPlan(scene: VideoScene): ExportPlan {
     webcam: scene.webcam,
     background: scene.background ?? DEFAULT_BACKGROUND,
     ...(floating ? { floating } : {}),
+    ...(scene.motionBlur ? { motionBlur: true as const } : {}),
   };
 }
 

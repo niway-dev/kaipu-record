@@ -179,6 +179,11 @@ export interface VideoScene {
    * saved before this field: it opens unchanged.
    */
   sources?: SceneSource[];
+  /**
+   * Velocity motion blur on the zoom camera in the MP4 export. Absent = off, which is every
+   * scene saved before this field: it exports as it did.
+   */
+  motionBlur?: boolean;
 }
 
 export function newId(): string {
@@ -210,6 +215,7 @@ export function initialScene(
     mutedRanges: [],
     webcam: seedWebcamScene(webcam, durationSeconds),
     background: { ...DEFAULT_BACKGROUND },
+    motionBlur: true,
   };
 }
 
