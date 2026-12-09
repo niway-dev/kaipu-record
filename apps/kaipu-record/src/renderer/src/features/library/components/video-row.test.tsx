@@ -1,5 +1,5 @@
 import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LibraryVideo } from "@renderer/features/library/types";
 import { VideoRow } from "./video-row";
 import { stubTranscriptionStatus } from "./stub-transcription-status";
