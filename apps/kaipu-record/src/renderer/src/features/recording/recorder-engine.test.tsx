@@ -636,6 +636,57 @@ describe("live controls", () => {
   });
 });
 
+describe("hadAudioInput", () => {
+  it("is true when the mic is on from the start", async () => {
+    const handle = await startEngine(baseOptions({ microphoneDeviceId: "mic-1" }));
+    expect(handle.hadAudioInput).toBe(true);
+  });
+
+  it("is true when system audio is on from the start", async () => {
+    const handle = await startEngine(baseOptions({ microphoneDeviceId: null, systemAudio: true }));
+    expect(handle.hadAudioInput).toBe(true);
+  });
+
+  it("is false with every input off, even if a mute is requested on a mic never opened", async () => {
+    const handle = await startEngine(baseOptions({ microphoneDeviceId: null, systemAudio: false }));
+    expect(handle.hadAudioInput).toBe(false);
+    await handle.setMicrophoneEnabled(false, "mic-1");
+    expect(handle.hadAudioInput).toBe(false);
+  });
+
+  it("is false with no input at all, and a failed late mic does not change it", async () => {
+    getUserMedia.mockImplementation(async (constraints: MediaStreamConstraints) => {
+      if (constraints.video && constraints.audio) throw new Error("NotSupportedError");
+      return fakeStream([screenVideoTrack], []);
+    });
+    const handle = await startEngine(baseOptions({ microphoneDeviceId: null, systemAudio: false }));
+    getUserMedia.mockRejectedValueOnce(new Error("NotAllowedError"));
+    expect(await handle.setMicrophoneEnabled(true, "mic-1")).toBe("unavailable");
+    expect(handle.setSystemAudioEnabled(true)).toBe("unavailable");
+    expect(handle.hadAudioInput).toBe(false);
+  });
+
+  it("becomes true when the mic is switched on mid-take", async () => {
+    const handle = await startEngine(baseOptions({ microphoneDeviceId: null, systemAudio: false }));
+    expect(handle.hadAudioInput).toBe(false);
+    expect(await handle.setMicrophoneEnabled(true, "mic-2")).toBe("ok");
+    expect(handle.hadAudioInput).toBe(true);
+  });
+
+  it("becomes true when system audio is switched on mid-take", async () => {
+    const handle = await startEngine(baseOptions({ microphoneDeviceId: null, systemAudio: false }));
+    expect(handle.hadAudioInput).toBe(false);
+    expect(handle.setSystemAudioEnabled(true)).toBe("ok");
+    expect(handle.hadAudioInput).toBe(true);
+  });
+
+  it("stays true after the input is muted again", async () => {
+    const handle = await startEngine(baseOptions({ microphoneDeviceId: "mic-1" }));
+    await handle.setMicrophoneEnabled(false, "mic-1");
+    expect(handle.hadAudioInput).toBe(true);
+  });
+});
+
 describe("audio settings", () => {
   const audio = (
     over: Partial<typeof DEFAULT_AUDIO_SETTINGS> = {},

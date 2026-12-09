@@ -106,6 +106,11 @@ export interface WebcamHandle {
 
 export interface EngineHandle extends LiveAudioControls, LiveWebcamControls {
   /**
+   * True once a microphone or the system audio was live (connected and not muted) at any point
+   * of the take. Optional so test doubles that do not care stay valid; absent reads as false.
+   */
+  readonly hadAudioInput?: boolean;
+  /**
    * Pauses (and `resume` resumes) every source in the same call: screen, audio, webcam. Each
    * source drops the paused time in steps of its own frames (mediabunny subtracts the gaps
    * between the frames it discards), so a pause can shift the webcam against the screen by
@@ -601,7 +606,10 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
       source.connect(level);
       return source;
     };
+    // True once any audio input was live during the take (mic or system audio, never muted).
+    let hadAudioInput = false;
     const connectMic = (stream: MediaStream): void => {
+      hadAudioInput = true;
       micTrack = stream.getAudioTracks()[0] ?? null;
       micStream = stream;
       micLevelGain = createGain(micLevel / 100);
@@ -673,6 +681,7 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
       sysVolumeGain = createGain(clampSystemAudioVolume(options.audio.systemAudioVolume) / 100);
       sysDuckGain = createGain(1);
       sysMuteGain = createGain(options.systemAudio ? 1 : 0);
+      if (options.systemAudio) hadAudioInput = true;
       audioContext
         .createMediaStreamSource(new MediaStream([systemAudioTrack]))
         .connect(sysVolumeGain);
@@ -1117,6 +1126,7 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
         if (stopped) return "unavailable";
         if (micMuteGain) {
           micAudible = on;
+          if (on) hadAudioInput = true;
           rampGain(micMuteGain, on ? 1 : 0);
           return "ok";
         }
@@ -1142,6 +1152,7 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
       },
       setSystemAudioEnabled(on) {
         if (!sysMuteGain || stopped) return "unavailable";
+        if (on) hadAudioInput = true;
         rampGain(sysMuteGain, on ? 1 : 0);
         return "ok";
       },
@@ -1180,6 +1191,9 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
       firstMediaTimestamp: Promise<FirstMediaTimestamp>,
     ): EngineHandle => ({
       ...controls,
+      get hadAudioInput() {
+        return hadAudioInput;
+      },
       // Screen first, then the webcam, in the same call: both drop the same paused time.
       get cursorPixels() {
         return nativePixels;

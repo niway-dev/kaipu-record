@@ -207,7 +207,17 @@ let micLevelsListening = false;
 let lastMicLevels: number[] | null = null;
 
 const listeners = new Set<() => void>();
-const completeListeners = new Set<(recording: LocalRecording) => void>();
+/** What the finished take tells a completion listener beyond the saved record. */
+export interface RecordingCompleteMeta {
+  /** True if mic or system audio was ever connected and unmuted during the take. */
+  hadAudioInput: boolean;
+  /** Unfloored take duration in ms, in video time (`durationMs` of `stopRecording`). */
+  durationMs: number;
+}
+
+const completeListeners = new Set<
+  (recording: LocalRecording, meta: RecordingCompleteMeta) => void
+>();
 
 function emit(): void {
   for (const listener of listeners) listener();
@@ -260,7 +270,7 @@ export function getRecorderSnapshot(): RecorderSnapshot {
 /** Fires once a recording finishes saving, with the finalized record — the app
  *  shell uses this to navigate, regardless of which page is currently mounted. */
 export function subscribeRecordingComplete(
-  listener: (recording: LocalRecording) => void,
+  listener: (recording: LocalRecording, meta: RecordingCompleteMeta) => void,
 ): () => void {
   completeListeners.add(listener);
   return () => completeListeners.delete(listener);
@@ -1138,6 +1148,8 @@ async function stopRecording(): Promise<void> {
   stopTicks();
 
   let recording: LocalRecording | null = null;
+  // Read once the engine has stopped: the completion listeners get it with the saved record.
+  let hadAudioInput = false;
   /** The take recorded a webcam file: the saved recording should carry it. */
   const recordedWebcam = activeEngine.webcam !== null;
   try {
@@ -1148,6 +1160,7 @@ async function stopRecording(): Promise<void> {
     [recording] = await Promise.all([
       (async (): Promise<LocalRecording> => {
         await activeEngine.stop(stoppedAt);
+        hadAudioInput = Boolean(activeEngine.hadAudioInput);
         markRecordTiming("engine.stop resolved");
         // Settled by stop (or given up on): a poster frame still pending saves without one.
         const thumbnail = await Promise.race([activeEngine.thumbnail, Promise.resolve(null)]);
@@ -1177,7 +1190,8 @@ async function stopRecording(): Promise<void> {
 
   // Notify BEFORE the main window reappears, so completion listeners (the app
   // shell's navigation) land before the window shows the previous page first.
-  if (recording) for (const listener of completeListeners) listener(recording);
+  if (recording)
+    for (const listener of completeListeners) listener(recording, { hadAudioInput, durationMs });
   window.electronAPI.recordingStop();
   // Under native a camera that was lost, or never opened, leaves no face in the screen either:
   // the Chromium wording ("recorded in the screen instead") would be false there (ADR 0047).
