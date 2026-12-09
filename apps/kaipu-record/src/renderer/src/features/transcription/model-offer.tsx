@@ -27,6 +27,13 @@ export interface ModelOfferProps {
   onRemove: () => void;
   /** The label of the download button when the model is missing; default "Download". */
   downloadLabel?: string;
+  /**
+   * Set only where the user can choose among several installed models. `true` marks this one as
+   * the model transcription uses (the badge reads "Active", the state stays "ready").
+   */
+  active?: boolean;
+  /** Makes this installed model the active one. With `active` false it shows "Use this model". */
+  onSelect?: () => void;
   /** The catalog area this offer is on the screen that hosts it (`uiArea("<screen>.<area>")`). */
   ui?: UiAreaProps;
 }
@@ -57,6 +64,8 @@ export function ModelOffer({
   onCancel,
   onRemove,
   downloadLabel,
+  active,
+  onSelect,
   ui,
 }: ModelOfferProps): React.JSX.Element | null {
   const t = useTranslations("transcription");
@@ -81,7 +90,7 @@ export function ModelOffer({
           {model?.label ?? t("fallbackTitle")}
         </h4>
         <span className={styles.badge} data-state={state}>
-          {t(`badge_${state}`)}
+          {state === "ready" && active === true ? t("badge_active") : t(`badge_${state}`)}
         </span>
       </header>
 
@@ -179,6 +188,11 @@ export function ModelOffer({
             </div>
           ) : (
             <div className={styles.actions}>
+              {active === false && onSelect && (
+                <Button variant="primary" size="sm" onClick={onSelect}>
+                  {t("useModel")}
+                </Button>
+              )}
               <Button variant="outline" size="sm" onClick={() => setConfirmingRemove(true)}>
                 {t("remove")}
               </Button>

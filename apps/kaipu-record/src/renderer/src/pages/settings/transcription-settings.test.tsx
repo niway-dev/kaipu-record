@@ -1,10 +1,13 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import type { TranscriptionModelInfo, TranscriptionStatus } from "@shared/types/transcription";
+import { resetSettingsStoreForTests } from "@renderer/features/settings/settings-store";
+import { STUB_SETTINGS } from "@renderer/test/stub-settings";
 import { TranscriptionSettingsPage } from "./settings-pages";
 
 const DEFAULT_ID = "parakeet-tdt-0.6b-v3-int8";
+const V2_ID = "parakeet-tdt-0.6b-v2-int8";
 
 function model(
   id: string,
@@ -42,6 +45,10 @@ function renderPage(status: TranscriptionStatus, api: Partial<typeof window.elec
   render(<RouterProvider router={router} />);
   return router;
 }
+
+beforeEach(() => {
+  resetSettingsStoreForTests();
+});
 
 afterEach(() => {
   window.electronAPI = realApi;
@@ -121,5 +128,68 @@ describe("Transcription settings page", () => {
     const offer = await screen.findByTestId("model-offer");
     expect(offer).toHaveAttribute("data-state", "unavailable");
     expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+  });
+
+  describe("with two installed models", () => {
+    const both = () =>
+      statusOf([
+        model(DEFAULT_ID, "Parakeet v3", { state: "ready" }),
+        model(V2_ID, "Parakeet v2", { state: "ready" }),
+      ]);
+    const rowOf = async (label: string) =>
+      (await screen.findAllByTestId("model-offer")).find((offer) =>
+        within(offer).queryByText(label),
+      )!;
+
+    it("marks the default model Active until the user picks another", async () => {
+      renderPage(both());
+
+      expect(within(await rowOf("Parakeet v3")).getByText("Active")).toBeInTheDocument();
+      const v2 = await rowOf("Parakeet v2");
+      expect(within(v2).getByText("Installed")).toBeInTheDocument();
+      expect(within(v2).getByRole("button", { name: "Use this model" })).toBeInTheDocument();
+    });
+
+    it("saves the model the user picks as the active one", async () => {
+      const updateSettings = vi.fn(async (patch: object) => ({ ...STUB_SETTINGS, ...patch }));
+      renderPage(both(), { updateSettings: updateSettings as never });
+
+      fireEvent.click(
+        within(await rowOf("Parakeet v2")).getByRole("button", { name: "Use this model" }),
+      );
+
+      await waitFor(() =>
+        expect(updateSettings).toHaveBeenCalledWith({ transcriptionModelId: V2_ID }),
+      );
+    });
+
+    it("shows the saved model as Active", async () => {
+      renderPage(both(), {
+        getSettings: async () => ({ ...STUB_SETTINGS, transcriptionModelId: V2_ID }),
+      });
+
+      await waitFor(async () =>
+        expect(within(await rowOf("Parakeet v2")).getByText("Active")).toBeInTheDocument(),
+      );
+      expect(
+        within(await rowOf("Parakeet v3")).getByRole("button", { name: "Use this model" }),
+      ).toBeInTheDocument();
+    });
+
+    it("falls back to the other model when the saved one is no longer installed", async () => {
+      renderPage(
+        statusOf([
+          model(DEFAULT_ID, "Parakeet v3", { state: "ready" }),
+          model(V2_ID, "Parakeet v2", { state: "missing" }),
+        ]),
+        { getSettings: async () => ({ ...STUB_SETTINGS, transcriptionModelId: V2_ID }) },
+      );
+
+      const offers = await screen.findAllByTestId("model-offer");
+      expect(offers).toHaveLength(2);
+      // One installed model: no switcher at all.
+      expect(screen.queryByText("Active")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Use this model" })).toBeNull();
+    });
   });
 });

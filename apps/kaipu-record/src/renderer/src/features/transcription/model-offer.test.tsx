@@ -31,18 +31,23 @@ function setup(
     availability?: TranscriptionAvailability;
     failure?: ModelDownloadFailure;
     model?: TranscriptionModelInfo | null;
+    active?: boolean;
+    withSelect?: boolean;
   } = {},
 ) {
   const callbacks = { onDownload: vi.fn(), onCancel: vi.fn(), onRemove: vi.fn() };
+  const onSelect = vi.fn();
   render(
     <ModelOffer
       model={over.model === undefined ? model(status) : over.model}
       availability={over.availability ?? AVAILABLE}
       failure={over.failure}
+      active={over.active}
+      onSelect={over.withSelect ? onSelect : undefined}
       {...callbacks}
     />,
   );
-  return callbacks;
+  return { ...callbacks, onSelect };
 }
 
 describe("ModelOffer", () => {
@@ -125,6 +130,32 @@ describe("ModelOffer", () => {
       expect(within(offer).getByText("640 MB")).toBeInTheDocument();
       expect(within(offer).getByText(/Application Support\/Kaipu\/models/)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+    });
+
+    it("keeps the Installed badge and offers no switcher when no selection is wired", () => {
+      setup({ state: "ready" });
+
+      expect(screen.getByText("Installed")).toBeInTheDocument();
+      expect(screen.queryByText("Active")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Use this model" })).toBeNull();
+    });
+
+    it("marks the active model Active while it stays ready", () => {
+      setup({ state: "ready" }, { active: true, withSelect: true });
+
+      const offer = screen.getByTestId("model-offer");
+      expect(offer).toHaveAttribute("data-state", "ready");
+      expect(within(offer).getByText("Active")).toBeInTheDocument();
+      expect(within(offer).queryByText("Installed")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Use this model" })).toBeNull();
+    });
+
+    it("offers Use this model on an installed model that is not active", () => {
+      const { onSelect } = setup({ state: "ready" }, { active: false, withSelect: true });
+
+      expect(screen.getByText("Installed")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Use this model" }));
+      expect(onSelect).toHaveBeenCalledOnce();
     });
 
     it("asks to confirm before removing, and removes only on the confirm", () => {
