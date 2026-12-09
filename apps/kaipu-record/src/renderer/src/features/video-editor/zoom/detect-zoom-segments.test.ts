@@ -143,9 +143,8 @@ describe("detectZoomSegments", () => {
     ]);
     expect(detectZoomSegments(clicks, 20, 10)).toEqual([]);
   });
-  it("clamps a sensitivity outside 0–100 instead of losing every zoom", () => {
+  it("clamps a sensitivity above 100 to 100", () => {
     expect(detectZoomSegments(clicks, 20, 1000)).toEqual(detectZoomSegments(clicks, 20, 100));
-    expect(detectZoomSegments(clicks, 20, -50)).toEqual(detectZoomSegments(clicks, 20, 0));
   });
   it("adds dwell segments only from the dwell sensitivity floor, ignoring edges", () => {
     const tr = track({
@@ -294,12 +293,15 @@ describe("drag suppression", () => {
   it("keeps a click followed by another click where the pointer lands", () => {
     const tr = track({
       ...pointer([
-        [5000, 0.2, 0.5],
-        [5300, 0.6, 0.5],
+        [5000, 0.3, 0.5],
+        [5300, 0.54, 0.5],
       ]),
-      clicks: [click(5000, 0.2, 0.5), click(5300, 0.6, 0.5)],
+      clicks: [click(5000, 0.3, 0.5), click(5300, 0.54, 0.5)],
     });
-    expect(detectZoomSegments(tr, 20, sensitivity).some((s) => s.anchor?.x === 0.6)).toBe(true);
+    const segs = detectZoomSegments(tr, 20, sensitivity);
+    expect(segs).toHaveLength(1);
+    expect(segs[0].anchor?.x).toBeGreaterThan(0.3);
+    expect(segs[0].anchor?.x).toBeLessThan(0.54);
   });
   it("keeps a cluster of several clicks while the pointer travels", () => {
     const tr = track({

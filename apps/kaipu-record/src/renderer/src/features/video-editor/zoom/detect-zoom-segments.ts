@@ -52,7 +52,7 @@ export const DETECTION = {
   unknownSourceScale: 1.6,
 } as const;
 
-/** Sensitivity is a raw UI number; a stray value must not silently disable detection. */
+/** A sensitivity outside 0–100 is clamped to it; 0 means detection is off. */
 function clampSensitivity(sensitivity: number): number {
   return Math.min(100, Math.max(0, sensitivity));
 }
