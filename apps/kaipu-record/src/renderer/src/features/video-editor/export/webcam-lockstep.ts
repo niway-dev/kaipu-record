@@ -169,11 +169,6 @@ export async function fillWebcamGap<T>(opts: {
    */
   moving?(sourceTime: number): boolean;
   frameAt(sourceTime: number): Promise<T | null>;
-  /**
-   * Something animated is on screen at `sourceTime` (a floating image's fades, the zoom
-   * camera, the cursor): a fill is added at each time it is, and once more on the first time
-   * it is not (to draw the settled state) — with or without a webcam.
-   */
   live?(sourceTime: number): boolean;
   emit(sourceTime: number, face: T | null, duration: number): Promise<boolean>;
 }): Promise<WebcamFillState<T>> {

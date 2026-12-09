@@ -295,8 +295,6 @@ async function runExportWithInput(
   // real source rate/sample rate when the worker sees more (too small → the muxer throws
   // and the hook retries once without fast start).
   const stats = await videoTrack.computePacketStats(240).catch(() => null);
-  // Webcam fills (see the header) add frames up to the webcam's rate over a still screen;
-  // a moving camera or cursor adds them up to the animation rate.
   const motionLive = motionLiveOf(msg.camera, msg.cursor);
   const fillFps = motionLive
     ? cappedSlideFps(ANIMATION_FPS, preset.maxFps)

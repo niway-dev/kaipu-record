@@ -60,11 +60,6 @@ export interface ClipFramesOptions<F extends ClipFrame, W> {
    * at its own times, not at the next decoded frame's.
    */
   floatingLive?: (outTs: number) => boolean;
-  /**
-   * The zoom camera or the cursor overlay moves at this SOURCE time (undefined: neither is in
-   * the plan). Over a still screen the held frame is re-composed at `fillFps` while it does,
-   * and once more when it stops, so the zoom settles instead of stopping mid-ramp.
-   */
   motionLive?: (sourceTime: number) => boolean;
   compose: Pick<OutputComposer, "clip">;
   /** Hand the composed canvas to the encoder at `outTs` for `duration` seconds. */
