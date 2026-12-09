@@ -15,7 +15,6 @@ class FakeWindow {
   setIgnoreMouseEvents = vi.fn();
   osOffset = { x: 0, y: 0 };
   private bounds: { x: number; y: number; width: number; height: number };
-  /** The OS keeps the size the window had, as AppKit can for a locked panel. */
   refuseResize = false;
   setResizable = vi.fn((resizable: boolean) => this.log.push(`resizable ${resizable}`));
   setBounds = vi.fn((bounds: { x: number; y: number; width: number; height: number }) => {
@@ -550,6 +549,38 @@ describe("the recording shade: across displays", () => {
         rect: AREA,
         windowOffset: { x: 0, y: 25 },
       });
+    });
+
+    it("makes a visible shade again when its display changed scale", () => {
+      const shade = new RecordingShadeWindow();
+      shade.prewarm();
+      created[0]!.paint();
+      shade.show(EXTERNAL_2X, AREA, undefined, COUNTDOWN);
+      screenState.all = [MACBOOK, EXTERNAL_1X];
+
+      shade.onDisplaysChanged();
+
+      expect(created).toHaveLength(2);
+      expect(created[0]!.destroy).toHaveBeenCalledTimes(1);
+      created[1]!.paint();
+      expect(created[1]!.showInactive).toHaveBeenCalledTimes(1);
+      expect(sent(created[1]!).at(-1)).toMatchObject({ ...COUNTDOWN, rect: AREA });
+    });
+
+    it("makes a visible shade again when the OS kept its old size", () => {
+      const shade = new RecordingShadeWindow();
+      shade.prewarm();
+      created[0]!.paint();
+      shade.show(EXTERNAL_2X, AREA, undefined, COUNTDOWN);
+      const resized = { ...EXTERNAL_2X, bounds: { x: 1512, y: 0, width: 1920, height: 1080 } };
+      screenState.all = [MACBOOK, resized];
+      created[0]!.refuseResize = true;
+
+      shade.onDisplaysChanged();
+
+      expect(created).toHaveLength(2);
+      expect(created[0]!.destroy).toHaveBeenCalledTimes(1);
+      expect(created[1]!.options).toMatchObject({ width: 1920, height: 1080 });
     });
 
     it("does nothing after quit", () => {

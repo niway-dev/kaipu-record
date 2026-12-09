@@ -60,7 +60,6 @@ export class RecordingShadeWindow {
   private rect: CaptureRect | null = null;
   /** The display the window was asked to cover; the offset is measured against its origin. */
   private displayBounds: ShadeDisplay["bounds"] | null = null;
-  /** The display the window was last placed on, whatever its visibility. */
   private windowDisplay: ShadeDisplay | null = null;
   private state: RecordingShadeState = { phase: "idle" };
   /** The page has painted once; before that, showing the window would show nothing. */
@@ -139,11 +138,7 @@ export class RecordingShadeWindow {
     this.present(window);
   }
 
-  /**
-   * The displays changed (resolution, scale, arrangement, unplug, wake). A shade on screen
-   * follows its display at once; an idle one whose display no longer matches is replaced by
-   * a window prewarmed on the primary display, so the next take never inherits the old frame.
-   */
+  /** A shade on screen follows its display; an idle one that no longer matches is replaced. */
   onDisplaysChanged(): void {
     const window = this.window;
     const placed = this.windowDisplay;
@@ -151,11 +146,8 @@ export class RecordingShadeWindow {
     const current = screen.getAllDisplays().find((display) => display.id === placed.id);
     if (this.wanted) {
       if (!current) return;
-      this.applyDisplayBounds(window, current.bounds);
-      this.windowDisplay = current;
-      this.displayBounds = current.bounds;
-      this.key = JSON.stringify([current.id, current.bounds, this.rect]);
-      if (this.ready) this.send(window);
+      if (this.scaleChanged(current)) this.dropWindow();
+      this.show(current, this.rect, this.pendingShown, this.state);
       return;
     }
     if (current && sameGeometry(current, placed)) return;
@@ -199,7 +191,6 @@ export class RecordingShadeWindow {
     );
   }
 
-  /** Destroy the window now; the next `ensureWindow` loads another. */
   private dropWindow(): void {
     const window = this.window;
     this.window = null;
@@ -210,11 +201,7 @@ export class RecordingShadeWindow {
     if (window && !window.isDestroyed()) window.destroy();
   }
 
-  /**
-   * A non-resizable panel can keep its old size when it is moved onto a display of another
-   * size, so the lock is lifted only for the move. The shade is frameless and click-through,
-   * so nobody can drag its edge in the meantime.
-   */
+  /** A locked panel keeps its old size on a display of another size, so unlock it for the move. */
   private applyDisplayBounds(window: BrowserWindow, bounds: ShadeDisplay["bounds"]): void {
     if (process.platform !== "darwin") {
       window.setBounds(bounds);
@@ -225,10 +212,7 @@ export class RecordingShadeWindow {
     window.setResizable(false);
   }
 
-  /**
-   * Whether the window took the display's size. A frame the OS pushed down (menu bar clamp)
-   * is fine: it moves `y` and shortens the height together.
-   */
+  /** A menu-bar clamp moves `y` and shortens the height together, so it still fits. */
   private fitsDisplay(window: BrowserWindow, bounds: ShadeDisplay["bounds"]): boolean {
     const actual = window.getBounds();
     if (actual.width !== bounds.width) return false;
