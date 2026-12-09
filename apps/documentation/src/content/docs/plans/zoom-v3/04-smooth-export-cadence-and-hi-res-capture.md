@@ -85,7 +85,7 @@ laptops:
   60 fps ramps on export, native 1440p sharpness on HiDPI displays), and keep `max` at
   `2160p @ 60fps` (or `1440p @ 60fps`).
 
-### Fill grid
+### 3. Fill grid
 
 The synthesized fills of a clip (screen and webcam) sit on one fixed grid, `gridOrigin + k / fps`,
 where `gridOrigin` is the clip's source start minus its timeline start. A fill never restarts from
@@ -94,14 +94,17 @@ each one leaves uneven gaps of about 32, 17 and 18 ms in a 60 fps ramp. A screen
 a period of a slot takes that slot, and a tie at exactly half a period goes to the screen frame,
 because a fill repeats content while the screen frame carries new content.
 
-### Frame-rate cap slots
+### 4. Frame-rate cap slots
 
 The cap cuts the output timeline into slots of `1 / maxFps` and keeps the first frame of each.
 `slotOf` rounds a tie at exactly half a period down, to the earlier slot: with a 60 fps source and
 a 30 fps cap every second frame sits on a tie, and rounding down keeps the frame on the slot
 boundary, so the output thins to every other frame without picking the late one of each pair.
 
-### 3. Hardware-Encoder Measurement Gate (Before Merging)
+### 5. Hardware-Encoder Measurement Gate (open: not run yet)
+
+The gate is open: the benchmark has not run, so 🟢 above means the code is built and tested, not that these
+numbers are measured. The pull request lists it under "Not verified".
 
 Before flipping `QUALITY_PRESETS.balanced` and `QUALITY_TIERS.balanced`, run the existing benchmark
 harness (`apps/documentation/src/content/docs/testing/export-memory-benchmark.md`) on macOS
