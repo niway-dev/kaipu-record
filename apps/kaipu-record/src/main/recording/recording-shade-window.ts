@@ -32,9 +32,9 @@ export interface ShadeDisplay {
  *   recorded keeps every click, scroll and key;
  * - a macOS `panel` joining full-screen Spaces with `skipTransformProcessType` (ADR 0029).
  *
- * It sits one level below the control bar and the camera bubble ("status" against their
- * "screen-saver"), so neither is ever covered; `onShown` lets the hub raise them as well,
- * because Windows ignores the levels and orders topmost windows by when they were shown.
+ * On macOS it sits one level below the control bar and the camera bubble, so neither is ever
+ * covered; elsewhere `onShown` lets the hub raise them after it, because Windows ignores the
+ * levels and orders topmost windows by when they were shown.
  *
  * The window is loaded once, hidden and neutral (`prewarm`), and reused by every take: a
  * `show` only moves it onto its display and sends it the region and phase as state, so the
@@ -204,7 +204,15 @@ export class RecordingShadeWindow {
     this.window = window;
     window.setIgnoreMouseEvents(true);
     window.setContentProtection(true);
-    window.setAlwaysOnTop(true, "status");
+    if (process.platform === "darwin") {
+      // A "status" window is clamped below the menu bar, so go one sub-layer under the bar's
+      // "screen-saver" instead.
+      window.setAlwaysOnTop(true, "screen-saver", -1);
+    } else {
+      window.setAlwaysOnTop(true, "screen-saver");
+    }
+    // The panel starts floating-level, which clamps its frame; place it only after the raise.
+    window.setBounds(bounds);
     window.setVisibleOnAllWorkspaces(true, {
       visibleOnFullScreen: true,
       skipTransformProcessType: true,
