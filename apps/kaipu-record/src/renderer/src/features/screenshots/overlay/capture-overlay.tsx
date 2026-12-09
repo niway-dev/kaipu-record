@@ -494,12 +494,18 @@ export function CaptureOverlay({
     controlTap,
   ]);
 
+  // A spare's URL holds the geometry of the Space it was loaded on; the state is this pick's.
+  const effectiveQuery = useMemo<OverlayQuery>(
+    () => ({ ...query, bounds: state.bounds ?? query.bounds, work: state.work ?? query.work }),
+    [query, state.bounds, state.work],
+  );
+
   if (!received) return null;
 
   const body =
     mode === "screen" ? (
       <ScreenCard
-        query={query}
+        query={effectiveQuery}
         bridge={bridge}
         hoverDisplayId={state.hoverDisplayId}
         chrome={chrome}
@@ -508,7 +514,7 @@ export function CaptureOverlay({
       />
     ) : mode === "window" && enabledModes.includes("window") ? (
       <WindowPicker
-        query={query}
+        query={effectiveQuery}
         bridge={bridge}
         windows={state.windows}
         hoverDisplayId={state.hoverDisplayId}
@@ -519,7 +525,7 @@ export function CaptureOverlay({
       />
     ) : (
       <FrameMode
-        query={query}
+        query={effectiveQuery}
         api={api}
         frameDisplayId={state.frameDisplayId}
         chrome={chrome}
