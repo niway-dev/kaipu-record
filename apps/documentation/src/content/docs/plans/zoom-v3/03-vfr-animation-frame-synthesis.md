@@ -7,7 +7,7 @@ sidebar:
 
 # Issue 03 — VFR Animation Frame Synthesis (Export & Preview)
 
-> **Status: 🔵 Proposed** · **Priority: P0** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/) · **Blocks:** 04, 05
+> **Status: 🟢 Implemented in PR (pending validation on real recordings)** · **Priority: P0** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/) · **Blocks:** 04, 05
 
 ## Problem & Evidence
 
