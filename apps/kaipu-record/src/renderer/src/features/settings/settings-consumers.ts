@@ -280,6 +280,17 @@ export const SETTINGS_CONSUMERS: readonly SettingsConsumer[] = [
     },
   },
   {
+    file: "features/transcription/use-auto-transcribe-on-record.ts",
+    windows: ["main"],
+    keys: ["autoTranscribeRecordings", "transcriptionModelId"],
+    follows: "live",
+    why: "Reads the opt-out and the preferred speech model each time a recording finishes, to start its transcript.",
+    behaviour: {
+      coveredIn: "features/transcription/use-auto-transcribe-on-record.test.tsx",
+      mentions: ["autoTranscribeRecordings", "transcriptionModelId"],
+    },
+  },
+  {
     file: "pages/settings/settings-pages.tsx",
     windows: ["main"],
     keys: ["theme", "showRecordingSavedCard", "showBarInRecording", "showInDock"],
