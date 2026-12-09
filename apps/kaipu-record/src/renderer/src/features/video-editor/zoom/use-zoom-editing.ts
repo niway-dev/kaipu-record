@@ -40,6 +40,8 @@ export type AddZoomResult =
 export interface ZoomEditing {
   /** Segments with at least one visible piece — what the lane, counts and inspector use. */
   visibleZooms: ZoomSegment[];
+  /** Every zoom in the scene, including those inside cut-away footage. */
+  totalZooms: number;
   /** Fraction (0–1) of the TIMELINE covered by visible zoom pieces, for the Detection summary. */
   coverage: number;
   addAtPlayhead(timelineTime: number): AddZoomResult;
@@ -272,6 +274,7 @@ export function useZoomEditing({
 
   return {
     visibleZooms,
+    totalZooms: scene.zoomSegments.length,
     coverage,
     addAtPlayhead,
     remove,

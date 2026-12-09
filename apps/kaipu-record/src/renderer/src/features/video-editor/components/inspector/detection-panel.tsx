@@ -67,6 +67,17 @@ export function DetectionPanel({
     if (value !== null) zooms.sensitivityCommit(value);
   };
   useEffect(() => clearTrailing, []);
+  const clearButton = (
+    <button
+      type="button"
+      className={styles.secondaryButton}
+      disabled={zooms.totalZooms === 0}
+      onClick={zooms.clearAll}
+    >
+      <Trash2 size={14} />
+      {t("clearZooms")}
+    </button>
+  );
   const shown = preview ?? { count: zooms.visibleZooms.length, coverage: zooms.coverage };
   return (
     <section
@@ -100,19 +111,14 @@ export function DetectionPanel({
             <RefreshCw size={14} />
             {t("reanalyse")}
           </button>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            disabled={zooms.visibleZooms.length === 0}
-            onClick={zooms.clearAll}
-          >
-            <Trash2 size={14} />
-            {t("clearZooms")}
-          </button>
+          {clearButton}
           {!clicksAvailable && <p className={styles.hint}>{t("clicksUnavailableHint")}</p>}
         </>
       ) : (
-        <p className={styles.text}>{t("detectionNoTrack")}</p>
+        <>
+          <p className={styles.text}>{t("detectionNoTrack")}</p>
+          {clearButton}
+        </>
       )}
       <p className={styles.note}>{t("exportSafetyNote")}</p>
     </section>

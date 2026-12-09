@@ -24,6 +24,7 @@ const SEGMENT: ZoomSegment = {
 function zooms(partial: Partial<ZoomEditing> = {}): ZoomEditing {
   return {
     visibleZooms: [SEGMENT],
+    totalZooms: 1,
     coverage: 0.59,
     addAtPlayhead: vi.fn(),
     remove: vi.fn(),
@@ -60,9 +61,29 @@ describe("DetectionPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear zooms" }));
     expect(z.clearAll).toHaveBeenCalledTimes(1);
   });
-  it("Clear zooms is disabled when there are no zooms", () => {
-    render(<DetectionPanel zooms={zooms({ visibleZooms: [] })} sensitivity={55} clicksAvailable />);
+  it("Clear zooms is disabled when the scene has no zooms", () => {
+    render(
+      <DetectionPanel
+        zooms={zooms({ visibleZooms: [], totalZooms: 0 })}
+        sensitivity={55}
+        clicksAvailable
+      />,
+    );
     expect(screen.getByRole("button", { name: "Clear zooms" })).toBeDisabled();
+  });
+  it("Clear zooms stays enabled when every zoom sits in cut-away footage", () => {
+    const z = zooms({ visibleZooms: [], totalZooms: 2 });
+    render(<DetectionPanel zooms={z} sensitivity={55} clicksAvailable />);
+    const button = screen.getByRole("button", { name: "Clear zooms" });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(z.clearAll).toHaveBeenCalledTimes(1);
+  });
+  it("Clear zooms is offered when the recording has no cursor track", () => {
+    const z = zooms({ canDetect: false });
+    render(<DetectionPanel zooms={z} sensitivity={55} clicksAvailable />);
+    fireEvent.click(screen.getByRole("button", { name: "Clear zooms" }));
+    expect(z.clearAll).toHaveBeenCalledTimes(1);
   });
   it("a Sensitivity drag only previews the summary and applies once on release", () => {
     vi.useFakeTimers();
