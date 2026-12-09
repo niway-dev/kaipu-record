@@ -18,6 +18,7 @@ import type {
   WorkspaceView,
 } from "@shared/types/workspaces";
 import { showToast } from "@renderer/ui/toast-store";
+import { resetWorkspaceTranscriptionSession } from "../transcription/transcription-job-store";
 import { relocateRefusalMessage } from "./relocate-copy";
 import { WorkspaceDialog } from "./workspace-dialog";
 import { MoveExportsDialogHost } from "./move/move-exports-dialog";
@@ -88,6 +89,7 @@ export function WorkspacesProvider({ children }: { children: React.ReactNode }):
       if (generation.current !== null && generation.current !== next.generation) {
         setEpoch((n) => n + 1);
         setMenuOpen(false);
+        resetWorkspaceTranscriptionSession();
       }
       generation.current = next.generation;
       setState(next);

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IPC_CHANNELS } from "@shared/types/ipc";
 import { VAULT_MAINTENANCE_MARKER } from "@shared/types/library-storage";
+import type { TranscriptionJobProgress } from "@shared/types/transcription";
 
 const state = vi.hoisted(() => ({
   dir: "",
@@ -103,8 +104,13 @@ beforeEach(() => {
 });
 
 describe("broadcastJobProgress", () => {
-  const progress = (phase: "transcribing" | "done" | "failed") =>
-    ({ jobId: "j", id: "r", phase, segmentsDone: 1, segmentsTotal: 1 }) as never;
+  const progress = (phase: "transcribing" | "done" | "failed"): TranscriptionJobProgress => ({
+    jobId: "j",
+    id: "r",
+    phase,
+    segmentsDone: 1,
+    segmentsTotal: 1,
+  });
 
   beforeEach(() => {
     state.sent.length = 0;

@@ -5,6 +5,17 @@ import type { WorkspacesState, WorkspaceView } from "@shared/types/workspaces";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 import { WorkspaceNotConnectedNotice } from "./not-connected-notice";
 import { useWorkspaces, WorkspacesProvider } from "./workspaces-context";
+import { runTranscriptionJob } from "../transcription/audio/run-transcription-job";
+import {
+  getSnapshot as getTranscriptionJobs,
+  resetTranscriptionJobStore,
+  startTranscription,
+} from "../transcription/transcription-job-store";
+
+vi.mock("../transcription/audio/run-transcription-job", () => ({ runTranscriptionJob: vi.fn() }));
+vi.mock("../transcription/use-transcription-status", () => ({
+  refreshTranscriptionStatus: vi.fn(),
+}));
 
 const DEFAULT: WorkspaceView = {
   id: "ws-default",
@@ -292,5 +303,42 @@ describe("WorkspaceSwitcher with several workspaces", () => {
     expect(screen.getByTestId("epoch")).toHaveTextContent("1");
     expect(screen.queryByRole("menu")).toBeNull();
     expect(screen.getByRole("button", { name: /^Workspace:/ })).toHaveTextContent("Personal");
+  });
+
+  it("forgets the transcription failures of the old workspace on a switch, never on the first list", async () => {
+    resetTranscriptionJobStore();
+    vi.mocked(runTranscriptionJob).mockResolvedValueOnce({
+      status: "finished",
+      progress: {
+        jobId: "j",
+        id: "rec",
+        phase: "failed",
+        segmentsDone: 0,
+        segmentsTotal: 0,
+        failure: "engine-failed",
+      },
+    });
+    await startTranscription({
+      itemId: "rec",
+      assetId: "a",
+      modelId: "m",
+      mediaUrl: "kaipu-media://rec.mp4",
+      durationMs: 1000,
+    });
+    expect(getTranscriptionJobs().failures).toEqual({ rec: "engine-failed" });
+
+    setup(state({ workspaces: [DEFAULT, PERSONAL] }));
+    renderSwitcher();
+    await openMenu();
+    // The first list answer is not a switch.
+    expect(getTranscriptionJobs().failures).toEqual({ rec: "engine-failed" });
+
+    act(() => changed?.(state({ workspaces: [DEFAULT, PERSONAL], busy: "recording" })));
+    expect(getTranscriptionJobs().failures).toEqual({ rec: "engine-failed" });
+
+    act(() =>
+      changed?.(state({ workspaces: [DEFAULT, PERSONAL], activeId: PERSONAL.id, generation: 2 })),
+    );
+    expect(getTranscriptionJobs().failures).toEqual({});
   });
 });

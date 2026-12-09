@@ -7,6 +7,7 @@ import {
   cancelRunningTranscription,
   getSnapshot,
   resetTranscriptionJobStore,
+  resetWorkspaceTranscriptionSession,
   startTranscription,
   subscribe,
 } from "./transcription-job-store";
@@ -307,5 +308,105 @@ describe("transcription job store", () => {
 
     expect(getSnapshot()).toEqual({ running: null, failures: {}, doneCounts: {} });
     other.finish(progress("done", { id: "item-2" }));
+  });
+});
+
+describe("workspace scoping", () => {
+  it("tags the running job with the workspace it starts in, or learns it from main's progress", async () => {
+    const tagged = controlledJob();
+    const first = startTranscription({ ...ARGS, workspaceId: "ws-a" });
+    expect(getSnapshot().running?.workspaceId).toBe("ws-a");
+    tagged.emit(progress("transcribing"));
+    expect(getSnapshot().running?.workspaceId).toBe("ws-a");
+    tagged.finish(progress("done"));
+    await first;
+
+    const untagged = controlledJob();
+    const second = startTranscription(ARGS);
+    expect(getSnapshot().running).not.toHaveProperty("workspaceId");
+    untagged.emit(progress("transcribing", { workspaceId: "ws-a" }));
+    expect(getSnapshot().running?.workspaceId).toBe("ws-a");
+    untagged.finish(progress("done"));
+    await second;
+  });
+
+  it("a workspace switch forgets failures and done counts but keeps the running job", async () => {
+    const failing = controlledJob();
+    const failed = startTranscription(ARGS);
+    failing.finish(progress("failed", { failure: "engine-failed" }));
+    await failed;
+    const done = controlledJob();
+    const finished = startTranscription({ ...ARGS, itemId: "item-2" });
+    done.finish(progress("done", { id: "item-2" }));
+    await finished;
+    expect(getSnapshot().failures).toEqual({ "item-1": "engine-failed" });
+    expect(getSnapshot().doneCounts).toEqual({ "item-2": 1 });
+
+    const running = controlledJob();
+    const pending = startTranscription({ ...ARGS, itemId: "item-3", workspaceId: "ws-a" });
+    resetWorkspaceTranscriptionSession();
+    expect(getSnapshot().failures).toEqual({});
+    expect(getSnapshot().doneCounts).toEqual({});
+    expect(getSnapshot().running?.itemId).toBe("item-3");
+
+    running.finish(progress("done", { id: "item-3" }));
+    await pending;
+  });
+
+  it("a job that ends after a workspace switch writes neither a done count nor a failure", async () => {
+    const done = controlledJob();
+    const finished = startTranscription({ ...ARGS, workspaceId: "ws-a" });
+    resetWorkspaceTranscriptionSession();
+    done.finish(progress("done"));
+    await finished;
+    expect(getSnapshot().running).toBeNull();
+    expect(getSnapshot().doneCounts).toEqual({});
+
+    const failing = controlledJob();
+    const failed = startTranscription({ ...ARGS, workspaceId: "ws-a" });
+    resetWorkspaceTranscriptionSession();
+    failing.finish(progress("failed", { failure: "engine-failed" }));
+    await failed;
+    expect(getSnapshot().running).toBeNull();
+    expect(getSnapshot().failures).toEqual({});
+  });
+
+  it("a refusal that lands after a workspace switch records no failure", async () => {
+    run.mockImplementationOnce(async () => {
+      resetWorkspaceTranscriptionSession();
+      return { status: "refused", reason: "busy" };
+    });
+    await startTranscription(ARGS);
+    expect(getSnapshot().failures).toEqual({});
+  });
+
+  it("an automatic job that ends in no-audio records no failure, from progress or from decode", async () => {
+    const fromProgress = controlledJob();
+    const first = startTranscription({ ...ARGS, automatic: true });
+    fromProgress.finish(progress("failed", { failure: "no-audio" }));
+    await expect(first).resolves.toEqual({ status: "failed", failure: "no-audio" });
+    expect(getSnapshot().failures).toEqual({});
+
+    const fromDecode = controlledJob();
+    const second = startTranscription({ ...ARGS, automatic: true });
+    fromDecode.fail(new NoAudioError());
+    await expect(second).resolves.toEqual({ status: "failed", failure: "no-audio" });
+    expect(getSnapshot().failures).toEqual({});
+  });
+
+  it("a manual job that ends in no-audio still records it", async () => {
+    const job = controlledJob();
+    const outcome = startTranscription(ARGS);
+    job.finish(progress("failed", { failure: "no-audio" }));
+    await outcome;
+    expect(getSnapshot().failures).toEqual({ "item-1": "no-audio" });
+  });
+
+  it("an automatic job that fails for another reason still records the failure", async () => {
+    const job = controlledJob();
+    const outcome = startTranscription({ ...ARGS, automatic: true });
+    job.finish(progress("failed", { failure: "engine-failed" }));
+    await outcome;
+    expect(getSnapshot().failures).toEqual({ "item-1": "engine-failed" });
   });
 });

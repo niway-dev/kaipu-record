@@ -9,6 +9,8 @@ import { refreshTranscriptionStatus } from "./use-transcription-status";
 
 export interface RunningTranscription {
   itemId: string;
+  /** The workspace the job runs in: known upfront from the caller, or from main's first progress. */
+  workspaceId?: string;
   /** `starting` covers the time before main reports its first progress. */
   phase: TranscriptionJobPhase | "starting";
   segmentsDone: number;
@@ -40,6 +42,8 @@ const EMPTY: TranscriptionJobStoreSnapshot = { running: null, failures: {}, done
 
 let snapshot = EMPTY;
 let controller: AbortController | null = null;
+/** Bumped on every workspace switch; a job that started in an earlier epoch writes no result. */
+let workspaceEpoch = 0;
 const listeners = new Set<() => void>();
 
 function publish(next: TranscriptionJobStoreSnapshot): void {
@@ -64,6 +68,18 @@ export function resetTranscriptionJobStore(): void {
   controller = null;
   listeners.clear();
   snapshot = EMPTY;
+  workspaceEpoch = 0;
+}
+
+/**
+ * The user switched workspace: failures and done counts are keyed by item id alone, and a stem
+ * like "Screen Recording 1" exists in more than one workspace, so what was recorded in the old one
+ * must not show on the new one. The running job stays: main finishes it against its own vault, and
+ * the controls show it as busy elsewhere.
+ */
+export function resetWorkspaceTranscriptionSession(): void {
+  workspaceEpoch += 1;
+  publish({ running: snapshot.running, failures: {}, doneCounts: {} });
 }
 
 /**
@@ -100,25 +116,36 @@ export async function startTranscription(args: {
   durationMs: number;
   /** Set when the app started this job on its own (the stale auto re-transcribe). */
   automatic?: boolean;
+  /** The workspace the job starts in, when the caller knows it; main's progress fills it in otherwise. */
+  workspaceId?: string;
 }): Promise<StartOutcome> {
   if (snapshot.running) return { status: "refused", reason: "busy" };
 
-  const { itemId, assetId, modelId, mediaUrl, durationMs, automatic } = args;
+  const { itemId, assetId, modelId, mediaUrl, durationMs, automatic, workspaceId } = args;
+  const startedEpoch = workspaceEpoch;
   const own = new AbortController();
   controller = own;
   // Claimed before the first await, so two starts in the same tick cannot both pass the check.
   publish({
     ...snapshot,
     failures: withoutKey(snapshot.failures, itemId),
-    running: { itemId, phase: "starting", segmentsDone: 0, segmentsTotal: 0 },
+    running: {
+      itemId,
+      ...(workspaceId ? { workspaceId } : {}),
+      phase: "starting",
+      segmentsDone: 0,
+      segmentsTotal: 0,
+    },
   });
 
   const mirror = (progress: TranscriptionJobProgress): void => {
     if (controller !== own || !snapshot.running) return;
+    const ws = progress.workspaceId ?? snapshot.running.workspaceId;
     publish({
       ...snapshot,
       running: {
         itemId,
+        ...(ws ? { workspaceId: ws } : {}),
         phase: progress.phase,
         segmentsDone: progress.segmentsDone,
         segmentsTotal: progress.segmentsTotal,
@@ -155,18 +182,21 @@ export async function startTranscription(args: {
   }
   // One publish for the end of the job and its result, so a subscriber never sees the job gone
   // before the failure or the done count that explains it.
+  // A job that outlived a workspace switch belongs to the old workspace: its result is dropped.
+  const sameEpoch = workspaceEpoch === startedEpoch;
   publish({
     running: null,
     failures:
-      outcome.status === "failed"
+      sameEpoch && outcome.status === "failed" && !(automatic && outcome.failure === "no-audio")
         ? { ...snapshot.failures, [itemId]: outcome.failure }
-        : outcome.status === "refused" &&
+        : sameEpoch &&
+            outcome.status === "refused" &&
             REFUSAL_FAILURE[outcome.reason] !== undefined &&
             !(automatic && outcome.reason === "busy")
           ? { ...snapshot.failures, [itemId]: REFUSAL_FAILURE[outcome.reason]! }
           : snapshot.failures,
     doneCounts:
-      outcome.status === "done"
+      sameEpoch && outcome.status === "done"
         ? { ...snapshot.doneCounts, [itemId]: (snapshot.doneCounts[itemId] ?? 0) + 1 }
         : snapshot.doneCounts,
   });
