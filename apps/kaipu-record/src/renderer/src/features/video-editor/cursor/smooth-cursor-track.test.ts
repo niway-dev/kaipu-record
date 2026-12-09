@@ -74,6 +74,48 @@ describe("smoothCursorTrack", () => {
     expect(smooth.y.every((y) => y >= 0 && y <= 1)).toBe(true);
   });
 
+  it("never leaves the display when clicks sit within a few sigma of each other", () => {
+    const clicks = [
+      { t: 700, x: 0.9, y: 0.1, button: 0 as const },
+      { t: 790, x: 0.15, y: 0.85, button: 0 as const },
+      { t: 850, x: 0.9, y: 0.95, button: 0 as const },
+    ];
+    const smooth = smoothCursorTrack(sweep(clicks), 80);
+    expect(smooth.x.every((x) => x >= 0 && x <= 1)).toBe(true);
+    expect(smooth.y.every((y) => y >= 0 && y <= 1)).toBe(true);
+    for (const c of clicks) {
+      const p = sampleCursor(smooth, c.t)!;
+      expect(p.x).toBeCloseTo(c.x, 9);
+      expect(p.y).toBeCloseTo(c.y, 9);
+    }
+  });
+
+  it("keeps the neighbours of a click at the display edge on the display", () => {
+    const click = { t: 1000, x: 0.99, y: 0.01, button: 0 as const };
+    const raw = sweep([click, { t: 1030, x: 0.6, y: 0.4, button: 0 }]);
+    const smooth = smoothCursorTrack(raw, 80);
+    expect(smooth.x.every((x) => x >= 0 && x <= 1)).toBe(true);
+    expect(smooth.y.every((y) => y >= 0 && y <= 1)).toBe(true);
+    const p = sampleCursor(smooth, 1000)!;
+    expect(p.x).toBeCloseTo(0.99, 9);
+    expect(p.y).toBeCloseTo(0.01, 9);
+  });
+
+  it("keeps samples that were off the display off the display next to a click", () => {
+    const raw = sweep([
+      { t: 800, x: 0.5, y: 0.5, button: 0 },
+      { t: 1200, x: 0.5, y: 0.5, button: 0 },
+    ]);
+    const away = {
+      ...raw,
+      x: raw.x.map((x, i) => (raw.t[i] > 880 && raw.t[i] < 1120 ? -2 : x)),
+    };
+    const smooth = smoothCursorTrack(away, 80);
+    const inside = smooth.t.map((ms, i) => (ms > 900 && ms < 1100 ? i : -1)).filter((i) => i >= 0);
+    expect(inside.length).toBeGreaterThan(10);
+    for (const i of inside) expect(isOnDisplay({ x: smooth.x[i], y: smooth.y[i] })).toBe(false);
+  });
+
   it("returns the recorded positions when smoothing is off", () => {
     const raw = sweep([{ t: 1000, x: 0.9, y: 0.1, button: 0 }]);
     const smooth = smoothCursorTrack(raw, 0);
