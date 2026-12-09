@@ -1,137 +1,21 @@
 /**
- * Differential checks for the incremental camera path:
- *   - after any sequence of edits, `rebuildCameraPath` returns the same Float32Arrays,
- *     bit for bit, as a full `buildCameraBuild` of the same inputs;
- *   - both stay within 1e-6 of the simulation that shipped before rest snapping (the
- *     oracle below, copied verbatim from camera-path.ts at bcc883cc, so a change to the
- *     shared simulation cannot move it).
+ * Differential checks for the incremental camera path: after any sequence of edits,
+ * `rebuildCameraPath` returns the same Float32Arrays, the same checkpoints and the same
+ * rest runs, bit for bit, as a full `buildCameraBuild` of the same inputs.
  */
 import { describe, expect, it } from "vitest";
-import { type CursorTrack, sampleCursor } from "@shared/cursor-track";
+import type { CursorTrack } from "@shared/cursor-track";
 import {
   buildCameraBuild,
   buildCameraPath,
-  CAMERA,
   type CameraBuild,
   type CameraPath,
   rebuildCameraPath,
-  springStep,
 } from "./camera-path";
-import { ZOOM_DEFAULTS, ZOOM_LIMITS, type ZoomSegment } from "./zoom-model";
+import { ZOOM_MOTION_PRESETS, type ZoomSegment } from "./zoom-model";
 
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
-const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
-function segmentAt(segments: ZoomSegment[], t: number, hint: { i: number }): ZoomSegment | null {
-  while (hint.i < segments.length && segments[hint.i].end <= t) hint.i++;
-  const s = segments[hint.i];
-  return s && s.start <= t ? s : null;
-}
-
-function oracle(
-  segments: ZoomSegment[],
-  track: CursorTrack | null,
-  sourceDurationSeconds: number,
-): CameraPath {
-  const fps = CAMERA.fps;
-  const n = Math.max(1, Math.ceil(sourceDurationSeconds * fps) + 1);
-  const cxOut = new Float32Array(n);
-  const cyOut = new Float32Array(n);
-  const scaleOut = new Float32Array(n);
-  const sorted = [...segments].sort((a, b) => a.start - b.start);
-  const dt = 1 / fps;
-  // Two independent cursors into `sorted`: one for `t`, one for the lookahead `u`.
-  const hintNow = { i: 0 };
-  const hintAhead = { i: 0 };
-
-  let cx = 0.5;
-  let cy = 0.5;
-  let vx = 0;
-  let vy = 0;
-  let s = 1;
-  let vs = 0;
-  let tx = 0.5;
-  let ty = 0.5;
-  let smoothing: number = ZOOM_DEFAULTS.smoothing;
-  let activeId: string | null = null;
-
-  for (let i = 0; i < n; i++) {
-    const t = i * dt;
-    const u = t + CAMERA.lookaheadSeconds;
-    // The lookahead is ANTICIPATION: it may open a segment early, never close one
-    // early. Looking the segment up at `u` alone would also zoom OUT 200 ms before
-    // `segment.end`, desynchronising the camera from the timeline block, the camera
-    // box and the export fast path. So: a segment still covering `t` wins; otherwise
-    // the one the camera can already see coming at `u` opens.
-    const open = segmentAt(sorted, t, hintNow);
-    const opening = segmentAt(sorted, u, hintAhead);
-    const seg = open ?? opening;
-    const targetScale = seg ? clamp(seg.scale, 1, ZOOM_LIMITS.maxScale) : 1;
-
-    if (seg) {
-      smoothing = seg.smoothing;
-      if (seg.mode === "fixed" && seg.anchor) {
-        tx = seg.anchor.x;
-        ty = seg.anchor.y;
-      } else if (seg.mode === "fixed") {
-        // A fixed segment whose anchor is null holds the target where it already was
-        // (the frame centre on a fresh path). It must NOT fall through to the follow
-        // branch and silently track the cursor.
-      } else if (track) {
-        const p = sampleCursor(track, u * 1000);
-        if (p) {
-          const px = clamp(p.x, 0, 1);
-          const py = clamp(p.y, 0, 1);
-          if (seg.id !== activeId) {
-            // Entering a segment: aim straight at the action, no deadzone.
-            tx = px;
-            ty = py;
-          } else {
-            // The deadzone is measured from the current TARGET, not from the camera
-            // centre: the camera is still easing toward the target, so measuring from
-            // it would re-trigger on every step and defeat the deadzone.
-            const dz = CAMERA.deadzone * (0.5 / Math.max(s, 1));
-            if (px > tx + dz) tx = px - dz;
-            else if (px < tx - dz) tx = px + dz;
-            if (py > ty + dz) ty = py - dz;
-            else if (py < ty - dz) ty = py + dz;
-          }
-        }
-      }
-      // `follow` with no cursor track (window source, pre-v2 recording) leaves the
-      // target alone too — the segment zooms on the frame centre.
-    }
-    activeId = seg ? seg.id : null;
-
-    if (i > 0) {
-      const k = clamp(smoothing, 0, 100) / 100;
-      const wc = lerp(CAMERA.centerOmegaSnappy, CAMERA.centerOmegaSmooth, k);
-      const ws = lerp(CAMERA.scaleOmegaSnappy, CAMERA.scaleOmegaSmooth, k);
-      [cx, vx] = springStep(cx, vx, tx, wc, dt);
-      [cy, vy] = springStep(cy, vy, ty, wc, dt);
-      [s, vs] = springStep(s, vs, targetScale, ws, dt);
-    }
-
-    // Clamp the STATE (not just the output) so springs never wind up past the frame.
-    if (s < 1 || s > ZOOM_LIMITS.maxScale) {
-      s = clamp(s, 1, ZOOM_LIMITS.maxScale);
-      vs = 0;
-    }
-    const half = 0.5 / s;
-    if (cx < half || cx > 1 - half) {
-      cx = clamp(cx, half, 1 - half);
-      vx = 0;
-    }
-    if (cy < half || cy > 1 - half) {
-      cy = clamp(cy, half, 1 - half);
-      vy = 0;
-    }
-
-    cxOut[i] = cx;
-    cyOut[i] = cy;
-    scaleOut[i] = s;
-  }
-  return { fps, cx: cxOut, cy: cyOut, scale: scaleOut };
-}
+/** Numbers per checkpoint slot (the follow focus, its velocity and target). */
+const SLOT = 6;
 
 /** Deterministic PRNG (mulberry32) so a failure reproduces from its seed. */
 function rng(seed: number): () => number {
@@ -177,6 +61,7 @@ function randomSegment(r: () => number, start: number, end: number): ZoomSegment
     mode: fixed ? "fixed" : "follow",
     anchor: fixed && r() < 0.7 ? { x: r(), y: r() } : null,
     smoothing: Math.round(r() * 100),
+    ...(r() < 0.4 ? { preset: ZOOM_MOTION_PRESETS[Math.floor(r() * 3)] } : {}),
     origin: "auto",
     trigger: "click",
   };
@@ -270,19 +155,6 @@ function fastest(run: () => unknown, times = 5): number {
   return best;
 }
 
-function maxDeviation(a: CameraPath, b: CameraPath): number {
-  let max = 0;
-  for (let i = 0; i < a.scale.length; i++) {
-    max = Math.max(
-      max,
-      Math.abs(a.cx[i] - b.cx[i]),
-      Math.abs(a.cy[i] - b.cy[i]),
-      Math.abs(a.scale[i] - b.scale[i]),
-    );
-  }
-  return max;
-}
-
 /**
  * The incremental build must equal the full one in everything a LATER rebuild reads, not
  * only in the path: a wrong checkpoint or rest run is invisible until it is resumed from.
@@ -294,7 +166,7 @@ function buildDifference(a: CameraBuild, b: CameraBuild): string | null {
   const db = b.checkpoints.data;
   if (da.length !== db.length) return "checkpoint count";
   // Slot 0 is never written nor read.
-  for (let i = 9; i < da.length; i++) {
+  for (let i = SLOT; i < da.length; i++) {
     if (!Object.is(da[i], db[i])) return `checkpoint value ${i}: ${da[i]} vs ${db[i]}`;
   }
   for (let j = 1; j < a.checkpoints.ids.length; j++) {
@@ -303,21 +175,6 @@ function buildDifference(a: CameraBuild, b: CameraBuild): string | null {
   if (JSON.stringify(a.rests) !== JSON.stringify(b.rests)) return "rest runs";
   return null;
 }
-
-describe("buildCameraPath", () => {
-  it("stays within 1e-6 of the simulation before rest snapping", () => {
-    for (let seed = 1; seed <= 40; seed++) {
-      const r = rng(seed);
-      const duration = 20 + r() * 100;
-      const track = r() < 0.8 ? randomTrack(r, duration) : null;
-      const segments = randomSegments(r, duration);
-      const path = buildCameraPath(segments, track, duration);
-      const old = oracle(segments, track, duration);
-      expect(path.scale.length, `seed ${seed}`).toBe(old.scale.length);
-      expect(maxDeviation(path, old), `seed ${seed}`).toBeLessThan(1e-6);
-    }
-  });
-});
 
 describe("rebuildCameraPath", () => {
   it("equals a full rebuild after every edit of a random edit sequence", () => {
@@ -335,7 +192,6 @@ describe("rebuildCameraPath", () => {
         build = rebuildCameraPath(build, segments, track, duration);
         const full = buildCameraBuild(segments, track, duration);
         expect(buildDifference(build, full), `seed ${seed}, edit ${step}`).toBeNull();
-        expect(maxDeviation(full.path, oracle(segments, track, duration))).toBeLessThan(1e-6);
       }
     }
   });
@@ -355,6 +211,50 @@ describe("rebuildCameraPath", () => {
       build = rebuildCameraPath(build, current, track, duration);
     }
     expect(firstDifference(build.path, buildCameraPath(current, track, duration))).toBeNull();
+  });
+
+  it("equals a full rebuild when edits make neighbours chain or stop chaining", () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const r = rng(seed * 104729);
+      const duration = 80;
+      const track = randomTrack(r, duration);
+      // Back to back zooms with gaps around the 0.15 s chaining limit and short blocks.
+      let segments: ZoomSegment[] = [];
+      let t = 2;
+      while (t < duration - 6) {
+        const end = t + 1 + r() * 2.5;
+        segments.push(randomSegment(r, t, end));
+        t = end + [0, 0.05, 0.14, 0.16, 0.4][Math.floor(r() * 5)];
+      }
+      let build = buildCameraBuild(segments, track, duration);
+      for (let step = 0; step < 30; step++) {
+        const i = Math.floor(r() * segments.length);
+        const s = segments[i];
+        const nextStart = segments[i + 1]?.start ?? duration;
+        const prevEnd = segments[i - 1]?.end ?? 0;
+        const wiggle = [0, 0.1, 0.15, 0.2][Math.floor(r() * 4)];
+        const edited =
+          r() < 0.5
+            ? {
+                ...s,
+                end: Math.max(
+                  s.start + 1,
+                  Math.min(nextStart - (r() < 0.5 ? 0 : wiggle), s.end + (r() - 0.5) * 2),
+                ),
+              }
+            : {
+                ...s,
+                start: Math.min(
+                  s.end - 1,
+                  Math.max(prevEnd + (r() < 0.5 ? 0 : wiggle), s.start + (r() - 0.5) * 2),
+                ),
+              };
+        segments = segments.map((x) => (x === s ? edited : x));
+        build = rebuildCameraPath(build, segments, track, duration);
+        const full = buildCameraBuild(segments, track, duration);
+        expect(buildDifference(build, full), `seed ${seed}, edit ${step}`).toBeNull();
+      }
+    }
   });
 
   it("keeps the same path object when no segment object changed", () => {
@@ -425,10 +325,3 @@ describe("rebuildCameraPath", () => {
     expect(incremental).toBeLessThan(full / 3);
   });
 });
-
-// Keep the imports honest: the oracle uses the module's own constants and spring.
-void CAMERA;
-void springStep;
-void ZOOM_DEFAULTS;
-void ZOOM_LIMITS;
-void sampleCursor;
