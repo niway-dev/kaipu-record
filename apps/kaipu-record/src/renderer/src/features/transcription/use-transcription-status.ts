@@ -38,8 +38,8 @@ const DOWNLOAD_POLL_MS = 2000;
 export interface TranscriptionStatusOptions {
   /**
    * `false` keeps the hook idle: no IPC call and no progress listener, `status` stays `null`.
-   * For a host that shows the offer only behind the `transcription` flag and must not wake
-   * the engine's status check with the flag off. Default `true`.
+   * For a host that has nothing to offer yet and must not wake the engine's status check
+   * (the Library card without a playable file, for one). Default `true`.
    */
   enabled?: boolean;
 }

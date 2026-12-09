@@ -2,7 +2,6 @@ import type { TranscriptionStatus } from "@shared/types/transcription";
 import type { RunningTranscription, StartFailure } from "./transcription-job-store";
 
 export interface TranscribeControlInput {
-  flagOn: boolean;
   hasLocalMedia: boolean;
   /** `null`: the engine status is not loaded yet. */
   availability: TranscriptionStatus["availability"] | null;
@@ -41,7 +40,7 @@ export type TranscribeControlState =
 /**
  * What the Transcribe control of one video shows. The first matching rule wins:
  *
- * 1. `hidden`: flag off, or no local media to decode.
+ * 1. `hidden`: no local media to decode.
  * 2. `running`: this item's job is in flight, whatever else is true.
  * 3. `unavailable`: the engine cannot run on this machine.
  * 4. `loading`: the engine or model status has not arrived.
@@ -57,7 +56,7 @@ export type TranscribeControlState =
  * neither; only starting a new one does.
  */
 export function transcribeControlState(input: TranscribeControlInput): TranscribeControlState {
-  if (!input.flagOn || !input.hasLocalMedia) return { kind: "hidden" };
+  if (!input.hasLocalMedia) return { kind: "hidden" };
   if (input.running) {
     return {
       kind: "running",

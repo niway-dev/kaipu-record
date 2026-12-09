@@ -7,7 +7,6 @@ import {
 
 /** An item that could be transcribed right now; each test spoils one thing. */
 const BASE: TranscribeControlInput = {
-  flagOn: true,
   hasLocalMedia: true,
   availability: { status: "available" },
   defaultModelReady: true,
@@ -28,10 +27,6 @@ function stateOf(over: Partial<TranscribeControlInput>): TranscribeControlState 
 describe("transcribeControlState kinds", () => {
   it("is idle when nothing stands in the way", () => {
     expect(stateOf({})).toEqual({ kind: "idle" });
-  });
-
-  it("is hidden with the flag off", () => {
-    expect(stateOf({ flagOn: false })).toEqual({ kind: "hidden" });
   });
 
   it("is hidden without local media", () => {
@@ -105,7 +100,7 @@ describe("transcribeControlState precedence", () => {
   // hidden > running > unavailable > loading > failed(only when none) > done/stale/invalid
   //   > busy-elsewhere > model-downloading > needs-model > idle
   const cases: Array<[string, Partial<TranscribeControlInput>, TranscribeControlState["kind"]]> = [
-    ["hidden over running", { flagOn: false, running: RUNNING }, "hidden"],
+    ["hidden over running", { hasLocalMedia: false, running: RUNNING }, "hidden"],
     ["hidden over unavailable", { hasLocalMedia: false, availability: UNAVAILABLE }, "hidden"],
     ["running over unavailable", { running: RUNNING, availability: UNAVAILABLE }, "running"],
     ["running over a ready transcript", { running: RUNNING, transcript: "ready" }, "running"],

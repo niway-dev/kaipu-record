@@ -65,7 +65,7 @@ import styles from "./library-detail-page.module.css";
 import { uiArea } from "@renderer/lib/ui-area";
 import { LibraryTranscribeButton } from "@renderer/features/transcription/library-transcribe-button";
 import { canTranscribeVideo } from "@renderer/features/transcription/can-transcribe-video";
-import { useFlag } from "@renderer/features/analytics/use-flag";
+import { useTranscriptionStatus } from "@renderer/features/transcription/use-transcription-status";
 import { LibraryTranscriptTab } from "./library-transcript-tab";
 
 type LibraryMessageKey = keyof Messages["library"];
@@ -256,7 +256,7 @@ export function LibraryDetailPage(): React.JSX.Element {
   // The detail video's handle (the Transcript tab reads and moves its clock). The player is keyed
   // by item, so it hands out null and then the new handle when the arrows change item.
   const [player, setPlayer] = useState<PlayerHandle | null>(null);
-  const transcriptionOn = useFlag("transcription");
+  const { status: transcriptionStatus } = useTranscriptionStatus();
 
   const back = (): void => {
     navigate("/library");
@@ -311,14 +311,23 @@ export function LibraryDetailPage(): React.JSX.Element {
   // Frame captures get a tab of their own, shown only when there are some: the tab bar is
   // where the owner sees they exist (a section under a long tab was out of view).
   const hasCaptures = !isScreenshot && captures.length > 0;
-  // The Transcript tab follows the header Transcribe button's rule, plus the flag and a duration
-  // (below): the button can still start a job where the tab has no timeline to show it on.
+  // The Transcript tab follows the header Transcribe button's rule, plus a duration (below): the
+  // button can still start a job where the tab has no timeline to show it on. A transcript already
+  // on disk always keeps the tab, so synced words stay readable where the engine cannot run
+  // (Windows, Linux, Intel Mac).
   const hasAudio = probe ? probe.hasAudio : undefined;
   // Without a stored duration the tab needs the probed one: it waits while the file is being read
   // and is not offered once the read failed (the editor refuses such an item too).
   const durationKnownOrPending = video.durationSeconds > 0 || probeState.status !== "error";
+  const hasExistingTranscript = video.transcribedAt !== null;
+  const transcriptionVisible =
+    transcriptionStatus?.availability.status === "available" || hasExistingTranscript;
   const showTranscript =
-    transcriptionOn && canTranscribeVideo(video, hasAudio) && durationKnownOrPending;
+    transcriptionVisible &&
+    (hasExistingTranscript || canTranscribeVideo(video, hasAudio)) &&
+    video.kind === "recording" &&
+    video.id !== null &&
+    durationKnownOrPending;
   const tabs: PanelTab[] = [
     ...(showCopies ? (["copies"] as const) : []),
     ...(showTranscript ? (["transcript"] as const) : []),

@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { VideoCard } from "./video-card";
 import type { LibraryVideo } from "../types";
@@ -26,9 +26,6 @@ const video: LibraryVideo = {
   editExportedSavedAt: null,
   transcribedAt: null,
 };
-
-const transcribeFlag = vi.hoisted(() => ({ on: false }));
-vi.mock("@renderer/features/analytics/use-flag", () => ({ useFlag: () => transcribeFlag.on }));
 
 const realElectronApi = window.electronAPI;
 
@@ -321,23 +318,22 @@ describe("VideoCard keyboard and select mode (PR 479)", () => {
 });
 
 describe("VideoCard Transcribe button (NIW2-818)", () => {
-  beforeEach(() => {
-    transcribeFlag.on = false;
-  });
   afterEach(() => {
     window.electronAPI = realElectronApi;
   });
 
-  it("shows nothing and reads nothing with the flag off", async () => {
-    const getStatus = stubTranscriptionStatus("ready");
+  it("shows nothing where the engine cannot run", async () => {
+    const getStatus = stubTranscriptionStatus("ready", {
+      status: "unavailable",
+      reason: "unsupported-platform",
+    });
     render(<VideoCard video={video} onNavigate={vi.fn()} onDelete={vi.fn()} />);
+    await waitFor(() => expect(getStatus).toHaveBeenCalled());
     await act(async () => {});
     expect(screen.queryByRole("button", { name: "Transcribe" })).toBeNull();
-    expect(getStatus).not.toHaveBeenCalled();
   });
 
-  it("offers Transcribe on a local recording with the flag on, in its catalog area", async () => {
-    transcribeFlag.on = true;
+  it("offers Transcribe on a local recording, in its catalog area", async () => {
     stubTranscriptionStatus("ready");
     const { container } = render(
       <VideoCard video={video} onNavigate={vi.fn()} onDelete={vi.fn()} />,
@@ -347,7 +343,6 @@ describe("VideoCard Transcribe button (NIW2-818)", () => {
   });
 
   it("clicking Transcribe does not open the item", async () => {
-    transcribeFlag.on = true;
     stubTranscriptionStatus("missing");
     const onNavigate = vi.fn();
     render(<VideoCard video={video} onNavigate={onNavigate} onDelete={vi.fn()} />);
@@ -362,7 +357,6 @@ describe("VideoCard Transcribe button (NIW2-818)", () => {
     ["a GIF export", { kind: "gif" as const }],
     ["a cloud-only item", { id: null }],
   ])("is not offered for %s", async (_name, over) => {
-    transcribeFlag.on = true;
     stubTranscriptionStatus("ready");
     render(<VideoCard video={{ ...video, ...over }} onNavigate={vi.fn()} onDelete={vi.fn()} />);
     await act(async () => {});
@@ -370,7 +364,6 @@ describe("VideoCard Transcribe button (NIW2-818)", () => {
   });
 
   it("shows a Transcribed badge for a video that already has a transcript", async () => {
-    transcribeFlag.on = true;
     stubTranscriptionStatus("ready");
     render(
       <VideoCard video={{ ...video, transcribedAt: 5 }} onNavigate={vi.fn()} onDelete={vi.fn()} />,

@@ -10,8 +10,6 @@ import { resetTranscriptionJobStore, startTranscription } from "./transcription-
 import { useTranscribeControl, type TranscribeControlItem } from "./use-transcribe-control";
 
 vi.mock("./audio/run-transcription-job", () => ({ runTranscriptionJob: vi.fn() }));
-const flag = vi.hoisted(() => ({ on: true }));
-vi.mock("@renderer/features/analytics/use-flag", () => ({ useFlag: () => flag.on }));
 
 const MODEL_ID = "parakeet-tdt-0.6b-v3-int8";
 const realApi = window.electronAPI;
@@ -74,7 +72,6 @@ function controlledJob() {
 }
 
 beforeEach(() => {
-  flag.on = true;
   resetTranscriptionJobStore();
   run.mockReset();
 });
@@ -84,11 +81,10 @@ afterEach(() => {
 });
 
 describe("useTranscribeControl", () => {
-  it("is hidden with the flag off and never reads the status", async () => {
-    flag.on = false;
+  it("is hidden without local media and never reads the status", async () => {
     const getTranscriptionStatus = vi.fn(async () => statusOf({ state: "ready" }));
     stubApi({ getTranscriptionStatus });
-    const { result } = renderHook(() => useTranscribeControl(ITEM));
+    const { result } = renderHook(() => useTranscribeControl({ ...ITEM, mediaUrl: null }));
 
     await act(async () => {});
     expect(result.current.state).toEqual({ kind: "hidden" });

@@ -29,7 +29,8 @@ describe("flag model", () => {
     expect(FLAG_DEFAULTS["image-text"]).toBe(false);
     expect(FLAG_DEFAULTS["timeline-levels"]).toBe(false);
     expect(FLAG_DEFAULTS["zoom-filmstrip"]).toBe(false);
-    expect(FLAG_DEFAULTS["transcription"]).toBe(false);
+    // `transcription` shipped: it is no longer a flag.
+    expect(FLAG_NAMES as readonly string[]).not.toContain("transcription");
   });
 
   it("uses stable identity defaults", () => {
@@ -319,7 +320,6 @@ describe("RELEASE_FLAGS", () => {
         "image-inspect",
         "image-text",
         "timeline-levels",
-        "transcription",
         "zoom-filmstrip",
       ].sort(),
     );

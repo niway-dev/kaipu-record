@@ -20,6 +20,13 @@ function mockApi(overrides: Partial<KaipuElectronAPI> = {}): {
     getAccessibilityStatus: vi.fn().mockResolvedValue("not-required"),
     requestAccessibility: vi.fn().mockResolvedValue("not-required"),
     setOnboardingWindowMode: vi.fn(),
+    getTranscriptionStatus: vi.fn().mockResolvedValue({
+      availability: { status: "unavailable", reason: "unsupported-platform" },
+      defaultModelId: "parakeet-tdt-0.6b-v3-int8",
+      models: [],
+      job: null,
+    }),
+    onTranscriptionModelProgress: vi.fn(() => () => {}),
     getSettings: vi.fn().mockResolvedValue({ shortcuts: defaultShortcutsFor("darwin") }),
     onSettingsChanged: vi.fn(() => () => {}),
     onShortcutFired: vi.fn(() => () => {}),

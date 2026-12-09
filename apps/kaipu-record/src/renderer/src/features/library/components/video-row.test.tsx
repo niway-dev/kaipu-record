@@ -1,5 +1,5 @@
-import { act, render, screen, fireEvent } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LibraryVideo } from "@renderer/features/library/types";
 import { VideoRow } from "./video-row";
 import { stubTranscriptionStatus } from "./stub-transcription-status";
@@ -37,9 +37,6 @@ function renderRow(overrides: Partial<React.ComponentProps<typeof VideoRow>> = {
   );
   return { ...result, onNavigate, onDelete };
 }
-
-const transcribeFlag = vi.hoisted(() => ({ on: false }));
-vi.mock("@renderer/features/analytics/use-flag", () => ({ useFlag: () => transcribeFlag.on }));
 
 const realElectronApi = window.electronAPI;
 
@@ -166,23 +163,22 @@ describe("VideoRow keyboard and select mode (PR 479)", () => {
 });
 
 describe("VideoRow Transcribe button (NIW2-818)", () => {
-  beforeEach(() => {
-    transcribeFlag.on = false;
-  });
   afterEach(() => {
     window.electronAPI = realElectronApi;
   });
 
-  it("shows nothing and reads nothing with the flag off", async () => {
-    const getStatus = stubTranscriptionStatus("ready");
+  it("shows nothing where the engine cannot run", async () => {
+    const getStatus = stubTranscriptionStatus("ready", {
+      status: "unavailable",
+      reason: "unsupported-platform",
+    });
     render(<VideoRow video={makeVideo()} onNavigate={vi.fn()} onDelete={vi.fn()} />);
+    await waitFor(() => expect(getStatus).toHaveBeenCalled());
     await act(async () => {});
     expect(screen.queryByRole("button", { name: "Transcribe" })).toBeNull();
-    expect(getStatus).not.toHaveBeenCalled();
   });
 
-  it("offers Transcribe on a local recording with the flag on, in its catalog area", async () => {
-    transcribeFlag.on = true;
+  it("offers Transcribe on a local recording, in its catalog area", async () => {
     stubTranscriptionStatus("ready");
     const { container } = render(
       <VideoRow video={makeVideo()} onNavigate={vi.fn()} onDelete={vi.fn()} />,
@@ -192,7 +188,6 @@ describe("VideoRow Transcribe button (NIW2-818)", () => {
   });
 
   it("clicking Transcribe does not open the item", async () => {
-    transcribeFlag.on = true;
     stubTranscriptionStatus("missing");
     const onNavigate = vi.fn();
     render(<VideoRow video={makeVideo()} onNavigate={onNavigate} onDelete={vi.fn()} />);
@@ -207,7 +202,6 @@ describe("VideoRow Transcribe button (NIW2-818)", () => {
     ["a GIF export", { kind: "gif" as const }],
     ["a cloud-only item", { id: null }],
   ])("is not offered for %s", async (_name, over) => {
-    transcribeFlag.on = true;
     stubTranscriptionStatus("ready");
     render(<VideoRow video={makeVideo(over)} onNavigate={vi.fn()} onDelete={vi.fn()} />);
     await act(async () => {});
@@ -215,7 +209,6 @@ describe("VideoRow Transcribe button (NIW2-818)", () => {
   });
 
   it("shows a Transcribed badge for a video that already has a transcript", async () => {
-    transcribeFlag.on = true;
     stubTranscriptionStatus("ready");
     render(
       <VideoRow video={makeVideo({ transcribedAt: 5 })} onNavigate={vi.fn()} onDelete={vi.fn()} />,

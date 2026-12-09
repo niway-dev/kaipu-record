@@ -118,7 +118,6 @@ const selectBubble: Step = { press: "Enter", target: { area: "editorVideo.webcam
 const cameraTab = (name: string): Step => ({
   click: { area: "editorVideo.webcamPanel", part: { role: "tab", name, exact: true } },
 });
-const transcribeOn = { flag: "transcription", side: "on" } as const;
 /** The Transcript button of the tool column: it puts the panel in the inspector's place. */
 const transcriptRail: Step = rail("Transcript");
 /** Something inside the Transcript panel, which draws its look a moment after it opens. */
@@ -213,7 +212,6 @@ export const editorVideo = catalog(
         "editorVideo.audioLane:waveform",
       ],
       ready: { video: true },
-      gates: [{ flag: "transcription", side: "off" }],
     },
     playing: {
       profile: "default",
@@ -781,7 +779,7 @@ export const editorVideo = catalog(
     },
     "transcript-idle": {
       profile: "transcription-ready",
-      how: "With the flag forced on and the speech model pinned as installed, open “Walkthrough 1”, which has no transcript, and press Transcript in the tool column: the right column offers Transcribe, and the top bar carries the same button.",
+      how: "With the speech model pinned as installed, open “Walkthrough 1”, which has no transcript, and press Transcript in the tool column: the right column offers Transcribe, and the top bar carries the same button.",
       steps: [
         open(ASSETS.walkthrough),
         audioWaveformDrawn,
@@ -792,7 +790,6 @@ export const editorVideo = catalog(
       ],
       demonstrates: ["editorVideo.transcriptPanel:idle", "editorVideo.transcribe:ready"],
       ready: { area: "editorVideo.transcriptPanel" },
-      gates: [transcribeOn],
     },
     "transcript-needs-model": {
       profile: "transcription-missing",
@@ -807,7 +804,6 @@ export const editorVideo = catalog(
       ],
       demonstrates: ["editorVideo.transcriptPanel:needsModel", "editorVideo.transcribe:needsModel"],
       ready: { area: "editorVideo.transcriptPanel" },
-      gates: [transcribeOn],
     },
     "transcript-downloading": {
       profile: "transcription-downloading",
@@ -821,21 +817,6 @@ export const editorVideo = catalog(
       ],
       demonstrates: ["editorVideo.transcriptPanel:downloading"],
       ready: { area: "editorVideo.transcriptPanel" },
-      gates: [transcribeOn],
-    },
-    "transcript-unavailable": {
-      profile: "transcription-unavailable",
-      how: "With the engine pinned as unable to run here, open “Walkthrough 1” and press Transcript in the tool column: the right column says transcription cannot run on this Mac.",
-      steps: [
-        open(ASSETS.walkthrough),
-        audioWaveformDrawn,
-        loaded,
-        transcriptRail,
-        inPanel({ text: "Transcription cannot run on this Mac" }),
-      ],
-      demonstrates: ["editorVideo.transcriptPanel:unavailable"],
-      ready: { area: "editorVideo.transcriptPanel" },
-      gates: [transcribeOn],
     },
     "transcript-running": {
       profile: "transcription-job-running",
@@ -853,7 +834,6 @@ export const editorVideo = catalog(
       ],
       demonstrates: ["editorVideo.transcriptPanel:transcribing", "editorVideo.transcribe:running"],
       ready: { area: "editorVideo.transcriptPanel" },
-      gates: [transcribeOn],
       after: [
         { click: { area: "editorVideo.transcriptPanel", part: panelButton("Cancel") } },
         inPanel(panelButton("Transcribe now")),
@@ -879,7 +859,6 @@ export const editorVideo = catalog(
       ],
       demonstrates: ["editorVideo.transcriptPanel:busy"],
       ready: { area: "editorVideo.transcriptPanel" },
-      gates: [transcribeOn],
       // The job belongs to “Walkthrough 1”; its card in the Library has the Cancel button.
       after: [
         { navigate: "/library" },
@@ -912,7 +891,6 @@ export const editorVideo = catalog(
       ],
       demonstrates: ["editorVideo.transcriptPanel:failed"],
       ready: { area: "editorVideo.transcriptPanel" },
-      gates: [transcribeOn],
       // The failure is kept per video for the session: start the next state without it.
       after: [{ action: "reloadMain" }],
     },
@@ -930,7 +908,6 @@ export const editorVideo = catalog(
       ],
       demonstrates: ["editorVideo.transcriptPanel:noAudio"],
       ready: { area: "editorVideo.transcriptPanel" },
-      gates: [transcribeOn],
       after: [{ action: "reloadMain" }],
     },
     "transcript-done": {
@@ -952,7 +929,6 @@ export const editorVideo = catalog(
       ],
       demonstrates: ["editorVideo.transcriptPanel:done", "editorVideo.transcribe:done"],
       ready: { area: "editorVideo.transcriptPanel" },
-      gates: [transcribeOn],
     },
     "transcript-export-menu": {
       profile: "transcription-transcripts",
@@ -974,7 +950,6 @@ export const editorVideo = catalog(
       ],
       demonstrates: ["editorVideo.transcriptExportMenu:open"],
       ready: { area: "editorVideo.transcriptExportMenu" },
-      gates: [transcribeOn],
     },
     "transcript-unresolved": {
       profile: "transcription-transcripts",
@@ -989,7 +964,6 @@ export const editorVideo = catalog(
       ],
       demonstrates: ["editorVideo.transcriptPanel:unresolved"],
       ready: { area: "editorVideo.transcriptPanel" },
-      gates: [transcribeOn],
     },
     "transcript-stale": {
       profile: "transcription-transcripts",
@@ -1004,7 +978,6 @@ export const editorVideo = catalog(
       ],
       demonstrates: ["editorVideo.transcriptPanel:stale"],
       ready: { area: "editorVideo.transcriptPanel" },
-      gates: [transcribeOn],
     },
     "transcript-stale-rerunning": {
       profile: "transcription-job-running-transcripts",
@@ -1025,7 +998,6 @@ export const editorVideo = catalog(
       ],
       demonstrates: ["editorVideo.transcriptPanel:staleRerunning"],
       ready: { area: "editorVideo.transcriptPanel" },
-      gates: [transcribeOn],
       after: [
         { click: { area: "editorVideo.transcriptPanel", part: panelButton("Cancel") } },
         inPanel(panelButton("Transcribe again")),
@@ -1043,7 +1015,6 @@ export const editorVideo = catalog(
       ],
       demonstrates: ["editorVideo.transcriptPanel:failed"],
       ready: { area: "editorVideo.transcriptPanel" },
-      gates: [transcribeOn],
     },
     "transcribe-model-dialog": {
       profile: "transcription-missing",
@@ -1057,7 +1028,6 @@ export const editorVideo = catalog(
       ],
       demonstrates: ["editorVideo.transcribeModelDialog:open"],
       ready: { area: offer },
-      gates: [transcribeOn],
       after: [
         { click: { area: offer, part: panelButton("Not now") } },
         { waitFor: { area: offer, state: "hidden" } },

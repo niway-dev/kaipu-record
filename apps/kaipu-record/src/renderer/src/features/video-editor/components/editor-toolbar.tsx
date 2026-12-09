@@ -306,8 +306,8 @@ export interface EditorToolbarProps {
  *
  * A group's button shows its current variant's icon and a corner mark that it has
  * more. The webcam and cursor buttons follow, below a rule, only for a recording that
- * has a webcam or a redrawable cursor. Captures (NIW2-764) and, behind the `transcription`
- * flag, the Transcript (NIW2-818) come last, below their own rule.
+ * has a webcam or a redrawable cursor. Captures (NIW2-764) and the Transcript (NIW2-818)
+ * come last, below their own rule.
  */
 export interface EditorToolRailProps {
   /** Silence a stretch of audio at the playhead. */
@@ -339,7 +339,7 @@ export interface EditorToolRailProps {
   /** The Captures panel is open; the Select tool then shows as not active. */
   capturesOpen?: boolean;
   /** Open or close the Transcript panel (NIW2-818), which takes the right column like the
-   *  Captures panel. Absent with the `transcription` flag off: no button. */
+   *  Captures panel. Absent when there is nothing to show (no engine, no transcript): no button. */
   onToggleTranscript?(): void;
   /** The Transcript panel is open; the Select tool then shows as not active. */
   transcriptOpen?: boolean;
@@ -646,7 +646,7 @@ export function EditorToolRail({
           <Images size={19} />
         </button>
       )}
-      {/* The words of the edited video (NIW2-818), behind the `transcription` flag. */}
+      {/* The words of the edited video (NIW2-818). */}
       {onToggleTranscript && (
         <button
           type="button"

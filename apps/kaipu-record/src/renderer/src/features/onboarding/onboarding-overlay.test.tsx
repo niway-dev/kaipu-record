@@ -42,6 +42,13 @@ function mockElectronAPI(overrides: Partial<KaipuElectronAPI> = {}): {
     requestAccessibility: vi.fn().mockResolvedValue("not-required"),
     // The overlay raises the window's minimum size while it is mounted.
     setOnboardingWindowMode: vi.fn(),
+    getTranscriptionStatus: vi.fn().mockResolvedValue({
+      availability: { status: "unavailable", reason: "unsupported-platform" },
+      defaultModelId: "parakeet-tdt-0.6b-v3-int8",
+      models: [],
+      job: null,
+    }),
+    onTranscriptionModelProgress: vi.fn(() => () => {}),
     // The Done step reads the live start-recording binding.
     getSettings: vi.fn().mockResolvedValue({ shortcuts: defaultShortcutsFor("darwin") }),
     onSettingsChanged: vi.fn(() => () => {}),

@@ -1,13 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import type { TranscriptionModelInfo, TranscriptionStatus } from "@shared/types/transcription";
 import { TranscriptionSettingsPage } from "./settings-pages";
-
-const flags = vi.hoisted(() => ({ transcription: true }) as Record<string, boolean>);
-vi.mock("@renderer/features/analytics/use-flag", () => ({
-  useFlag: (name: string) => flags[name] ?? false,
-}));
 
 const DEFAULT_ID = "parakeet-tdt-0.6b-v3-int8";
 
@@ -41,19 +36,12 @@ const realApi = window.electronAPI;
 function renderPage(status: TranscriptionStatus, api: Partial<typeof window.electronAPI> = {}) {
   window.electronAPI = { ...realApi, getTranscriptionStatus: async () => status, ...api };
   const router = createMemoryRouter(
-    [
-      { path: "/settings/general", element: <p>general page</p> },
-      { path: "/settings/transcription", element: <TranscriptionSettingsPage /> },
-    ],
+    [{ path: "/settings/transcription", element: <TranscriptionSettingsPage /> }],
     { initialEntries: ["/settings/transcription"] },
   );
   render(<RouterProvider router={router} />);
   return router;
 }
-
-beforeEach(() => {
-  flags.transcription = true;
-});
 
 afterEach(() => {
   window.electronAPI = realApi;
@@ -133,14 +121,5 @@ describe("Transcription settings page", () => {
     const offer = await screen.findByTestId("model-offer");
     expect(offer).toHaveAttribute("data-state", "unavailable");
     expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
-  });
-
-  it("sends the page back to General with the flag off", async () => {
-    flags.transcription = false;
-    const router = renderPage(statusOf([model(DEFAULT_ID, "Parakeet v3", { state: "missing" })]));
-
-    expect(await screen.findByText("general page")).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/settings/general");
-    expect(screen.queryByTestId("model-offer")).toBeNull();
   });
 });

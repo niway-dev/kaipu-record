@@ -45,7 +45,7 @@ export function stepIndexFor(steps: readonly StepId[], current: StepId): number 
  * The model the Transcription step offers, or `null` when there is nothing to offer: the
  * engine cannot run here, the default model is missing from the catalog, or it is already
  * installed or downloading. Only `missing` and `failed` (a download that did not finish) are
- * offered. The `transcription` flag is checked by the caller.
+ * offered.
  */
 export function transcriptionOfferModel(
   status: TranscriptionStatus | null,
