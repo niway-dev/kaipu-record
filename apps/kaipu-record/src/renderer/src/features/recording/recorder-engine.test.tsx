@@ -685,6 +685,39 @@ describe("hadAudioInput", () => {
     await handle.setMicrophoneEnabled(false, "mic-1");
     expect(handle.hadAudioInput).toBe(true);
   });
+
+  it("is false when the only input was switched off during the countdown", async () => {
+    const prepared = await prepareEngine(baseOptions({ microphoneDeviceId: "mic-1" }));
+    await prepared.setMicrophoneEnabled(false, "mic-1");
+    const handle = await prepared.begin();
+    expect(handle.hadAudioInput).toBe(false);
+  });
+
+  it("is true when an input is switched back on during the countdown", async () => {
+    const prepared = await prepareEngine(baseOptions({ microphoneDeviceId: "mic-1" }));
+    await prepared.setMicrophoneEnabled(false, "mic-1");
+    await prepared.setMicrophoneEnabled(true, "mic-1");
+    const handle = await prepared.begin();
+    expect(handle.hadAudioInput).toBe(true);
+  });
+
+  it("is false when an input is only on while the take is paused", async () => {
+    const handle = await startEngine(baseOptions({ microphoneDeviceId: null, systemAudio: false }));
+    handle.pause();
+    expect(handle.setSystemAudioEnabled(true)).toBe("ok");
+    expect(handle.hadAudioInput).toBe(false);
+    expect(handle.setSystemAudioEnabled(false)).toBe("ok");
+    handle.resume();
+    expect(handle.hadAudioInput).toBe(false);
+  });
+
+  it("becomes true on resume when an input was switched on during the pause", async () => {
+    const handle = await startEngine(baseOptions({ microphoneDeviceId: null, systemAudio: false }));
+    handle.pause();
+    handle.setSystemAudioEnabled(true);
+    handle.resume();
+    expect(handle.hadAudioInput).toBe(true);
+  });
 });
 
 describe("audio settings", () => {

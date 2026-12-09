@@ -16,8 +16,9 @@ if **every** gate below holds. The first failing gate stops it quietly; nothing 
 shown or downloaded.
 
 1. The item is a recording (not an imported video or a screenshot).
-2. The take had audio input: the microphone or the system audio was live at some point. A take
-   made with both off, and never turned on mid-take, has nothing to transcribe.
+2. The take had audio input: the microphone or the system audio was live at some point while
+   recording (not during the countdown, not while paused). A take made with both off, and never
+   turned on mid-take, has nothing to transcribe.
 3. The take lasted at least 500 ms.
 4. Settings → Transcription → "Transcribe recordings automatically" is on (the default).
 5. No transcription job is running, in this window or, per main, in another.
