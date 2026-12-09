@@ -1,5 +1,5 @@
 /**
- * The export's frame-rate cap (NIW2-218 quality tiers, 24 fps). Pure and DOM-free: the export
+ * The export's frame-rate cap (NIW2-218 quality tiers). Pure and DOM-free: the export
  * worker imports it.
  *
  * The output timeline is cut into slots of `1 / maxFps` seconds, and each frame goes to its
@@ -7,11 +7,6 @@
  * never carries more than `maxFps` frames a second, and a source at any rate lands on it:
  * 48 fps keeps every other frame, 30 fps keeps four in five, 60 fps two in five. Frames
  * flagged as ramp use the ramp rate's slots instead, so an animation keeps its cadence.
- *
- * It replaces a "next frame no sooner than 1/maxFps after the last kept one" rule, which
- * halved any source slower than twice the cap: a 30 fps recording (the default recording
- * quality) exported at 15 fps under a 24 fps cap, and a 24 fps one with capture jitter lost
- * frames that came a hair early. Rounding to the nearest slot absorbs that jitter.
  *
  * Kept frames stay monotonic, and each one lasts until the next (the muxer derives sample
  * durations from timestamp deltas), so the timeline length is unchanged.
@@ -41,7 +36,6 @@ export function createFrameRateCap(
   return {
     keep(outTs, ramp = false) {
       const slotFps = ramp && rampFps !== null ? Math.max(rampFps, maxFps) : maxFps;
-      // Across a rate change both frames sit on the finer grid, so they stay a slot apart.
       const grid = last ? Math.max(slotFps, last.slotFps) : slotFps;
       if (last && slotOf(outTs, grid) <= slotOf(last.ts, grid)) return false;
       if (last && outTs - last.ts <= 0.5 / slotFps + SLOT_EPSILON / slotFps) return false;

@@ -34,7 +34,7 @@
  * webcam frame, so the face keeps moving (`fillWebcamGap`). Fills stay inside their clip.
  *
  * Encoding (NIW2-218): AVC with a keyframe every 10 s (2 s for YouTube). The quality tiers
- * use quantizer mode (constant quality) on the hardware encoder, at most 24 fps; everything
+ * use quantizer mode (constant quality) on the hardware encoder; everything
  * else, and a platform without quantizer support, targets a bitrate. `pickVideoEncoding` probes
  * the encoder first and the renderer logs a software fallback (video-encoding.ts).
  *
@@ -417,7 +417,6 @@ async function runExportWithInput(
     // detect and drop a straddling frame that would regress across a cut boundary.
     // ---------------------------------------------------------------------------
     let prevOutTs: number | null = null;
-    // fps cap (the quality tiers, 24 fps): one frame per 1/maxFps slot, see frame-rate-cap.ts.
     const cap = createFrameRateCap(preset.maxFps, rampFps);
     const minFrameGap = preset.maxFps ? 1 / preset.maxFps : 0;
     const slideFps = cappedSlideFps(plan.slideFps, preset.maxFps);
@@ -535,7 +534,6 @@ async function pickVideoEncoding(
   return chooseVideoEncoding(preset, { hardwareQuantizer, hardwareBitrate });
 }
 
-/** Whether the hardware encoder takes the preset's ramp rate at the chosen rate control. */
 async function probeRamp(
   preset: ResolvedExportTarget,
   size: { width: number; height: number },
