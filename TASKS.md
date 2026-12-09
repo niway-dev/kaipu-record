@@ -4,15 +4,16 @@ Design: apps/documentation/src/content/docs/plans/overlay-shade-alignment/01-win
 
 ## Done
 
+- `CaptureOverlayWindows` measures a per-window `windowOffset` (omitted when zero; re-measured after show).
+
 - IPC fields `windowOffset` on `RecordingShadeView` and `OverlayState`; `RecordingShadeWindow` measures and sends it (re-measured after show).
 
 - Shared helpers `windowOriginOffset`, `displayRectToWindowLocal`, `windowPointToDisplay` + tests.
 
 ## Left
 
-- Main measurement: `CaptureOverlayWindows` (per-window offset).
 - Renderer translation: `RecordingShade`, `FrameBox`, `CaptureOverlay`, `WindowPicker`.
 
 ## Next step
 
-- `CaptureOverlayWindows` test, then implementation.
+- RecordingShade renderer test (`.area`/`.border`/tag), then implementation.
