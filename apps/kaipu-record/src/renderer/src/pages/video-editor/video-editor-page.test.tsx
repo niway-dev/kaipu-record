@@ -1045,6 +1045,16 @@ describe("VideoEditorPage — a selected zoom keeps the live zoomed preview", ()
     fireEvent.click(screen.getByRole("button", { name: "Box" }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Zoom 1" })).toBeNull());
   });
+
+  it("selecting a zoom while an annotation tool is armed returns to the select tool", async () => {
+    await selectNewZoom();
+    fireEvent.click(screen.getByRole("button", { name: "Box" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Zoom 1" })).toBeNull());
+    expect(screen.getByRole("button", { name: "Box" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Zoom" }));
+    await screen.findByRole("heading", { name: "Zoom 1" });
+    expect(screen.getByRole("button", { name: "Box" })).toHaveAttribute("aria-pressed", "false");
+  });
 });
 
 describe("VideoEditorPage — Delete works while an inspector slider holds focus", () => {
