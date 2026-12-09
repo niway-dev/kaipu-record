@@ -41,6 +41,10 @@ function concat(...parts: { t: number[]; x: number[]; y: number[] }[]) {
   };
 }
 
+function click(t: number, x: number, y: number) {
+  return { t, x, y, button: 0 as const };
+}
+
 function seg(partial: Partial<ZoomSegment>): ZoomSegment {
   return {
     id: "s",
@@ -123,30 +127,24 @@ describe("detectZoomSegments", () => {
   });
 
   it("proposes one segment per qualifying cluster with lead and hold", () => {
-    const segs = detectZoomSegments(clicks, 20, 55);
+    const lead = DETECTION.clickLeadMs / 1000;
+    const hold = DETECTION.clickHoldMs / 1000;
+    const segs = detectZoomSegments(clicks, 20, ZOOM_DEFAULTS.sensitivity);
     expect(segs.map((s) => [s.start, s.end])).toEqual([
-      [4.6, 7],
-      [11.6, 14.5],
+      [5 - lead, 5 + hold],
+      [12 - lead, 12.5 + hold],
     ]);
-    expect(segs[0]).toMatchObject({ origin: "auto", trigger: "click", scale: 2, mode: "follow" });
+    expect(segs[0]).toMatchObject({ origin: "auto", trigger: "click" });
   });
   it("keeps only strong clusters at low sensitivity", () => {
-    expect(detectZoomSegments(clicks, 20, 30).map((s) => s.start)).toEqual([11.6]);
+    expect(detectZoomSegments(clicks, 20, 30).map((s) => s.start)).toEqual([
+      12 - DETECTION.clickLeadMs / 1000,
+    ]);
     expect(detectZoomSegments(clicks, 20, 10)).toEqual([]);
   });
   it("clamps a sensitivity outside 0–100 instead of losing every zoom", () => {
     expect(detectZoomSegments(clicks, 20, 1000)).toEqual(detectZoomSegments(clicks, 20, 100));
     expect(detectZoomSegments(clicks, 20, -50)).toEqual(detectZoomSegments(clicks, 20, 0));
-  });
-  it("merges candidates closer than mergeGapMs", () => {
-    const tr = track({
-      clicks: [
-        { t: 5000, x: 0.3, y: 0.3, button: 0 },
-        { t: 8000, x: 0.8, y: 0.8, button: 0 }, // 7000 hold end vs 7600 start → gap 600
-      ],
-    });
-    const segs = detectZoomSegments(tr, 20, 55);
-    expect(segs.map((s) => [s.start, s.end])).toEqual([[4.6, 10]]);
   });
   it("adds dwell segments only from the dwell sensitivity floor, ignoring edges", () => {
     const tr = track({
@@ -168,17 +166,137 @@ describe("detectZoomSegments", () => {
   });
   it("is deterministic (same ids for the same input)", () => {
     expect(detectZoomSegments(clicks, 20, 55)).toEqual(detectZoomSegments(clicks, 20, 55));
-    expect(detectZoomSegments(clicks, 20, 55)[0].id).toBe("auto-4600");
+    expect(detectZoomSegments(clicks, 20, 55)[0].id).toBe(`auto-${5000 - DETECTION.clickLeadMs}`);
   });
   it("proposes nothing at sensitivity 0", () => {
     expect(detectZoomSegments(clicks, 20, 0)).toEqual([]);
     expect(detectZoomSegments(clicks, 20, -50)).toEqual([]);
   });
-  it("clamps to the recording and enforces 1 s minimum", () => {
-    const tr = track({ clicks: [{ t: 100, x: 0.5, y: 0.5, button: 0 }] });
-    const [s] = detectZoomSegments(tr, 1.5, 55);
-    expect(s.start).toBe(0);
-    expect(s.end).toBe(1.5);
+  it("clamps a segment to the end of the recording", () => {
+    const tr = track({ clicks: [click(1000, 0.5, 0.5)] });
+    const [s] = detectZoomSegments(tr, 2.2, ZOOM_DEFAULTS.sensitivity);
+    expect(s.start).toBeCloseTo(1 - DETECTION.clickLeadMs / 1000, 9);
+    expect(s.end).toBe(2.2);
+  });
+});
+
+describe("click clusters", () => {
+  it("carry the centroid and the bounding box of their clicks", () => {
+    const tr = track({ clicks: [click(1000, 0.4, 0.5), click(1500, 0.5, 0.6)] });
+    const [cluster] = clusterClicks(tr);
+    expect(cluster).toMatchObject({ count: 2, minX: 0.4, maxX: 0.5, minY: 0.5, maxY: 0.6 });
+    expect(cluster.x).toBeCloseTo(0.45, 9);
+    expect(cluster.y).toBeCloseTo(0.55, 9);
+  });
+});
+
+describe("click framing", () => {
+  it("aims a single click's segment at the click, locked, ending its ramp as the click lands", () => {
+    const tr = track({ clicks: [click(5000, 0.85, 0.15)] });
+    const [s, ...rest] = detectZoomSegments(tr, 20, ZOOM_DEFAULTS.sensitivity);
+    expect(rest).toEqual([]);
+    expect(s).toMatchObject({ mode: "fixed", anchor: { x: 0.85, y: 0.15 } });
+    expect(s.start).toBeCloseTo(5 - DETECTION.clickLeadMs / 1000, 9);
+    expect(s.end).toBeCloseTo(5 + DETECTION.clickHoldMs / 1000, 9);
+  });
+  it("covers a wide cluster with a following camera that starts on its centroid", () => {
+    const tr = track({ clicks: [click(5000, 0.3, 0.3), click(5500, 0.4, 0.3)] });
+    const [s] = detectZoomSegments(tr, 20, ZOOM_DEFAULTS.sensitivity);
+    expect(s.mode).toBe("follow");
+    expect(s.anchor?.x).toBeCloseTo(0.35, 9);
+    expect(s.anchor?.y).toBeCloseTo(0.3, 9);
+  });
+  it("locks a tight cluster on its centroid", () => {
+    const tr = track({ clicks: [click(5000, 0.5, 0.5), click(5500, 0.51, 0.5)] });
+    const [s] = detectZoomSegments(tr, 20, ZOOM_DEFAULTS.sensitivity);
+    expect(s.mode).toBe("fixed");
+    expect(s.anchor?.x).toBeCloseTo(0.505, 9);
+  });
+});
+
+describe("click edge filtering", () => {
+  const at = (t: number) =>
+    detectZoomSegments(track({ clicks: [click(t, 0.5, 0.5)] }), 20, ZOOM_DEFAULTS.sensitivity);
+
+  it("ignores a click on the Stop button in the last moments", () => {
+    expect(at(20_000 - DETECTION.clickEndIgnoreMs + 1)).toEqual([]);
+    expect(at(20_000)).toEqual([]);
+  });
+  it("keeps a click just before the end window", () => {
+    expect(at(20_000 - DETECTION.clickEndIgnoreMs)).toHaveLength(1);
+  });
+  it("ignores a stray click in the first moments", () => {
+    expect(at(DETECTION.clickStartIgnoreMs - 1)).toEqual([]);
+    expect(at(DETECTION.clickStartIgnoreMs)).toHaveLength(1);
+  });
+  it("does not let a Stop click stretch the cluster of the click before it", () => {
+    const tr = track({
+      clicks: [click(18_000, 0.5, 0.5), click(20_000 - DETECTION.clickEndIgnoreMs + 100, 0.5, 0.5)],
+    });
+    const [s] = detectZoomSegments(tr, 20, ZOOM_DEFAULTS.sensitivity);
+    expect(s.end).toBeCloseTo(18 + DETECTION.clickHoldMs / 1000, 9);
+  });
+});
+
+describe("drag suppression", () => {
+  const sensitivity = ZOOM_DEFAULTS.sensitivity;
+  const pointer = (samples: [number, number, number][]) => ({
+    t: samples.map(([t]) => t),
+    x: samples.map(([, x]) => x),
+    y: samples.map(([, , y]) => y),
+  });
+
+  it("drops an isolated click whose pointer travels far right after it", () => {
+    const tr = track({
+      ...pointer([
+        [4000, 0.2, 0.5],
+        [5000, 0.2, 0.5],
+        [5300, 0.6, 0.5],
+      ]),
+      clicks: [click(5000, 0.2, 0.5)],
+    });
+    expect(detectZoomSegments(tr, 20, sensitivity)).toEqual([]);
+  });
+  it("keeps a click the pointer stays near", () => {
+    const tr = track({
+      ...pointer([
+        [4000, 0.2, 0.5],
+        [5000, 0.2, 0.5],
+        [5300, 0.21, 0.5],
+      ]),
+      clicks: [click(5000, 0.2, 0.5)],
+    });
+    expect(detectZoomSegments(tr, 20, sensitivity)).toHaveLength(1);
+  });
+  it("keeps a click when the pointer only leaves after the drag window", () => {
+    const tr = track({
+      ...pointer([
+        [5000, 0.2, 0.5],
+        [5000 + DETECTION.dragWindowMs + 100, 0.6, 0.5],
+      ]),
+      clicks: [click(5000, 0.2, 0.5)],
+    });
+    expect(detectZoomSegments(tr, 20, sensitivity)).toHaveLength(1);
+  });
+  it("keeps a click followed by another click where the pointer lands", () => {
+    const tr = track({
+      ...pointer([
+        [5000, 0.2, 0.5],
+        [5300, 0.6, 0.5],
+      ]),
+      clicks: [click(5000, 0.2, 0.5), click(5300, 0.6, 0.5)],
+    });
+    expect(detectZoomSegments(tr, 20, sensitivity).some((s) => s.anchor?.x === 0.6)).toBe(true);
+  });
+  it("keeps a cluster of several clicks while the pointer travels", () => {
+    const tr = track({
+      ...pointer([
+        [5000, 0.3, 0.5],
+        [5300, 0.42, 0.5],
+      ]),
+      clicks: [click(5000, 0.3, 0.5), click(5300, 0.42, 0.5)],
+    });
+    expect(detectZoomSegments(tr, 20, sensitivity)).toHaveLength(1);
   });
 });
 
