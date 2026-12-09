@@ -121,10 +121,12 @@ export class RecordingShadeWindow {
     const existed = this.hasWindow();
     const reused = existed && this.ready;
     let window = this.ensureWindow(display);
+    this.setSpaceBehavior(window, true);
     this.applyDisplayBounds(window, display.bounds);
     if (existed && !this.fitsDisplay(window, display.bounds)) {
       this.dropWindow();
       window = this.ensureWindow(display);
+      this.setSpaceBehavior(window, true);
       this.applyDisplayBounds(window, display.bounds);
     }
     this.windowDisplay = display;
@@ -183,6 +185,7 @@ export class RecordingShadeWindow {
     const window = this.window;
     if (!window || window.isDestroyed()) return;
     window.hide();
+    this.setSpaceBehavior(window, false);
     if (this.ready) this.send(window);
   }
 
@@ -205,6 +208,20 @@ export class RecordingShadeWindow {
     this.visible = false;
     this.key = null;
     if (window && !window.isDestroyed()) window.destroy();
+  }
+
+  /**
+   * Join every Space, full-screen ones included, only while the shade is on screen: a panel
+   * that joined once at prewarm keeps whatever Space it was last shown on. Every call passes
+   * `skipTransformProcessType`, or Electron hides the Dock icon and Kaipu leaves Cmd+Tab
+   * (ADR 0029).
+   */
+  private setSpaceBehavior(window: BrowserWindow, open: boolean): void {
+    if (process.platform !== "darwin" || window.isDestroyed()) return;
+    window.setVisibleOnAllWorkspaces(open, {
+      visibleOnFullScreen: open,
+      skipTransformProcessType: true,
+    });
   }
 
   /** A locked panel keeps its old size on a display of another size, so unlock it for the move. */
@@ -299,10 +316,6 @@ export class RecordingShadeWindow {
     }
     // The panel starts floating-level, which clamps its frame; place it only after the raise.
     window.setBounds(bounds);
-    window.setVisibleOnAllWorkspaces(true, {
-      visibleOnFullScreen: true,
-      skipTransformProcessType: true,
-    });
 
     const search = "?window=recording-shade";
     if (is.dev && process.env["ELECTRON_RENDERER_URL"]) {
