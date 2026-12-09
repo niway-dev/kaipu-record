@@ -157,6 +157,13 @@ describe("gif-worker still mode", () => {
     expect(canvases[0]).toMatchObject({ width: 1920, height: 1080, blobType: "image/png" });
   });
 
+  it("composes a still without motion blur, crisp even mid-transition", async () => {
+    await runWorker(message(4));
+    expect(createOutputComposer).toHaveBeenCalledWith(
+      expect.objectContaining({ motionBlur: null }),
+    );
+  });
+
   it("hands redactions and overlay windows to the composer", async () => {
     await runWorker(message(4));
     expect(createOutputComposer).toHaveBeenCalledWith(

@@ -160,6 +160,7 @@ function createFrameRenderer(
     },
     // ADR 0051: composed on `full` (source size) like the rest, then downscaled by `grab()`.
     background: plan.background,
+    motionBlur: null,
   });
   const slides = new Map(msg.slides.map((s) => [s.assetId, s.bitmap]));
   // One sink per recording, each letterboxed to the one output size (ADR 0051).
