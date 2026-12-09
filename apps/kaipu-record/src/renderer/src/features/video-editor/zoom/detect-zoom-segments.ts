@@ -45,7 +45,6 @@ export const DETECTION = {
   dragDistance: 0.12,
   tightClusterDiag: 0.08,
   clusterPadding: 0.18,
-  /** Scale of a manually added zoom. */
   clickScale: 2,
   dwellScale: 1.6,
   minAutoScale: 1.35,

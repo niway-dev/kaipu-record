@@ -44,7 +44,6 @@ function exported(
   };
 }
 
-/** The default sensitivity when the pinned fingerprints below were taken. */
 const PINNED_SENSITIVITY = 55;
 
 describe("editFingerprint — webcam", () => {
