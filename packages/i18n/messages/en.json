@@ -3800,5 +3800,13 @@
     "location_cloud-provider": "A cloud provider",
     "syncedBy": "Synced by {provider}",
     "syncedFolder": "Synced folder"
+  },
+  "workspaceDirectory": {
+    "switchLabel": "Show on my other machines",
+    "switchDescription": "Lists the workspaces you turn on in your Kaipu account, so you can open them on another machine.",
+    "signedOutHelper": "Sign in to remove it from your other machines",
+    "updateFailed": "Couldn't update your other machines. Try again.",
+    "sectionTitle": "Your other machines",
+    "machineNameLabel": "This machine's name on your other machines"
   }
 }

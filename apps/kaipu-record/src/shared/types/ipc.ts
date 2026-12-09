@@ -519,6 +519,13 @@ export const IPC_CHANNELS = {
   workspacesPrepareAbort: "workspaces:prepare-abort",
   // Preload → main (sync, once at load): the workspace stamp item calls carry.
   workspacesStampSync: "workspaces:stamp-sync",
+  // Workspace directory (NIW2-945, ADR 0072). The release flag is resolved in the renderer, so a
+  // window tells main its value; until it does, main sends nothing.
+  directorySetFlag: "workspace-directory:set-flag",
+  directoryPublish: "workspace-directory:publish",
+  directoryUnpublish: "workspace-directory:unpublish",
+  directoryGetLabel: "workspace-directory:get-label",
+  directorySetLabel: "workspace-directory:set-label",
   // The signed-in account's cloud capacity (used / reserved / available).
   getStorageUsage: "cloud:get-storage-usage",
   // Main → every window: the vault folder changed, so open pages should re-list.

@@ -232,6 +232,13 @@ const kaipuApi: KaipuElectronAPI = {
     resolvePending: (workspaceId, decision, sha256) =>
       ipcRenderer.invoke(IPC_CHANNELS.settingsResolvePending, workspaceId, decision, sha256),
   },
+  workspaceDirectory: {
+    setFlag: (on) => ipcRenderer.invoke(IPC_CHANNELS.directorySetFlag, on),
+    publish: (id) => ipcRenderer.invoke(IPC_CHANNELS.directoryPublish, id),
+    unpublish: (id) => ipcRenderer.invoke(IPC_CHANNELS.directoryUnpublish, id),
+    getInstallationLabel: () => ipcRenderer.invoke(IPC_CHANNELS.directoryGetLabel),
+    setInstallationLabel: (label) => ipcRenderer.invoke(IPC_CHANNELS.directorySetLabel, label),
+  },
   workspaces: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.workspacesList),
     activeId: () => guard.stamp?.workspaceId ?? null,

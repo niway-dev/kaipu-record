@@ -195,6 +195,13 @@ window.electronAPI = {
     copyToAll: async () => ({ ok: true, settings: STUB_SETTINGS, keptOwn: [] }),
     resolvePending: async () => ({ ok: true, settings: STUB_SETTINGS }),
   },
+  workspaceDirectory: {
+    setFlag: () => Promise.resolve(),
+    publish: () => Promise.resolve({ ok: true }),
+    unpublish: () => Promise.resolve({ ok: true }),
+    getInstallationLabel: () => Promise.resolve("Linux PC"),
+    setInstallationLabel: (label: string) => Promise.resolve(label),
+  },
   workspaces: {
     activeId: () => null,
     list: async () => ({

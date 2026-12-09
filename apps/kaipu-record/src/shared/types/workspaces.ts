@@ -77,6 +77,13 @@ export interface WorkspaceView {
   /** The provider whose synced folder holds this workspace, or null for a plain folder. */
   sync: SyncProvider | null;
   connection?: WorkspaceConnection;
+  /**
+   * "Show on my other machines" is on: a per-machine cache of the account directory's entry
+   * (ADR 0072), kept so Settings can show the switch while signed out.
+   */
+  published?: true;
+  /** The Kaipu user who published it; Settings shows the switch on only for that account. */
+  publishedBy?: string;
 }
 
 /** `workspaces:list` (and the `workspaces:changed` broadcast). */
@@ -302,3 +309,8 @@ export interface MoveProgress {
   current: number;
   total: number;
 }
+
+/** Why the "Show on my other machines" switch did not change the directory. */
+export type DirectoryRefusal = "signed-out" | "flag-off" | "unknown" | "failed" | "read-only";
+
+export type DirectoryChangeResult = { ok: true } | { ok: false; reason: DirectoryRefusal };
