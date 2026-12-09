@@ -344,7 +344,7 @@ describe("workspace scoping", () => {
 
     const running = controlledJob();
     const pending = startTranscription({ ...ARGS, itemId: "item-3", workspaceId: "ws-a" });
-    resetWorkspaceTranscriptionSession();
+    resetWorkspaceTranscriptionSession("ws-b");
     expect(getSnapshot().failures).toEqual({});
     expect(getSnapshot().doneCounts).toEqual({});
     expect(getSnapshot().running?.itemId).toBe("item-3");
@@ -356,7 +356,7 @@ describe("workspace scoping", () => {
   it("a job that ends after a workspace switch writes neither a done count nor a failure", async () => {
     const done = controlledJob();
     const finished = startTranscription({ ...ARGS, workspaceId: "ws-a" });
-    resetWorkspaceTranscriptionSession();
+    resetWorkspaceTranscriptionSession("ws-b");
     done.finish(progress("done"));
     await finished;
     expect(getSnapshot().running).toBeNull();
@@ -364,16 +364,32 @@ describe("workspace scoping", () => {
 
     const failing = controlledJob();
     const failed = startTranscription({ ...ARGS, workspaceId: "ws-a" });
-    resetWorkspaceTranscriptionSession();
+    resetWorkspaceTranscriptionSession("ws-b");
     failing.finish(progress("failed", { failure: "engine-failed" }));
     await failed;
     expect(getSnapshot().running).toBeNull();
     expect(getSnapshot().failures).toEqual({});
   });
 
+  it("a job that ends after the user came back to its workspace writes its result", async () => {
+    const done = controlledJob();
+    const finished = startTranscription({ ...ARGS, workspaceId: "ws-a" });
+    resetWorkspaceTranscriptionSession("ws-b");
+    resetWorkspaceTranscriptionSession("ws-a");
+    done.finish(progress("done"));
+    await finished;
+    expect(getSnapshot().doneCounts).toEqual({ "item-1": 1 });
+
+    const failing = controlledJob();
+    const failed = startTranscription({ ...ARGS, itemId: "item-2", workspaceId: "ws-a" });
+    failing.finish(progress("failed", { id: "item-2", failure: "engine-failed" }));
+    await failed;
+    expect(getSnapshot().failures).toEqual({ "item-2": "engine-failed" });
+  });
+
   it("a refusal that lands after a workspace switch records no failure", async () => {
     run.mockImplementationOnce(async () => {
-      resetWorkspaceTranscriptionSession();
+      resetWorkspaceTranscriptionSession("ws-b");
       return { status: "refused", reason: "busy" };
     });
     await startTranscription(ARGS);

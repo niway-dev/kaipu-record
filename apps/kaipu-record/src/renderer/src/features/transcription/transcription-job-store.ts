@@ -42,6 +42,8 @@ const EMPTY: TranscriptionJobStoreSnapshot = { running: null, failures: {}, done
 let snapshot = EMPTY;
 let controller: AbortController | null = null;
 let workspaceEpoch = 0;
+/** The workspace the last switch landed in; null until the first switch. */
+let activeWorkspaceId: string | null = null;
 const listeners = new Set<() => void>();
 
 function publish(next: TranscriptionJobStoreSnapshot): void {
@@ -67,6 +69,7 @@ export function resetTranscriptionJobStore(): void {
   listeners.clear();
   snapshot = EMPTY;
   workspaceEpoch = 0;
+  activeWorkspaceId = null;
 }
 
 /**
@@ -75,8 +78,9 @@ export function resetTranscriptionJobStore(): void {
  * must not show on the new one. The running job stays: main finishes it against its own vault, and
  * the controls show it as busy elsewhere.
  */
-export function resetWorkspaceTranscriptionSession(): void {
+export function resetWorkspaceTranscriptionSession(nowActiveWorkspaceId: string | null): void {
   workspaceEpoch += 1;
+  activeWorkspaceId = nowActiveWorkspaceId;
   publish({ running: snapshot.running, failures: {}, doneCounts: {} });
 }
 
@@ -181,20 +185,23 @@ export async function startTranscription(args: {
   }
   // One publish for the end of the job and its result, so a subscriber never sees the job gone
   // before the failure or the done count that explains it.
-  const sameEpoch = workspaceEpoch === startedEpoch;
+  // Back in the job's own workspace after a round trip, its result is this workspace's again.
+  const jobWorkspaceId = getSnapshot().running?.workspaceId;
+  const here =
+    workspaceEpoch === startedEpoch || (!!jobWorkspaceId && jobWorkspaceId === activeWorkspaceId);
   publish({
     running: null,
     failures:
-      sameEpoch && outcome.status === "failed" && !(automatic && outcome.failure === "no-audio")
+      here && outcome.status === "failed" && !(automatic && outcome.failure === "no-audio")
         ? { ...snapshot.failures, [itemId]: outcome.failure }
-        : sameEpoch &&
+        : here &&
             outcome.status === "refused" &&
             REFUSAL_FAILURE[outcome.reason] !== undefined &&
             !(automatic && outcome.reason === "busy")
           ? { ...snapshot.failures, [itemId]: REFUSAL_FAILURE[outcome.reason]! }
           : snapshot.failures,
     doneCounts:
-      sameEpoch && outcome.status === "done"
+      here && outcome.status === "done"
         ? { ...snapshot.doneCounts, [itemId]: (snapshot.doneCounts[itemId] ?? 0) + 1 }
         : snapshot.doneCounts,
   });

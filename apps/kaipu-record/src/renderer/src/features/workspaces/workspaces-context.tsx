@@ -89,7 +89,7 @@ export function WorkspacesProvider({ children }: { children: React.ReactNode }):
       if (generation.current !== null && generation.current !== next.generation) {
         setEpoch((n) => n + 1);
         setMenuOpen(false);
-        resetWorkspaceTranscriptionSession();
+        resetWorkspaceTranscriptionSession(next.activeId);
       }
       generation.current = next.generation;
       setState(next);
