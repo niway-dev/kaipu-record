@@ -437,7 +437,7 @@ describe("the recording shade: across displays", () => {
     expect(created[0]!.showInactive).not.toHaveBeenCalled();
   });
 
-  it("accepts a width that is a pixel off on a fractional-scale display", () => {
+  it("accepts a width that is 2 px short, within the tolerance", () => {
     const shade = new RecordingShadeWindow();
     shade.prewarm();
     created[0]!.paint();

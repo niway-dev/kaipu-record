@@ -1,15 +1,15 @@
 ---
 title: Overlay and recording shade windows
-description: Why the capture overlay and the recording shade windows follow the window rules they do (levels, frame placement, display and scale changes, Spaces), kept here so the code carries one-line pointers instead of rationale comments.
+description: Why the recording shade window follows the window rules it does (stacking level, frame placement, display and scale changes, the onShown callback), kept here so the code carries one-line pointers instead of rationale comments.
 ---
 
 # Overlay and recording shade windows
 
-This page records the reasons behind the window rules of the two full-display windows the
-desktop app puts over the screen: the **recording shade** (`RecordingShadeWindow`, the dim
-fill and pink border while a countdown or an area recording runs) and the **capture overlay**
-(the area and window picker for screenshots and recordings). The code keeps the rules and a
-one-line pointer to the section here; it does not narrate the reasons.
+This page records the reasons behind the window rules of the **recording shade**
+(`RecordingShadeWindow`), the full-display window that draws the dim fill and pink border while
+a countdown or an area recording runs. The code keeps the rules and a one-line pointer to the
+section here; it does not narrate the reasons. The capture overlay (the area and window picker)
+is a second full-display window; its rules are added to this page in the layer that changes it.
 
 The design behind these rules was written in the overlay-shade-alignment design plans (design
 PR #744). The decisions they build on are
@@ -19,7 +19,8 @@ and
 [ADR 0056: The capture widget docks to the work area, not to the selection](/architecture/decisions/0056-the-capture-widget-docks-to-the-work-area-not-to-the-selection/).
 
 Most rules below are macOS facts. They are checked by unit tests against a fake window, not
-on hardware in CI, so each section says what the fake can and cannot show.
+on hardware in CI, so the tests show that the shade asks for the right frame and reacts to what
+the fake reports, not that AppKit behaves that way.
 
 ## Shade stacking level
 
@@ -56,11 +57,14 @@ panel kept its old width).
 
 `fitsDisplay` decides whether the OS took the size the shade asked for. A menu-bar clamp is
 accepted (it shortens the height and moves `y` together), and the width may differ by up to
-2 px. On Windows at a fractional scale (125% and 150%), `setBounds` and `getBounds` convert
-between DIP and physical pixels, and the width can come back one pixel off. With an exact
-comparison every `show()` on a reused window would then destroy and reload the shade, which
-is the cost the prewarmed window exists to avoid, and no log would show it. A real refusal
-(the old size on a display of another size) differs by far more than 2 px.
+2 px. This is a precaution, not an observed fault: it has not been confirmed on Windows
+hardware. The concern is that on Windows at a fractional scale (125% and 150%), `setBounds` and
+`getBounds` convert between DIP and physical pixels, so the width could come back a pixel off.
+If it did, an exact comparison would destroy and reload the shade on every `show()` of a reused
+window, which is the cost the prewarmed window exists to avoid, and no log would show it. A
+real refusal (the old size on a display of another size) differs by far more than 2 px. The
+unit test for the tolerance shortens the width of a fake window by 2 px; it does not model a
+fractional scale.
 
 ## `onShown` outlives the pending show
 
