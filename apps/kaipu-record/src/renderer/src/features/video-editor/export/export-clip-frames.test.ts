@@ -579,12 +579,13 @@ describe("exportClipFrames over a still screen with a zoom", () => {
     const out = run({
       segment: clipSegment,
       screens: [screen(0, 5), screen(5, 1)],
-      fillFps: 30,
+      fillFps: FILL_FPS,
       maxFps: 30,
       motionLive: (t) => isCameraMovingAt(path, t),
     });
     await out.result;
     const fills = out.emitted.map((e) => e.outTs).filter((t) => t > 0 && t < 5);
+    expect(fills.length).toBeGreaterThan(10);
     for (let i = 1; i < fills.length; i++)
       expect(fills[i]! - fills[i - 1]!).toBeGreaterThan(1 / 30 - 1e-6);
   });

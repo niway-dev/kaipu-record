@@ -119,7 +119,7 @@ export function createWebcamCursor<T extends { timestamp: number }>(
  * only while a whole fill period is left before the next screen frame and before the clip's
  * end, so a fill never shares a frame-rate-cap slot with the next frame and never crosses a
  * cut. `fps` is the webcam's or the animation's rate, capped by the preset.
- * With `gridOrigin` the times sit on the fixed grid `gridOrigin + k / fps`, and a screen frame within half a period of one takes its slot.
+ * With `gridOrigin` the times sit on the grid `gridOrigin + k / fps`; the grid's rules are in the plan doc `04-smooth-export-cadence-and-hi-res-capture`.
  */
 export function webcamFillTimes(
   from: number,
@@ -135,7 +135,7 @@ export function webcamFillTimes(
     for (let k = 1; from + k / fps <= last; k++) times.push(from + k / fps);
     return times;
   }
-  const last = Math.min(nextFrame - 0.5 / fps, segmentEnd - 1 / fps) + EPS;
+  const last = Math.min(nextFrame - 0.5 / fps - EPS, segmentEnd - 1 / fps + EPS);
   const earliest = from + 0.5 / fps + EPS;
   for (let k = Math.ceil((earliest - gridOrigin) * fps - EPS); ; k++) {
     const t = gridOrigin + k / fps;
