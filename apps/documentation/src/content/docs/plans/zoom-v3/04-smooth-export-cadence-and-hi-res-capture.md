@@ -7,7 +7,7 @@ sidebar:
 
 # Issue 04 — Smooth Export Cadence & Sharpness-Aware Capture
 
-> **Status: 🟢 Implemented in PR (pending validation on real recordings)** · **Priority: P1** · **Depends on:** [03](/plans/zoom-v3/03-vfr-animation-frame-synthesis/) · **Blocks:** None
+> **Status: 🟢 Ready to validate (prod review pending) — implemented in this PR** · **Priority: P1** · **Depends on:** [03](/plans/zoom-v3/03-vfr-animation-frame-synthesis/) · **Blocks:** None
 
 ## Problem & Evidence
 
