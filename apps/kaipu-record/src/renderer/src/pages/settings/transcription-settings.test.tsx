@@ -130,6 +130,57 @@ describe("Transcription settings page", () => {
     expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
   });
 
+  describe("automatic transcription", () => {
+    const AUTO = "Transcribe recordings automatically";
+
+    it("shows the switch on by default when the engine is available", async () => {
+      renderPage(statusOf([model(DEFAULT_ID, "Parakeet v3", { state: "ready" })]));
+
+      expect(await screen.findByRole("switch", { name: AUTO })).toBeChecked();
+    });
+
+    it("is shown even before a model is installed, since turning it off is still the user's call", async () => {
+      renderPage(statusOf([model(DEFAULT_ID, "Parakeet v3", { state: "missing" })]));
+
+      expect(await screen.findByRole("switch", { name: AUTO })).toBeChecked();
+    });
+
+    it("saves the choice when the user turns it off", async () => {
+      const updateSettings = vi.fn(async (patch: object) => ({ ...STUB_SETTINGS, ...patch }));
+      renderPage(statusOf([model(DEFAULT_ID, "Parakeet v3", { state: "ready" })]), {
+        updateSettings: updateSettings as never,
+      });
+
+      fireEvent.click(await screen.findByRole("switch", { name: AUTO }));
+
+      await waitFor(() =>
+        expect(updateSettings).toHaveBeenCalledWith({ autoTranscribeRecordings: false }),
+      );
+    });
+
+    it("shows the saved choice", async () => {
+      renderPage(statusOf([model(DEFAULT_ID, "Parakeet v3", { state: "ready" })]), {
+        getSettings: async () => ({ ...STUB_SETTINGS, autoTranscribeRecordings: false }),
+      });
+
+      await waitFor(async () =>
+        expect(await screen.findByRole("switch", { name: AUTO })).not.toBeChecked(),
+      );
+    });
+
+    it("is left out when the engine cannot run here", async () => {
+      renderPage({
+        availability: { status: "unavailable", reason: "unsupported-platform" },
+        defaultModelId: DEFAULT_ID,
+        models: [],
+        job: null,
+      });
+
+      await screen.findByTestId("model-offer");
+      expect(screen.queryByRole("switch", { name: AUTO })).toBeNull();
+    });
+  });
+
   describe("with two installed models", () => {
     const both = () =>
       statusOf([
