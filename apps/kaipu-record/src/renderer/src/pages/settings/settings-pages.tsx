@@ -7,6 +7,7 @@ import { isWindowsHost } from "@renderer/features/shortcuts/host-platform";
 import { ModalActions, ModalButton, ModalOverlay, ModalText, ModalTitle, Row } from "@kaipu/ui";
 import { Button } from "@kaipu/ui";
 import { Toggle } from "@kaipu/ui";
+import { showToast } from "@renderer/ui/toast-store";
 import { Select } from "@renderer/ui/select";
 import { useFlag } from "@renderer/features/analytics/use-flag";
 import { useOnboarding } from "@renderer/features/onboarding";
@@ -307,10 +308,14 @@ export function WorkspacesSettingsPage(): React.JSX.Element {
                     workspace.path,
                     status,
                     // Behind `synced-workspaces` (decision 13): the provider is named, never configured.
-                    providerNamed && workspace.sync
-                      ? workspace.sync === "cloud-provider"
+                    providerNamed && workspace.connection?.cloudFolderFeatures && workspace.sync
+                      ? workspace.connection?.labelProvider === "cloud-provider"
                         ? tCloud("syncedFolder")
-                        : tCloud("syncedBy", { provider: tCloud(`location_${workspace.sync}`) })
+                        : tCloud("syncedBy", {
+                            provider: tCloud(
+                              `location_${workspace.connection?.labelProvider ?? "cloud-provider"}`,
+                            ),
+                          })
                       : null,
                   ]
                     .filter(Boolean)
@@ -369,6 +374,36 @@ export function WorkspacesSettingsPage(): React.JSX.Element {
           }
         />
       </Section>
+      {providerNamed && (
+        <Section ui={uiArea("settingsWorkspaces.connections")} title={tCloud("connections")}>
+          {state?.workspaces
+            .filter((workspace) => workspace.sync !== null)
+            .map((workspace) => (
+              <Row
+                key={workspace.id}
+                label={workspace.name}
+                description={tCloud(
+                  workspace.connection ? "cloudFolderFeatures" : "cloudFolderRootUnknown",
+                )}
+                action={
+                  <Toggle
+                    aria-label={`${tCloud("cloudFolderFeatures")} — ${workspace.name}`}
+                    checked={workspace.connection?.cloudFolderFeatures ?? false}
+                    disabled={state.readOnly || !workspace.connection}
+                    onChange={(checked) => {
+                      void window.electronAPI.workspaces
+                        .edit({ id: workspace.id, cloudFolderFeatures: checked })
+                        .then((result) => {
+                          if (!result.ok) showToast({ message: tCloud("cloudFolderSaveFailed") });
+                        })
+                        .catch(() => showToast({ message: tCloud("cloudFolderSaveFailed") }));
+                    }}
+                  />
+                }
+              />
+            ))}
+        </Section>
+      )}
       <div className={styles.workspacesActions}>
         <Button
           variant="outline"

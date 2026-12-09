@@ -3768,6 +3768,10 @@
     "transcribeFailed_unknown": "La transcripción falló. Inténtalo de nuevo."
   },
   "workspaceCloud": {
+    "cloudFolderSaveFailed": "No se pudieron guardar las funciones de carpeta en la nube.",
+    "cloudFolderRootUnknown": "Funciones no disponibles: no se pudo identificar la raíz de la cuenta sincronizada.",
+    "connections": "Conexiones",
+    "cloudFolderFeatures": "Funciones de carpeta en la nube",
     "location_google-drive": "Google Drive",
     "location_onedrive": "OneDrive",
     "location_icloud": "iCloud Drive",

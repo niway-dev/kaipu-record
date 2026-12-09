@@ -298,14 +298,27 @@ describe("Settings → Workspaces → Change folder…", () => {
 });
 
 describe("Settings → Workspaces: a synced folder (decisions 13 and 15)", () => {
-  const renderSynced = (sync: string = "google-drive"): void => {
+  const renderSynced = (sync: string = "google-drive", enabled = true): void => {
     window.electronAPI = {
       ...realApi,
       workspaces: {
         ...realApi.workspaces,
         list: async () => ({
           ...STATE,
-          workspaces: [view("ws-a", "Alpha"), { ...view("ws-b", "Bravo"), sync: sync as never }],
+          workspaces: [
+            view("ws-a", "Alpha"),
+            {
+              ...view("ws-b", "Bravo"),
+              sync: sync as never,
+              connection: {
+                provider: sync as never,
+                account: "me",
+                folder: "assets",
+                labelProvider: sync as never,
+                cloudFolderFeatures: enabled,
+              },
+            },
+          ],
         }),
       },
     };
@@ -327,6 +340,16 @@ describe("Settings → Workspaces: a synced folder (decisions 13 and 15)", () =>
     syncedFlag.on = true;
     renderSynced("cloud-provider");
     expect(await screen.findByText(/\/Users\/me\/Bravo · Synced folder$/)).toBeTruthy();
+  });
+
+  it("with the workspace switch off, hides the provider and offers the switch only for synced rows", async () => {
+    syncedFlag.on = true;
+    renderSynced("google-drive", false);
+    expect(
+      await screen.findByRole("switch", { name: "Cloud folder features — Bravo" }),
+    ).not.toBeChecked();
+    expect(screen.queryByRole("switch", { name: /Alpha/ })).toBeNull();
+    expect(screen.queryByText(/Synced by|Google Drive/)).toBeNull();
   });
 
   it("with synced-workspaces off, names no provider anywhere", async () => {

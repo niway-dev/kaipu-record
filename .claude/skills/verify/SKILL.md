@@ -203,3 +203,7 @@ all there is, the proof row says so.
 - Open at least one PNG and confirm it shows the criterion, not a blank or half-animated screen.
 - Say which scenarios you did not run and why (for example `export` on Linux).
 - Link the uploaded files in the PR's Proof table; keep claims to what the pictures show.
+
+### Workspace cloud-folder connection switch
+
+On the Mac mini, run `node node_modules/@playwright/test/cli.js test -c verify/playwright.config.ts workspace-connections.verify.ts` after building. The scenario launches real Electron with an isolated home containing a Google Drive path-rule fixture, captures switch off and on, and checks provider labels disappear when switched off. This proves UI behaviour, not a real provider client or upload/download.

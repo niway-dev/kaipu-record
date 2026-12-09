@@ -125,7 +125,21 @@ afterEach(() => {
 
 describe("WorkspaceSwitcher location of a synced folder (spec decision 13)", () => {
   const syncedState = (): WorkspacesState =>
-    state({ workspaces: [{ ...DEFAULT, sync: "google-drive" }] });
+    state({
+      workspaces: [
+        {
+          ...DEFAULT,
+          sync: "google-drive",
+          connection: {
+            provider: "google-drive",
+            account: "me",
+            folder: "assets",
+            labelProvider: "google-drive",
+            cloudFolderFeatures: true,
+          },
+        },
+      ],
+    });
 
   it("names the provider only with synced-workspaces on", async () => {
     syncedFlag.on = true;
@@ -133,6 +147,28 @@ describe("WorkspaceSwitcher location of a synced folder (spec decision 13)", () 
     renderSwitcher();
     expect(await screen.findByRole("button", { name: /^Workspace:/ })).toHaveTextContent(
       "Google Drive",
+    );
+  });
+
+  it("keeps the provider hidden when the workspace switch is off", async () => {
+    syncedFlag.on = true;
+    const next = syncedState();
+    next.workspaces[0]!.connection!.cloudFolderFeatures = false;
+    setup(next);
+    renderSwitcher();
+    expect(await screen.findByRole("button", { name: /^Workspace:/ })).not.toHaveTextContent(
+      "Google Drive",
+    );
+  });
+
+  it("uses Synced folder for an unverified provider", async () => {
+    syncedFlag.on = true;
+    const next = syncedState();
+    next.workspaces[0]!.connection!.labelProvider = "cloud-provider";
+    setup(next);
+    renderSwitcher();
+    expect(await screen.findByRole("button", { name: /^Workspace:/ })).toHaveTextContent(
+      "Synced folder",
     );
   });
 

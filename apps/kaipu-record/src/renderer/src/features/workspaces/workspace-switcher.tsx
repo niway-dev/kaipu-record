@@ -52,8 +52,10 @@ function useLocationLabel(): (workspace: WorkspaceView) => string {
   // name: name the machine by the host, like the folder shortcut does (Finder / Explorer).
   const providerNamed = useFlag("synced-workspaces");
   return (workspace) =>
-    providerNamed && workspace.sync
-      ? tCloud(`location_${workspace.sync}`)
+    providerNamed && workspace.connection?.cloudFolderFeatures && workspace.sync
+      ? workspace.connection?.labelProvider === "cloud-provider"
+        ? tCloud("syncedFolder")
+        : tCloud(`location_${workspace.connection?.labelProvider ?? "cloud-provider"}`)
       : (workspace.volume ?? (isWindowsHost() ? t("thisPc") : t("thisMac")));
 }
 

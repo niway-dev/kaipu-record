@@ -41,3 +41,9 @@ offloaded files) always run, with or without the switch.
 
 Proxy editing (next design), team collaboration and Kaipu Cloud teams (separate design), provider
 APIs, streaming, Windows.
+
+## Layer 2 — connection model
+
+Layer 2 implemented, validation and review in progress: per-Mac `workspaceConnections` records survive older registry writers; current paths re-derive account roots on load. Cloud folder features defaults off and gates provider labels together with `synced-workspaces`. Change folder re-detects metadata without moving content; moving outside a synced root disables features. OneDrive and Shared drives keep neutral labels. Provider connection UI and download actions belong to later layers.
+
+A different provider/account/folder starts with features off, including an explicit relocation. Symlink aliases resolve with the bounded metadata-only realpath operation used by safety detection. An xattr-only custom mount whose account root is unknown keeps safety active and shows an unavailable features switch with an explanation; no root is invented.
