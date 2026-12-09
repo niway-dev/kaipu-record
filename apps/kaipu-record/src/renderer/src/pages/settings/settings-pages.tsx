@@ -17,6 +17,11 @@ import {
   InstallationLabelField,
   WorkspaceDirectoryRow,
 } from "@renderer/features/workspaces/directory-controls";
+import {
+  OpenDirectoryDialog,
+  hasOpenable,
+  useOpenList,
+} from "@renderer/features/workspaces/open-directory-dialog";
 import { useAuthStatus } from "@renderer/features/auth/use-auth-status";
 import { isSyncedLibrary } from "@renderer/features/workspaces/synced-library";
 import { WorkspaceTile } from "@renderer/features/workspaces/workspace-switcher";
@@ -284,6 +289,11 @@ export function WorkspacesSettingsPage(): React.JSX.Element {
   const { state, openCreateDialog, openEditDialog, remove, openFolder, changeFolder } =
     useWorkspaces();
   const [removing, setRemoving] = React.useState<WorkspaceView | null>(null);
+  const [openingFromDirectory, setOpeningFromDirectory] = React.useState(false);
+  const openList = useOpenList(directoryOn ? userId : null);
+  React.useEffect(() => {
+    if (!directoryOn || !signedIn) setOpeningFromDirectory(false);
+  }, [directoryOn, signedIn]);
   const count = state?.workspaces.length ?? 0;
   // Signed in: every workspace can be published. Signed out: only the published ones, disabled.
   const directoryRows = (state?.workspaces ?? []).filter((w) => signedIn || w.published);
@@ -448,7 +458,33 @@ export function WorkspacesSettingsPage(): React.JSX.Element {
         >
           {tw("addAction")}
         </Button>
+        {directoryOn && signedIn && hasOpenable(openList.list) && (
+          <span {...uiArea("settingsWorkspaces.openFromDirectory")}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={state?.readOnly}
+              onClick={() => {
+                setOpeningFromDirectory(true);
+                void openList.refresh();
+              }}
+            >
+              {tDirectory("menuItem")}
+            </Button>
+          </span>
+        )}
       </div>
+      {openingFromDirectory && (
+        <OpenDirectoryDialog
+          list={openList.list}
+          refresh={openList.refresh}
+          onClose={() => {
+            setOpeningFromDirectory(false);
+            // An open or a remove changed what is offered: the entry point re-reads the list.
+            void openList.refresh();
+          }}
+        />
+      )}
       {removing && (
         <ModalOverlay onCancel={() => setRemoving(null)} labelledBy="remove-workspace-title">
           <ModalTitle id="remove-workspace-title">

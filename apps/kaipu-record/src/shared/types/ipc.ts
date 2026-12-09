@@ -526,6 +526,9 @@ export const IPC_CHANNELS = {
   directoryUnpublish: "workspace-directory:unpublish",
   directoryGetLabel: "workspace-directory:get-label",
   directorySetLabel: "workspace-directory:set-label",
+  directoryListForOpening: "workspace-directory:list-for-opening",
+  directoryOpen: "workspace-directory:open",
+  directoryRemoveFromAccount: "workspace-directory:remove-from-account",
   // The signed-in account's cloud capacity (used / reserved / available).
   getStorageUsage: "cloud:get-storage-usage",
   // Main → every window: the vault folder changed, so open pages should re-list.

@@ -834,16 +834,33 @@ export class WorkspaceRegistry {
    * A synced folder that holds `.kaipu/` but no identity is refused with `needs-confirmation`
    * and nothing is written: the identity may still be syncing from another Mac. Only
    * `mintIdentity: true` (the user's explicit choice) mints one there.
+   *
+   * `adoptId` is the account directory's way in: the folder must already carry that id and the
+   * id must not be registered yet. Otherwise nothing is written (no copy id, no minted identity)
+   * and the add is refused.
    */
-  async add(path: string, options: { mintIdentity?: boolean } = {}): Promise<AddOutcome> {
+  async add(
+    path: string,
+    options: { mintIdentity?: boolean; adoptId?: string } = {},
+  ): Promise<AddOutcome> {
     if (this.readOnly) return { ok: false, reason: "read-only" };
     const known = this.key.entries.find((e) => samePath(e.path, path));
+    // `adoptId` only ever adds: a path that is already registered is refused, whatever it holds.
+    if (known && options.adoptId !== undefined) return { ok: false, reason: "unreadable" };
     if (known) return { ok: true, entry: known, created: false };
     if (!(await isDirectory(path))) return { ok: false, reason: "not-writable" };
     await this.connectionEntries([{ id: "", path }]);
     const now = WorkspaceRegistry.now(this.env);
     const identity = await readIdentity(path);
     if (identity.kind === "unreadable") return { ok: false, reason: "unreadable" };
+    if (
+      options.adoptId !== undefined &&
+      (identity.kind !== "ok" ||
+        identity.identity.id !== options.adoptId ||
+        this.get(options.adoptId))
+    ) {
+      return { ok: false, reason: "unreadable" };
+    }
 
     if (identity.kind === "ok") {
       const registered = this.get(identity.identity.id);
@@ -876,7 +893,20 @@ export class WorkspaceRegistry {
         return { ok: true, entry, created: true };
       }
       const entry = entryFromIdentity(identity.identity, path, now);
-      await this.update((key) => void key.entries.push(entry));
+      let raced = false;
+      await this.update((key) => {
+        // Another add of this id may have pushed while this one waited for the lock.
+        if (this.get(entry.id)) {
+          raced = true;
+          return;
+        }
+        key.entries.push(entry);
+      });
+      if (raced) {
+        return options.adoptId !== undefined
+          ? { ok: false, reason: "unreadable" }
+          : this.add(path, options);
+      }
       return { ok: true, entry, created: true };
     }
 

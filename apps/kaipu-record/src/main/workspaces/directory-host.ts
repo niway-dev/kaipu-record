@@ -1,6 +1,9 @@
+import { homedir } from "node:os";
 import { ipcMain } from "electron";
 import { IPC_CHANNELS } from "@shared/types";
 import type { DirectoryChangeResult } from "@shared/types/workspaces";
+import { DirectoryOpener, type DirectoryOpenerDeps } from "./directory-open";
+import { isDirectory } from "./identity";
 import type { AuthHandle } from "../infrastructure/auth-store";
 import {
   deleteDirectoryEntry,
@@ -25,10 +28,14 @@ export interface DirectoryHostDeps {
   workspaces: DirectoryWorkspaces;
   /** Re-list the registry in every window: a switch's cached `published` flag changed. */
   broadcastState(): Promise<void>;
+  /** What "Open one of my workspaces…" needs from the registry, the switch and the dialogs. */
+  opening: Pick<DirectoryOpenerDeps, "readIdentity" | "register" | "switchTo" | "pickFolder"> &
+    Partial<Pick<DirectoryOpenerDeps, "home" | "platform" | "exists">>;
 }
 
 export interface DirectoryHost {
   sync: DirectorySync;
+  opener: DirectoryOpener;
   /** The renderer resolved the release flag (PostHog lives there); main sends nothing before this. */
   setFlag(on: boolean): void;
 }
@@ -47,6 +54,14 @@ export function directoryApi(serverUrl: string): DirectoryApi {
 
 function toResult(outcome: DirectoryOutcome): DirectoryChangeResult {
   return outcome === "ok" ? { ok: true } : { ok: false, reason: outcome };
+}
+
+async function broadcastQuietly(broadcastState: () => Promise<void>, what: string): Promise<void> {
+  try {
+    await broadcastState();
+  } catch (error) {
+    console.error(`[directory] broadcasting ${what} failed`, error);
+  }
 }
 
 /**
@@ -72,11 +87,7 @@ function broadcasting(
       const result = await inner.setPublished(id, published, userId);
       const after = inner.get(id);
       if (after && ((after.published === true) !== wasPublished || after.publishedBy !== wasBy)) {
-        try {
-          await broadcastState();
-        } catch (error) {
-          console.error("[directory] broadcasting the published flag failed", error);
-        }
+        await broadcastQuietly(broadcastState, "the published flag");
       }
       return result;
     },
@@ -118,11 +129,39 @@ export async function registerWorkspaceDirectory(deps: DirectoryHostDeps): Promi
       return toResult(await sync.unpublish(id));
     },
   );
+  const opener = new DirectoryOpener({
+    account: deps.auth.getCurrentAccount,
+    flagOn: () => flag,
+    api: directoryApi(deps.serverUrl),
+    removeEntry: (id) => sync.removeEntry(id),
+    home: homedir(),
+    platform: process.platform,
+    exists: isDirectory,
+    isRegistered: (id) => deps.workspaces.get(id) !== undefined,
+    readOnly: () => deps.workspaces.readOnly,
+    setPublished: (id, userId) => deps.workspaces.setPublished(id, true, userId),
+    ...deps.opening,
+  });
+  ipcMain.handle(IPC_CHANNELS.directoryListForOpening, () => opener.listForOpening());
+  ipcMain.handle(IPC_CHANNELS.directoryOpen, async (_event, id: unknown) => {
+    if (typeof id !== "string") return { ok: false, reason: "unknown" };
+    const result = await opener.openFromDirectory(id);
+    // A refused open may still have registered the folder (a slow drive, a refused switch).
+    void broadcastQuietly(deps.broadcastState, "after an open");
+    return result;
+  });
+  ipcMain.handle(IPC_CHANNELS.directoryRemoveFromAccount, async (_event, id: unknown) => {
+    if (typeof id !== "string") return { ok: false, reason: "failed" };
+    const result = await opener.removeFromAccount(id);
+    // The queue may have cleared this machine's cached `published` flag.
+    if (result.ok) await broadcastQuietly(deps.broadcastState, "after a removal");
+    return result;
+  });
   ipcMain.handle(IPC_CHANNELS.directoryGetLabel, () => installation.label());
   ipcMain.handle(IPC_CHANNELS.directorySetLabel, async (_event, label: unknown) => {
     await installation.setLabel(typeof label === "string" ? label : "");
     // The new label reaches the account with the next refresh or opening; nothing is sent here.
     return installation.label();
   });
-  return { sync, setFlag };
+  return { sync, opener, setFlag };
 }

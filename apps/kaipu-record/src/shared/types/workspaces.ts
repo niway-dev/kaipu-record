@@ -314,3 +314,59 @@ export interface MoveProgress {
 export type DirectoryRefusal = "signed-out" | "flag-off" | "unknown" | "failed" | "read-only";
 
 export type DirectoryChangeResult = { ok: true } | { ok: false; reason: DirectoryRefusal };
+
+/** What this machine needs before an account-directory entry can be opened (ADR 0072, decision 4). */
+export type DirectoryVerdict =
+  | "open"
+  | "install-drive"
+  | "waiting-sync"
+  | "unsupported-platform"
+  | "choose-copy"
+  | "invalid";
+
+/** The connection as the directory publishes it; the renderer shows it, and no path comes with it. */
+export type DirectoryConnectionView =
+  | { kind: "local" }
+  | { kind: "cloud-folder"; provider: string; account: string; folder: string };
+
+/** One row of "Open one of my workspaces…". */
+export interface DirectoryOpenRow {
+  workspaceId: string;
+  name: string;
+  color: string;
+  initials: string;
+  connection: DirectoryConnectionView;
+  /** The machines' labels from `seenOn`, most recent first. Informational only. */
+  seenOn: string[];
+  /** This id is registered on this machine already. */
+  alreadyHere: boolean;
+  verdict: DirectoryVerdict;
+  /** Only for `unsupported-platform`. */
+  platform?: "linux" | "windows" | "other";
+}
+
+export type DirectoryOpenList =
+  | { ok: true; rows: DirectoryOpenRow[] }
+  | { ok: false; reason: "signed-out" | "flag-off" | "failed" };
+
+export type DirectoryOpenRefusal =
+  | "signed-out"
+  | "flag-off"
+  | "unknown"
+  | "not-openable"
+  | "cancelled"
+  | "read-only"
+  /** The folder's identity.json carries another workspace id. */
+  | "different"
+  /** No identity.json (or it is not an identity): not a Kaipu workspace. */
+  | "not-a-workspace"
+  /** identity.json did not answer in time (a Drive file still downloading). */
+  | "waiting"
+  | "unreadable"
+  | "failed"
+  /** The same workspace is already being opened. */
+  | "busy"
+  /** Registered, but the switch was refused (a recording is running, and so on). */
+  | "switch-refused";
+
+export type DirectoryOpenResult = { ok: true } | { ok: false; reason: DirectoryOpenRefusal };
