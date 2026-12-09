@@ -27,6 +27,7 @@ class FakeWindow {
     ...this.bounds,
     x: this.bounds.x + this.osOffset.x,
     y: this.bounds.y + this.osOffset.y,
+    height: this.bounds.height - this.osOffset.y,
   });
   showInactive = vi.fn(() => this.log.push("show"));
   hide = vi.fn(() => this.log.push("hide"));
@@ -543,7 +544,7 @@ describe("the recording shade: across displays", () => {
 
       expect(created).toHaveLength(1);
       expect(created[0]!.destroy).not.toHaveBeenCalled();
-      expect(created[0]!.getBounds()).toMatchObject({ width: 1920, height: 1080 });
+      expect(created[0]!.getBounds()).toMatchObject({ width: 1920, height: 1055 });
       expect(sent(created[0]!).at(-1)).toEqual({
         ...COUNTDOWN,
         rect: AREA,
@@ -565,6 +566,20 @@ describe("the recording shade: across displays", () => {
       created[1]!.paint();
       expect(created[1]!.showInactive).toHaveBeenCalledTimes(1);
       expect(sent(created[1]!).at(-1)).toMatchObject({ ...COUNTDOWN, rect: AREA });
+    });
+
+    it("tells the caller again when a display change puts the visible shade back up", () => {
+      const shade = new RecordingShadeWindow();
+      shade.prewarm();
+      created[0]!.paint();
+      const onShown = vi.fn();
+      shade.show(EXTERNAL_2X, AREA, onShown, COUNTDOWN);
+      const resized = { ...EXTERNAL_2X, bounds: { x: 1512, y: 0, width: 1920, height: 1080 } };
+      screenState.all = [MACBOOK, resized];
+
+      shade.onDisplaysChanged();
+
+      expect(onShown).toHaveBeenCalledTimes(2);
     });
 
     it("makes a visible shade again when the OS kept its old size", () => {

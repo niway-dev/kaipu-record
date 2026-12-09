@@ -70,6 +70,8 @@ export class RecordingShadeWindow {
   private visible = false;
   /** The callback of the `show` that is waiting for the page to load. */
   private pendingShown: (() => void) | undefined;
+  /** The last `show`'s callback, called again when a display change puts the shade back up. */
+  private lastOnShown: (() => void) | undefined;
   /** `destroy()` ran: the app is quitting, so no window is created again. */
   private disposed = false;
 
@@ -130,6 +132,7 @@ export class RecordingShadeWindow {
     this.state = state;
     this.wanted = true;
     this.pendingShown = onShown;
+    this.lastOnShown = onShown;
     if (!this.ready) {
       markRecordTiming("countdown shade loaded fresh");
       return; // `ready-to-show` shows it with the latest state
@@ -147,7 +150,7 @@ export class RecordingShadeWindow {
     if (this.wanted) {
       if (!current) return;
       if (this.scaleChanged(current)) this.dropWindow();
-      this.show(current, this.rect, this.pendingShown, this.state);
+      this.show(current, this.rect, this.lastOnShown, this.state);
       return;
     }
     if (current && sameGeometry(current, placed)) return;
@@ -170,6 +173,7 @@ export class RecordingShadeWindow {
     this.wanted = false;
     this.visible = false;
     this.pendingShown = undefined;
+    this.lastOnShown = undefined;
     this.key = null;
     this.rect = null;
     this.displayBounds = null;
