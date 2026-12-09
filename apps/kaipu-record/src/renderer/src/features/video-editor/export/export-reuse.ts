@@ -68,7 +68,7 @@ export const WEBCAM_COMPOSE_REVISION = "wc3";
  */
 export const BACKGROUND_COMPOSE_REVISION = "bg1";
 
-/** Bump when a zoom's rendered pixels change. */
+/** Bump policy: plans/zoom-v3/01-coupled-camera-kinematics. */
 export const ZOOM_COMPOSE_REVISION = "zoom3";
 
 /**
