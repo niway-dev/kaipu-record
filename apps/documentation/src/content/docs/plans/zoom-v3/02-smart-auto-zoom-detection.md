@@ -7,7 +7,7 @@ sidebar:
 
 # Issue 02 — Intent-First Auto-Zoom Detection
 
-> **Status: 🔵 Proposed** · **Priority: P0** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/) · **Blocks:** 06, 07
+> **Status: 🟢 Implemented in PR (pending validation on real recordings)** · **Priority: P0** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/) · **Blocks:** 06, 07
 
 ## Problem & Evidence
 
