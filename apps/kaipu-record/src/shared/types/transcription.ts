@@ -128,6 +128,8 @@ export interface TranscriptionJobProgress {
   jobId: string;
   /** The library item. */
   id: string;
+  /** The workspace the job belongs to; a stub that predates workspaces omits it. */
+  workspaceId?: string;
   phase: TranscriptionJobPhase;
   segmentsDone: number;
   segmentsTotal: number;

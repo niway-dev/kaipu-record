@@ -59,6 +59,7 @@ export function openTranscriptionVault(): TranscriptionVault {
   const vault = currentVault();
   const workspaceId = activeWorkspace().id;
   return {
+    workspaceId,
     tmpDir: join(vault.directory, META_DIR, "tmp"),
     async resolve({ id, assetId }) {
       if (!isPlainItemId(id)) return null;
@@ -81,7 +82,11 @@ export function openTranscriptionVault(): TranscriptionVault {
  */
 export function broadcastJobProgress(progress: TranscriptionJobProgress): void {
   broadcast(IPC_CHANNELS.transcriptionJobProgress, progress);
-  if (progress.phase === "done") broadcastLibraryChanged();
+  if (progress.phase !== "done") return;
+  // A job that finished in a workspace the user has left wrote its transcript there, not here.
+  if (!progress.workspaceId || progress.workspaceId === activeWorkspace().id) {
+    broadcastLibraryChanged();
+  }
 }
 
 /**

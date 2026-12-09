@@ -123,6 +123,22 @@ describe("broadcastJobProgress", () => {
     broadcastJobProgress(progress("failed"));
     expect(state.sent).not.toContain(IPC_CHANNELS.libraryChanged);
   });
+
+  it("re-lists when the finished job belongs to the active workspace", () => {
+    broadcastJobProgress({ ...progress("done"), workspaceId: "ws-test" });
+    expect(state.sent).toContain(IPC_CHANNELS.libraryChanged);
+  });
+
+  it("tells the windows about a job of another workspace but does not re-list this one", () => {
+    broadcastJobProgress({ ...progress("done"), workspaceId: "ws-other" });
+    expect(state.sent).toEqual([IPC_CHANNELS.transcriptionJobProgress]);
+  });
+});
+
+describe("openTranscriptionVault", () => {
+  it("names the workspace the job starts in", () => {
+    expect(openTranscriptionVault().workspaceId).toBe("ws-test");
+  });
 });
 
 describe("registration", () => {
