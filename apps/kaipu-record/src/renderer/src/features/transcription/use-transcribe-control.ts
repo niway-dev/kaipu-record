@@ -58,9 +58,10 @@ export interface TranscribeControl {
    */
   offer: TranscriptionStatusApi;
   /**
-   * The model this control transcribes with (and whose download state it shows): the user's
-   * pick when installed, else the default, else any installed or downloading one. `null` until
-   * the status arrives. Optional so a stand-in control built by a test need not set it.
+   * The model the next start uses and whose download state the control shows: the user's pick
+   * when installed, else the default, else any installed, downloading or failed one. A job that
+   * is already running keeps the model it started with. `null` until the status arrives.
+   * Optional so a stand-in control built by a test need not set it.
    */
   activeModelId?: string | null;
 }

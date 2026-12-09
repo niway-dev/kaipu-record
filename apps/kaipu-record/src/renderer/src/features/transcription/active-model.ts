@@ -6,7 +6,9 @@ import type { TranscriptionModelInfo, TranscriptionStatus } from "@shared/types/
  * 2. `status.defaultModelId` if installed.
  * 3. The first installed model.
  * 4. The first model being downloaded.
- * 5. The default model's entry, else the first model (what the download offer shows).
+ * 5. A model whose download failed (the default's own failure first), so a failed download keeps
+ *    its error and retry instead of the offer jumping to another model.
+ * 6. The default model's entry, else the first model (what the download offer shows).
  * Returns `null` when `status` is `null` or transcription is unavailable here.
  *
  * Pure: a preference that points at a removed or unknown model simply loses to a later tier,
@@ -26,6 +28,8 @@ export function resolveActiveModel(
   return (
     models.find(installed) ??
     models.find((m) => m.status.state === "downloading") ??
+    (fallback?.status.state === "failed" ? fallback : undefined) ??
+    models.find((m) => m.status.state === "failed") ??
     fallback ??
     models[0] ??
     null

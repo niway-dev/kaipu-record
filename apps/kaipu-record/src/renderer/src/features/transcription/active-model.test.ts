@@ -32,6 +32,7 @@ function statusOf(
 
 const READY = { state: "ready" } as const;
 const MISSING = { state: "missing" } as const;
+const FAILED = { state: "failed", reason: "network" } as const;
 const DOWNLOADING = { state: "downloading", receivedBytes: 1, totalBytes: 2 } as const;
 
 describe("resolveActiveModel", () => {
@@ -69,6 +70,14 @@ describe("resolveActiveModel", () => {
 
   it("4. takes a downloading model when none is installed", () => {
     expect(resolveActiveModel(statusOf(MISSING, DOWNLOADING), null)?.id).toBe(V2);
+  });
+
+  it("5. keeps a failed non-default download as the active model, so its error and retry stay", () => {
+    expect(resolveActiveModel(statusOf(MISSING, FAILED), null)?.id).toBe(V2);
+  });
+
+  it("5. prefers the default model's own failure over another model's", () => {
+    expect(resolveActiveModel(statusOf(FAILED, FAILED), null)?.id).toBe(V3);
   });
 
   it("5. offers the default model when nothing is installed or downloading", () => {
