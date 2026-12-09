@@ -14,9 +14,6 @@ import {
 } from "./camera-path";
 import { ZOOM_MOTION_PRESETS, type ZoomSegment } from "./zoom-model";
 
-/** Numbers per checkpoint slot (the follow focus, its velocity and target). */
-const SLOT = 6;
-
 /** Deterministic PRNG (mulberry32) so a failure reproduces from its seed. */
 function rng(seed: number): () => number {
   let a = seed >>> 0;
@@ -165,8 +162,9 @@ function buildDifference(a: CameraBuild, b: CameraBuild): string | null {
   const da = a.checkpoints.data;
   const db = b.checkpoints.data;
   if (da.length !== db.length) return "checkpoint count";
+  const fields = da.length / a.checkpoints.ids.length;
   // Slot 0 is never written nor read.
-  for (let i = SLOT; i < da.length; i++) {
+  for (let i = fields; i < da.length; i++) {
     if (!Object.is(da[i], db[i])) return `checkpoint value ${i}: ${da[i]} vs ${db[i]}`;
   }
   for (let j = 1; j < a.checkpoints.ids.length; j++) {
@@ -218,7 +216,6 @@ describe("rebuildCameraPath", () => {
       const r = rng(seed * 104729);
       const duration = 80;
       const track = randomTrack(r, duration);
-      // Back to back zooms with gaps around the 0.15 s chaining limit and short blocks.
       let segments: ZoomSegment[] = [];
       let t = 2;
       while (t < duration - 6) {
