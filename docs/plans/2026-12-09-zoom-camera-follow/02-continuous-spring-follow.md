@@ -54,7 +54,8 @@ Files to touch (under `apps/kaipu-record/src/renderer/src/features/video-editor/
 New shape of the branch `else if (cur && cur.start <= t)`:
 
 ```ts
-enter(cur); // now called from the first frame of the segment, not only after the ramp-in
+enter(cur); // now called from the first frame of the segment, not only after the ramp-in;
+// `enter` already returns early when `activeId === cur.id` (`camera-path.ts:234`), so it snaps once
 const rampOutStart = cur.end - cur.rampOut;
 let u: number;
 if (t < cur.start + cur.rampIn) u = easeWarp((t - cur.start) / cur.rampIn, cur.inWarp);
