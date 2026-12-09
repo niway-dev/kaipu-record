@@ -567,6 +567,22 @@ describe("TranscriptPanel — the edited video's words only", () => {
     expect(screen.getByText(/No spoken words are left/)).toBeInTheDocument();
   });
 
+  it("says no speech was detected when the transcript has no words at all", () => {
+    hooks.transcript.mockReturnValue(READY({ words: [], unresolved: [] }));
+    setup();
+    expect(screen.queryByTestId("transcript-list")).toBeNull();
+    expect(screen.getByText("No speech was detected in this recording.")).toBeInTheDocument();
+    expect(screen.queryByText(/No spoken words are left/)).toBeNull();
+  });
+
+  it("keeps the cut-or-muted message when the transcript has words but all are muted", () => {
+    setup({ audioMuted: true });
+    expect(
+      screen.getByText("No spoken words are left in the edited video: everything is cut or muted."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No speech was detected in this recording.")).toBeNull();
+  });
+
   it("shows repeated footage twice, each repeat on its own timeline time", () => {
     const layout: LayoutEntry[] = [
       { itemId: "a", kind: "clip", timelineStart: 0, timelineEnd: 3, sourceStart: 0, sourceEnd: 3 },

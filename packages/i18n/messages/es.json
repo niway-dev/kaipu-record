@@ -1808,6 +1808,7 @@
     "transcriptUnavailable": "La transcripción no puede ejecutarse en este Mac ni en esta instalación. Ajustes → Transcripción explica el motivo.",
     "transcriptBusy": "Se está transcribiendo otro video. Solo se puede uno a la vez; inténtalo de nuevo cuando termine.",
     "transcriptEmptyEdit": "No queda ninguna palabra hablada en el video editado: todo está cortado o silenciado.",
+    "transcriptNoSpeech": "No se detectó voz en esta grabación.",
     "transcriptSearchLabel": "Buscar en la transcripción",
     "transcriptSearchPlaceholder": "Buscar",
     "transcriptSearchCount": "{current} de {total}",

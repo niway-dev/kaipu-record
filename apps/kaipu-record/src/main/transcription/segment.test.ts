@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { planSegments, speechThresholdDb, voicedMs } from "./segment";
+import {
+  DIGITAL_SILENCE_DB,
+  isAllSilent,
+  planSegments,
+  speechThresholdDb,
+  voicedMs,
+} from "./segment";
 
 const FRAME_MS = 20;
 
@@ -149,5 +155,36 @@ describe("speechThresholdDb and voicedMs", () => {
   it("returns 0 for a segment past the levels", () => {
     const levels = levelsFor(1000);
     expect(voicedMs(levels, { id: "s0", startMs: 5000, endMs: 9000 }, -50)).toBe(0);
+  });
+});
+
+describe("isAllSilent", () => {
+  it("pins the digital-silence ceiling at -70 dBFS", () => {
+    expect(DIGITAL_SILENCE_DB).toBe(-70);
+  });
+
+  it("is true for no frames at all", () => {
+    expect(isAllSilent(new Float32Array(0))).toBe(true);
+  });
+
+  it("is true when every frame is digital or AAC silence", () => {
+    expect(isAllSilent(new Float32Array(50).fill(-120))).toBe(true);
+    expect(isAllSilent(new Float32Array(50).fill(-90))).toBe(true);
+  });
+
+  it("is true when frames sit exactly at the ceiling", () => {
+    expect(isAllSilent(new Float32Array(50).fill(-70))).toBe(true);
+  });
+
+  it("is false when a single frame is above the ceiling", () => {
+    const levels = new Float32Array(500).fill(-120);
+    levels[250] = -69.9;
+    expect(isAllSilent(levels)).toBe(false);
+  });
+
+  it("honors a custom ceiling", () => {
+    const levels = new Float32Array(10).fill(-60);
+    expect(isAllSilent(levels)).toBe(false);
+    expect(isAllSilent(levels, -50)).toBe(true);
   });
 });
