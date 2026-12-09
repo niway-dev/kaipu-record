@@ -52,7 +52,6 @@ export const DETECTION = {
   unknownSourceScale: 1.6,
 } as const;
 
-/** A sensitivity outside 0–100 is clamped to it; 0 means detection is off. */
 function clampSensitivity(sensitivity: number): number {
   return Math.min(100, Math.max(0, sensitivity));
 }
@@ -376,7 +375,12 @@ export function detectZoomSegments(
       trigger: c.trigger,
     };
     if (!c.box) {
-      return { ...base, scale: DETECTION.dwellScale, mode: "follow" as const, anchor: null };
+      return {
+        ...base,
+        scale: Math.min(DETECTION.dwellScale, sharpScale),
+        mode: "follow" as const,
+        anchor: null,
+      };
     }
     const diag = diagDistance(track, c.box.minX, c.box.minY, c.box.maxX, c.box.maxY);
     return {
