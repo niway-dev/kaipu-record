@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CursorTrack } from "@shared/cursor-track";
 import {
+  DETECTION,
   activityMarks,
   clusterClicks,
   detectZoomSegments,
@@ -9,7 +10,7 @@ import {
   minDwellMs,
   replaceAutoSegments,
 } from "./detect-zoom-segments";
-import type { ZoomSegment } from "./zoom-model";
+import { ZOOM_DEFAULTS, type ZoomSegment } from "./zoom-model";
 
 const DISPLAY = { id: "1", width: 1600, height: 1000, scaleFactor: 2 };
 
@@ -57,22 +58,26 @@ function seg(partial: Partial<ZoomSegment>): ZoomSegment {
 
 describe("thresholds", () => {
   it("minClusterScore steps down with sensitivity", () => {
-    expect(minClusterScore(0)).toBe(3);
+    expect(minClusterScore(1)).toBe(3);
+    expect(minClusterScore(29)).toBe(3);
     expect(minClusterScore(30)).toBe(2);
-    expect(minClusterScore(55)).toBe(1);
+    expect(minClusterScore(49)).toBe(2);
+    expect(minClusterScore(50)).toBe(1);
   });
-  it("minDwellMs is off below 40 and shrinks towards 900 ms", () => {
-    expect(minDwellMs(39)).toBeNull();
-    expect(minDwellMs(40)).toBe(2500);
-    expect(minDwellMs(55)).toBe(2100);
-    expect(minDwellMs(100)).toBe(900);
-    expect(minDwellMs(70)).toBe(1700);
+  it("minDwellMs is off below the floor and shrinks towards the minimum", () => {
+    const floor = DETECTION.dwellSensitivityFloor;
+    expect(minDwellMs(floor - 1)).toBeNull();
+    expect(minDwellMs(floor)).toBe(DETECTION.dwellMinMsAtFloor);
+    expect(minDwellMs(100)).toBe(DETECTION.dwellMinMsAtMax);
+    expect(minDwellMs(ZOOM_DEFAULTS.sensitivity)).toBeNull();
+    const mid = minDwellMs((floor + 100) / 2);
+    expect(mid).toBe(Math.round((DETECTION.dwellMinMsAtFloor + DETECTION.dwellMinMsAtMax) / 2));
   });
   it("clamps a sensitivity outside 0–100", () => {
     expect(minClusterScore(-40)).toBe(3);
     expect(minClusterScore(1000)).toBe(1);
     expect(minDwellMs(-40)).toBeNull();
-    expect(minDwellMs(1000)).toBe(900);
+    expect(minDwellMs(1000)).toBe(DETECTION.dwellMinMsAtMax);
   });
 });
 
@@ -143,21 +148,31 @@ describe("detectZoomSegments", () => {
     const segs = detectZoomSegments(tr, 20, 55);
     expect(segs.map((s) => [s.start, s.end])).toEqual([[4.6, 10]]);
   });
-  it("adds dwell segments only at high enough sensitivity, ignoring edges", () => {
+  it("adds dwell segments only from the dwell sensitivity floor, ignoring edges", () => {
     const tr = track({
       clicksAvailable: false,
       ...concat(idle(0, 500, 0.1, 0.1), idle(3000, 6000, 0.5, 0.5), idle(6100, 20_000, 0.9, 0.9)),
     });
-    expect(detectZoomSegments(tr, 20, 30)).toEqual([]);
-    const segs = detectZoomSegments(tr, 20, 55);
-    // The 13.9 s idle to the end touches the last second → ignored; the first one isn't.
+    const floor = DETECTION.dwellSensitivityFloor;
+    expect(detectZoomSegments(tr, 20, ZOOM_DEFAULTS.sensitivity)).toEqual([]);
+    expect(detectZoomSegments(tr, 20, floor - 1)).toEqual([]);
+    const segs = detectZoomSegments(tr, 20, floor);
     expect(segs.map((s) => [s.start, s.end, s.trigger, s.scale])).toEqual([
-      [2.7, 6.8, "dwell", 1.6],
+      [
+        3 - DETECTION.dwellLeadMs / 1000,
+        6 + DETECTION.dwellHoldMs / 1000,
+        "dwell",
+        DETECTION.dwellScale,
+      ],
     ]);
   });
   it("is deterministic (same ids for the same input)", () => {
     expect(detectZoomSegments(clicks, 20, 55)).toEqual(detectZoomSegments(clicks, 20, 55));
     expect(detectZoomSegments(clicks, 20, 55)[0].id).toBe("auto-4600");
+  });
+  it("proposes nothing at sensitivity 0", () => {
+    expect(detectZoomSegments(clicks, 20, 0)).toEqual([]);
+    expect(detectZoomSegments(clicks, 20, -50)).toEqual([]);
   });
   it("clamps to the recording and enforces 1 s minimum", () => {
     const tr = track({ clicks: [{ t: 100, x: 0.5, y: 0.5, button: 0 }] });

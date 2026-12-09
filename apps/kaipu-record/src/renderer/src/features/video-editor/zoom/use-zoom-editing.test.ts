@@ -7,6 +7,7 @@ import { joinRecording, sourceAxis } from "../source-axis";
 import { toLayout } from "../timeline";
 import { useVideoScene } from "../use-video-scene";
 import { useZoomEditing } from "./use-zoom-editing";
+import { ZOOM_DEFAULTS } from "./zoom-model";
 
 const TRACK: CursorTrack = {
   version: 1,
@@ -61,7 +62,7 @@ describe("useZoomEditing", () => {
     expect(result.current.controller.scene.zoomSensitivity).toBe(70);
     expect(result.current.controller.scene.zoomSegments).toHaveLength(1);
     act(() => result.current.controller.undo());
-    expect(result.current.controller.scene.zoomSensitivity).toBe(55);
+    expect(result.current.controller.scene.zoomSensitivity).toBe(ZOOM_DEFAULTS.sensitivity);
     expect(result.current.controller.canUndo).toBe(false);
   });
 
@@ -118,7 +119,7 @@ describe("useZoomEditing", () => {
     const { result } = setup(null);
     expect(result.current.zooms.canDetect).toBe(false);
     act(() => result.current.zooms.sensitivityCommit(90));
-    expect(result.current.controller.scene.zoomSensitivity).toBe(55);
+    expect(result.current.controller.scene.zoomSensitivity).toBe(ZOOM_DEFAULTS.sensitivity);
   });
 });
 
