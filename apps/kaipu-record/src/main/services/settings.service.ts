@@ -71,13 +71,6 @@ export function mergeShortcuts(
   return result;
 }
 
-/**
- * Version of the recording quality the migration below brings a settings file to. The store
- * writes it next to the settings (`recordingQualityVersion`).
- *
- *   1: Balanced captures at a 1440p cap (it was 1080p), so a file on the old Balanced values
- *      moves to the new one.
- */
 export const RECORDING_QUALITY_VERSION = 1;
 
 const PREVIOUS_BALANCED = { resolution: 1080, fps: 30, bitrate: "medium" } as const;

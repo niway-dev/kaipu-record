@@ -105,7 +105,7 @@ const TIER_REFERENCE_PIXELS = 1920 * 1080;
  *   A 78 s 1080p web-app demo at 24 fps: q28 = 8.41 MB, q30 = 6.96 MB, x264 crf28 = 7.89 MB
  *   (video only). The 171 s terminal recording: 18.7 MB at the old 2 Mbps VBR, ~5.5 MB at q30,
  *   with clean small text.
- * - 720p smudges text (keep 1080p), and 15 fps stutters on zooms and animations (24 fps).
+ * - 720p smudges text (keep 1080p), and 15 fps stutters on zooms and animations.
  * - Chromium's software H.264 (OpenH264) leaves text unreadable and has no quantizer mode; HEVC
  *   does not play in Chrome; VP9 and AV1 in software lost on size or speed.
  * The owner picked q30 at 24 fps (`full-gen_avc-hw-q30-kfi10-24fps.mp4`) → Balanced.
@@ -143,7 +143,6 @@ export const QUALITY_TIERS = {
     quantizer: 30,
     // Not measured in quantizer's place.
     fallbackBitrate: 3_100_000,
-    // Scaled from the 24 fps measurement by 30/24; not measured at 30 fps.
     videoBytesPerMinute: 7.5 * MB,
     audioBitrate: FIXED_AUDIO_BITRATE,
     audioChannels: null,
