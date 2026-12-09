@@ -211,6 +211,29 @@ describe("webcamFillTimes (E2: a still screen keeps the face moving)", () => {
   });
 });
 
+describe("webcamFillTimes on a fixed grid", () => {
+  const period = 1 / 60;
+
+  it("keeps the grid slots whether the held frame lands a millisecond before or on a slot", () => {
+    const origin = 0.25;
+    const onGrid = webcamFillTimes(origin + 5 * period, origin + 9 * period, 10, 60, origin);
+    const early = webcamFillTimes(origin + 5 * period - 0.001, origin + 9 * period, 10, 60, origin);
+    expect(onGrid.map((t) => Math.round((t - origin) / period))).toEqual([6, 7, 8]);
+    expect(early).toEqual(onGrid);
+  });
+
+  it("leaves a screen frame that lands within half a period of a slot that slot", () => {
+    const times = webcamFillTimes(0, 2 * period - 0.001, 10, 60, 0);
+    expect(times).toEqual([period]);
+    expect(webcamFillTimes(0, 2 * period - 0.007, 10, 60, 0)).toEqual([period]);
+    expect(webcamFillTimes(0, 1.4 * period, 10, 60, 0)).toEqual([]);
+  });
+
+  it("still keeps a whole period before the clip's end", () => {
+    expect(webcamFillTimes(0, 10, 3 * period, 60, 0)).toEqual([period, 2 * period]);
+  });
+});
+
 describe("fillWebcamGap", () => {
   /** A webcam at `fps`: the same object for the same frame, like the cursor's held frame. */
   const frames = (fps: number) => {

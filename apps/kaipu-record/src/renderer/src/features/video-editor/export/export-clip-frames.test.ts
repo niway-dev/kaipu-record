@@ -589,6 +589,29 @@ describe("exportClipFrames over a still screen with a zoom", () => {
       expect(fills[i]! - fills[i - 1]!).toBeGreaterThan(1 / 30 - 1e-6);
   });
 
+  it("keeps the ramp cadence over a screen whose decoded timestamps jitter by a millisecond", async () => {
+    const sourceFps = 30;
+    const jitter = 0.001;
+    const jittered = Array.from({ length: 5 * sourceFps + 1 }, (_, i) =>
+      screen(i % 2 === 1 ? i / sourceFps - jitter : i / sourceFps, 1 / sourceFps),
+    );
+    const out = run({
+      segment: clipSegment,
+      screens: jittered,
+      fillFps: FILL_FPS,
+      maxFps: FILL_FPS,
+      motionLive: (t) => isCameraMovingAt(path, t),
+    });
+    await out.result;
+    const times = out.emitted.map((e) => e.outTs);
+    const from = zoom.start + 0.1 * rampIn;
+    const to = zoom.start + 0.9 * rampIn;
+    const ramp = times.filter((t) => t >= from && t <= to);
+    expect(ramp.length).toBeGreaterThan(3);
+    const gaps = ramp.slice(1).map((t, i) => t - ramp[i]!);
+    expect(Math.max(...gaps)).toBeLessThan(1.5 / FILL_FPS);
+  });
+
   it("adds nothing on a take without zoom, cursor or webcam", async () => {
     const out = run({
       segment: clipSegment,
