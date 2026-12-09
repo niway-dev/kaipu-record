@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@kaipu/i18n";
 import { clampAnchor } from "../../zoom/camera-path";
+import { useLatest } from "../../use-latest";
 import styles from "./inspector.module.css";
 
 type Point = { x: number; y: number };
@@ -23,6 +24,16 @@ export function ZoomMiniMap({
   const mapRef = useRef<HTMLDivElement | null>(null);
   const dragging = useRef(false);
   const [live, setLive] = useState<Point | null>(null);
+  const onEndRef = useLatest(onEnd);
+
+  useEffect(
+    () => () => {
+      if (!dragging.current) return;
+      dragging.current = false;
+      onEndRef.current();
+    },
+    [onEndRef],
+  );
 
   const pointAt = (event: React.PointerEvent): Point | null => {
     const rect = mapRef.current?.getBoundingClientRect();

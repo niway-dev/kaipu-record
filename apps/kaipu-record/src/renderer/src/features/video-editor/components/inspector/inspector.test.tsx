@@ -296,6 +296,23 @@ describe("ZoomInspector", () => {
         fireEvent.pointerUp(map, { pointerId: 1, clientX: 300, clientY: 50 });
         expect(z.end).toHaveBeenCalledTimes(1);
       });
+      it("ends an active drag when the inspector unmounts mid-drag", () => {
+        const z = zooms();
+        const { unmount } = renderInspector({ zooms: z, segment: { ...SEGMENT, scale: 2 } });
+        fireEvent.pointerDown(mapElement(), { pointerId: 1, clientX: 200, clientY: 100 });
+        expect(z.end).not.toHaveBeenCalled();
+        unmount();
+        expect(z.end).toHaveBeenCalledTimes(1);
+      });
+      it("does not end again on unmount after the drag finished", () => {
+        const z = zooms();
+        const { unmount } = renderInspector({ zooms: z, segment: { ...SEGMENT, scale: 2 } });
+        const map = mapElement();
+        fireEvent.pointerDown(map, { pointerId: 1, clientX: 200, clientY: 100 });
+        fireEvent.pointerUp(map, { pointerId: 1 });
+        unmount();
+        expect(z.end).toHaveBeenCalledTimes(1);
+      });
       it("ignores pointer moves when no drag started", () => {
         const z = zooms();
         renderInspector({ zooms: z });
