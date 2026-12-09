@@ -271,6 +271,17 @@ function resolveOverlaps(candidates: Candidate[]): Candidate[] {
   return out;
 }
 
+function firstSampleAtOrAfter(t: readonly number[], time: number): number {
+  let lo = 0;
+  let hi = t.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (t[mid] < time) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 function isDragClick(
   track: CursorTrack,
   cluster: ClickCluster,
@@ -279,8 +290,7 @@ function isDragClick(
   if (cluster.count > 1) return false;
   const until = cluster.start + DETECTION.dragWindowMs;
   if (clicks.some((c) => c.t > cluster.start && c.t <= until)) return false;
-  for (let i = 0; i < track.t.length; i++) {
-    if (track.t[i] < cluster.start) continue;
+  for (let i = firstSampleAtOrAfter(track.t, cluster.start); i < track.t.length; i++) {
     if (track.t[i] > until) break;
     if (
       diagDistance(track, cluster.x, cluster.y, track.x[i], track.y[i]) > DETECTION.dragDistance

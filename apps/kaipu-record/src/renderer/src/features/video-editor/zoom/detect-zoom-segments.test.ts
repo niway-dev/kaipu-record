@@ -269,6 +269,18 @@ describe("drag suppression", () => {
     });
     expect(detectZoomSegments(tr, 20, sensitivity)).toHaveLength(1);
   });
+  it("ignores pointer samples that come before the click", () => {
+    const tr = track({
+      ...pointer([
+        [1000, 0.9, 0.5],
+        [3000, 0.9, 0.5],
+        [5000, 0.2, 0.5],
+        [5300, 0.21, 0.5],
+      ]),
+      clicks: [click(5000, 0.2, 0.5)],
+    });
+    expect(detectZoomSegments(tr, 20, sensitivity)).toHaveLength(1);
+  });
   it("keeps a click when the pointer only leaves after the drag window", () => {
     const tr = track({
       ...pointer([
