@@ -783,8 +783,6 @@ export class TranscriptionService {
 
     const levels = await computeFrameLevelsDb(job.pcmPath);
     this.ensureLive(job);
-    // A track that is digital silence (a recording with the mic and system audio off) has nothing
-    // to transcribe: fail before the plan, the partial file and any engine batch.
     if (isAllSilent(levels)) throw new JobFailure("no-audio");
     const plan = planSegments({ durationMs: audioMs, levels });
     const key: PartialKey = {
