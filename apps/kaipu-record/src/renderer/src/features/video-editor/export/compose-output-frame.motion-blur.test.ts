@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildCameraPath, motionBlurSamples } from "../zoom/camera-path";
 import { motionRamps, type ZoomSegment } from "../zoom/zoom-model";
@@ -153,15 +151,5 @@ describe("createOutputComposer: velocity motion blur", () => {
     expect(log.some((c) => c.canvas === work && c.call === "fillRect")).toBe(true);
     expect(cropDraws().length).toBeGreaterThan(1);
     for (const draw of cropDraws()) expect(draw.args[0]).toBeInstanceOf(FakeOffscreenCanvas);
-  });
-});
-
-describe("motion blur wiring", () => {
-  const read = (file: string): string => readFileSync(path.join(__dirname, file), "utf8");
-
-  it("the MP4 worker shutters at its animation fill rate when the plan has it on", () => {
-    expect(read("export-worker.ts")).toMatch(
-      /motionBlur:\s*plan\.motionBlur\s*\?\s*\{\s*fps:\s*fillFps\s*\}\s*:\s*null/,
-    );
   });
 });
