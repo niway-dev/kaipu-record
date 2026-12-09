@@ -22,9 +22,7 @@ export interface ShadeDisplay {
 
 const WIDTH_TOLERANCE_PX = 2;
 
-/** A drift the OS reverted within this long is not chased again; also the restore-rate window. */
 const RESTORE_WINDOW_MS = 1_000;
-/** Programmatic restores allowed per `RESTORE_WINDOW_MS`, whatever the OS does to the frame. */
 const MAX_RESTORES_PER_WINDOW = 2;
 
 type Frame = ShadeDisplay["bounds"];
@@ -87,14 +85,11 @@ export class RecordingShadeWindow {
   private lastOnShown: (() => void) | undefined;
   /** `destroy()` ran: the app is quitting, so no window is created again. */
   private disposed = false;
-  /** Our own `setBounds` is running: the `moved`/`resized` it raises are not the OS's. */
+  /** Our own `setBounds` is running: the `moved`/`resize` it raises are not the OS's. */
   private syncingBounds = false;
-  /** The offset the renderer last painted with. */
   private lastSentOffset: WindowOriginOffset = ZERO_WINDOW_OFFSET;
-  /** The frame the OS undid our last restore with, and when; it is not chased again at once. */
   private lastDrift: { frame: Frame; at: number } | null = null;
   private restoreTimes: number[] = [];
-  /** Removes the `moved`/`resized` listeners of the current window. */
   private detachGeometry: (() => void) | null = null;
 
   /**
@@ -235,10 +230,8 @@ export class RecordingShadeWindow {
   }
 
   /**
-   * Join every Space, full-screen ones included, only while the shade is on screen: a panel
-   * that joined once at prewarm keeps whatever Space it was last shown on. Every call passes
-   * `skipTransformProcessType`, or Electron hides the Dock icon and Kaipu leaves Cmd+Tab
-   * (ADR 0029).
+   * A panel that joined every Space once, at prewarm, keeps the Space it was last shown on.
+   * `skipTransformProcessType` keeps the Dock icon and Cmd+Tab entry (ADR 0029).
    */
   private setSpaceBehavior(window: BrowserWindow, open: boolean): void {
     if (process.platform !== "darwin" || window.isDestroyed()) return;
@@ -270,11 +263,9 @@ export class RecordingShadeWindow {
   }
 
   /**
-   * The OS moved or resized the shade while it is up (a Space switch re-evaluates the frame
-   * against the menu bar). Put it back once; then keep whatever it settled on and only tell
-   * the renderer where that is. Three limits keep this from fighting the OS: our own
-   * `setBounds` is not re-entered, a drift the OS already reverted is not chased again for a
-   * second, and restores are capped per second.
+   * A Space switch re-evaluates the frame against the menu bar: put the shade back once, then
+   * keep what the OS settles on. No re-entry from our own `setBounds`, no chasing a drift the
+   * OS reverted within a second, and a cap on restores per second, so it never fights the OS.
    */
   private onOsGeometryChange(window: BrowserWindow): void {
     if (this.syncingBounds || !this.visible || !this.ready || !this.displayBounds) return;
@@ -399,10 +390,10 @@ export class RecordingShadeWindow {
     });
     const onGeometryChange = (): void => this.onOsGeometryChange(window);
     window.on("moved", onGeometryChange);
-    window.on("resized", onGeometryChange);
+    window.on("resize", onGeometryChange);
     const detach = (): void => {
       window.removeListener("moved", onGeometryChange);
-      window.removeListener("resized", onGeometryChange);
+      window.removeListener("resize", onGeometryChange);
     };
     this.detachGeometry = detach;
     window.on("closed", () => {

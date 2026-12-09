@@ -1,15 +1,13 @@
 import { vi } from "vitest";
 
 /**
- * A test double for the macOS `NSPanel` behind a `BrowserWindow`, modelling the AppKit rules
- * that shipped four overlay/shade misalignments past unit tests whose `setBounds` was a
- * plain spy:
- * - a window below the "pop-up-menu" level is constrained to the work area (the menu bar),
+ * A test double for the macOS `NSPanel` behind a `BrowserWindow`, for the AppKit frame rules a
+ * plain `setBounds` spy hides:
+ * - below the "pop-up-menu" level the frame is constrained to the work area (the menu bar),
  *   which moves `y` down and shortens the height with it;
  * - a non-resizable window moves on `setBounds` but keeps its old size;
- * - a Space switch re-evaluates the frame and reports it as `moved` and `resized`.
- *
- * Test-only: nothing in production imports it.
+ * - a Space switch re-evaluates the frame and reports `moved` and `resize`. Electron's
+ *   `resized` does not fire for a programmatic size change on macOS, so the fake never emits it.
  */
 
 export interface PanelRect {
@@ -21,11 +19,9 @@ export interface PanelRect {
 
 export interface PanelDisplay {
   bounds: PanelRect;
-  /** The part of `bounds` below the menu bar, in global coordinates. */
   workArea: PanelRect;
 }
 
-/** `NSWindow` levels the model cares about, lowest first. */
 const LEVELS = [
   "normal",
   "floating",
@@ -47,16 +43,14 @@ const contains = (rect: PanelRect, x: number, y: number): boolean =>
   x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height;
 
 export class FakeMacOSPanel {
-  /** The displays of the fake desktop; replace the array and edit `workArea` per test. */
   static desktop: PanelDisplay[] = [];
   static created: FakeMacOSPanel[] = [];
 
   level: PanelLevel = "normal";
   resizable: boolean;
   visible = false;
-  /** Every `moved`/`resized` the OS raises right after our own `setBounds`. */
   emitOnSetBounds = false;
-  /** The constraint lands later, at `settle()`, as AppKit does on a following tick. */
+  /** AppKit applies the constraint on a following tick: it lands at `settle()`. */
   deferClamp = false;
 
   private bounds: PanelRect;
@@ -132,12 +126,10 @@ export class FakeMacOSPanel {
     return this.listeners.get(event)?.size ?? 0;
   }
 
-  /** The page painted: Electron's `ready-to-show`. */
   paint(): void {
     this.onceListeners.get("ready-to-show")?.();
   }
 
-  /** The constraint AppKit owes a deferred `setBounds`, reported as the OS reports it. */
   settle(): void {
     const constrained = this.constrain(this.bounds);
     if (sameRect(constrained, this.bounds)) return;
@@ -145,16 +137,12 @@ export class FakeMacOSPanel {
     this.emitGeometry();
   }
 
-  /** The OS moves or resizes the window on its own, unconstrained and unasked. */
   osSetBounds(next: PanelRect): void {
     this.bounds = next;
     this.emitGeometry();
   }
 
-  /**
-   * `Control + Left/Right`: the Space under the panel has another work area (a full-screen
-   * Space hides the menu bar). A visible panel gets its frame re-evaluated and told so.
-   */
+  /** A full-screen Space hides the menu bar: a visible panel's frame is re-evaluated. */
   simulateSpaceSwitch(workArea: PanelRect): void {
     const display = FakeMacOSPanel.desktop.find((candidate) =>
       contains(candidate.bounds, this.bounds.x, this.bounds.y),
@@ -188,7 +176,7 @@ export class FakeMacOSPanel {
 
   private emitGeometry(): void {
     this.emit("moved");
-    this.emit("resized");
+    this.emit("resize");
   }
 
   private emit(event: string): void {

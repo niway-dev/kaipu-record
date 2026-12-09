@@ -5,12 +5,6 @@ import { IPC_CHANNELS } from "@shared/types/ipc";
 import { CAPTURE_MODES, type CaptureRect } from "@shared/types/screenshot-capture";
 import { FakeMacOSPanel, type PanelDisplay } from "../recording/test-utils/fake-macos-panel";
 
-/**
- * The overlays on a panel that applies AppKit's frame rules (menu-bar constraint, locked
- * size), where `capture-overlay-windows.test.ts` uses a window that obeys every `setBounds`.
- * Each case reads the pixels the overlay renderer would paint with its own projection.
- */
-
 vi.mock("electron", async () => {
   const { FakeMacOSPanel: Panel } = await import("../recording/test-utils/fake-macos-panel");
   return {
@@ -50,7 +44,10 @@ const lastState = (window: FakeMacOSPanel) =>
     .map(([, state]) => state as { windowOffset?: WindowOriginOffset })
     .at(-1)!;
 
-/** What the overlay's frame box paints, as the screen sees it. */
+function sinkBelowMenuBar(window: FakeMacOSPanel): void {
+  window.level = "floating";
+}
+
 function painted(window: FakeMacOSPanel, rect: CaptureRect) {
   const offset = lastState(window).windowOffset ?? { x: 0, y: 0 };
   const local = displayRectToWindowLocal(rect, offset);
@@ -113,8 +110,7 @@ describe.each([
 
   it("gives the frame box the exact offset when AppKit clamps the window under the menu bar", () => {
     open(target);
-    // The OS put the panel back at a level below the menu bar.
-    panel().level = "floating";
+    sinkBelowMenuBar(panel());
 
     panel().paint();
 

@@ -3,12 +3,6 @@ import { displayRectToWindowLocal, type WindowOriginOffset } from "@shared/captu
 import type { CaptureRect } from "@shared/types/screenshot-capture";
 import { FakeMacOSPanel, type PanelDisplay, type PanelRect } from "./test-utils/fake-macos-panel";
 
-/**
- * The shade on a panel that applies AppKit's frame rules (menu-bar constraint, locked size,
- * Space switches), where `recording-shade-window.test.ts` uses a window that obeys every
- * `setBounds`. Each case reads the pixels the renderer would paint with its own projection.
- */
-
 const screenState: { primary: unknown; all: unknown[] } = { primary: null, all: [] };
 
 vi.mock("electron", async () => {
@@ -59,7 +53,6 @@ const views = (
 ): Array<{ rect: CaptureRect | null; windowOffset: WindowOriginOffset }> =>
   window.webContents.send.mock.calls.map((call) => call[1]);
 
-/** What the renderer paints, as the screen sees it. */
 function painted(window: FakeMacOSPanel, display: Display) {
   const view = views(window).at(-1)!;
   const rect = view.rect ?? {
@@ -85,14 +78,13 @@ function painted(window: FakeMacOSPanel, display: Display) {
 function showOn(
   display: Display,
   rect: CaptureRect | null,
-  level?: "floating",
+  { belowMenuBar = false }: { belowMenuBar?: boolean } = {},
 ): RecordingShadeWindowType {
   const shade = new RecordingShadeWindow();
   screenState.primary = display;
   shade.prewarm();
   const window = panel();
-  // The OS can put a panel back at a level below the menu bar; the shade must cope.
-  if (level) window.level = level;
+  if (belowMenuBar) window.level = "floating";
   window.paint();
   shade.show(display, rect);
   return shade;
@@ -144,7 +136,7 @@ describe.each([
   });
 
   it("paints the same pixels when AppKit clamps the window under the menu bar", () => {
-    showOn(display, AREA, "floating");
+    showOn(display, AREA, { belowMenuBar: true });
 
     const barHeight = MENU_BAR[display.id]!;
     expect(panel().getBounds().y).toBe(display.bounds.y + barHeight);
@@ -161,7 +153,7 @@ describe.each([
 describe("the shade across Control + Left/Right", () => {
   it("follows a full-screen Space to a regular one and back, with no drift", () => {
     FakeMacOSPanel.desktop[0]!.workArea = MACBOOK_FULL_SCREEN_SPACE;
-    showOn(MACBOOK, AREA, "floating");
+    showOn(MACBOOK, AREA, { belowMenuBar: true });
     expect(panel().getBounds()).toEqual(MACBOOK.bounds);
 
     panel().simulateSpaceSwitch(MACBOOK_WORK);
@@ -196,7 +188,7 @@ describe("the shade across Control + Left/Right", () => {
 
 describe("the shade when the OS keeps clamping it", () => {
   it("tries once, keeps the measured offset and stops, however many events follow", () => {
-    showOn(MACBOOK, AREA, "floating");
+    showOn(MACBOOK, AREA, { belowMenuBar: true });
     const callsAfterShow = panel().setBounds.mock.calls.length;
 
     for (let i = 0; i < 100; i++) panel().simulateSpaceSwitch(MACBOOK_WORK);
@@ -207,7 +199,7 @@ describe("the shade when the OS keeps clamping it", () => {
   });
 
   it("does not recurse when every setBounds raises moved and resized at once", () => {
-    showOn(MACBOOK, AREA, "floating");
+    showOn(MACBOOK, AREA, { belowMenuBar: true });
     panel().emitOnSetBounds = true;
     const callsAfterShow = panel().setBounds.mock.calls.length;
 
@@ -217,7 +209,7 @@ describe("the shade when the OS keeps clamping it", () => {
   });
 
   it("does not chase a clamp that lands on a later tick", () => {
-    showOn(MACBOOK, AREA, "floating");
+    showOn(MACBOOK, AREA, { belowMenuBar: true });
     panel().deferClamp = true;
     const callsAfterShow = panel().setBounds.mock.calls.length;
 
@@ -249,12 +241,13 @@ describe("the shade's geometry listeners", () => {
     const shade = showOn(MACBOOK, AREA);
     const window = panel();
     expect(window.listenerCount("moved")).toBe(1);
-    expect(window.listenerCount("resized")).toBe(1);
+    expect(window.listenerCount("resize")).toBe(1);
+    expect(window.listenerCount("resized")).toBe(0);
 
     shade.destroy();
 
     expect(window.listenerCount("moved")).toBe(0);
-    expect(window.listenerCount("resized")).toBe(0);
+    expect(window.listenerCount("resize")).toBe(0);
   });
 
   it("are removed when the window is replaced", () => {
@@ -268,7 +261,7 @@ describe("the shade's geometry listeners", () => {
 
     expect(first.isDestroyed()).toBe(true);
     expect(first.listenerCount("moved")).toBe(0);
-    expect(first.listenerCount("resized")).toBe(0);
+    expect(first.listenerCount("resize")).toBe(0);
     expect(panel()).not.toBe(first);
     expect(panel().listenerCount("moved")).toBe(1);
   });
