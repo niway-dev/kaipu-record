@@ -44,6 +44,7 @@ class FakeWindow {
   on = vi.fn((event: string, callback: () => void) => {
     if (event === "closed") this.closed = callback;
   });
+  removeListener = vi.fn();
   webContents = {
     send: vi.fn((_channel: string, view: unknown) => this.log.push(`send ${JSON.stringify(view)}`)),
   };

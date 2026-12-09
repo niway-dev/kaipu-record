@@ -22,6 +22,17 @@ export interface ShadeDisplay {
 
 const WIDTH_TOLERANCE_PX = 2;
 
+/** A drift the OS reverted within this long is not chased again; also the restore-rate window. */
+const RESTORE_WINDOW_MS = 1_000;
+/** Programmatic restores allowed per `RESTORE_WINDOW_MS`, whatever the OS does to the frame. */
+const MAX_RESTORES_PER_WINDOW = 2;
+
+type Frame = ShadeDisplay["bounds"];
+
+function sameFrame(a: Frame, b: Frame): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
 function sameGeometry(a: ShadeDisplay, b: ShadeDisplay): boolean {
   return (
     a.scaleFactor === b.scaleFactor &&
@@ -76,6 +87,15 @@ export class RecordingShadeWindow {
   private lastOnShown: (() => void) | undefined;
   /** `destroy()` ran: the app is quitting, so no window is created again. */
   private disposed = false;
+  /** Our own `setBounds` is running: the `moved`/`resized` it raises are not the OS's. */
+  private syncingBounds = false;
+  /** The offset the renderer last painted with. */
+  private lastSentOffset: WindowOriginOffset = ZERO_WINDOW_OFFSET;
+  /** The frame the OS undid our last restore with, and when; it is not chased again at once. */
+  private lastDrift: { frame: Frame; at: number } | null = null;
+  private restoreTimes: number[] = [];
+  /** Removes the `moved`/`resized` listeners of the current window. */
+  private detachGeometry: (() => void) | null = null;
 
   /**
    * Load the window hidden and neutral, so the first `show` of a take only sends it a state
@@ -133,6 +153,7 @@ export class RecordingShadeWindow {
     this.key = key;
     this.rect = rect;
     this.displayBounds = display.bounds;
+    this.resetRestoreGuard();
     this.state = state;
     this.wanted = true;
     this.pendingShown = onShown;
@@ -181,6 +202,8 @@ export class RecordingShadeWindow {
     this.key = null;
     this.rect = null;
     this.displayBounds = null;
+    this.lastSentOffset = ZERO_WINDOW_OFFSET;
+    this.resetRestoreGuard();
     this.state = { phase: "idle" };
     const window = this.window;
     if (!window || window.isDestroyed()) return;
@@ -207,6 +230,7 @@ export class RecordingShadeWindow {
     this.ready = false;
     this.visible = false;
     this.key = null;
+    this.detachGeometry?.();
     if (window && !window.isDestroyed()) window.destroy();
   }
 
@@ -226,13 +250,56 @@ export class RecordingShadeWindow {
 
   /** A locked panel keeps its old size on a display of another size, so unlock it for the move. */
   private applyDisplayBounds(window: BrowserWindow, bounds: ShadeDisplay["bounds"]): void {
-    if (process.platform !== "darwin") {
+    this.syncingBounds = true;
+    try {
+      if (process.platform !== "darwin") {
+        window.setBounds(bounds);
+        return;
+      }
+      window.setResizable(true);
       window.setBounds(bounds);
+      window.setResizable(false);
+    } finally {
+      this.syncingBounds = false;
+    }
+  }
+
+  private resetRestoreGuard(): void {
+    this.lastDrift = null;
+    this.restoreTimes = [];
+  }
+
+  /**
+   * The OS moved or resized the shade while it is up (a Space switch re-evaluates the frame
+   * against the menu bar). Put it back once; then keep whatever it settled on and only tell
+   * the renderer where that is. Three limits keep this from fighting the OS: our own
+   * `setBounds` is not re-entered, a drift the OS already reverted is not chased again for a
+   * second, and restores are capped per second.
+   */
+  private onOsGeometryChange(window: BrowserWindow): void {
+    if (this.syncingBounds || !this.visible || !this.ready || !this.displayBounds) return;
+    if (this.window !== window || window.isDestroyed()) return;
+    this.restoreDrift(window, this.displayBounds);
+    const offset = this.measureOffset(window);
+    if (offset.x !== this.lastSentOffset.x || offset.y !== this.lastSentOffset.y) {
+      this.send(window);
+    }
+  }
+
+  private restoreDrift(window: BrowserWindow, bounds: Frame): void {
+    const actual = window.getBounds();
+    if (sameFrame(actual, bounds)) {
+      this.lastDrift = null;
       return;
     }
-    window.setResizable(true);
-    window.setBounds(bounds);
-    window.setResizable(false);
+    const now = Date.now();
+    const drift = this.lastDrift;
+    if (drift && sameFrame(drift.frame, actual) && now - drift.at < RESTORE_WINDOW_MS) return;
+    this.restoreTimes = this.restoreTimes.filter((at) => now - at < RESTORE_WINDOW_MS);
+    if (this.restoreTimes.length >= MAX_RESTORES_PER_WINDOW) return;
+    this.restoreTimes.push(now);
+    this.lastDrift = { frame: actual, at: now };
+    this.applyDisplayBounds(window, bounds);
   }
 
   /** Why: desktop/overlay-and-shade-windows (The width check keeps a small tolerance). */
@@ -253,6 +320,7 @@ export class RecordingShadeWindow {
     const windowOffset = this.measureOffset(window);
     const view: RecordingShadeView = { ...this.state, rect: this.rect, windowOffset };
     window.webContents.send(IPC_CHANNELS.recordingShadeState, view);
+    this.lastSentOffset = windowOffset;
     return windowOffset;
   }
 
@@ -329,7 +397,16 @@ export class RecordingShadeWindow {
       // A show or phase change that arrived while the page loaded is applied now.
       if (this.wanted) this.present(window);
     });
+    const onGeometryChange = (): void => this.onOsGeometryChange(window);
+    window.on("moved", onGeometryChange);
+    window.on("resized", onGeometryChange);
+    const detach = (): void => {
+      window.removeListener("moved", onGeometryChange);
+      window.removeListener("resized", onGeometryChange);
+    };
+    this.detachGeometry = detach;
     window.on("closed", () => {
+      detach();
       if (this.window !== window) return;
       this.window = null;
       this.ready = false;
