@@ -7,7 +7,7 @@ sidebar:
 
 # Issue 05 — Velocity-Proportional Optical Motion Blur
 
-> **Status: 🔵 Proposed** · **Priority: P1** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/), [03](/plans/zoom-v3/03-vfr-animation-frame-synthesis/) · **Blocks:** None
+> **Status: 🟢 Implemented in PR (pending validation on real recordings)** · **Priority: P1** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/), [03](/plans/zoom-v3/03-vfr-animation-frame-synthesis/) · **Blocks:** None
 
 ## Problem & Evidence
 
