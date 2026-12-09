@@ -81,6 +81,10 @@ export function overlayLayerData(
 ): CursorLayerData | null {
   return track?.t.length ? { track, settings } : null;
 }
+/** The smoothing the follow camera uses while the pointer is not drawn from this track. */
+export function cameraSmoothing(cursor: CursorLayerData | null): number {
+  return cursor?.settings.visible ? cursor.settings.smoothing : DEFAULT_CURSOR.smoothing;
+}
 const CLICK_EFFECT_MS = 500;
 const CLICK_BOUNCE_MS = 240;
 const POINTER_STEP_MS = 1000 / 60;

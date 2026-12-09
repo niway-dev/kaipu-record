@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CursorTrack } from "@shared/cursor-track";
 import {
   buildCameraBuild,
@@ -6,6 +6,7 @@ import {
   type CameraPath,
   rebuildCameraPath,
 } from "./camera-path";
+import { smoothCursorTrack } from "../cursor/smooth-cursor-track";
 import type { ZoomSegment } from "./zoom-model";
 
 interface Inputs {
@@ -31,9 +32,14 @@ interface Inputs {
  */
 export function useCameraPath(
   segments: ZoomSegment[],
-  track: CursorTrack | null,
+  recordedTrack: CursorTrack | null,
   sourceDurationSeconds: number,
+  smoothing: number,
 ): CameraPath {
+  const track = useMemo(
+    () => (recordedTrack ? smoothCursorTrack(recordedTrack, smoothing) : null),
+    [recordedTrack, smoothing],
+  );
   const latest = useRef<Inputs>({ segments, track, sourceDurationSeconds });
   latest.current = { segments, track, sourceDurationSeconds };
   // Synchronous first build: the very first painted frame is already zoomed correctly.
