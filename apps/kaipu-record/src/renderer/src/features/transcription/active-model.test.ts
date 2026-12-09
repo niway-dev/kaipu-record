@@ -80,11 +80,11 @@ describe("resolveActiveModel", () => {
     expect(resolveActiveModel(statusOf(FAILED, FAILED), null)?.id).toBe(V3);
   });
 
-  it("5. offers the default model when nothing is installed or downloading", () => {
+  it("6. offers the default model when nothing is installed or downloading", () => {
     expect(resolveActiveModel(statusOf(MISSING, MISSING), V2)?.id).toBe(V3);
   });
 
-  it("5. offers the first model when the default id is not in the catalog", () => {
+  it("6. offers the first model when the default id is not in the catalog", () => {
     const status = { ...statusOf(MISSING, MISSING), defaultModelId: "unknown" };
     expect(resolveActiveModel(status, null)?.id).toBe(V3);
   });
