@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import type { TranscriptionStatus } from "@shared/types/transcription";
 
 const realElectronApi = window.electronAPI;
 
@@ -6,9 +7,12 @@ const realElectronApi = window.electronAPI;
  * Stubs `window.electronAPI.getTranscriptionStatus` with one default model in the given state,
  * for the Library card and row tests. Returns the spy; the caller restores `window.electronAPI`.
  */
-export function stubTranscriptionStatus(modelState: "ready" | "missing"): ReturnType<typeof vi.fn> {
+export function stubTranscriptionStatus(
+  modelState: "ready" | "missing",
+  availability: TranscriptionStatus["availability"] = { status: "available" },
+): ReturnType<typeof vi.fn> {
   const getTranscriptionStatus = vi.fn(async () => ({
-    availability: { status: "available" as const },
+    availability,
     defaultModelId: "m",
     models: [
       {
