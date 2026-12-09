@@ -3,12 +3,9 @@ title: Local transcription with Parakeet — transcript panel and subtitle expor
 description: Kaipu transcribes a recording on the user's machine with NVIDIA Parakeet through sherpa-onnx, stores the words once per recording in source time, shows them in an editor side panel that follows the edit, and exports SRT, VTT and TXT.
 ---
 
-> 🟡 In progress: [NIW2-818](https://linear.app/niway/issue/NIW2-818/local-transcription-with-parakeet-transcript-panel-and-subtitle-export).
-> Design agreed with the owner in chat on 2026-11-15. This page is the build's source; the
-> phases below replace sub-issues (the Linear workspace hit its free issue limit).
+> 🟢 Ready to validate (prod review pending): [NIW2-818](https://linear.app/niway/issue/NIW2-818/local-transcription-with-parakeet-transcript-panel-and-subtitle-export).
+> **Living reference:** [Local transcription](/desktop/local-transcription/) reflects the current shipped implementation on `main` (including removal of the `transcription` flag, digital-silence short-circuit, third-party notices on engine install, workspace-scoped jobs, active model selection, and automatic post-recording transcription). This page stays as the historical design spec (schema v1 and build phases).
 > Research, kept verbatim: [backlog/local-transcription](/backlog/local-transcription/).
-> Amended the same day with the owner's two additions (an onboarding offer and Transcribe
-> buttons on videos) and the M0 outcomes; the build is a stack of five PRs: M0, M1, M1b, M2, M3.
 
 ## Summary (one minute)
 
