@@ -71,8 +71,6 @@ export const BACKGROUND_COMPOSE_REVISION = "bg1";
 /**
  * The camera that draws zooms; bump it when a zoom's rendered pixels change. Tagged only
  * when the scene has zooms, so a plain scene's old exports stay reusable.
- * zoom3: coupled log-scale camera with timeline-honest ramps (the camera was three
- * independent springs), so an export made before it shows other frames during every zoom.
  */
 export const ZOOM_COMPOSE_REVISION = "zoom3";
 

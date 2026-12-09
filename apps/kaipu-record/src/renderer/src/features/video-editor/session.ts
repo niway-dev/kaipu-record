@@ -526,8 +526,6 @@ function validateZoomSegment(raw: unknown): ZoomSegment | null {
     mode: z["mode"],
     anchor,
     smoothing: Math.min(100, Math.max(0, z["smoothing"] as number)),
-    // Absent (every session saved before presets) stays absent: `smoothing` then picks
-    // the preset at simulation time. An unknown value is ignored, not fatal.
     ...(isMotionPreset(z["preset"]) ? { preset: z["preset"] } : {}),
     origin: z["origin"],
     trigger,
