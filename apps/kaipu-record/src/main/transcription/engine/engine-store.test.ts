@@ -133,7 +133,7 @@ describe("EngineStore", () => {
       "Version 2.0",
       "END OF TERMS AND CONDITIONS",
       "MIT License",
-      "Copyright (c) Microsoft Corporation.",
+      "Copyright (c) Microsoft Corporation",
       "CC-BY-4.0",
       "https://creativecommons.org/licenses/by/4.0/",
     ]) {
