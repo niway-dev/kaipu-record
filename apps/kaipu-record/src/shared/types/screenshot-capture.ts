@@ -270,11 +270,9 @@ export interface OverlayState {
    */
   intent?: CaptureIntent;
   /**
-   * This overlay's display bounds and work area in global DIP as of this pick. They override
-   * the `&bounds=` / `&work=` of the URL a spare was loaded with, which can predate a Space
-   * change. Absent from older senders.
+   * This overlay's work area in global DIP as of this pick. It overrides the URL's `&work=`,
+   * which a spare loaded on another Space has stale. Absent from older senders.
    */
-  bounds?: CaptureRect;
   work?: CaptureRect;
   hoverDisplayId: number | null;
   frameDisplayId: number | null;

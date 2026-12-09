@@ -191,7 +191,7 @@ type OverlayEntry = {
   displayId: number;
   /** The display's bounds: the window's measured origin is taken relative to them. */
   displayBounds: Rectangle;
-  /** The display's work area as of the pick the window serves; sent as state, never frozen in its URL. */
+  /** The work area as of this pick; it changes with the Space, so it is sent as state. */
   workArea: Rectangle;
   /** Its renderer painted (`ready-to-show`): a spare that did is shown at once by its pick. */
   ready: boolean;
@@ -478,7 +478,6 @@ export class CaptureOverlayWindows implements OverlayPort {
       if (spares && spares.key === this.spareKey(displays)) {
         markRecordTiming("overlay spares reused");
         spares.entries.forEach((entry, index) => {
-          entry.displayBounds = displays[index]!.bounds;
           entry.workArea = displays[index]!.workArea;
         });
         this.entries.push(...spares.entries);
@@ -549,10 +548,7 @@ export class CaptureOverlayWindows implements OverlayPort {
     return { frameDisplayId: frame!.id, underCursor };
   }
 
-  /**
-   * What decides whether spares fit `displays`: their queries without the work area, which
-   * changes with the Space (menu bar, full screen) and reaches a window as state.
-   */
+  /** Spares fit when their queries match, work area aside: it changes with the Space. */
   private spareKey(displays: Display[]): string {
     return this.spareQueries(displays)
       .map((query) => query.replace(/&work=[^&]*/, ""))
@@ -823,7 +819,6 @@ export class CaptureOverlayWindows implements OverlayPort {
       ready: false,
       protected: protect,
     };
-    // The panel was made at the floating level, below the menu bar, where the OS can clamp its frame.
     this.syncBounds(entry);
     window.once("ready-to-show", () => {
       entry.ready = true;
@@ -902,16 +897,12 @@ export class CaptureOverlayWindows implements OverlayPort {
     }
   }
 
-  /** Ask the OS for the display's exact bounds, which a clamped or Space-moved window may have lost. */
+  /** A macOS panel can be clamped below the menu bar or moved by a Space change: ask again. */
   private syncBounds({ window, displayBounds }: OverlayEntry): void {
-    if (window.isDestroyed()) return;
-    if (this.deps.platform === "darwin" && window.setResizable) {
-      window.setResizable(true);
-      window.setBounds(displayBounds);
-      window.setResizable(false);
-    } else {
-      window.setBounds(displayBounds);
-    }
+    if (this.deps.platform !== "darwin" || window.isDestroyed()) return;
+    window.setResizable?.(true);
+    window.setBounds(displayBounds);
+    window.setResizable?.(false);
   }
 
   /** Join every Space, full-screen ones included, while shown; leave them when hidden. */
@@ -943,7 +934,6 @@ export class CaptureOverlayWindows implements OverlayPort {
       session: this.session?.id ?? 0,
       mode: this.mode,
       intent: this.intent,
-      bounds: entry.displayBounds,
       work: entry.workArea,
       hoverDisplayId: this.hoverDisplayId,
       frameDisplayId: this.frameDisplayId,

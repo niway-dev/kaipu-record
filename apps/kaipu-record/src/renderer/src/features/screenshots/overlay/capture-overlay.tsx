@@ -494,10 +494,12 @@ export function CaptureOverlay({
     controlTap,
   ]);
 
-  // A spare's URL holds the geometry of the Space it was loaded on; the state is this pick's.
+  // A spare's URL holds the work area of the Space it was loaded on; the state is this pick's.
+  // Keyed on the numbers, so a state broadcast that changed nothing keeps the same query.
+  const { x, y, width, height } = state.work ?? query.work;
   const effectiveQuery = useMemo<OverlayQuery>(
-    () => ({ ...query, bounds: state.bounds ?? query.bounds, work: state.work ?? query.work }),
-    [query, state.bounds, state.work],
+    () => ({ ...query, work: { x, y, width, height } }),
+    [query, x, y, width, height],
   );
 
   if (!received) return null;

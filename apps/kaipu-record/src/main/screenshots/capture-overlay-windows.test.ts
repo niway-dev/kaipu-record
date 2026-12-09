@@ -571,7 +571,6 @@ describe("CaptureOverlayWindows: answers", () => {
     for (const window of [first, second]) {
       expect(window.webContents.send).toHaveBeenCalledWith(IPC_CHANNELS.screenshotOverlayState, {
         session: expect.any(Number),
-        bounds: expect.any(Object),
         work: expect.any(Object),
         mode: "screen",
         intent: "capture",
@@ -593,7 +592,7 @@ describe("CaptureOverlayWindows: answers", () => {
 
     const states = second.webContents.send.mock.calls
       .filter(([channel]) => channel === IPC_CHANNELS.screenshotOverlayState)
-      .map(([, { session: _session, bounds: _bounds, work: _work, ...state }]) => state);
+      .map(([, { session: _session, work: _work, ...state }]) => state);
     expect(states).toEqual([
       { mode: "screen", intent: "capture", hoverDisplayId: 1, frameDisplayId: null, windows: null },
       { mode: "screen", intent: "capture", hoverDisplayId: 2, frameDisplayId: null, windows: null },
@@ -603,7 +602,6 @@ describe("CaptureOverlayWindows: answers", () => {
     second.send(IPC_CHANNELS.screenshotOverlayHover, { displayId: null });
     expect(second.webContents.send).toHaveBeenLastCalledWith(IPC_CHANNELS.screenshotOverlayState, {
       session: expect.any(Number),
-      bounds: expect.any(Object),
       work: expect.any(Object),
       mode: "screen",
       intent: "capture",
@@ -617,7 +615,7 @@ describe("CaptureOverlayWindows: answers", () => {
     const states = (window: FakeWindow) =>
       window.webContents.send.mock.calls
         .filter(([channel]) => channel === IPC_CHANNELS.screenshotOverlayState)
-        .map(([, { session: _session, bounds: _bounds, work: _work, ...state }]) => state);
+        .map(([, { session: _session, work: _work, ...state }]) => state);
     const pickFrame = (cursor: { x: number; y: number }, primaryDisplayId: number | null = 1) => {
       const port = new CaptureOverlayWindows({
         enabledModes: CAPTURE_MODES,
@@ -714,7 +712,6 @@ describe("CaptureOverlayWindows: answers", () => {
           IPC_CHANNELS.screenshotOverlayState,
           {
             session: expect.any(Number),
-            bounds: expect.any(Object),
             work: expect.any(Object),
             mode: "frame",
             intent: "capture",
@@ -820,10 +817,7 @@ describe("CaptureOverlayWindows: switching mode inside the overlay", () => {
   const states = (window: FakeWindow) =>
     window.webContents.send.mock.calls
       .filter(([channel]) => channel === IPC_CHANNELS.screenshotOverlayState)
-      .map(
-        ([, { session: _session, bounds: _bounds, work: _work, ...state }]) =>
-          state as Record<string, unknown>,
-      );
+      .map(([, { session: _session, work: _work, ...state }]) => state as Record<string, unknown>);
 
   function pickWith(
     ui: "frame" | "window" | "screen",
@@ -2557,24 +2551,22 @@ describe("CaptureOverlayWindows: re-asserting each window's bounds", () => {
     );
   });
 
-  it("does not touch resizability off macOS", () => {
+  it("leaves the bounds alone off macOS", () => {
     void overlays("win32").pick("screen", [left]);
     const [first] = created.map(({ window }) => window);
+    first.paint();
 
-    expect(first.setBounds).toHaveBeenCalledWith(left.bounds);
+    expect(first.setBounds).not.toHaveBeenCalled();
     expect(first.setResizable).not.toHaveBeenCalled();
   });
 
-  it("sends the live bounds and work area with every state", () => {
+  it("sends the live work area with every state", () => {
     void overlays().pick("screen", [left]);
     const [first] = created.map(({ window }) => window);
 
     first.paint();
 
-    expect(states(first).at(-1)).toMatchObject({
-      bounds: left.bounds,
-      work: left.workArea,
-    });
+    expect(states(first).at(-1)).toMatchObject({ work: left.workArea });
   });
 
   it("tells a reused spare the work area of this pick, not the one it was loaded with", () => {

@@ -849,8 +849,7 @@ describe("FrameBox (chrome and keys)", () => {
   });
 
   it("sizes the box to the live work area main sends, not the one in the loaded query", async () => {
-    // A spare loaded on a Space with a menu bar, picked on a full-screen one without it.
-    const { api } = fakeApi({}, { ...FRAME_ON_42, session: 1, bounds: BOUNDS, work: BOUNDS });
+    const { api } = fakeApi({}, { ...FRAME_ON_42, session: 1, work: BOUNDS });
     render(
       <CaptureOverlay
         enabledModes={CAPTURE_MODES}
