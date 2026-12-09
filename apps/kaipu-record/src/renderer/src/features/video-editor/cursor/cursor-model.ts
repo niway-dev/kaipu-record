@@ -115,7 +115,6 @@ export interface CursorFrame {
   tilt: number;
   click: null | { x: number; y: number; progress: number; effect: "circle" | "ripple" };
 }
-/** Sampling never depends on playback history, seek direction, frame rate or cut order. */
 export function prepareCursor(track: CursorTrack, settings: CursorSettings) {
   const moved = track.t.slice();
   const n = track.t.length;
