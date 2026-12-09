@@ -192,7 +192,7 @@ export class FakeMacOSPanel {
   }
 
   private emit(event: string): void {
-    for (const listener of [...(this.listeners.get(event) ?? [])]) listener();
+    for (const listener of this.listeners.get(event) ?? []) listener();
   }
 }
 
