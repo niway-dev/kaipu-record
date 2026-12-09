@@ -341,6 +341,27 @@ describe("editable cursor", () => {
       expect(isCursorAnimatingAt(prepared, 1.3)).toBe(false);
     });
 
+    describe("while the arrow tilts", () => {
+      const t = [0, 1000, 1020, 1040, 1060, 1080, 3000];
+      const x = [0.5, 0.5, 0.55, 0.6, 0.65, 0.7, 0.7];
+      const sweep: CursorTrack = { ...track, t, x, y: t.map(() => 0.5), clicks: [] };
+
+      it("is true just before the pointer starts and just after it stops", () => {
+        const prepared = prepareCursor(sweep, settings);
+        expect(isCursorAnimatingAt(prepared, 1.0)).toBe(true);
+        expect(isCursorAnimatingAt(prepared, 1.1)).toBe(true);
+        expect(isCursorAnimatingAt(prepared, 1.5)).toBe(false);
+      });
+
+      it("ignores the tilt of a dot or a spotlight", () => {
+        for (const style of ["dot", "spotlight"] as const) {
+          const prepared = prepareCursor(sweep, { ...settings, style });
+          expect(isCursorAnimatingAt(prepared, 1.0)).toBe(false);
+          expect(isCursorAnimatingAt(prepared, 1.1)).toBe(false);
+        }
+      });
+    });
+
     it("is false when the cursor layer is hidden", () => {
       const prepared = prepareCursor(still, { ...settings, visible: false });
       expect(isCursorAnimatingAt(prepared, 1.1)).toBe(false);
