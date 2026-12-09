@@ -49,6 +49,7 @@ The `transcription` release flag has been retired; transcription is enabled by d
 
 ## Gotchas
 
-- **Existing engine installs without notices file:** `ENGINE_FILES` deliberately excludes `THIRD_PARTY_NOTICES.txt` (`engine-store.ts`) so installs created before PR #752 remain valid without forcing a re-download; new installs write the file atomically.
+- **Packaged-build Gatekeeper check still open (prod validation pending):** The downloaded `sherpa-onnx-offline` binary and its dylibs run from `<userData>` outside the signed app bundle; confirming that macOS Gatekeeper and the hardened runtime accept them on a packaged build (`bun run build:mac`) remains open in [ADR 0062](/architecture/decisions/0062-speech-recognition-runs-in-a-bundled-sherpa-onnx-cli-with-a-downloaded-pinned-model/).
+- **Existing engine installs without notices file:** `ENGINE_FILES` deliberately excludes `THIRD_PARTY_NOTICES.txt` (`engine-store.ts`) so older engine installs remain valid without forcing a re-download; new installs write the file atomically.
 - **Settings and UI map parity:** Adding or changing transcription UI states requires updating `apps/kaipu-record/src/shared/ui-map.ts` and `apps/kaipu-record/ui-catalog/` (`ui-catalog/coverage.test.ts` enforces parity).
-- **Audio-input latch during countdown/pause:** `recorder-engine.ts` latches `hadAudioInput` only while actively recording (start, unmute toggle, resume) — not on mic connect during countdown or pause — so muted takes do not trigger wasted automatic jobs (PR #766).
+- **Audio-input latch during countdown/pause:** `recorder-engine.ts` latches `hadAudioInput` only while actively recording (start, unmute toggle, resume) — not on mic connect during countdown or pause — so muted takes do not trigger wasted automatic jobs.
