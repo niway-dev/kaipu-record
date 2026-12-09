@@ -76,9 +76,11 @@ export interface Profile {
 
 export const PROFILES = {
   onboarding: {
-    description: "First launch: the onboarding takeover is left up.",
+    description:
+      "First launch: the onboarding takeover is left up, with the speech model pinned as installed (KAIPU_TRANSCRIPTION=ready) so the flow has no Transcription step.",
     seed: "demo",
     onboarding: "keep",
+    env: { KAIPU_TRANSCRIPTION: "ready" },
   },
   "privacy-notice": {
     description: "The takeover closed before its Privacy step: the one-time notice is left up.",
@@ -177,51 +179,43 @@ export const PROFILES = {
     cameraRecordings: true,
   },
   transcription: {
-    description:
-      "Flag transcription forced on: the Transcription page in Settings and its speech model offer.",
+    description: "The Transcription page in Settings and its speech model offer.",
     seed: "demo",
-    flags: { transcription: true },
   },
   "transcription-missing": {
     description:
       "Like transcription, with the speech model offer pinned (KAIPU_TRANSCRIPTION=missing, unpackaged builds only): a Mac the engine runs on with no model installed. The offer cannot download or remove anything while it is pinned.",
     seed: "demo",
-    flags: { transcription: true },
     env: { KAIPU_TRANSCRIPTION: "missing" },
   },
   "transcription-downloading": {
     description:
       "Like transcription, with the speech model offer pinned (KAIPU_TRANSCRIPTION=downloading, unpackaged builds only): the download held at 42%. The offer cannot download or remove anything while it is pinned.",
     seed: "demo",
-    flags: { transcription: true },
     env: { KAIPU_TRANSCRIPTION: "downloading" },
   },
   "transcription-ready": {
     description:
       "Like transcription, with the speech model offer pinned (KAIPU_TRANSCRIPTION=ready, unpackaged builds only): the model installed. The offer cannot download or remove anything while it is pinned.",
     seed: "demo",
-    flags: { transcription: true },
     env: { KAIPU_TRANSCRIPTION: "ready" },
   },
   "transcription-failed": {
     description:
       "Like transcription, with the speech model offer pinned (KAIPU_TRANSCRIPTION=failed, unpackaged builds only): a download that failed. The offer cannot download or remove anything while it is pinned.",
     seed: "demo",
-    flags: { transcription: true },
     env: { KAIPU_TRANSCRIPTION: "failed" },
   },
   "transcription-unavailable": {
     description:
       "Like transcription, with the speech model offer pinned (KAIPU_TRANSCRIPTION=unavailable, unpackaged builds only): an engine that cannot run on this computer. The offer cannot download or remove anything while it is pinned.",
     seed: "demo",
-    flags: { transcription: true },
     env: { KAIPU_TRANSCRIPTION: "unavailable" },
   },
   "transcription-transcripts": {
     description:
       "Like transcription-ready (model installed, KAIPU_TRANSCRIPTION=ready), and the vault adds a transcript file beside four recordings: “Walkthrough 1” complete, “Release demo” with stretches that were not recognised, “Onboarding flow” out of date, “Team notes” unreadable.",
     seed: "demo",
-    flags: { transcription: true },
     env: { KAIPU_TRANSCRIPTION: "ready" },
     transcripts: true,
   },
@@ -229,14 +223,12 @@ export const PROFILES = {
     description:
       "Like transcription-ready, with a job pinned (KAIPU_TRANSCRIPTION=ready,job:running:3/12, unpackaged builds only): the next Transcribe click starts a job that stays at 3 of 12 until it is cancelled. No engine runs and no transcript is written.",
     seed: "demo",
-    flags: { transcription: true },
     env: { KAIPU_TRANSCRIPTION: "ready,job:running:3/12" },
   },
   "transcription-job-running-transcripts": {
     description:
       "Like transcription-transcripts (a transcript file beside four recordings, the model installed), with a job pinned (KAIPU_TRANSCRIPTION=ready,job:running:3/12, unpackaged builds only): Transcribe again on the out-of-date one starts a job that stays at 3 of 12 until it is cancelled. No engine runs and no transcript is written.",
     seed: "demo",
-    flags: { transcription: true },
     env: { KAIPU_TRANSCRIPTION: "ready,job:running:3/12" },
     transcripts: true,
   },
@@ -244,14 +236,12 @@ export const PROFILES = {
     description:
       "Like transcription-ready, with a job pinned to fail (KAIPU_TRANSCRIPTION=ready,job:failed:engine-failed, unpackaged builds only): the next Transcribe click ends with the engine stopping. No engine runs.",
     seed: "demo",
-    flags: { transcription: true },
     env: { KAIPU_TRANSCRIPTION: "ready,job:failed:engine-failed" },
   },
   "transcription-job-no-audio": {
     description:
       "Like transcription-ready, with a job pinned to end with the no-audio verdict (KAIPU_TRANSCRIPTION=ready,job:failed:no-audio, unpackaged builds only): the next Transcribe click ends as it does for a video whose audio the engine finds empty. No engine runs.",
     seed: "demo",
-    flags: { transcription: true },
     env: { KAIPU_TRANSCRIPTION: "ready,job:failed:no-audio" },
   },
   "image-inspect": {
@@ -278,10 +268,9 @@ export const PROFILES = {
   },
   "onboarding-transcription-missing": {
     description:
-      "Flag transcription forced on with the speech model reported missing (KAIPU_TRANSCRIPTION=missing, unpackaged builds only), onboarding left up: the Transcription step's offer.",
+      "The speech model reported missing (KAIPU_TRANSCRIPTION=missing, unpackaged builds only), onboarding left up: the Transcription step's offer.",
     seed: "demo",
     onboarding: "keep",
-    flags: { transcription: true },
     env: { KAIPU_TRANSCRIPTION: "missing" },
   },
   "image-text-slow": {

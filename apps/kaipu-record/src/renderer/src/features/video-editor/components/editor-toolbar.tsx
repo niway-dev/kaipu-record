@@ -339,7 +339,7 @@ export interface EditorToolRailProps {
   /** The Captures panel is open; the Select tool then shows as not active. */
   capturesOpen?: boolean;
   /** Open or close the Transcript panel (NIW2-818), which takes the right column like the
-   *  Captures panel. Absent with the `transcription` flag off: no button. */
+   *  Captures panel. Absent when there is nothing to show (no engine, no transcript): no button. */
   onToggleTranscript?(): void;
   /** The Transcript panel is open; the Select tool then shows as not active. */
   transcriptOpen?: boolean;

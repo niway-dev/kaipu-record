@@ -12,7 +12,6 @@ const moreActions: Step = {
   click: { area: "libraryDetail.actions", part: { role: "button", name: "More actions" } },
 };
 
-const transcribeOn = { flag: "transcription", side: "on" } as const;
 /** The Transcribe action beside the header's other buttons, drawn once the model status is read. */
 const transcribePresent: Step = { waitFor: { area: "libraryDetail.transcribe" } };
 const transcribeClick: Step = {
@@ -48,23 +47,20 @@ export const libraryDetail = catalog(
         "libraryDetail.versions:withCopies",
       ],
       ready: { video: "paused-at-start" },
-      gates: [{ flag: "transcription", side: "off" }],
     },
     "transcribe-needs-model": {
       profile: "transcription-missing",
-      how: "With the flag forced on and the speech model pinned as not installed, open “Walkthrough 1”: Transcribe sits in the header, and a click opens the download offer.",
+      how: "With the speech model pinned as not installed, open “Walkthrough 1”: Transcribe sits in the header, and a click opens the download offer.",
       steps: [detail(ASSETS.walkthrough), transcribePresent],
       demonstrates: ["libraryDetail.transcribe:needsModel"],
       ready: { video: "paused-at-start" },
-      gates: [transcribeOn],
     },
     "transcribe-ready": {
       profile: "transcription-ready",
-      how: "With the flag forced on and the speech model pinned as installed, open “Walkthrough 1”: Transcribe sits in the header.",
+      how: "With the speech model pinned as installed, open “Walkthrough 1”: Transcribe sits in the header.",
       steps: [detail(ASSETS.walkthrough), transcribePresent],
       demonstrates: ["libraryDetail.transcribe:ready"],
       ready: { video: "paused-at-start" },
-      gates: [transcribeOn],
     },
     "transcribe-running": {
       profile: "transcription-job-running",
@@ -77,7 +73,6 @@ export const libraryDetail = catalog(
       ],
       demonstrates: ["libraryDetail.transcribe:running"],
       ready: { video: "paused-at-start" },
-      gates: [transcribeOn],
       after: [
         {
           click: {
@@ -103,11 +98,10 @@ export const libraryDetail = catalog(
       ],
       demonstrates: ["libraryDetail.transcribe:done"],
       ready: { video: "paused-at-start" },
-      gates: [transcribeOn],
     },
     "transcript-idle": {
       profile: "transcription-ready",
-      how: "With the flag forced on and the speech model pinned as installed, open “Walkthrough 1”, which has no transcript, and click the Transcript tab: the panel offers Transcribe now.",
+      how: "With the speech model pinned as installed, open “Walkthrough 1”, which has no transcript, and click the Transcript tab: the panel offers Transcribe now.",
       steps: [
         detail(ASSETS.walkthrough),
         transcribePresent,
@@ -116,7 +110,6 @@ export const libraryDetail = catalog(
       ],
       demonstrates: ["libraryDetail.transcriptPanel:idle"],
       ready: { video: "paused-at-start" },
-      gates: [transcribeOn],
     },
     "transcript-needs-model": {
       profile: "transcription-missing",
@@ -129,7 +122,6 @@ export const libraryDetail = catalog(
       ],
       demonstrates: ["libraryDetail.transcriptPanel:needsModel"],
       ready: { video: "paused-at-start" },
-      gates: [transcribeOn],
     },
     "transcript-running": {
       profile: "transcription-job-running",
@@ -152,7 +144,6 @@ export const libraryDetail = catalog(
       ],
       demonstrates: ["libraryDetail.transcriptPanel:transcribing"],
       ready: { video: "paused-at-start" },
-      gates: [transcribeOn],
       after: [
         { click: { area: "libraryDetail.transcriptPanel", part: transcriptButton("Cancel") } },
         inTranscript(transcriptButton("Transcribe now")),
@@ -164,7 +155,6 @@ export const libraryDetail = catalog(
       steps: [detail(ASSETS.walkthrough), transcriptTab, inTranscript({ css: "[data-w]" })],
       demonstrates: ["libraryDetail.transcriptPanel:done", "libraryDetail.tabs:transcript"],
       ready: { video: "paused-at-start" },
-      gates: [transcribeOn],
     },
     "transcript-stale": {
       profile: "transcription-transcripts",
@@ -177,7 +167,6 @@ export const libraryDetail = catalog(
       ],
       demonstrates: ["libraryDetail.transcriptPanel:stale"],
       ready: { video: "paused-at-start" },
-      gates: [transcribeOn],
     },
     "transcript-stale-rerunning": {
       profile: "transcription-job-running-transcripts",
@@ -199,7 +188,6 @@ export const libraryDetail = catalog(
       ],
       demonstrates: ["libraryDetail.transcriptPanel:staleRerunning"],
       ready: { video: "paused-at-start" },
-      gates: [transcribeOn],
       after: [
         { click: { area: "libraryDetail.transcriptPanel", part: transcriptButton("Cancel") } },
         inTranscript(transcriptButton("Transcribe again")),
@@ -211,7 +199,6 @@ export const libraryDetail = catalog(
       steps: [detail(ASSETS.walkthrough), transcribePresent, transcribeClick],
       demonstrates: ["libraryDetail.transcribeModelDialog:open"],
       ready: { area: dialog },
-      gates: [transcribeOn],
       after: [
         { click: { area: dialog, part: { role: "button", name: "Not now", exact: true } } },
         { waitFor: { area: dialog, state: "hidden" } },
