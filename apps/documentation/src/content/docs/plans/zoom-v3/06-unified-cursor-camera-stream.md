@@ -94,6 +94,7 @@ Extract cursor path smoothing out of `prepareCursor` into a pure shared helper
 - Arrow velocity tilt, clamped to `12°`; not applied to `dot` or `spotlight`.
 - A click inside a redaction no longer draws its ripple after the redaction ends.
 - `tau = smoothing * 2 ms` (kept); the spec's `1.6` contradicted its own text.
+- A tilt below `0.1°` is not visible, so it does not count as motion when the export picks its fill rate.
 
 ## Files to Change
 
@@ -101,7 +102,8 @@ Extract cursor path smoothing out of `prepareCursor` into a pure shared helper
 | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/kaipu-record/src/renderer/src/features/video-editor/cursor/smooth-cursor-track.ts` | New pure module: zero-phase filter + Gaussian click-pinning                                                                         |
 | `apps/kaipu-record/src/renderer/src/features/video-editor/cursor/cursor-model.ts`        | Use `smoothCursorTrack`, refine default size (`38`), tactile press curve, subtle velocity tilt                                      |
-| `apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.ts`           | Consume smoothed cursor samples in `follow` mode                                                                                    |
+| `apps/kaipu-record/src/renderer/src/features/video-editor/zoom/use-camera-path.ts`       | Smooth the recorded track before `buildCameraBuild`, so `follow` mode pans on the smoothed samples                                  |
+| `apps/kaipu-record/src/renderer/src/pages/video-editor/video-editor-page.tsx`            | Pass `cameraSmoothing(cursorData)` to `useCameraPath`                                                                               |
 | `apps/kaipu-record/src/renderer/src/features/video-editor/export/export-reuse.ts`        | Bump `CURSOR_COMPOSE_REVISION` to `"cursor5"`                                                                                       |
 | `apps/kaipu-record/src/renderer/src/features/video-editor/cursor/cursor-model.test.ts`   | Verify click-pinning (`0 px` delta between arrow tip and click ripple at `t = click.t`), privacy redaction suppression, tilt bounds |
 
