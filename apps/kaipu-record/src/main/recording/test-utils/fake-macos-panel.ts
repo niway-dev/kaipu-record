@@ -50,7 +50,6 @@ export class FakeMacOSPanel {
   resizable: boolean;
   visible = false;
   emitOnSetBounds = false;
-  /** AppKit applies the constraint on a following tick: it lands at `settle()`. */
   deferClamp = false;
 
   private bounds: PanelRect;
@@ -142,7 +141,6 @@ export class FakeMacOSPanel {
     this.emitGeometry();
   }
 
-  /** A full-screen Space hides the menu bar: a visible panel's frame is re-evaluated. */
   simulateSpaceSwitch(workArea: PanelRect): void {
     const display = FakeMacOSPanel.desktop.find((candidate) =>
       contains(candidate.bounds, this.bounds.x, this.bounds.y),
