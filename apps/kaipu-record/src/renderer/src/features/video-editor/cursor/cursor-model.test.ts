@@ -170,6 +170,18 @@ describe("editable cursor", () => {
       expect(isCursorAnimatingAt(prepared, 1.5)).toBe(false);
     });
 
+    it("stays true while the pointer creeps slower than a quarter pixel per refresh", () => {
+      const creep: CursorTrack = {
+        ...track,
+        t: [0, 3000],
+        x: [0.5, 0.5 + 30 / 2560],
+        y: [0.5, 0.5],
+        clicks: [],
+      };
+      const prepared = prepareCursor(creep, settings);
+      expect(isCursorAnimatingAt(prepared, 1.5)).toBe(true);
+    });
+
     it("is true while a click ripple is visible, false before and after it", () => {
       const prepared = prepareCursor(still, { ...settings, clickEffect: "ripple" });
       expect(isCursorAnimatingAt(prepared, 0.5)).toBe(false);

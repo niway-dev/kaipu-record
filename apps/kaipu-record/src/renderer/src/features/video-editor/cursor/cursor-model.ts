@@ -83,7 +83,7 @@ export function overlayLayerData(
 const CLICK_EFFECT_MS = 500;
 const CLICK_BOUNCE_MS = 240;
 const POINTER_STEP_MS = 1000 / 60;
-const POINTER_MOVE_EPSILON = 0.25 / 2560;
+const POINTER_MOVE_EPSILON = 0.01 / 2560;
 
 export interface CursorFrame {
   x: number;
