@@ -16,7 +16,9 @@ import { ZOOM_DEFAULTS, ZOOM_LIMITS, type ZoomSegment } from "./zoom-model";
  * neighbours, the source bounds and `ZOOM_LIMITS.minSeconds`, which only
  * `dragZoomEdge` knows how to enforce.
  */
-export type ZoomPatch = Partial<Pick<ZoomSegment, "scale" | "mode" | "anchor" | "smoothing">>;
+export type ZoomPatch = Partial<
+  Pick<ZoomSegment, "scale" | "mode" | "anchor" | "smoothing" | "preset">
+>;
 
 export function updateZoom(scene: VideoScene, id: string, patch: ZoomPatch): VideoScene {
   return {
@@ -77,6 +79,10 @@ export function lockZoomAt(
 
 export function removeZoom(scene: VideoScene, id: string): VideoScene {
   return { ...scene, zoomSegments: scene.zoomSegments.filter((s) => s.id !== id) };
+}
+
+export function clearAllZooms(scene: VideoScene): VideoScene {
+  return scene.zoomSegments.length === 0 ? scene : { ...scene, zoomSegments: [] };
 }
 
 export function addManualZoom(

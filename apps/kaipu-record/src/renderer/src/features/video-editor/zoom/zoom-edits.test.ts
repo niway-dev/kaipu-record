@@ -5,6 +5,7 @@ import {
   addManualZoom,
   applySensitivity,
   applySensitivityToRecordings,
+  clearAllZooms,
   dragZoomEdge,
   lockZoomAt,
   removeZoom,
@@ -39,6 +40,19 @@ const TRACK: CursorTrack = {
 };
 
 describe("zoom edits", () => {
+  it("a preset patch sets the segment preset and flips it to manual", () => {
+    const [s] = updateZoom(withZoom, AUTO.id, { preset: "cinematic" }).zoomSegments;
+    expect(s).toMatchObject({ preset: "cinematic", origin: "manual" });
+  });
+  it("clearAllZooms removes every segment, auto and manual, and keeps the rest of the scene", () => {
+    const manual = { ...AUTO, id: "m1", start: 5, end: 7, origin: "manual" as const };
+    const scene = { ...withZoom, zoomSegments: [AUTO, manual], zoomSensitivity: 33 };
+    expect(clearAllZooms(scene)).toEqual({ ...scene, zoomSegments: [] });
+  });
+  it("clearAllZooms on a scene without zooms returns the same scene", () => {
+    const scene = initialScene(20);
+    expect(clearAllZooms(scene)).toBe(scene);
+  });
   it("any user edit flips an auto segment to manual and keeps its trigger", () => {
     const [s] = updateZoom(withZoom, AUTO.id, { scale: 3 }).zoomSegments;
     expect(s).toMatchObject({ scale: 3, origin: "manual", trigger: "click" });

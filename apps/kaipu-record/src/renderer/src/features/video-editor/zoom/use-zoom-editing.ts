@@ -24,6 +24,7 @@ import type { VideoSceneController } from "../use-video-scene";
 import {
   addManualZoom,
   applySensitivityToRecordings,
+  clearAllZooms,
   dragZoomEdge,
   lockZoomAt,
   removeZoom,
@@ -43,6 +44,8 @@ export interface ZoomEditing {
   coverage: number;
   addAtPlayhead(timelineTime: number): AddZoomResult;
   remove(id: string): void;
+  /** Removes every zoom, auto and manual, as one undo step. */
+  clearAll(): void;
   commitPatch(id: string, patch: ZoomPatch): void;
   begin(): void;
   livePatch(id: string, patch: ZoomPatch): void;
@@ -146,6 +149,11 @@ export function useZoomEditing({
     },
     [controller],
   );
+
+  const clearAll = useCallback(() => {
+    if (controller.interacting) return;
+    controller.commit(clearAllZooms(controller.scene));
+  }, [controller]);
 
   const commitPatch = useCallback(
     (id: string, patch: ZoomPatch) => {
@@ -267,6 +275,7 @@ export function useZoomEditing({
     coverage,
     addAtPlayhead,
     remove,
+    clearAll,
     commitPatch,
     begin: controller.beginInteract,
     livePatch,

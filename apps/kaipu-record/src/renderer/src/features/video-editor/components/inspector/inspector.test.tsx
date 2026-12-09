@@ -27,6 +27,7 @@ function zooms(partial: Partial<ZoomEditing> = {}): ZoomEditing {
     coverage: 0.59,
     addAtPlayhead: vi.fn(),
     remove: vi.fn(),
+    clearAll: vi.fn(),
     commitPatch: vi.fn(),
     begin: vi.fn(),
     livePatch: vi.fn(),
