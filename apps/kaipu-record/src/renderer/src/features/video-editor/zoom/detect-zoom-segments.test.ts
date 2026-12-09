@@ -418,6 +418,27 @@ describe("passive pointer pauses", () => {
   });
 });
 
+describe("click intent over passive pauses", () => {
+  const parked = track({
+    ...concat(
+      idle(0, 5000, 0.1, 0.1),
+      idle(5400, 6700, 0.9, 0.9),
+      idle(7000, 7000, 0.1, 0.1),
+      idle(7400, 8700, 0.9, 0.9),
+      idle(9000, 9000, 0.1, 0.1),
+    ),
+    clicks: [click(5000, 0.1, 0.1), click(7000, 0.1, 0.1), click(9000, 0.1, 0.1)],
+  });
+
+  it("keeps a click cluster whose clicks are interleaved with distant pointer pauses", () => {
+    const segs = detectZoomSegments(parked, 30, 100);
+    const clickSeg = segs.find((s) => s.trigger === "click");
+    expect(clickSeg?.anchor).toEqual({ x: 0.1, y: 0.1 });
+    expect(clickSeg!.start).toBeLessThanOrEqual(5 - DETECTION.clickLeadMs / 1000);
+    expect(clickSeg!.end).toBeGreaterThanOrEqual(9 + DETECTION.clickHoldMs / 1000);
+  });
+});
+
 describe("replaceAutoSegments", () => {
   it("drops old autos, keeps manuals, and drops new autos overlapping a manual", () => {
     const current = [
