@@ -250,7 +250,6 @@ describe("TranscribeButton", () => {
   describe("with an active model other than the default", () => {
     const V2_ID = "parakeet-tdt-0.6b-v2-int8";
 
-    /** Default v3 is missing; the control resolved v2 (the one installed or downloading). */
     function setControlWithV2(
       state: TranscribeControlState,
       v2Status: TranscriptionModelInfo["status"],

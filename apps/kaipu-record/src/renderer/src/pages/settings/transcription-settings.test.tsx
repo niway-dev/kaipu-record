@@ -187,7 +187,6 @@ describe("Transcription settings page", () => {
 
       const offers = await screen.findAllByTestId("model-offer");
       expect(offers).toHaveLength(2);
-      // One installed model: no switcher at all.
       expect(screen.queryByText("Active")).toBeNull();
       expect(screen.queryByRole("button", { name: "Use this model" })).toBeNull();
     });

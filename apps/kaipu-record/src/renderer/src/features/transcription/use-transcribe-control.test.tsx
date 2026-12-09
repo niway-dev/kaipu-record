@@ -67,7 +67,6 @@ const run = vi.mocked(runTranscriptionJob);
 
 const V2_ID = "parakeet-tdt-0.6b-v2-int8";
 
-/** The default model (v3) and v2, each in the state given. */
 function twoModels(
   v3: TranscriptionModelInfo["status"],
   v2: TranscriptionModelInfo["status"],
