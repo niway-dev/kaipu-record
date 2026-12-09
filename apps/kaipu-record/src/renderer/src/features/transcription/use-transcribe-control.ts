@@ -11,6 +11,7 @@ import {
   subscribe,
   type StartOutcome,
 } from "./transcription-job-store";
+import { useOptionalWorkspaces } from "@renderer/features/workspaces/workspaces-context";
 import { useTranscriptionJob } from "./use-transcription-job";
 import { useTranscriptionStatus, type TranscriptionStatusApi } from "./use-transcription-status";
 
@@ -64,6 +65,7 @@ export function useTranscribeControl(item: TranscribeControlItem): TranscribeCon
   const offer = useTranscriptionStatus({ enabled: item.mediaUrl !== null });
   const { status } = offer;
   const { running, busyElsewhere, failure } = useTranscriptionJob(item.id);
+  const activeWorkspaceId = useOptionalWorkspaces()?.active?.id ?? null;
   const doneThisSession = useSyncExternalStore(
     subscribe,
     () => (getSnapshot().doneCounts[item.id] ?? 0) > 0,
@@ -98,12 +100,25 @@ export function useTranscribeControl(item: TranscribeControlItem): TranscribeCon
     canStartAutomatically,
     item,
     modelId: status?.defaultModelId ?? null,
+    workspaceId: activeWorkspaceId,
   });
-  latest.current = { state, canStartAutomatically, item, modelId: status?.defaultModelId ?? null };
+  latest.current = {
+    state,
+    canStartAutomatically,
+    item,
+    modelId: status?.defaultModelId ?? null,
+    workspaceId: activeWorkspaceId,
+  };
 
   const start = useCallback(
     async (options?: { automatic?: boolean }): Promise<StartOutcome | null> => {
-      const { state: current, canStartAutomatically: free, item: target, modelId } = latest.current;
+      const {
+        state: current,
+        canStartAutomatically: free,
+        item: target,
+        modelId,
+        workspaceId,
+      } = latest.current;
       // An automatic start may also follow a job that finished this session: the media can have
       // been replaced since, and main's own guard decides whether this content may run again.
       const startable = options?.automatic === true ? free : STARTABLE.has(current.kind);
@@ -114,6 +129,7 @@ export function useTranscribeControl(item: TranscribeControlItem): TranscribeCon
         modelId,
         mediaUrl: target.mediaUrl,
         durationMs: target.durationMs,
+        ...(workspaceId ? { workspaceId } : {}),
         ...(options?.automatic ? { automatic: true } : {}),
       });
     },

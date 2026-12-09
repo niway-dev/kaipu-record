@@ -310,6 +310,30 @@ describe("status", () => {
     await h.service.cancel(jobId);
     expect((await h.service.status()).job).toBeNull();
   });
+
+  it("tags the job's progress with the workspace its vault belongs to", async () => {
+    const h = makeHarness();
+    h.vault.workspaceId = "ws-a";
+    const jobId = await startJob(h);
+    expect((await h.service.status()).job).toEqual({
+      jobId,
+      id: "rec",
+      workspaceId: "ws-a",
+      phase: "receiving-audio",
+      segmentsDone: 0,
+      segmentsTotal: 0,
+    });
+    expect(h.events.length).toBeGreaterThan(0);
+    for (const event of h.events) expect(event.workspaceId).toBe("ws-a");
+    await h.service.cancel(jobId);
+  });
+
+  it("omits the workspace key when the vault has none", async () => {
+    const h = makeHarness();
+    await startJob(h);
+    expect(h.events.length).toBeGreaterThan(0);
+    for (const event of h.events) expect("workspaceId" in event).toBe(false);
+  });
 });
 
 describe("models", () => {

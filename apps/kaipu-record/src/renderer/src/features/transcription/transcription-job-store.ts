@@ -9,6 +9,7 @@ import { refreshTranscriptionStatus } from "./use-transcription-status";
 
 export interface RunningTranscription {
   itemId: string;
+  workspaceId?: string;
   /** `starting` covers the time before main reports its first progress. */
   phase: TranscriptionJobPhase | "starting";
   segmentsDone: number;
@@ -40,6 +41,8 @@ const EMPTY: TranscriptionJobStoreSnapshot = { running: null, failures: {}, done
 
 let snapshot = EMPTY;
 let controller: AbortController | null = null;
+let workspaceEpoch = 0;
+let activeWorkspaceId: string | null = null;
 const listeners = new Set<() => void>();
 
 function publish(next: TranscriptionJobStoreSnapshot): void {
@@ -64,6 +67,20 @@ export function resetTranscriptionJobStore(): void {
   controller = null;
   listeners.clear();
   snapshot = EMPTY;
+  workspaceEpoch = 0;
+  activeWorkspaceId = null;
+}
+
+/**
+ * The user switched workspace: failures and done counts are keyed by item id alone, and a stem
+ * like "Screen Recording 1" exists in more than one workspace, so what was recorded in the old one
+ * must not show on the new one. The running job stays: main finishes it against its own vault, and
+ * the controls show it as busy elsewhere.
+ */
+export function resetWorkspaceTranscriptionSession(nowActiveWorkspaceId: string | null): void {
+  workspaceEpoch += 1;
+  activeWorkspaceId = nowActiveWorkspaceId;
+  publish({ running: snapshot.running, failures: {}, doneCounts: {} });
 }
 
 /**
@@ -90,7 +107,9 @@ function withoutKey<T>(record: Readonly<Record<string, T>>, key: string): Record
  * recorded as the item's failure, so the click that was refused says why; its `unavailable` and
  * `model-missing` refusals mean the model status is stale, so they refresh it instead. An
  * automatic start that main refuses as `busy` (another window already took this content) records
- * nothing: nobody clicked, so there is nothing to explain.
+ * nothing, and neither does an automatic job that ends in `no-audio` (a silent recording is not
+ * an error to show): nobody clicked, so there is nothing to explain. A job that ends in a
+ * workspace other than the one it started in records nothing either.
  */
 export async function startTranscription(args: {
   itemId: string;
@@ -100,25 +119,35 @@ export async function startTranscription(args: {
   durationMs: number;
   /** Set when the app started this job on its own (the stale auto re-transcribe). */
   automatic?: boolean;
+  workspaceId?: string;
 }): Promise<StartOutcome> {
   if (snapshot.running) return { status: "refused", reason: "busy" };
 
-  const { itemId, assetId, modelId, mediaUrl, durationMs, automatic } = args;
+  const { itemId, assetId, modelId, mediaUrl, durationMs, automatic, workspaceId } = args;
+  const startedEpoch = workspaceEpoch;
   const own = new AbortController();
   controller = own;
   // Claimed before the first await, so two starts in the same tick cannot both pass the check.
   publish({
     ...snapshot,
     failures: withoutKey(snapshot.failures, itemId),
-    running: { itemId, phase: "starting", segmentsDone: 0, segmentsTotal: 0 },
+    running: {
+      itemId,
+      ...(workspaceId ? { workspaceId } : {}),
+      phase: "starting",
+      segmentsDone: 0,
+      segmentsTotal: 0,
+    },
   });
 
   const mirror = (progress: TranscriptionJobProgress): void => {
     if (controller !== own || !snapshot.running) return;
+    const ws = progress.workspaceId ?? snapshot.running.workspaceId;
     publish({
       ...snapshot,
       running: {
         itemId,
+        ...(ws ? { workspaceId: ws } : {}),
         phase: progress.phase,
         segmentsDone: progress.segmentsDone,
         segmentsTotal: progress.segmentsTotal,
@@ -155,18 +184,23 @@ export async function startTranscription(args: {
   }
   // One publish for the end of the job and its result, so a subscriber never sees the job gone
   // before the failure or the done count that explains it.
+  // Back in the job's own workspace after a round trip, its result is this workspace's again.
+  const jobWorkspaceId = getSnapshot().running?.workspaceId;
+  const here =
+    workspaceEpoch === startedEpoch || (!!jobWorkspaceId && jobWorkspaceId === activeWorkspaceId);
   publish({
     running: null,
     failures:
-      outcome.status === "failed"
+      here && outcome.status === "failed" && !(automatic && outcome.failure === "no-audio")
         ? { ...snapshot.failures, [itemId]: outcome.failure }
-        : outcome.status === "refused" &&
+        : here &&
+            outcome.status === "refused" &&
             REFUSAL_FAILURE[outcome.reason] !== undefined &&
             !(automatic && outcome.reason === "busy")
           ? { ...snapshot.failures, [itemId]: REFUSAL_FAILURE[outcome.reason]! }
           : snapshot.failures,
     doneCounts:
-      outcome.status === "done"
+      here && outcome.status === "done"
         ? { ...snapshot.doneCounts, [itemId]: (snapshot.doneCounts[itemId] ?? 0) + 1 }
         : snapshot.doneCounts,
   });

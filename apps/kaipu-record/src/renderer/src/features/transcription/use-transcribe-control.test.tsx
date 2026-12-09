@@ -6,9 +6,17 @@ import type {
   TranscriptionStatus,
 } from "@shared/types/transcription";
 import { runTranscriptionJob } from "./audio/run-transcription-job";
-import { resetTranscriptionJobStore, startTranscription } from "./transcription-job-store";
+import {
+  getSnapshot,
+  resetTranscriptionJobStore,
+  startTranscription,
+} from "./transcription-job-store";
 import { useTranscribeControl, type TranscribeControlItem } from "./use-transcribe-control";
 
+const provider = vi.hoisted(() => ({ activeId: null as string | null }));
+vi.mock("@renderer/features/workspaces/workspaces-context", () => ({
+  useOptionalWorkspaces: () => (provider.activeId ? { active: { id: provider.activeId } } : null),
+}));
 vi.mock("./audio/run-transcription-job", () => ({ runTranscriptionJob: vi.fn() }));
 
 const MODEL_ID = "parakeet-tdt-0.6b-v3-int8";
@@ -72,6 +80,7 @@ function controlledJob() {
 }
 
 beforeEach(() => {
+  provider.activeId = null;
   resetTranscriptionJobStore();
   run.mockReset();
 });
@@ -152,6 +161,21 @@ describe("useTranscribeControl", () => {
       await outcome;
     });
     expect(run.mock.calls[1]![0].automatic).toBe(true);
+  });
+
+  it("tags the job with the active workspace from the moment it starts", async () => {
+    provider.activeId = "ws-a";
+    stubApi({ getTranscriptionStatus: async () => statusOf({ state: "ready" }) });
+    const { result } = renderHook(() => useTranscribeControl(ITEM));
+    await waitFor(() => expect(result.current.state.kind).toBe("idle"));
+
+    const job = controlledJob();
+    await act(async () => {
+      const outcome = result.current.start();
+      expect(getSnapshot().running?.workspaceId).toBe("ws-a");
+      job.finish(progress("a", "done"));
+      await outcome;
+    });
   });
 
   it("goes idle, running, then done, starting the job with the default model", async () => {
