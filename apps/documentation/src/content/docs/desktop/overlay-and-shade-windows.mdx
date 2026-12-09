@@ -1,6 +1,6 @@
 ---
 title: Overlay and recording shade windows
-description: Why the recording shade window follows the window rules it does (stacking level, frame placement, display and scale changes, the onShown callback), kept here so the code carries one-line pointers instead of rationale comments.
+description: Why the recording shade window and the capture overlay follow the window rules they do (stacking level, frame placement, display and scale changes, the work area and the bounds of the overlay), kept here so the code carries one-line pointers instead of rationale comments.
 ---
 
 # Overlay and recording shade windows
@@ -8,8 +8,10 @@ description: Why the recording shade window follows the window rules it does (st
 This page records the reasons behind the window rules of the **recording shade**
 (`RecordingShadeWindow`), the full-display window that draws the dim fill and pink border while
 a countdown or an area recording runs. The code keeps the rules and a one-line pointer to the
-section here; it does not narrate the reasons. The capture overlay (the area and window picker)
-is a second full-display window; its rules are added to this page in the layer that changes it.
+section here; it does not narrate the reasons. The **capture overlay** (the area and window
+picker for screenshots and recordings) is a second full-display window; the sections from
+[State overrides the URL's work area](#state-overrides-the-urls-work-area) on cover its work
+area, its spare windows and its bounds.
 
 The design behind these rules was written in the overlay-shade-alignment design plans (design
 PR #744). The decisions they build on are
