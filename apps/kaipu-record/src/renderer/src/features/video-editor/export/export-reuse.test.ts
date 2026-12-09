@@ -5,6 +5,7 @@ import { parseSession, serializeSession } from "../session";
 import { encodeFingerprint, normalizeExportPresetId } from "./export-presets";
 import { seedWebcamScene, type WebcamTransition } from "../webcam/webcam-model";
 import {
+  CURSOR_COMPOSE_REVISION,
   facelessFingerprint,
   WHOLE_RECORDING_FINGERPRINT,
   editFingerprint,
@@ -88,7 +89,7 @@ describe("editFingerprint — webcam", () => {
     expect(editFingerprint(fixed(track))).toMatch(/^edit:wc3:[0-9a-z]+$/);
     expect(editFingerprint(fixed(null))).not.toMatch(/wc3/);
     // The editable-cursor export draws the webcam too, so it carries the revision as well.
-    expect(editFingerprint(fixed(track), true)).toMatch(/^edit:cursor3:wc3:[0-9a-z]+$/);
+    expect(editFingerprint(fixed(track), true)).toMatch(/^edit:cursor4:wc3:[0-9a-z]+$/);
     expect(editFingerprint(fixed(null), true)).not.toMatch(/wc3/);
   });
 });
@@ -176,9 +177,16 @@ describe("editFingerprint — background (NIW2-668)", () => {
     // Taken from the code before this change: every export already made from a plain scene
     // must still match.
     expect(editFingerprint(fixed(null))).toBe("edit:2bdufz02r20");
-    expect(editFingerprint(fixed(null), true)).toBe("edit:cursor3:czrk19yfc6");
+    expect(editFingerprint(fixed(null), true)).toBe("edit:cursor4:czrk19yfc6");
     expect(editFingerprint(fixed(track))).toBe("edit:wc3:3sdivqr4ok");
-    expect(editFingerprint(fixed(track), true)).toBe("edit:cursor3:wc3:3sdivqr4ok");
+    expect(editFingerprint(fixed(track), true)).toBe("edit:cursor4:wc3:3sdivqr4ok");
+  });
+
+  it("does not reuse a cursor-only export made before the cursor was animated", () => {
+    const before = "cursor3";
+    expect(CURSOR_COMPOSE_REVISION).not.toBe(before);
+    expect(editFingerprint(fixed(null), true)).not.toBe(`edit:${before}:czrk19yfc6`);
+    expect(editFingerprint(fixed(null), true)).toMatch(`edit:${CURSOR_COMPOSE_REVISION}:`);
   });
 
   it("is unchanged by a none background, even with stored padding, radius and shadow", () => {
@@ -204,8 +212,8 @@ describe("editFingerprint — background (NIW2-668)", () => {
     const withBg = (webcam: typeof track | null) => ({ ...fixed(webcam), background: MAGENTA });
     expect(editFingerprint(withBg(null))).toMatch(/^edit:bg1:[0-9a-z]+$/);
     expect(editFingerprint(withBg(track))).toMatch(/^edit:wc3:bg1:[0-9a-z]+$/);
-    expect(editFingerprint(withBg(null), true)).toMatch(/^edit:cursor3:bg1:[0-9a-z]+$/);
-    expect(editFingerprint(withBg(track), true)).toMatch(/^edit:cursor3:wc3:bg1:[0-9a-z]+$/);
+    expect(editFingerprint(withBg(null), true)).toMatch(/^edit:cursor4:bg1:[0-9a-z]+$/);
+    expect(editFingerprint(withBg(track), true)).toMatch(/^edit:cursor4:wc3:bg1:[0-9a-z]+$/);
     expect(editFingerprint(fixed(null))).not.toMatch(/bg1/);
   });
 
@@ -477,7 +485,7 @@ it("never reuses a pre-cursor export for an eligible source, even with default s
 
 describe("facelessFingerprint", () => {
   it("keeps the cursor revision of a cursor-redrawing copy that lost its face", () => {
-    expect(facelessFingerprint("whole:abc123:cursor3")).toBe("whole:cursor3");
+    expect(facelessFingerprint("whole:abc123:cursor4")).toBe("whole:cursor4");
     expect(facelessFingerprint("whole:abc123")).toBe("whole");
     expect(facelessFingerprint("edit:wc3:abc")).toBeUndefined();
   });
@@ -507,7 +515,7 @@ describe("editFingerprint — joined recordings (ADR 0058)", () => {
   it("is the same as before for a scene without joins, with or without an empty list", () => {
     expect(editFingerprint(plain())).toBe("edit:2bdufz02r20");
     expect(editFingerprint({ ...plain(), sources: [] })).toBe("edit:2bdufz02r20");
-    expect(editFingerprint(plain(), true)).toBe("edit:cursor3:czrk19yfc6");
+    expect(editFingerprint(plain(), true)).toBe("edit:cursor4:czrk19yfc6");
   });
 
   it("changes when a recording is joined", () => {
