@@ -36,6 +36,8 @@ class FakeWindow {
     }),
   };
   setAlwaysOnTop = vi.fn();
+  setBounds = vi.fn();
+  setResizable = vi.fn();
   setContentProtection = vi.fn();
   setVisibleOnAllWorkspaces = vi.fn();
   private visible = false;

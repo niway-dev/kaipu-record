@@ -848,6 +848,20 @@ describe("FrameBox (chrome and keys)", () => {
     expect(frameGeometry()).toEqual({ x: 320, y: 220, width: 960, height: 585 });
   });
 
+  it("sizes the box to the live work area main sends, not the one in the loaded query", async () => {
+    const { api } = fakeApi({}, { ...FRAME_ON_42, session: 1, work: BOUNDS });
+    render(
+      <CaptureOverlay
+        enabledModes={CAPTURE_MODES}
+        query={query("frame", { spare: true })}
+        api={api}
+      />,
+    );
+
+    await screen.findByTestId("capture-frame");
+    expect(frameGeometry()).toEqual({ x: 320, y: 200, width: 960, height: 600 });
+  });
+
   it("moves with a body drag and answers the moved frame from the Capture button", async () => {
     const { api, answer } = fakeApi({ "42": { x: 100, y: 120, width: 400, height: 300 } });
     const { container } = render(

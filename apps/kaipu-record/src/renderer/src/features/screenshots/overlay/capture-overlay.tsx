@@ -494,12 +494,19 @@ export function CaptureOverlay({
     controlTap,
   ]);
 
+  // Why: desktop/overlay-and-shade-windows (State overrides the URL's work area).
+  const { x, y, width, height } = state.work ?? query.work;
+  const effectiveQuery = useMemo<OverlayQuery>(
+    () => ({ ...query, work: { x, y, width, height } }),
+    [query, x, y, width, height],
+  );
+
   if (!received) return null;
 
   const body =
     mode === "screen" ? (
       <ScreenCard
-        query={query}
+        query={effectiveQuery}
         bridge={bridge}
         hoverDisplayId={state.hoverDisplayId}
         chrome={chrome}
@@ -508,7 +515,7 @@ export function CaptureOverlay({
       />
     ) : mode === "window" && enabledModes.includes("window") ? (
       <WindowPicker
-        query={query}
+        query={effectiveQuery}
         bridge={bridge}
         windows={state.windows}
         hoverDisplayId={state.hoverDisplayId}
@@ -519,7 +526,7 @@ export function CaptureOverlay({
       />
     ) : (
       <FrameMode
-        query={query}
+        query={effectiveQuery}
         api={api}
         frameDisplayId={state.frameDisplayId}
         chrome={chrome}

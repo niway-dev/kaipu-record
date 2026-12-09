@@ -1,6 +1,6 @@
 ---
 title: Overlay and recording shade windows
-description: Why the recording shade window follows the window rules it does (stacking level, frame placement, display and scale changes, the onShown callback), kept here so the code carries one-line pointers instead of rationale comments.
+description: Why the recording shade window and the capture overlay follow the window rules they do (stacking level, frame placement, display and scale changes, the work area and the bounds of the overlay), kept here so the code carries one-line pointers instead of rationale comments.
 ---
 
 # Overlay and recording shade windows
@@ -8,8 +8,10 @@ description: Why the recording shade window follows the window rules it does (st
 This page records the reasons behind the window rules of the **recording shade**
 (`RecordingShadeWindow`), the full-display window that draws the dim fill and pink border while
 a countdown or an area recording runs. The code keeps the rules and a one-line pointer to the
-section here; it does not narrate the reasons. The capture overlay (the area and window picker)
-is a second full-display window; its rules are added to this page in the layer that changes it.
+section here; it does not narrate the reasons. The **capture overlay** (the area and window
+picker for screenshots and recordings) is a second full-display window; the sections from
+[State overrides the URL's work area](#state-overrides-the-urls-work-area) on cover its work
+area, its spare windows and its bounds.
 
 The design behind these rules was written in the overlay-shade-alignment design plans (design
 PR #744). The decisions they build on are
@@ -74,3 +76,30 @@ the shade is visible puts the shade back up through `show()` again, and on Windo
 the shade above the control bar and the camera bubble. The hub's `onShown` is what raises them
 again, so the display-change path must call it too, with the callback of the `show` that is
 still in force.
+
+## State overrides the URL's work area
+
+A capture overlay window is loaded ahead of the pick (a spare) with its work area in the URL,
+as the work area of the Space the user was on when it was loaded. By the time the pick opens
+the user can be on another Space (a full-screen Space has no menu bar, so the work area
+differs). The work area of this pick therefore arrives as state, and the renderer prefers it
+over the URL. The merged query is keyed on the four numbers, not on the state object: every
+state broadcast carries fresh objects, and a new identity per broadcast would re-render the
+whole overlay for nothing.
+
+## The spare key leaves out the work area
+
+Spares are reused only when the displays they were loaded for are the same. The key is built
+from the spare queries with the `work` parameter removed: the work area changes with the Space
+and reaches the window as state (previous section), so a Space switch must not throw away
+windows that are otherwise right. A pick that reuses spares writes the current work area onto
+each entry.
+
+## Overlay bounds are asked again when shown
+
+On macOS the overlay is a panel whose frame the OS can constrain (clamped below the menu bar)
+or move (a Space change, or joining every Space when it is shown). `syncBounds` sets the
+display bounds when the window is created and again when it is revealed, opening the size lock
+around `setBounds` for the same reason as the shade (see
+[Placing the frame follows the raise](#placing-the-frame-follows-the-raise-and-the-size-lock-opens-around-setbounds)).
+It does nothing off macOS, where the frame is not constrained or moved this way.
