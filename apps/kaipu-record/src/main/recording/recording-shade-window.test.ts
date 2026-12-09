@@ -12,7 +12,17 @@ class FakeWindow {
   setVisibleOnAllWorkspaces = vi.fn();
   setContentProtection = vi.fn();
   setIgnoreMouseEvents = vi.fn();
-  setBounds = vi.fn((bounds: unknown) => this.log.push(`bounds ${JSON.stringify(bounds)}`));
+  osOffset = { x: 0, y: 0 };
+  private bounds: { x: number; y: number; width: number; height: number };
+  setBounds = vi.fn((bounds: { x: number; y: number; width: number; height: number }) => {
+    this.bounds = bounds;
+    this.log.push(`bounds ${JSON.stringify(bounds)}`);
+  });
+  getBounds = () => ({
+    ...this.bounds,
+    x: this.bounds.x + this.osOffset.x,
+    y: this.bounds.y + this.osOffset.y,
+  });
   showInactive = vi.fn(() => this.log.push("show"));
   hide = vi.fn(() => this.log.push("hide"));
   destroy = vi.fn(() => {
@@ -32,6 +42,12 @@ class FakeWindow {
     send: vi.fn((_channel: string, view: unknown) => this.log.push(`send ${JSON.stringify(view)}`)),
   };
   constructor(public options: Record<string, unknown>) {
+    this.bounds = {
+      x: Number(options["x"]),
+      y: Number(options["y"]),
+      width: Number(options["width"]),
+      height: Number(options["height"]),
+    };
     created.push(this);
   }
   paint(): void {
@@ -55,7 +71,8 @@ const OTHER = { id: 3, bounds: { x: 0, y: 982, width: 1920, height: 1080 } };
 const AREA = { x: 100, y: 50, width: 640, height: 360 };
 const COUNTDOWN = { phase: "countdown", value: 3 } as const;
 
-const IDLE = { phase: "idle", rect: null };
+const NO_OFFSET = { x: 0, y: 0 };
+const IDLE = { phase: "idle", rect: null, windowOffset: NO_OFFSET };
 const sent = (window: FakeWindow) =>
   window.webContents.send.mock.calls.map((call) => call[1] as Record<string, unknown>);
 
@@ -103,7 +120,7 @@ describe("the recording shade: preloaded and reused", () => {
     expect(created[0]!.loadFile).toHaveBeenCalledTimes(1);
     expect(created[0]!.showInactive).toHaveBeenCalledTimes(1);
     expect(onShown).toHaveBeenCalledTimes(1);
-    expect(sent(created[0]!).at(-1)).toEqual({ ...COUNTDOWN, rect: AREA });
+    expect(sent(created[0]!).at(-1)).toEqual({ ...COUNTDOWN, rect: AREA, windowOffset: NO_OFFSET });
     expect(created[0]!.setBounds).toHaveBeenCalledWith(DISPLAY.bounds);
   });
 
@@ -119,7 +136,12 @@ describe("the recording shade: preloaded and reused", () => {
 
     expect(created[0]!.showInactive).toHaveBeenCalledTimes(1);
     expect(onShown).toHaveBeenCalledTimes(1);
-    expect(sent(created[0]!).at(-1)).toEqual({ phase: "countdown", value: 2, rect: AREA });
+    expect(sent(created[0]!).at(-1)).toEqual({
+      phase: "countdown",
+      value: 2,
+      rect: AREA,
+      windowOffset: NO_OFFSET,
+    });
   });
 
   it("a countdown shade becomes the recording shade in place when the region is the same", () => {
@@ -130,7 +152,11 @@ describe("the recording shade: preloaded and reused", () => {
 
     expect(created).toHaveLength(1);
     expect(created[0]!.showInactive).toHaveBeenCalledTimes(1);
-    expect(sent(created[0]!).at(-1)).toEqual({ phase: "recording", rect: AREA });
+    expect(sent(created[0]!).at(-1)).toEqual({
+      phase: "recording",
+      rect: AREA,
+      windowOffset: NO_OFFSET,
+    });
   });
 
   it("hide keeps the window and resets it while it is off screen", () => {
@@ -160,7 +186,9 @@ describe("the recording shade: preloaded and reused", () => {
     const log = created[0]!.log;
     const before = log.slice(0, log.lastIndexOf("show"));
     // Moved to its display and told the new state before it is put back on screen.
-    expect(before.at(-1)).toBe(`send ${JSON.stringify({ ...COUNTDOWN, rect: null })}`);
+    expect(before.at(-1)).toBe(
+      `send ${JSON.stringify({ ...COUNTDOWN, rect: null, windowOffset: NO_OFFSET })}`,
+    );
     expect(before).toContain(`bounds ${JSON.stringify(OTHER.bounds)}`);
   });
 
@@ -185,6 +213,7 @@ describe("the recording shade: preloaded and reused", () => {
     expect(sent(created[0]!).at(-1)).toEqual({
       phase: "recording",
       rect: { x: 0, y: 0, width: 800, height: 600 },
+      windowOffset: NO_OFFSET,
     });
   });
 
@@ -222,6 +251,73 @@ describe("the recording shade: preloaded and reused", () => {
       new RecordingShadeWindow().show(DISPLAY, AREA, undefined, COUNTDOWN);
       expect(lines().some((line) => line.includes("countdown shade loaded fresh"))).toBe(true);
     });
+  });
+});
+
+describe("the recording shade: where the OS put the window", () => {
+  it("sends the measured offset when the OS pushes the window below the menu bar", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.osOffset = { x: 0, y: 38 };
+    created[0]!.paint();
+
+    shade.show(DISPLAY, AREA, undefined, COUNTDOWN);
+
+    expect(sent(created[0]!).at(-1)).toEqual({
+      ...COUNTDOWN,
+      rect: AREA,
+      windowOffset: { x: 0, y: 38 },
+    });
+  });
+
+  it("is relative to the display origin, whatever its place in the desktop", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.osOffset = { x: 0, y: 25 };
+    created[0]!.paint();
+
+    shade.show(OTHER, null);
+
+    expect(sent(created[0]!).at(-1)).toMatchObject({ windowOffset: { x: 0, y: 25 } });
+  });
+
+  it("measures again after the window is put on screen and resends when it moved", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.paint();
+    created[0]!.showInactive.mockImplementation(() => {
+      created[0]!.osOffset = { x: 0, y: 38 };
+      return created[0]!.log.push("show");
+    });
+
+    shade.show(DISPLAY, AREA, undefined, COUNTDOWN);
+
+    const views = sent(created[0]!);
+    expect(views.at(-2)).toMatchObject({ windowOffset: NO_OFFSET });
+    expect(views.at(-1)).toMatchObject({ windowOffset: { x: 0, y: 38 } });
+  });
+
+  it("does not resend when the window stayed where it was measured", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.paint();
+    const before = created[0]!.webContents.send.mock.calls.length;
+
+    shade.show(DISPLAY, AREA, undefined, COUNTDOWN);
+
+    expect(created[0]!.webContents.send.mock.calls.length - before).toBe(1);
+  });
+
+  it("goes back to no offset when hidden", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.osOffset = { x: 0, y: 38 };
+    created[0]!.paint();
+    shade.show(DISPLAY, AREA);
+
+    shade.hide();
+
+    expect(sent(created[0]!).at(-1)).toEqual(IDLE);
   });
 });
 

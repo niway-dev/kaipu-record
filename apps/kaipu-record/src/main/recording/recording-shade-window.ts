@@ -5,6 +5,11 @@ import { is } from "@electron-toolkit/utils";
 import { IPC_CHANNELS } from "@shared/types";
 import type { RecordingShadeState, RecordingShadeView } from "@shared/types/ipc";
 import type { CaptureRect } from "@shared/types/screenshot-capture";
+import {
+  windowOriginOffset,
+  ZERO_WINDOW_OFFSET,
+  type WindowOriginOffset,
+} from "@shared/capture-geometry";
 import { markRecordTiming } from "./record-timing";
 
 /** The slice of `Electron.Display` the shade reads. */
@@ -41,6 +46,8 @@ export class RecordingShadeWindow {
   /** What the current window covers, so a countdown shade can become the recording one. */
   private key: string | null = null;
   private rect: CaptureRect | null = null;
+  /** The display the window was asked to cover; the offset is measured against its origin. */
+  private displayBounds: ShadeDisplay["bounds"] | null = null;
   private state: RecordingShadeState = { phase: "idle" };
   /** The page has painted once; before that, showing the window would show nothing. */
   private ready = false;
@@ -97,6 +104,7 @@ export class RecordingShadeWindow {
     window.setBounds(display.bounds);
     this.key = key;
     this.rect = rect;
+    this.displayBounds = display.bounds;
     this.state = state;
     this.wanted = true;
     this.pendingShown = onShown;
@@ -125,6 +133,7 @@ export class RecordingShadeWindow {
     this.pendingShown = undefined;
     this.key = null;
     this.rect = null;
+    this.displayBounds = null;
     this.state = { phase: "idle" };
     const window = this.window;
     if (!window || window.isDestroyed()) return;
@@ -132,16 +141,28 @@ export class RecordingShadeWindow {
     if (this.ready) this.send(window);
   }
 
-  private send(window: BrowserWindow): void {
-    const view: RecordingShadeView = { ...this.state, rect: this.rect };
+  /** Where the OS really put the window, which a frame constraint can move off the display. */
+  private measureOffset(window: BrowserWindow): WindowOriginOffset {
+    return this.displayBounds
+      ? windowOriginOffset(window.getBounds(), this.displayBounds)
+      : ZERO_WINDOW_OFFSET;
+  }
+
+  private send(window: BrowserWindow): WindowOriginOffset {
+    const windowOffset = this.measureOffset(window);
+    const view: RecordingShadeView = { ...this.state, rect: this.rect, windowOffset };
     window.webContents.send(IPC_CHANNELS.recordingShadeState, view);
+    return windowOffset;
   }
 
   /** Paint the current region and state, then put the window on screen. */
   private present(window: BrowserWindow): void {
     // State first: the window is never on screen with the previous take's paint.
-    this.send(window);
+    const sentOffset = this.send(window);
     window.showInactive();
+    // The OS can constrain the frame only once the window is on screen.
+    const shownOffset = this.measureOffset(window);
+    if (shownOffset.x !== sentOffset.x || shownOffset.y !== sentOffset.y) this.send(window);
     this.visible = true;
     const onShown = this.pendingShown;
     this.pendingShown = undefined;

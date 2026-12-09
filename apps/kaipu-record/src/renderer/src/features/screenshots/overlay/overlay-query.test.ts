@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseOverlayQuery, workAreaInWindow } from "./overlay-query";
+import { parseOverlayQuery, workAreaInDisplay } from "./overlay-query";
 
 const QUERY =
   "?window=capture-overlay&display=42&ui=frame&index=2&count=3" +
@@ -70,9 +70,9 @@ describe("parseOverlayQuery", () => {
   });
 });
 
-describe("workAreaInWindow", () => {
-  it("is the work area relative to the display's origin (the window's)", () => {
+describe("workAreaInDisplay", () => {
+  it("is the work area relative to the display's origin", () => {
     const query = parseOverlayQuery(QUERY)!;
-    expect(workAreaInWindow(query)).toEqual({ x: 0, y: 25, width: 1440, height: 875 });
+    expect(workAreaInDisplay(query)).toEqual({ x: 0, y: 25, width: 1440, height: 875 });
   });
 });

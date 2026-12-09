@@ -52,7 +52,15 @@ class FakeWindow {
   on = vi.fn((event: string, callback: () => void) => {
     if (event === "closed") this.closed = callback;
   });
-  constructor(options: Record<string, unknown>) {
+  /** Where the fake OS puts the window relative to the bounds it was created with. */
+  osOffset = { x: 0, y: 0 };
+  getBounds = () => ({
+    x: Number(this.options["x"]) + this.osOffset.x,
+    y: Number(this.options["y"]) + this.osOffset.y,
+    width: Number(this.options["width"]),
+    height: Number(this.options["height"]),
+  });
+  constructor(private options: Record<string, unknown>) {
     created.push({ options, window: this });
   }
   paint(): void {
@@ -2489,5 +2497,74 @@ describe("CaptureOverlayWindows: the frame opens where it was last used (NIW2-87
 
       await expect(picked).resolves.toEqual({ kind: "cancelled" });
     });
+  });
+});
+
+describe("CaptureOverlayWindows: where the OS placed each window", () => {
+  const states = (window: FakeWindow) =>
+    window.webContents.send.mock.calls
+      .filter(([channel]) => channel === IPC_CHANNELS.screenshotOverlayState)
+      .map(([, state]) => state as Record<string, unknown>);
+
+  it("sends each window its own measured offset", () => {
+    void overlays().pick("screen", [left, right]);
+    const [first, second] = created.map(({ window }) => window);
+    first.osOffset = { x: 0, y: 38 };
+    second.osOffset = { x: 0, y: 25 };
+
+    first.paint();
+    second.paint();
+
+    expect(states(first).at(-1)).toMatchObject({ windowOffset: { x: 0, y: 38 } });
+    expect(states(second).at(-1)).toMatchObject({ windowOffset: { x: 0, y: 25 } });
+  });
+
+  it("is relative to the display origin, for a display left of the primary", () => {
+    void overlays().pick("screen", [display(3, -1920)]);
+    const [first] = created.map(({ window }) => window);
+    first.osOffset = { x: 0, y: 25 };
+
+    first.paint();
+
+    expect(states(first).at(-1)).toMatchObject({ windowOffset: { x: 0, y: 25 } });
+  });
+
+  it("leaves the offset out for a window the OS did not move", () => {
+    void overlays().pick("screen", [left]);
+    const [first] = created.map(({ window }) => window);
+
+    first.paint();
+
+    expect(states(first).at(-1)).not.toHaveProperty("windowOffset");
+  });
+
+  it("measures again once the window is on screen and resends when it moved", () => {
+    void overlays().pick("screen", [left]);
+    const [first] = created.map(({ window }) => window);
+    first.showInactive.mockImplementation(() => {
+      first.osOffset = { x: 0, y: 38 };
+    });
+    first.show.mockImplementation(() => {
+      first.osOffset = { x: 0, y: 38 };
+      keyWindowId = first.webContents.id;
+    });
+
+    first.paint();
+
+    const sent = states(first);
+    expect(sent.at(-2)).not.toHaveProperty("windowOffset");
+    expect(sent.at(-1)).toMatchObject({ windowOffset: { x: 0, y: 38 } });
+  });
+
+  it("answers a state request with the window's current offset", () => {
+    void overlays().pick("screen", [left]);
+    const [first] = created.map(({ window }) => window);
+    first.osOffset = { x: 0, y: 38 };
+    first.paint();
+    first.webContents.send.mockClear();
+
+    first.send(IPC_CHANNELS.screenshotOverlayStateRequest);
+
+    expect(states(first).at(-1)).toMatchObject({ windowOffset: { x: 0, y: 38 } });
   });
 });

@@ -3,6 +3,7 @@ import type { BrowserWindowConstructorOptions, Display, Rectangle } from "electr
 import { join } from "path";
 import { withFlagOverrides } from "../flag-overrides";
 import { is } from "@electron-toolkit/utils";
+import { windowOriginOffset, type WindowOriginOffset } from "@shared/capture-geometry";
 import { IPC_CHANNELS } from "@shared/types/ipc";
 import {
   ENABLED_CAPTURE_MODES,
@@ -73,6 +74,7 @@ export interface OverlayWindow {
     visible: boolean,
     options?: { visibleOnFullScreen?: boolean; skipTransformProcessType?: boolean },
   ): void;
+  getBounds(): Rectangle;
   show(): void;
   showInactive(): void;
   hide(): void;
@@ -185,6 +187,8 @@ const electronDeps = (): CaptureOverlayDeps => ({
 type OverlayEntry = {
   window: OverlayWindow;
   displayId: number;
+  /** The display's bounds: the window's measured origin is taken relative to them. */
+  displayBounds: Rectangle;
   /** Its renderer painted (`ready-to-show`): a spare that did is shown at once by its pick. */
   ready: boolean;
   /** Whether `setContentProtection(true)` is on, so a pick only calls it on a change. */
@@ -793,7 +797,13 @@ export class CaptureOverlayWindows implements OverlayPort {
     const protect = this.deps.protectContent();
     if (protect) window.setContentProtection(true);
 
-    const entry: OverlayEntry = { window, displayId: display.id, ready: false, protected: protect };
+    const entry: OverlayEntry = {
+      window,
+      displayId: display.id,
+      displayBounds: display.bounds,
+      ready: false,
+      protected: protect,
+    };
     window.once("ready-to-show", () => {
       entry.ready = true;
       // A spare waits hidden for its pick; one whose pick ended is kept, not in `entries`, and waits for the next.
@@ -848,7 +858,7 @@ export class CaptureOverlayWindows implements OverlayPort {
     }
     // The state first: a spare learns its mode, intent and frame display here, and it paints
     // nothing until it has them.
-    this.sendState(window);
+    const sentOffset = this.sendState(entry);
     // `show()` also makes the window key, so with several displays whichever overlay
     // painted LAST took the keyboard and Enter / ⌘C on the frame went nowhere. Only the
     // focus target is shown active; the others never take focus on their own.
@@ -858,6 +868,9 @@ export class CaptureOverlayWindows implements OverlayPort {
     } else {
       window.showInactive();
     }
+    // The OS can constrain the frame only once the window is on screen.
+    const shownOffset = this.measureOffset(entry);
+    if (shownOffset.x !== sentOffset.x || shownOffset.y !== sentOffset.y) this.sendState(entry);
     if (this.intent === "record") markRecordTiming(`overlay shown on display ${displayId}`);
     const session = this.session;
     session.shown += 1;
@@ -886,7 +899,12 @@ export class CaptureOverlayWindows implements OverlayPort {
     this.answer({ kind: "cancelled" });
   }
 
-  private sendState(window: OverlayWindow): void {
+  private measureOffset({ window, displayBounds }: OverlayEntry): WindowOriginOffset {
+    return windowOriginOffset(window.getBounds(), displayBounds);
+  }
+
+  private sendState(entry: OverlayEntry): WindowOriginOffset {
+    const windowOffset = this.measureOffset(entry);
     const state: OverlayState = {
       session: this.session?.id ?? 0,
       mode: this.mode,
@@ -896,12 +914,14 @@ export class CaptureOverlayWindows implements OverlayPort {
       windows: this.windows,
       // Window: where the pointer is now, so a picker can highlight under a still pointer.
       ...(this.windows !== null ? { cursor: this.deps.cursorPoint() } : {}),
+      ...(windowOffset.x !== 0 || windowOffset.y !== 0 ? { windowOffset } : {}),
     };
-    window.webContents.send(IPC_CHANNELS.screenshotOverlayState, state);
+    entry.window.webContents.send(IPC_CHANNELS.screenshotOverlayState, state);
+    return windowOffset;
   }
 
   private broadcastState(): void {
-    for (const { window } of this.liveEntries()) this.sendState(window);
+    for (const entry of this.liveEntries()) this.sendState(entry);
   }
 
   private answer(answer: OverlayAnswer): void {
@@ -991,7 +1011,7 @@ export class CaptureOverlayWindows implements OverlayPort {
       const entry = this.liveEntries().find(
         ({ window }) => window.webContents.id === event.sender.id,
       );
-      if (entry) this.sendState(entry.window);
+      if (entry) this.sendState(entry);
     });
 
     this.deps.ipc.on(IPC_CHANNELS.screenshotOverlayAnswer, (event, payload) => {

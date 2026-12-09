@@ -3,10 +3,14 @@ import {
   clampFrameToDisplay,
   cropForDisplay,
   cropForSize,
+  displayRectToWindowLocal,
   MIN_AREA_SIZE,
   physicalSizeFor,
   toDisplayRelative,
   toGlobal,
+  windowOriginOffset,
+  windowPointToDisplay,
+  ZERO_WINDOW_OFFSET,
   type DisplayLike,
 } from "./capture-geometry";
 
@@ -200,5 +204,70 @@ describe("cropForSize — a recording area out of a captured display track", () 
 
   it("names a 64 DIP minimum for a recording area", () => {
     expect(MIN_AREA_SIZE).toBe(64);
+  });
+});
+
+describe("window origin offset", () => {
+  const displayBounds = { x: 0, y: 0, width: 1920, height: 1080 };
+
+  it("is zero when the window sits on the display origin", () => {
+    expect(windowOriginOffset(displayBounds, displayBounds)).toEqual(ZERO_WINDOW_OFFSET);
+  });
+
+  it("is positive when the OS pushes the window below a menu bar", () => {
+    const actual = { x: 0, y: 38, width: 1920, height: 1042 };
+    expect(windowOriginOffset(actual, displayBounds)).toEqual({ x: 0, y: 38 });
+  });
+
+  it("is invariant to a display placed left of or above the primary", () => {
+    const left = { x: -2560, y: 0, width: 2560, height: 1440 };
+    const clamped = { x: -2560, y: 25, width: 2560, height: 1415 };
+    expect(windowOriginOffset(clamped, left)).toEqual({ x: 0, y: 25 });
+    const above = { x: 100, y: -1080, width: 1920, height: 1080 };
+    expect(windowOriginOffset({ ...above, x: 100, y: -1042 }, above)).toEqual({ x: 0, y: 38 });
+  });
+
+  it("falls back to zero on a non-finite measurement", () => {
+    const actual = { x: Number.NaN, y: Number.POSITIVE_INFINITY };
+    expect(windowOriginOffset(actual, displayBounds)).toEqual({ x: 0, y: 0 });
+  });
+
+  it("translates a display-relative rect into window-local coordinates", () => {
+    const rect = { x: 200, y: 150, width: 800, height: 400 };
+    expect(displayRectToWindowLocal(rect, { x: 0, y: 38 })).toEqual({
+      x: 200,
+      y: 112,
+      width: 800,
+      height: 400,
+    });
+  });
+
+  it("translates a window-local point into display-relative DIP", () => {
+    expect(windowPointToDisplay({ x: 10, y: 112 }, { x: 0, y: 38 })).toEqual({ x: 10, y: 150 });
+  });
+
+  it("round-trips rects and points for any offset", () => {
+    const offsets = [
+      { x: 0, y: 0 },
+      { x: 0, y: 38 },
+      { x: -12, y: 25 },
+      { x: 7.5, y: -3.25 },
+    ];
+    const rects = [
+      { x: 0, y: 0, width: 100, height: 100 },
+      { x: 200, y: 150, width: 800, height: 400 },
+      { x: -50, y: -20, width: 64, height: 64 },
+    ];
+    for (const offset of offsets) {
+      for (const rect of rects) {
+        const local = displayRectToWindowLocal(rect, offset);
+        expect(windowPointToDisplay(local, offset)).toEqual({ x: rect.x, y: rect.y });
+        expect({
+          ...windowPointToDisplay(local, offset),
+          width: local.width,
+          height: local.height,
+        }).toEqual(rect);
+      }
+    }
   });
 });
