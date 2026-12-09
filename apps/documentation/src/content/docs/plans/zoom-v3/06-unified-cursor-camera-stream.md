@@ -95,6 +95,7 @@ Extract cursor path smoothing out of `prepareCursor` into a pure shared helper
 - A click inside a redaction no longer draws its ripple after the redaction ends.
 - `tau = smoothing * 2 ms` (kept); the spec's `1.6` contradicted its own text.
 - A tilt below `0.1°` is not visible, so it does not count as motion when the export picks its fill rate.
+- `prepareCursor` precomputes the smoothed track once; sampling never depends on playback history, seek direction, frame rate or cut order.
 
 ## Files to Change
 
