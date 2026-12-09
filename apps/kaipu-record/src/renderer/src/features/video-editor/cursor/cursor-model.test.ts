@@ -3,6 +3,7 @@ import {
   CURSOR_SIZE_MAX,
   CURSOR_SIZE_MIN,
   DEFAULT_CURSOR,
+  cameraSmoothing,
   cursorLayerData,
   cursorSizeToSlider,
   cursorSliderToSize,
@@ -182,6 +183,14 @@ describe("editable cursor", () => {
     expect(after).not.toBeNull();
     expect(after?.click).toBeNull();
     expect(after?.bounce).toBe(1);
+  });
+  it("smooths the follow camera like the drawn pointer while it is drawn, and gently otherwise", () => {
+    const drawn = { track, settings: { ...DEFAULT_CURSOR, smoothing: 83 } };
+    expect(cameraSmoothing(drawn)).toBe(83);
+    expect(cameraSmoothing({ ...drawn, settings: { ...drawn.settings, visible: false } })).toBe(
+      DEFAULT_CURSOR.smoothing,
+    );
+    expect(cameraSmoothing(null)).toBe(DEFAULT_CURSOR.smoothing);
   });
   it("maps the size slider on a ratio scale, so each step is a visible change", () => {
     expect(cursorSliderToSize(0)).toBe(CURSOR_SIZE_MIN);
