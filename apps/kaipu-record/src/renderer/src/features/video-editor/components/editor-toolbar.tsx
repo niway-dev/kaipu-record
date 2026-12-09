@@ -306,8 +306,8 @@ export interface EditorToolbarProps {
  *
  * A group's button shows its current variant's icon and a corner mark that it has
  * more. The webcam and cursor buttons follow, below a rule, only for a recording that
- * has a webcam or a redrawable cursor. Captures (NIW2-764) and, behind the `transcription`
- * flag, the Transcript (NIW2-818) come last, below their own rule.
+ * has a webcam or a redrawable cursor. Captures (NIW2-764) and the Transcript (NIW2-818)
+ * come last, below their own rule.
  */
 export interface EditorToolRailProps {
   /** Silence a stretch of audio at the playhead. */
