@@ -14,7 +14,7 @@ import { smoothCursorTrack } from "./smooth-cursor-track";
 export interface CursorSettings {
   visible: boolean;
   style: "arrow" | "dot" | "spotlight";
-  /** Size in pixels on a 1080-high output; independent of camera magnification.
+  /** Size in pixels on a 1080-high output at 1x; it grows gently with camera magnification.
    * The inspector moves it on a logarithmic scale (`cursorSizeToSlider`). */
   size: number;
   smoothing: number;
@@ -27,7 +27,7 @@ export const CURSOR_SIZE_MAX = 240;
 export const DEFAULT_CURSOR: Readonly<CursorSettings> = Object.freeze({
   visible: true,
   style: "arrow",
-  size: 56,
+  size: 38,
   smoothing: 50,
   clickEffect: "ripple",
   clickBounce: true,
@@ -86,7 +86,24 @@ export function cameraSmoothing(cursor: CursorLayerData | null): number {
   return cursor?.settings.visible ? cursor.settings.smoothing : DEFAULT_CURSOR.smoothing;
 }
 const CLICK_EFFECT_MS = 500;
-const CLICK_BOUNCE_MS = 240;
+const PRESS_MS = 55;
+const RECOVER_MS = 185;
+const CLICK_BOUNCE_MS = PRESS_MS + RECOVER_MS;
+const PRESS_DEPTH = 0.16;
+const BACK_OVERSHOOT = 1.70158;
+const TILT_LIMIT = (12 * Math.PI) / 180;
+const TILT_PER_WIDTH_PER_SECOND = (6 * Math.PI) / 180;
+const TILT_WINDOW_MS = 60;
+const SIZE_GAIN_PER_SCALE = 0.12;
+const SIZE_GAIN_CAP = 1.25;
+
+function pressScale(age: number): number {
+  if (age >= CLICK_BOUNCE_MS) return 1;
+  if (age < PRESS_MS) return 1 - PRESS_DEPTH * (1 - (1 - age / PRESS_MS) ** 3);
+  const u = (age - PRESS_MS) / RECOVER_MS - 1;
+  const recovery = 1 + (BACK_OVERSHOOT + 1) * u ** 3 + BACK_OVERSHOOT * u ** 2;
+  return 1 - PRESS_DEPTH + PRESS_DEPTH * recovery;
+}
 const POINTER_STEP_MS = 1000 / 60;
 const POINTER_MOVE_EPSILON = 0.01 / 2560;
 
@@ -96,6 +113,8 @@ export interface CursorFrame {
   size: number;
   style: CursorSettings["style"];
   bounce: number;
+  /** Radians, clockwise about the hotspot. */
+  tilt: number;
   click: null | { x: number; y: number; progress: number; effect: "circle" | "ripple" };
 }
 /** Precompute the smoothed track and last movement times ONCE per settings/track.
@@ -115,6 +134,13 @@ export function prepareCursor(track: CursorTrack, settings: CursorSettings) {
   const filtered = smoothCursorTrack(track, settings.smoothing);
   const clicks = track.clicksAvailable ? track.clicks : [];
   const clickTimes = clicks.map((c) => c.t);
+  const tiltAt = (t: number, cropWidth: number): number => {
+    const before = sampleCursor(filtered, t - TILT_WINDOW_MS / 2);
+    const after = sampleCursor(filtered, t + TILT_WINDOW_MS / 2);
+    if (!before || !after || !isOnDisplay(before) || !isOnDisplay(after)) return 0;
+    const widthsPerSecond = (after.x - before.x) / cropWidth / (TILT_WINDOW_MS / 1000);
+    return Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, widthsPerSecond * TILT_PER_WIDTH_PER_SECOND));
+  };
   const frameAt = (
     sourceSeconds: number,
     camera: CameraState,
@@ -152,14 +178,13 @@ export function prepareCursor(track: CursorTrack, settings: CursorSettings) {
     // instant. Neither pointer motion nor click locations can disclose hidden content.
     if (redactions.some((r) => sourceSeconds >= r.start && sourceSeconds <= r.end)) return null;
     const effect = settings.clickEffect;
+    const magnification = Math.min(SIZE_GAIN_CAP, 1 + SIZE_GAIN_PER_SCALE * (camera.scale - 1));
     return {
       ...at,
-      size: (settings.size * height) / 1080,
+      size: (settings.size * height * Math.max(1, magnification)) / 1080,
       style: settings.style,
-      bounce:
-        settings.clickBounce && age < CLICK_BOUNCE_MS
-          ? 1 - 0.15 * Math.sin((age / CLICK_BOUNCE_MS) * Math.PI)
-          : 1,
+      bounce: settings.clickBounce ? pressScale(age) : 1,
+      tilt: settings.style === "arrow" ? tiltAt(t, crop.w) : 0,
       click:
         click && age < CLICK_EFFECT_MS && effect !== "none" && isOnDisplay(click)
           ? { ...project(click), progress: age / CLICK_EFFECT_MS, effect }
@@ -232,6 +257,7 @@ export function drawCursor(
   ctx.shadowBlur = Math.max(1, frame.size * 0.12);
   ctx.shadowOffsetY = Math.max(1, frame.size * 0.04);
   ctx.translate(frame.x, frame.y);
+  ctx.rotate(frame.tilt);
   ctx.scale(frame.size * frame.bounce, frame.size * frame.bounce);
   ctx.lineJoin = "round";
   ctx.beginPath();

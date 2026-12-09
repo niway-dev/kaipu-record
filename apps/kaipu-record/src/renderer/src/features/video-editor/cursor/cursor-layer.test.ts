@@ -6,7 +6,15 @@ import { CursorLayer, hitsCursor } from "./cursor-layer";
 import { DEFAULT_CURSOR, type CursorFrame } from "./cursor-model";
 import { track } from "./cursor-test-fixtures";
 
-const arrow: CursorFrame = { x: 100, y: 100, size: 40, style: "arrow", bounce: 1, click: null };
+const arrow: CursorFrame = {
+  x: 100,
+  y: 100,
+  size: 40,
+  style: "arrow",
+  bounce: 1,
+  tilt: 0,
+  click: null,
+};
 
 describe("clicking the drawn pointer", () => {
   it("hits the arrow's body and its padding, and misses beside it", () => {

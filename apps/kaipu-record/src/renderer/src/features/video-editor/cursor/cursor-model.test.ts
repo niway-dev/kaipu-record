@@ -3,9 +3,11 @@ import {
   CURSOR_SIZE_MAX,
   CURSOR_SIZE_MIN,
   DEFAULT_CURSOR,
+  type CursorSettings,
   cameraSmoothing,
   cursorLayerData,
   cursorSizeToSlider,
+  drawCursor,
   cursorSliderToSize,
   isCursorAnimatingAt,
   parseCursorSettings,
@@ -28,13 +30,18 @@ describe("editable cursor", () => {
     ).toBeNull();
     expect(cursorLayerData({ cursorPixels: "excluded" }, track)?.settings.visible).toBe(true);
   });
-  it("transforms the hotspot after camera crop and keeps size fixed across zooms", () => {
+  it("transforms the hotspot after camera crop and grows the pointer gently, capped, with magnification", () => {
     const at = prepareCursor(track, DEFAULT_CURSOR);
     const original = at(0.5, identity, 1920, 1080)!;
     const zoomed = at(0.5, { ...identity, scale: 2 }, 1920, 1080)!;
     expect(original.x).toBeCloseTo(1152);
     expect(zoomed.x).toBeCloseTo(1344);
-    expect(zoomed.size).toBe(original.size);
+    expect(original.size).toBeCloseTo(DEFAULT_CURSOR.size);
+    expect(zoomed.size).toBeGreaterThan(original.size);
+    expect(zoomed.size).toBeLessThan(original.size * 1.25);
+    const deep = at(0.5, { cx: 0.6, cy: 0.5, scale: 8 }, 1920, 1080)!;
+    expect(deep.size).toBeCloseTo(original.size * 1.25);
+    expect(at(0.5, { cx: 0.6, cy: 0.5, scale: 40 }, 1920, 1080)!.size).toBeCloseTo(deep.size);
     expect(at(0.5, { ...identity, cx: 0.25, scale: 4 }, 1920, 1080)).toBeNull();
   });
   it("smoothing and effects are repeatable after arbitrary seeks and cuts", () => {
@@ -191,6 +198,94 @@ describe("editable cursor", () => {
       DEFAULT_CURSOR.smoothing,
     );
     expect(cameraSmoothing(null)).toBe(DEFAULT_CURSOR.smoothing);
+  });
+  describe("click press", () => {
+    const pressAt = (ms: number): number =>
+      prepareCursor(track, { ...DEFAULT_CURSOR, smoothing: 0 })(
+        (500 + ms) / 1000,
+        identity,
+        1920,
+        1080,
+      )!.bounce;
+
+    it("dips to 0.84 in 55 ms and is back to 1 by 240 ms", () => {
+      expect(pressAt(0)).toBe(1);
+      expect(pressAt(55)).toBeCloseTo(0.84, 6);
+      expect(pressAt(240)).toBe(1);
+      expect(pressAt(400)).toBe(1);
+    });
+
+    it("never presses deeper than 0.84 and only goes down until the dip", () => {
+      const ages = Array.from({ length: 241 }, (_, i) => i);
+      expect(Math.min(...ages.map(pressAt))).toBeGreaterThanOrEqual(0.84 - 1e-9);
+      for (let ms = 1; ms <= 55; ms++) expect(pressAt(ms)).toBeLessThanOrEqual(pressAt(ms - 1));
+    });
+
+    it("recovers continuously", () => {
+      for (let ms = 1; ms <= 240; ms++)
+        expect(Math.abs(pressAt(ms) - pressAt(ms - 1))).toBeLessThan(0.02);
+    });
+  });
+  describe("velocity tilt", () => {
+    const limit = (12 * Math.PI) / 180;
+    const moving = (dx: number, style: CursorSettings["style"] = "arrow") => {
+      const t = [0, 1000, 1020, 1040, 1060, 1080, 3000];
+      const x = [0.5, 0.5, 0.5 + dx / 4, 0.5 + dx / 2, 0.5 + (3 * dx) / 4, 0.5 + dx, 0.5 + dx];
+      const sweep: CursorTrack = { ...track, t, x, y: t.map(() => 0.5), clicks: [] };
+      return prepareCursor(sweep, { ...DEFAULT_CURSOR, smoothing: 0, style });
+    };
+
+    it("leans toward the direction of travel and is level at rest", () => {
+      expect(moving(0.3)(1.04, identity, 1920, 1080)!.tilt).toBeGreaterThan(0);
+      expect(moving(-0.3)(1.04, identity, 1920, 1080)!.tilt).toBeLessThan(0);
+      expect(moving(0.3)(2.5, identity, 1920, 1080)!.tilt).toBe(0);
+    });
+
+    it("never exceeds 12 degrees, however fast the pointer moves", () => {
+      for (const dx of [0.4, -0.4])
+        expect(Math.abs(moving(dx)(1.04, identity, 1920, 1080)!.tilt)).toBeCloseTo(limit, 9);
+    });
+
+    it("is not applied to the dot or the spotlight", () => {
+      for (const style of ["dot", "spotlight"] as const)
+        expect(moving(0.3, style)(1.04, identity, 1920, 1080)!.tilt).toBe(0);
+    });
+
+    it("is a pure function of the instant, whatever was sampled before", () => {
+      const at = moving(0.3);
+      const first = at(1.04, identity, 1920, 1080)!.tilt;
+      at(2.5, identity, 1920, 1080);
+      expect(at(1.04, identity, 1920, 1080)!.tilt).toBe(first);
+    });
+  });
+  it("rotates the drawn arrow about its hotspot by the frame tilt", () => {
+    const calls: string[] = [];
+    const ctx = new Proxy(
+      {},
+      {
+        get:
+          (_, name: string) =>
+          (...args: unknown[]) => {
+            if (name === "translate" || name === "rotate") calls.push(`${name}:${args.join(",")}`);
+          },
+        set: () => true,
+      },
+    ) as unknown as CanvasRenderingContext2D;
+    drawCursor(ctx, {
+      x: 10,
+      y: 20,
+      size: 40,
+      style: "arrow",
+      bounce: 1,
+      tilt: 0.2,
+      click: null,
+    });
+    expect(calls).toEqual(["translate:10,20", "rotate:0.2"]);
+  });
+  it("defaults to a 38 px arrow and keeps the size a session saved", () => {
+    expect(DEFAULT_CURSOR.size).toBe(38);
+    expect(parseCursorSettings({ size: 56 }).size).toBe(56);
+    expect(parseCursorSettings({}).size).toBe(38);
   });
   it("maps the size slider on a ratio scale, so each step is a visible change", () => {
     expect(cursorSliderToSize(0)).toBe(CURSOR_SIZE_MIN);
