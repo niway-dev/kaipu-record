@@ -45,6 +45,8 @@ upstream's published terms and not re-read against the pinned artifact.
 ## Where the notices are
 
 The engine is downloaded from the upstream sherpa-onnx release into the app's data folder, not
-shipped in the installer. What is still outstanding is the license texts: the full Apache-2.0 and
-MIT texts are neither shown in the app nor stored next to the downloaded files, and one of the two
-has to happen (tracked in the PR that introduced this file).
+shipped in the installer. On install, `EngineStore` writes `THIRD_PARTY_NOTICES.txt` (the full
+Apache-2.0 and MIT license texts plus the NVIDIA Parakeet CC-BY-4.0 attribution) into
+`<userData>/speech-engine/<version>/THIRD_PARTY_NOTICES.txt`, alongside the binaries and
+libraries. The text lives in `src/main/transcription/engine/engine-notices.ts`. Installs made
+before this file existed stay valid and simply lack it until the engine is reinstalled.
