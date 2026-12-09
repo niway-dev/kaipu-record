@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import type { TranscriptionModelInfo } from "@shared/types/transcription";
-import { useFlag } from "@renderer/features/analytics/use-flag";
 import { useTranscriptionStatus } from "@renderer/features/transcription/use-transcription-status";
 import { transcriptionOfferModel } from "./onboarding-flow";
 
@@ -16,23 +15,21 @@ export interface TranscriptionOffer {
 
 /**
  * Whether the onboarding offers the speech model, and the means to start its download. The
- * offer exists only with the `transcription` flag on, an engine that can run here and the
- * default model not installed (`transcriptionOfferModel`). With the flag off nothing is
- * loaded from main.
+ * offer exists only with an engine that can run here and the default model not installed
+ * (`transcriptionOfferModel`).
  *
  * The offer is kept once seen: starting the download turns the model into `downloading`, and
  * the step must not vanish from under the user (the dots would shift) while they move on.
  */
 export function useTranscriptionOffer(): TranscriptionOffer | null {
-  const enabled = useFlag("transcription");
-  const { status, download } = useTranscriptionStatus({ enabled });
-  const live = enabled ? transcriptionOfferModel(status) : null;
+  const { status, download } = useTranscriptionStatus();
+  const live = transcriptionOfferModel(status);
   const [kept, setKept] = useState<TranscriptionModelInfo | null>(null);
   useEffect(() => {
     if (live) setKept((current) => current ?? live);
   }, [live]);
 
-  const model = enabled ? (kept ?? live) : null;
+  const model = kept ?? live;
   const modelId = model?.id;
   const state = status?.models.find((m) => m.id === modelId)?.status.state;
   const start = useCallback(async () => {

@@ -1,5 +1,5 @@
 import React from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Cloud, FolderSync, Mic, Monitor, MousePointerClick, Video } from "lucide-react";
 import { openReconcileDialog } from "@renderer/features/library/reconcile/reconcile-store";
 import { useTranslations } from "@kaipu/i18n";
@@ -8,7 +8,6 @@ import { ModalActions, ModalButton, ModalOverlay, ModalText, ModalTitle, Row } f
 import { Button } from "@kaipu/ui";
 import { Toggle } from "@kaipu/ui";
 import { Select } from "@renderer/ui/select";
-import { useFlag } from "@renderer/features/analytics/use-flag";
 import { useOnboarding } from "@renderer/features/onboarding";
 import { usePermissions, useAccessibility } from "@renderer/features/permissions";
 import { useWorkspaces } from "@renderer/features/workspaces/workspaces-context";
@@ -28,7 +27,6 @@ import {
   writeDevUpdateScenario,
 } from "@renderer/features/updater/dev-update-simulator";
 import { DEFAULT_QUALITY } from "@shared/recording-quality";
-import { ROUTES } from "@shared/routes";
 import { DEFAULT_EXPORT_QUALITY, type PermissionKind } from "@shared/types";
 import { useAppSettings } from "./use-app-settings";
 import { LanguageSettings } from "./language-settings";
@@ -462,14 +460,12 @@ export function ScreenshotsSettingsPage(): React.JSX.Element {
 }
 
 /**
- * Transcription — the speech model for local transcription. Behind the `transcription` flag:
- * the nav entry is hidden with it off, and a direct visit goes back to General.
+ * Transcription — the speech model for local transcription. On a machine that cannot run the
+ * engine the page stays reachable and says why (the model offer reads `unavailable`).
  */
 export function TranscriptionSettingsPage(): React.JSX.Element {
   const t = useTranslations("settings");
   const tt = useTranslations("transcription");
-  const enabled = useFlag("transcription");
-  if (!enabled) return <Navigate to={`${ROUTES.settings}/general`} replace />;
   return (
     <SettingsPanel
       ui={uiArea("settingsTranscription.page")}

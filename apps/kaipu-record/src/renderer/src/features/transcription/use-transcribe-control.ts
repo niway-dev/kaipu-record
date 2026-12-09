@@ -1,5 +1,4 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
-import { useFlag } from "@renderer/features/analytics/use-flag";
 import {
   STARTABLE,
   transcribeControlState,
@@ -61,8 +60,8 @@ export interface TranscribeControl {
  * transcript passes those to `transcribeControlState` itself.
  */
 export function useTranscribeControl(item: TranscribeControlItem): TranscribeControl {
-  const flagOn = useFlag("transcription");
-  const offer = useTranscriptionStatus({ enabled: flagOn });
+  // A video with no local media shows no control, so it never needs the engine status.
+  const offer = useTranscriptionStatus({ enabled: item.mediaUrl !== null });
   const { status } = offer;
   const { running, busyElsewhere, failure } = useTranscriptionJob(item.id);
   const doneThisSession = useSyncExternalStore(
@@ -72,7 +71,6 @@ export function useTranscribeControl(item: TranscribeControlItem): TranscribeCon
 
   const defaultModel = status?.models.find((m) => m.id === status.defaultModelId);
   const input = {
-    flagOn,
     hasLocalMedia: item.mediaUrl !== null,
     availability: status?.availability ?? null,
     defaultModelReady: status ? defaultModel?.status.state === "ready" : null,

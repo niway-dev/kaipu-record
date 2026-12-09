@@ -18,7 +18,6 @@ export const FLAG_NAMES = [
   "image-text",
   "timeline-levels",
   "zoom-filmstrip",
-  "transcription",
 ] as const;
 export type FlagName = (typeof FLAG_NAMES)[number];
 
@@ -52,7 +51,6 @@ export const FLAG_DEFAULTS: Record<FlagName, boolean> = {
   "zoom-filmstrip": false,
   // Local transcription with Parakeet, macOS arm64 first (NIW2-818): the model offer in
   // onboarding and settings, the Transcript panel and the Transcribe actions. Off until owner QA.
-  transcription: false,
 };
 
 /**
