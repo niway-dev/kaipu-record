@@ -1148,7 +1148,6 @@ async function stopRecording(): Promise<void> {
   stopTicks();
 
   let recording: LocalRecording | null = null;
-  // Read once the engine has stopped: the completion listeners get it with the saved record.
   let hadAudioInput = false;
   /** The take recorded a webcam file: the saved recording should carry it. */
   const recordedWebcam = activeEngine.webcam !== null;

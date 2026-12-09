@@ -237,7 +237,7 @@ describe("useAutoTranscribeOnRecord", () => {
     const { rerender } = renderHook(() => useAutoTranscribeOnRecord());
     activeWorkspaceId = "ws-2";
     rerender();
-    expect(completeListeners.size).toBe(1); // still the one subscription
+    expect(completeListeners.size).toBe(1);
     await emit();
     await vi.waitFor(() => expect(startTranscription).toHaveBeenCalledOnce());
     expect(vi.mocked(startTranscription).mock.calls[0]![0].workspaceId).toBe("ws-2");

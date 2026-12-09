@@ -606,7 +606,6 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
       source.connect(level);
       return source;
     };
-    // True once any audio input was live during the take (mic or system audio, never muted).
     let hadAudioInput = false;
     const connectMic = (stream: MediaStream): void => {
       hadAudioInput = true;
