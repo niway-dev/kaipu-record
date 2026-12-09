@@ -121,11 +121,11 @@ function TranscribeButtonView({
   const { state } = control;
   const [offerOpen, setOfferOpen] = useState(false);
   const iconSize = ICON_SIZE[variant];
-  const defaultModelId = control.offer.status?.defaultModelId;
+  const activeModelId = control.activeModelId ?? control.offer.status?.defaultModelId;
   const downloadFailed =
     state.kind === "needs-model" &&
-    defaultModelId !== undefined &&
-    control.offer.failures[defaultModelId] !== undefined;
+    activeModelId !== undefined &&
+    control.offer.failures[activeModelId] !== undefined;
   const showLabel = variant === "detail" || variant === "editor";
   // In the editor's title bar the word is the first thing a crowded bar drops (title-bar.module.css).
   const labelProps = variant === "editor" ? { "data-collapse": "transcribe-label" } : {};
@@ -217,9 +217,7 @@ function TranscribeButtonView({
   }
 
   if (state.kind === "model-downloading") {
-    const model = control.offer.status?.models.find(
-      (m) => m.id === control.offer.status?.defaultModelId,
-    );
+    const model = control.offer.status?.models.find((m) => m.id === activeModelId);
     const label =
       model?.status.state === "downloading" && model.status.totalBytes > 0
         ? t("transcribeDownloadingModelPercent", {
@@ -350,7 +348,8 @@ function TranscribeModelDialog({
   }, [refresh]);
 
   if (!status) return null;
-  const model = status.models.find((m) => m.id === status.defaultModelId) ?? null;
+  const activeModelId = control.activeModelId ?? status.defaultModelId;
+  const model = status.models.find((m) => m.id === activeModelId) ?? null;
 
   return (
     <ModalOverlay onCancel={onClose} labelledBy="transcribe-dialog-title">

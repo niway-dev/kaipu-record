@@ -80,6 +80,7 @@ describe("mergeSettings", () => {
         trayHintShown: true,
         diagnosticsEnabled: false,
         adminMode: true,
+        transcriptionModelId: "parakeet-tdt-0.6b-v2-int8",
         microphone: { deviceId: "yeti", label: "Yeti Nano" },
       }),
     ).toEqual({
@@ -106,6 +107,7 @@ describe("mergeSettings", () => {
       trayHintShown: true,
       diagnosticsEnabled: false,
       adminMode: true,
+      transcriptionModelId: "parakeet-tdt-0.6b-v2-int8",
       cameraBubble: {
         shape: "circle",
         cornerRadius: 0.18,
@@ -257,6 +259,17 @@ describe("mergeSettings", () => {
     expect(mergeSettings({}).adminMode).toBe(false);
     expect(mergeSettings({ adminMode: true }).adminMode).toBe(true);
     expect(mergeSettings({ adminMode: "true" as never }).adminMode).toBe(false);
+  });
+
+  it("defaults the preferred transcription model to null and keeps only a non-empty string", () => {
+    expect(DEFAULT_SETTINGS.transcriptionModelId).toBeNull();
+    expect(mergeSettings({}).transcriptionModelId).toBeNull();
+    expect(
+      mergeSettings({ transcriptionModelId: "parakeet-tdt-0.6b-v2-int8" }).transcriptionModelId,
+    ).toBe("parakeet-tdt-0.6b-v2-int8");
+    expect(mergeSettings({ transcriptionModelId: "" }).transcriptionModelId).toBeNull();
+    expect(mergeSettings({ transcriptionModelId: "   " }).transcriptionModelId).toBeNull();
+    expect(mergeSettings({ transcriptionModelId: 3 as never }).transcriptionModelId).toBeNull();
   });
 
   it("drops the last-used export preset keys older settings files carry (NIW2-218)", () => {

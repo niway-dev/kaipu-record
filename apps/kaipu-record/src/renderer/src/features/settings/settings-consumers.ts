@@ -258,6 +258,28 @@ export const SETTINGS_CONSUMERS: readonly SettingsConsumer[] = [
     behaviour: "here",
   },
   {
+    file: "pages/settings/transcription-settings.tsx",
+    windows: ["main"],
+    keys: ["transcriptionModelId"],
+    follows: "live",
+    why: "Marks the active speech model and saves the one the user picks when several are installed.",
+    behaviour: {
+      coveredIn: "pages/settings/transcription-settings.test.tsx",
+      mentions: ["transcriptionModelId"],
+    },
+  },
+  {
+    file: "features/transcription/use-transcribe-control.ts",
+    windows: ["main"],
+    keys: ["transcriptionModelId"],
+    follows: "live",
+    why: "Transcribes with the user's preferred installed speech model, else any installed one.",
+    behaviour: {
+      coveredIn: "features/transcription/use-transcribe-control.test.tsx",
+      mentions: ["transcriptionModelId"],
+    },
+  },
+  {
     file: "pages/settings/settings-pages.tsx",
     windows: ["main"],
     keys: ["theme", "showRecordingSavedCard", "showBarInRecording", "showInDock"],

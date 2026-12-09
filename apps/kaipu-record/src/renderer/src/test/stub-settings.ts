@@ -28,6 +28,7 @@ export const STUB_SETTINGS = {
   trayHintShown: false,
   diagnosticsEnabled: true,
   adminMode: false,
+  transcriptionModelId: null,
   cameraBubble: {
     shape: "circle",
     cornerRadius: 0.18,

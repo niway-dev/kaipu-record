@@ -86,9 +86,14 @@ const NO_TRANSCRIPT: TranscriptApi = {
 
 const start = vi.fn(async () => null);
 const cancel = vi.fn();
-function control(state: TranscribeControlState, canStartAutomatically?: boolean): void {
+function control(
+  state: TranscribeControlState,
+  canStartAutomatically?: boolean,
+  activeModelId?: string | null,
+): void {
   hooks.control.mockReturnValue({
     state,
+    activeModelId,
     start,
     cancel,
     canStartAutomatically:
@@ -225,6 +230,35 @@ describe("TranscriptPanel — states", () => {
     setup();
     expect(panel()).toHaveAttribute("data-state", "downloading");
     expect(screen.getByTestId("model-offer-progress")).toHaveAttribute("aria-valuenow", "50");
+  });
+
+  it("model downloading: offers the model being downloaded, not the missing default", () => {
+    hooks.transcript.mockReturnValue(NO_TRANSCRIPT);
+    control({ kind: "model-downloading" }, undefined, "parakeet-v2");
+    const v2: TranscriptionModelInfo = {
+      ...MODEL,
+      id: "parakeet-v2",
+      label: "Parakeet TDT 0.6B v2",
+      status: { state: "downloading", receivedBytes: 160_000_000, totalBytes: 640_000_000 },
+    };
+    hooks.status.mockReturnValue({
+      status: {
+        availability: { status: "available" },
+        defaultModelId: MODEL.id,
+        models: [MODEL, v2],
+        job: null,
+      } satisfies TranscriptionStatus,
+      failures: {},
+      refresh: vi.fn(),
+      download,
+      cancel: vi.fn(),
+      remove: vi.fn(),
+    });
+    setup();
+    const offer = screen.getByTestId("model-offer");
+    expect(within(offer).getByText("Parakeet TDT 0.6B v2")).toBeInTheDocument();
+    expect(screen.getByTestId("model-offer-progress")).toHaveAttribute("aria-valuenow", "25");
+    expect(within(offer).queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
   });
 
   it("transcribing: shows the parts done and Cancel stops the job", () => {
