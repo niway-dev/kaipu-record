@@ -726,6 +726,7 @@ function VideoEditor({
                 offset: j.source.offset,
                 duration: j.source.durationSeconds,
                 track: joinedFrameTracks[i],
+                sourceHeight: j.source.height > 0 ? j.source.height : undefined,
               },
             ]
           : [],
