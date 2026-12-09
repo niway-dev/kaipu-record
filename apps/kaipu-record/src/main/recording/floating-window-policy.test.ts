@@ -17,6 +17,8 @@ class FakeWindow {
   setIgnoreMouseEvents = vi.fn();
   moveTop = vi.fn();
   setBounds = vi.fn();
+  setResizable = vi.fn();
+  getBounds = () => ({ x: 0, y: 0, width: 0, height: 0 });
   show = vi.fn();
   showInactive = vi.fn();
   hide = vi.fn();

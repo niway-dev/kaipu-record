@@ -1,0 +1,76 @@
+---
+title: Overlay and recording shade windows
+description: Why the recording shade window follows the window rules it does (stacking level, frame placement, display and scale changes, the onShown callback), kept here so the code carries one-line pointers instead of rationale comments.
+---
+
+# Overlay and recording shade windows
+
+This page records the reasons behind the window rules of the **recording shade**
+(`RecordingShadeWindow`), the full-display window that draws the dim fill and pink border while
+a countdown or an area recording runs. The code keeps the rules and a one-line pointer to the
+section here; it does not narrate the reasons. The capture overlay (the area and window picker)
+is a second full-display window; its rules are added to this page in the layer that changes it.
+
+The design behind these rules was written in the overlay-shade-alignment design plans (design
+PR #744). The decisions they build on are
+[ADR 0029: Floating windows never change the activation policy](/architecture/decisions/0029-floating-windows-never-change-the-activation-policy/),
+[ADR 0030: Recording target and area crop in the compositor](/architecture/decisions/0030-recording-target-and-area-crop-in-the-compositor/)
+and
+[ADR 0056: The capture widget docks to the work area, not to the selection](/architecture/decisions/0056-the-capture-widget-docks-to-the-work-area-not-to-the-selection/).
+
+Most rules below are macOS facts. They are checked by unit tests against a fake window, not
+on hardware in CI, so the tests show that the shade asks for the right frame and reacts to what
+the fake reports, not that AppKit behaves that way.
+
+## Shade stacking level
+
+On macOS the shade sits at `screen-saver` with a relative level of `-1`: one step under the
+control bar and the camera bubble, which use plain `screen-saver`, so neither is ever covered
+by the shade. The previous `status` level is clamped by AppKit to below the menu bar, which
+left the menu bar uncovered and the border misaligned with the recorded display. Windows
+ignores relative levels and orders topmost windows by when they were shown, so there the hub
+raises the bar and the bubble after the shade through the `onShown` callback (see
+[`onShown` outlives the pending show](#onshown-outlives-the-pending-show)).
+
+## Placing the frame follows the raise, and the size lock opens around `setBounds`
+
+- A panel starts at floating level, and AppKit clamps a floating window's frame below the
+  menu bar. The shade therefore raises its level first and calls `setBounds` after, so the
+  frame it asks for is the frame it gets.
+- A locked (`resizable: false`) panel keeps its old size when it is moved onto a display of
+  another size. `applyDisplayBounds` turns `resizable` on only around `setBounds` on macOS and
+  locks it again, so the user can never resize the shade but a display change can.
+- The OS can still move the frame (a menu-bar clamp shifts `y` and shortens the height
+  together). The shade measures where the window really is and sends that offset to the
+  renderer, so the border lines up with the pixels, not with the requested frame.
+
+## A scale change recreates the window
+
+A window is never moved across two backing scale factors; it is made again on the target
+display. Moving a non-resizable panel with `setBounds` between displays of different scale can
+keep the old height or scale, and nothing in the window tells the shade that it happened.
+Creating the window on the target display is the placement that is correct on both macOS and
+Windows. The same recreation covers a display whose size the OS refused to apply (the locked
+panel kept its old width).
+
+### The width check keeps a small tolerance
+
+`fitsDisplay` decides whether the OS took the size the shade asked for. A menu-bar clamp is
+accepted (it shortens the height and moves `y` together), and the width may differ by up to
+2 px. This is a precaution, not an observed fault: it has not been confirmed on Windows
+hardware. The concern is that on Windows at a fractional scale (125% and 150%), `setBounds` and
+`getBounds` convert between DIP and physical pixels, so the width could come back a pixel off.
+If it did, an exact comparison would destroy and reload the shade on every `show()` of a reused
+window, which is the cost the prewarmed window exists to avoid, and no log would show it. A
+real refusal (the old size on a display of another size) differs by far more than 2 px. The
+unit test for the tolerance shortens the width of a fake window by 2 px; it does not model a
+fractional scale.
+
+## `onShown` outlives the pending show
+
+`show(..., onShown)` stores its callback twice. `pendingShown` is consumed the first time the
+window is put on screen. `lastOnShown` is kept until `hide()`, because a display change while
+the shade is visible puts the shade back up through `show()` again, and on Windows that raises
+the shade above the control bar and the camera bubble. The hub's `onShown` is what raises them
+again, so the display-change path must call it too, with the callback of the `show` that is
+still in force.
