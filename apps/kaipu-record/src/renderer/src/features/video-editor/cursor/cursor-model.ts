@@ -14,8 +14,7 @@ import { smoothCursorTrack } from "./smooth-cursor-track";
 export interface CursorSettings {
   visible: boolean;
   style: "arrow" | "dot" | "spotlight";
-  /** Size in pixels on a 1080-high output at 1x; it grows gently with camera magnification.
-   * The inspector moves it on a logarithmic scale (`cursorSizeToSlider`). */
+  /** Pixels on a 1080-high output at 1x; the inspector moves it on a log scale (`cursorSizeToSlider`). */
   size: number;
   smoothing: number;
   clickEffect: "none" | "circle" | "ripple";
@@ -105,7 +104,6 @@ function pressScale(age: number): number {
 }
 const POINTER_STEP_MS = 1000 / 60;
 const POINTER_MOVE_EPSILON = 0.01 / 2560;
-/** Radians: a tilt below 0.1 degree is not visible, so it does not keep the export fill on. */
 const TILT_VISIBLE_EPSILON = (0.1 * Math.PI) / 180;
 
 export interface CursorFrame {
@@ -114,12 +112,10 @@ export interface CursorFrame {
   size: number;
   style: CursorSettings["style"];
   bounce: number;
-  /** Radians, clockwise about the hotspot. */
   tilt: number;
   click: null | { x: number; y: number; progress: number; effect: "circle" | "ripple" };
 }
-/** Precompute the smoothed track and last movement times ONCE per settings/track.
- * Sampling never depends on playback history, seek direction, frame rate or cut order. */
+/** Sampling never depends on playback history, seek direction, frame rate or cut order. */
 export function prepareCursor(track: CursorTrack, settings: CursorSettings) {
   const moved = track.t.slice();
   const n = track.t.length;
