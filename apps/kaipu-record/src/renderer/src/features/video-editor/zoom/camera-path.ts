@@ -89,7 +89,6 @@ interface Plan {
   end: number;
   /** Target magnification, within [1, maxScale]. */
   scale: number;
-  /** ln(scale). */
   ln: number;
   /** Half of the visible window at full zoom. */
   half: number;
@@ -215,7 +214,6 @@ function simulate(
   const cyOut = out.cy;
   const scaleOut = out.scale;
   const plans = sorted.map(planOf);
-  // `chainedToNext[j]`: segment j hands the camera straight to segment j + 1.
   const chainedToNext = plans.map((p, j) => j + 1 < plans.length && isChained(p, plans[j + 1]));
   let k = 0;
 
@@ -232,7 +230,6 @@ function simulate(
   let activeId: string | null = resumed ? checkpoints.ids[i0 / CHECKPOINT_STEPS] : null;
   let run: RestRun | null = openRun;
 
-  /** Start following inside `p`: the focus takes its entry point, at rest. */
   const enter = (p: Plan): void => {
     if (activeId === p.id) return;
     [fx, fy] = entryFocus(p, track);
@@ -259,8 +256,6 @@ function simulate(
     let leanY = 0;
     let resting = false;
 
-    // A hand-off between two chained segments spans from the first's ramp-out start to
-    // the second's ramp-in end: scale (in log space) and lean cross-fade along one curve.
     let from: Plan | null = null;
     let to: Plan | null = null;
     if (prev && cur && chainedToNext[k - 1] && t < cur.start + cur.rampIn) {
@@ -350,8 +345,7 @@ function simulate(
     if (splice && i >= splice.fromIndex) {
       const old = runAt(splice.prev.rests, i);
       if (old) {
-        // Both paths are at exact rest with all state reset, and every segment from
-        // here on is the same: the rest of the old path IS the rest of this one.
+        // Rest resets all state, so the old path's tail is this path's tail.
         run.end = old.end;
         const from = i + 1;
         cxOut.set(splice.prev.path.cx.subarray(from), from);
@@ -499,8 +493,6 @@ export function rebuildCameraPath(
   const n = path.scale.length;
   const checkpoints = emptyCheckpoints(n);
   const fps = path.fps;
-  // The last index before every change, with a step of margin for float rounding:
-  // nothing up to it can differ.
   const keep = Math.floor(dirtyStart * fps) - 1;
   const slot = Math.max(0, Math.floor((keep + 1) / CHECKPOINT_STEPS));
   const i0 = slot * CHECKPOINT_STEPS;
@@ -523,7 +515,6 @@ export function rebuildCameraPath(
       }
     }
   }
-  // From this index on every changed segment has ended, again with a step of margin.
   const fromIndex = Math.ceil(dirtyEnd * fps) + 1;
   simulate(byStart(segments), track, path, rests, checkpoints, i0, openRun, { prev, fromIndex });
   return { path, segments, track, sourceDurationSeconds, rests, checkpoints };
