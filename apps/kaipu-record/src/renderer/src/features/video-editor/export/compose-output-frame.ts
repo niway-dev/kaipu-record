@@ -95,10 +95,6 @@ export interface OutputComposerOptions {
     plan: FloatingMediaPlan | null | undefined;
     bitmaps: Map<string, ImageBitmap>;
   } | null;
-  /**
-   * Velocity motion blur on the zoom crop, shuttered at `fps` frames per second. Null or
-   * absent (a GIF, a still) draws the single crop at the camera's instant.
-   */
   motionBlur?: { fps: number } | null;
 }
 

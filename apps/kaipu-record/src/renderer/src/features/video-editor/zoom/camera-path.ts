@@ -598,12 +598,6 @@ function tapsFor(travelPx: number): number {
   return travelPx < 10 ? 5 : 7;
 }
 
-/**
- * The camera states to average over one output frame's shutter at source time `t`: just
- * `[cameraAt(t)]` while the travel across the shutter stays under the deadband, otherwise
- * 3, 5 or 7 evenly spaced states centred on `t`. `width`/`height` are the pixels the crop is
- * drawn at and `fps` the output frame rate that sets the shutter's length.
- */
 export function motionBlurSamples(
   path: CameraPath,
   t: number,
