@@ -401,10 +401,7 @@ export const UI_MAP = {
         gatedBy: [{ flag: "transcription" }],
       },
       transcribeModelDialog: { states: ["open"], gatedBy: [{ flag: "transcription" }] },
-      // The selected zoom's panel: `liveZoomed` is the panel with the stage still zoomed (Level,
-      // Motion presets, the framing mini-map); `framing` the same with Adjust framing on.
       zoomInspector: { states: ["liveZoomed", "framing"] },
-      // The panel with nothing selected: `withZooms` has zooms, so Clear zooms is enabled.
       detectionPanel: { states: ["withZooms"] },
       // webcamBlock: a camera part or hidden range selected; `webcam` is the bubble selected
       // (the Camera panel opens on it, see `webcamPanel`).
