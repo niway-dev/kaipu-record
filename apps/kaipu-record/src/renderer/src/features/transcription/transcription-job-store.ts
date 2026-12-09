@@ -42,7 +42,6 @@ const EMPTY: TranscriptionJobStoreSnapshot = { running: null, failures: {}, done
 let snapshot = EMPTY;
 let controller: AbortController | null = null;
 let workspaceEpoch = 0;
-/** The workspace the last switch landed in; null until the first switch. */
 let activeWorkspaceId: string | null = null;
 const listeners = new Set<() => void>();
 
@@ -109,8 +108,8 @@ function withoutKey<T>(record: Readonly<Record<string, T>>, key: string): Record
  * `model-missing` refusals mean the model status is stale, so they refresh it instead. An
  * automatic start that main refuses as `busy` (another window already took this content) records
  * nothing, and neither does an automatic job that ends in `no-audio` (a silent recording is not
- * an error to show): nobody clicked, so there is nothing to explain. A job that outlives a
- * workspace switch records nothing either.
+ * an error to show): nobody clicked, so there is nothing to explain. A job that ends in a
+ * workspace other than the one it started in records nothing either.
  */
 export async function startTranscription(args: {
   itemId: string;

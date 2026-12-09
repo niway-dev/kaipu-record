@@ -382,6 +382,8 @@ describe("workspace scoping", () => {
 
     const failing = controlledJob();
     const failed = startTranscription({ ...ARGS, itemId: "item-2", workspaceId: "ws-a" });
+    resetWorkspaceTranscriptionSession("ws-b");
+    resetWorkspaceTranscriptionSession("ws-a");
     failing.finish(progress("failed", { id: "item-2", failure: "engine-failed" }));
     await failed;
     expect(getSnapshot().failures).toEqual({ "item-2": "engine-failed" });
