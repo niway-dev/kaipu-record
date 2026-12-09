@@ -7,14 +7,13 @@ Spec: apps/documentation/src/content/docs/plans/zoom-v3/01-coupled-camera-kinema
 - Motion presets, ramps and legacy smoothing mapping in zoom-model.ts.
 - Optional `preset` parsed by session.ts (absent stays absent).
 - ZOOM_COMPOSE_REVISION in export-reuse.ts.
+- camera-path.ts rewritten: log-scale coupled projection, chained hand-off, off-display guard,
+  cameraVelocityAt, isCameraMovingAt; camera-path tests and incremental parity tests.
 
 ## Left
 
-- Rewrite camera-path.ts simulation (log-scale, coupled center, chained handoff, off-display).
-- Rewrite camera-path tests and the incremental parity tests.
-- cameraVelocityAt and isCameraMovingAt.
-- Flip the spec status banner; run the four checks.
+- Full checks (vitest, types, oxlint, oxfmt) and flip the spec status banner.
 
 ## Next step
 
-Write the failing camera-path tests for the three defects.
+Run the four checks and flip the banner.
