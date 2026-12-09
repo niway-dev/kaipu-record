@@ -7,7 +7,7 @@ sidebar:
 
 # Issue 06 — Unified Cursor-Camera Stream & Click Pinning
 
-> **Status: 🟢 Ready to validate (prod review pending) — implemented in this PR** · **Priority: P1** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/), [02](/plans/zoom-v3/02-smart-auto-zoom-detection/) · **Blocks:** None
+> **Status: 🟢 Ready to validate (prod review pending)** · **Priority: P1** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/), [02](/plans/zoom-v3/02-smart-auto-zoom-detection/) · **Blocks:** None
 
 ## Problem & Evidence
 
