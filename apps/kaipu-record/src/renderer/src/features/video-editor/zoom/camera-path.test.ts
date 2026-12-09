@@ -396,8 +396,9 @@ describe("buildCameraPath", () => {
       x: Array.from({ length: 7200 }, (_, i) => 0.2 + (0.6 * ((i * 37) % 100)) / 100),
       y: Array.from({ length: 7200 }, (_, i) => 0.2 + (0.6 * ((i * 53) % 100)) / 100),
     });
+    // Best of many: one run can land on a JIT tier-up or a busy CI core.
     let best = Infinity;
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < 12; k++) {
       const t0 = performance.now();
       buildCameraPath(segments, tr, 3600);
       best = Math.min(best, performance.now() - t0);
