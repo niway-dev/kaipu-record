@@ -46,7 +46,7 @@ and zoom in over about a second and out a bit faster, with a fast start and a lo
   (`camera-path-incremental.test.ts`).
 - Any layer that changes how a given segment renders sets `ZOOM_COMPOSE_REVISION`
   (`export/export-reuse.ts:72`) to the value its issue doc gives: 01 `zoom7-warped-ramps`,
-  02 `zoom8-continuous-follow`, 04 `zoom9-chain-gap`. 03 changes detection only.
+  02 `zoom8-continuous-follow`. 03 and 04 change detection only.
 
 ## Decisions for the owner
 

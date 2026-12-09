@@ -89,8 +89,7 @@ proposes. It does not change how a given segment renders, so a cached export of 
 is still valid.
 
 AC2–AC5 and AC7 fail before the change (`expected "fixed"`, `expected 1.458…`). After it, every
-command exits `0`. Measure O1 and O2 with the plan's tool (command in `outcomes.md`): `followShare ≥ 0.85` on all three fixtures, and `medianPeakScale` is `1.51` on fixtures A and B.
-Fixture C is in `outcomes.md`; any value in `1.50–1.51` passes.
+command exits `0`. Measure O1 and O2 with the plan's tool (command in `outcomes.md`): `followShare ≥ 0.85` on all three fixtures, and `medianPeakScale` is `1.51` on all three fixtures. All three record displays of at least 1050 px, and `h / 690` caps at 1.51 there.
 
 ## Stop and escalate if
 

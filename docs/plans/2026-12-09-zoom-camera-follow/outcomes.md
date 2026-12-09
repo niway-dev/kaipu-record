@@ -38,6 +38,17 @@ A target holds when it holds on all three fixtures. Baselines below are A / B / 
 | O7  | measured | Zoom-out starts fast and settles long               | `medianRampOutPeakAt` (0.5 = symmetric)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 0.57 / 0.56 / 0.55                                           | ≤ 0.45    |
 | O8  | scenario | The owner sees a camera that follows and approaches | 1. At the top of the stack, `bun run dev`, open recording A, export it. 2. Run `apps/kaipu-record/scripts/zoom-motion/camera_motion.py measure` (on `main` once the [measurement tool PR](https://github.com/niway-dev/kaipu-record/pull/767) merges; until then on branch `chore/zoom-motion-measurement`; usage in `apps/documentation/src/content/docs/testing/zoom-motion-measurement.md`) on the export. 3. Owner watches it next to `~/Desktop/screenflare example Recording 2026-12-09 at 11.46.14.mp4`. Pass: holds report `pan moves/s ≥ 0.8` and the owner says it is not robotic | 2026-12-09 export of A: `pan moves/s` 0.06, owner: "robotic" | passes    |
 
+## Metric definitions
+
+The tool (`tools/camera-path-metrics.ts`) uses these thresholds. The outcome targets depend on them.
+
+- **Zoomed in:** `scale > 1.02`. A _stretch_ is a run of zoomed-in frames.
+- **Fully zoomed:** at least 90% of the stretch's `ln(peak scale)`. Only these frames count for `followShare` and `pointerVisibleShare`.
+- **Ramp:** from `scale` 1.02 to 99% of `ln(peak)` (ramp-in), and back (ramp-out). `medianRampOutPeakAt` is where the ramp-out's fastest frame falls, as a share of the ramp.
+- **Pointer moving:** faster than 0.05 frame widths per second, measured after clamping the pointer to `[0.5 / peak, 1 − 0.5 / peak]`. At the edge of the frame the camera must stop, so pointer motion past that clamp is not motion the camera could follow.
+- **Camera moving:** its centre moves faster than 0.01 frame widths per second.
+- **Pump:** a rest at 1× shorter than 3 s between two stretches.
+
 ## Must not break
 
 | ID  | What stays true                                           | Check                                                                                                                             |

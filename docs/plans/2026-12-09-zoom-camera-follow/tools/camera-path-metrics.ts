@@ -1,21 +1,4 @@
-/**
- * Camera-path metrics for the zoom camera-follow plan.
- *
- * Runs Kaipu's own auto-zoom detection and camera simulation on a recorded cursor track
- * and prints the numbers the plan's outcomes compare. It imports the camera code from the
- * checkout given by --repo, so the same file measures the base commit and the top of the
- * stack.
- *
- *   bun docs/plans/2026-12-09-zoom-camera-follow/tools/camera-path-metrics.ts \
- *     --repo <checkout> --track <recording>.cursor.json --duration <seconds> \
- *     [--sensitivity 50] [--cursor-smoothing 50]
- *
- * Run it from `<checkout>/apps/kaipu-record` with `--tsconfig-override=tsconfig.web.json`
- * so the `@shared/*` alias resolves. Like the editor (use-camera-path.ts), detection reads
- * the recorded track and the camera reads the smoothed one.
- *
- * Output is one JSON object (see `metrics` below).
- */
+// Usage and metric definitions: ../outcomes.md
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -51,12 +34,12 @@ const path = buildCameraPath(segments, cameraTrack, duration);
 const { fps, cx, cy, scale } = path;
 const n = scale.length;
 
-const ZOOMED = 1.02; // scale above this counts as zoomed in
-const FULL = 0.9; // share of a stretch's ln(peak) that counts as fully zoomed (follow metrics)
-const RAMP_END = 0.99; // share of ln(peak) where a ramp starts or ends (ramp metrics)
-const POINTER_MOVING = 0.05; // pointer speed, frame widths per second
-const CAMERA_MOVING = 0.01; // camera centre speed, frame widths per second
-const PUMP_GAP = 3; // seconds at rest between two stretches that count as a pump
+const ZOOMED = 1.02;
+const FULL = 0.9;
+const RAMP_END = 0.99;
+const POINTER_MOVING = 0.05;
+const CAMERA_MOVING = 0.01;
+const PUMP_GAP = 3;
 
 const median = (xs: number[]): number | null => {
   if (xs.length === 0) return null;
@@ -119,8 +102,6 @@ for (const { i, j } of stretches) {
     const half = 0.5 / scale[k];
     const p = pointer[k];
     if (Math.abs(p.x - cx[k]) <= half && Math.abs(p.y - cy[k]) <= half) pointerVisible++;
-    // Pointer motion the camera could follow: the pointer clamped to where a centred
-    // window of this stretch's peak scale can go (at the edge the camera must stop).
     const ph = 0.5 / peak;
     const c = (v: number): number => Math.min(1 - ph, Math.max(ph, v));
     const q = pointer[k - 1];
