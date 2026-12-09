@@ -250,7 +250,7 @@ export class EngineStore {
     }
   }
 
-  /** Copies the five kept files (regular files only), then writes the license notices beside them. */
+  /** Copies the five kept files from the unpacked archive; refuses anything but regular files. */
   private async keepEngineFiles(sourceRoot: string, destRoot: string): Promise<void> {
     for (const file of ENGINE_FILES) {
       const source = join(sourceRoot, file);
