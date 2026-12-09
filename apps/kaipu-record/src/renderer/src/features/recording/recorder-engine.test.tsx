@@ -711,6 +711,24 @@ describe("hadAudioInput", () => {
     expect(handle.hadAudioInput).toBe(false);
   });
 
+  it("counts a mic first opened during the countdown once the take begins", async () => {
+    const prepared = await prepareEngine(
+      baseOptions({ microphoneDeviceId: null, systemAudio: false }),
+    );
+    expect(await prepared.setMicrophoneEnabled(true, "mic-2")).toBe("ok");
+    const handle = await prepared.begin();
+    expect(handle.hadAudioInput).toBe(true);
+  });
+
+  it("counts a mic first opened while paused only from the resume", async () => {
+    const handle = await startEngine(baseOptions({ microphoneDeviceId: null, systemAudio: false }));
+    handle.pause();
+    expect(await handle.setMicrophoneEnabled(true, "mic-2")).toBe("ok");
+    expect(handle.hadAudioInput).toBe(false);
+    handle.resume();
+    expect(handle.hadAudioInput).toBe(true);
+  });
+
   it("becomes true on resume when an input was switched on during the pause", async () => {
     const handle = await startEngine(baseOptions({ microphoneDeviceId: null, systemAudio: false }));
     handle.pause();
