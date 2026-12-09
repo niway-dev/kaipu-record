@@ -60,6 +60,7 @@ export function CursorLayer({
       if (selected && drawn.current) drawSelection(ctx, drawn.current, canvas.current);
     },
     trigger,
+    { animate: true },
   );
   // The canvas never takes pointer events: the annotation layer above the footage owns
   // them, hit-tests its own shapes and handles first, and only then asks `claim`.

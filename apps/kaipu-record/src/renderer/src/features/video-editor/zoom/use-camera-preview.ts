@@ -26,5 +26,6 @@ export function useCameraPreview(
       el.style.transform = enabled && !isIdentity(cam) ? cameraTransform(cam) : "";
     },
     trigger,
+    { animate: true },
   );
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { MediaSwitch } from "./media-switch";
 import { asElement, FakeVideo, joinedSource } from "./media-switch.fixture";
@@ -163,5 +163,153 @@ describe("useVideoFrameClock while a switch of recording is pending", () => {
     onTime.mockClear();
     rerender({ t: {} });
     expect(onTime).toHaveBeenLastCalledWith(10);
+  });
+});
+
+describe("useVideoFrameClock animation loop (animate: true)", () => {
+  function rafQueue() {
+    const callbacks = new Map<number, FrameRequestCallback>();
+    let next = 1;
+    const request = vi.fn((cb: FrameRequestCallback) => {
+      callbacks.set(next, cb);
+      return next++;
+    });
+    const cancel = vi.fn((id: number) => void callbacks.delete(id));
+    vi.stubGlobal("requestAnimationFrame", request);
+    vi.stubGlobal("cancelAnimationFrame", cancel);
+    return {
+      request,
+      cancel,
+      get pending() {
+        return callbacks.size;
+      },
+      tick() {
+        const due = [...callbacks];
+        callbacks.clear();
+        for (const [, cb] of due) cb(0);
+      },
+    };
+  }
+
+  function playable() {
+    const video = document.createElement("video");
+    let paused = true;
+    let ended = false;
+    Object.defineProperty(video, "currentTime", { value: 0, writable: true });
+    Object.defineProperty(video, "paused", { get: () => paused });
+    Object.defineProperty(video, "ended", { get: () => ended });
+    return {
+      video,
+      play() {
+        paused = false;
+        video.dispatchEvent(new Event("play"));
+      },
+      pause() {
+        paused = true;
+        video.dispatchEvent(new Event("pause"));
+      },
+      end() {
+        ended = true;
+        video.dispatchEvent(new Event("ended"));
+      },
+    };
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("schedules nothing while paused and still follows seeks", () => {
+    const raf = rafQueue();
+    const { video } = playable();
+    const onTime = vi.fn();
+    renderHook(() => useVideoFrameClock({ current: video }, onTime, undefined, { animate: true }));
+    video.currentTime = 2;
+    video.dispatchEvent(new Event("seeked"));
+    expect(onTime).toHaveBeenLastCalledWith(2);
+    expect(raf.request).not.toHaveBeenCalled();
+  });
+
+  it("advances on every display refresh while playing, with no frame callback", () => {
+    const raf = rafQueue();
+    const media = playable();
+    const onTime = vi.fn();
+    renderHook(() =>
+      useVideoFrameClock({ current: media.video }, onTime, undefined, { animate: true }),
+    );
+    media.play();
+    onTime.mockClear();
+    for (const t of [1, 1.02, 1.04]) {
+      media.video.currentTime = t;
+      raf.tick();
+    }
+    expect(onTime.mock.calls.map(([t]) => t)).toEqual([1, 1.02, 1.04]);
+  });
+
+  it("stops the loop on pause, on end and on unmount", () => {
+    const raf = rafQueue();
+    const media = playable();
+    const { unmount } = renderHook(() =>
+      useVideoFrameClock({ current: media.video }, vi.fn(), undefined, { animate: true }),
+    );
+    media.play();
+    expect(raf.pending).toBe(1);
+    media.pause();
+    expect(raf.pending).toBe(0);
+    media.play();
+    expect(raf.pending).toBe(1);
+    media.end();
+    expect(raf.pending).toBe(0);
+    media.play();
+    unmount();
+    expect(raf.pending).toBe(0);
+  });
+
+  it("never reports an earlier time while playing, and accepts a seek backwards", () => {
+    const raf = rafQueue();
+    const media = playable();
+    const onTime = vi.fn();
+    renderHook(() =>
+      useVideoFrameClock({ current: media.video }, onTime, undefined, { animate: true }),
+    );
+    media.play();
+    onTime.mockClear();
+    for (const t of [5, 4.99, 5.01]) {
+      media.video.currentTime = t;
+      raf.tick();
+    }
+    expect(onTime.mock.calls.map(([t]) => t)).toEqual([5, 5, 5.01]);
+    media.video.currentTime = 1;
+    media.video.dispatchEvent(new Event("seeked"));
+    expect(onTime).toHaveBeenLastCalledWith(1);
+  });
+
+  it("skips the refresh a decoded frame already answered", () => {
+    const raf = rafQueue();
+    const media = playable();
+    let frame: VideoFrameRequestCallback | null = null;
+    media.video.requestVideoFrameCallback = (cb) => {
+      frame = cb;
+      return 1;
+    };
+    media.video.cancelVideoFrameCallback = vi.fn();
+    const onTime = vi.fn();
+    renderHook(() =>
+      useVideoFrameClock({ current: media.video }, onTime, undefined, { animate: true }),
+    );
+    media.play();
+    onTime.mockClear();
+    frame!(0, { mediaTime: 3 } as VideoFrameCallbackMetadata);
+    media.video.currentTime = 3.01;
+    raf.tick();
+    expect(onTime.mock.calls.map(([t]) => t)).toEqual([3]);
+    raf.tick();
+    expect(onTime).toHaveBeenLastCalledWith(3.01);
+  });
+
+  it("does not animate a consumer that did not ask (the redaction layer)", () => {
+    const raf = rafQueue();
+    const media = playable();
+    renderHook(() => useVideoFrameClock({ current: media.video }, vi.fn()));
+    media.play();
+    expect(raf.request).not.toHaveBeenCalled();
   });
 });
