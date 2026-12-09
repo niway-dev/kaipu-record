@@ -7,7 +7,7 @@ sidebar:
 
 # Issue 01 — Coupled Optical Camera Kinematics
 
-> **Status: 🟢 Implemented in PR (pending validation on real recordings)** · **Priority: P0** · **Depends on:** None · **Blocks:** 02, 03, 05, 06, 07
+> **Status: 🟢 Ready to validate (prod review pending) — implemented in this PR** · **Priority: P0** · **Depends on:** None · **Blocks:** 02, 03, 05, 06, 07
 
 ## Problem & Evidence
 
