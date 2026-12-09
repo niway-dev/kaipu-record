@@ -12,8 +12,8 @@ Spec: apps/documentation/src/content/docs/plans/zoom-v3/01-coupled-camera-kinema
 
 ## Left
 
-- Full checks (vitest, types, oxlint, oxfmt) and flip the spec status banner.
+- Nothing: all checks run (see report).
 
 ## Next step
 
-Run the four checks and flip the banner.
+Review the PR.
