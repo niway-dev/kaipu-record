@@ -488,7 +488,13 @@ export function TranscriptPanel({
             </button>
           </div>
           {occurrences.length === 0 && marks.length === 0 ? (
-            <p className={styles.note}>{t("transcriptEmptyEdit")}</p>
+            <p className={styles.note}>
+              {t(
+                file !== null && file.words.length === 0
+                  ? "transcriptNoSpeech"
+                  : "transcriptEmptyEdit",
+              )}
+            </p>
           ) : (
             // Event delegation: one handler for the whole list. Words are spans without
             // handlers; the time stamps are real buttons, which is the keyboard's way in.
