@@ -15,12 +15,6 @@
  * cancel/request pair straddling a presented frame simply loses that frame. The second
  * effect is the whole point of `trigger`: re-apply the CURRENT callback at once, so a
  * new path reaches the DOM without waiting for the next frame.
- *
- * `animate` is for layers that move on their own over a still picture (the camera, the
- * cursor): while playing, a display-refresh loop also applies `currentTime`, because a
- * change-driven recording presents no frame for seconds and rVFC stays silent. The loop runs
- * only while playing, and the time it reports never goes backwards until a seek. Redactions
- * leave it off: they must follow the presented frame, not the clock.
  */
 import { useEffect, useRef } from "react";
 import type { FrameSource } from "./playback-media";
