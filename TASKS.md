@@ -4,6 +4,8 @@ Design: apps/documentation/src/content/docs/plans/overlay-shade-alignment/01-win
 
 ## Done
 
+- `RecordingShade` paints window-local coordinates from the offset.
+
 - `CaptureOverlayWindows` measures a per-window `windowOffset` (omitted when zero; re-measured after show).
 
 - IPC fields `windowOffset` on `RecordingShadeView` and `OverlayState`; `RecordingShadeWindow` measures and sends it (re-measured after show).
@@ -12,8 +14,8 @@ Design: apps/documentation/src/content/docs/plans/overlay-shade-alignment/01-win
 
 ## Left
 
-- Renderer translation: `RecordingShade`, `FrameBox`, `CaptureOverlay`, `WindowPicker`.
+- Renderer translation: `FrameBox`, `CaptureOverlay`, `WindowPicker`.
 
 ## Next step
 
-- RecordingShade renderer test (`.area`/`.border`/tag), then implementation.
+- FrameBox pointer/CSS translation test, then implementation; then WindowPicker and widget placement.
