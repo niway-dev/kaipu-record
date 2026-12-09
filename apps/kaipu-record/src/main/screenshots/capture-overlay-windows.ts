@@ -547,7 +547,7 @@ export class CaptureOverlayWindows implements OverlayPort {
     return { frameDisplayId: frame!.id, underCursor };
   }
 
-  /** Spares fit when their queries match, work area aside: it changes with the Space. */
+  /** Why: desktop/overlay-and-shade-windows (The spare key leaves out the work area). */
   private spareKey(displays: Display[]): string {
     return this.spareQueries(displays)
       .map((query) => query.replace(/&work=[^&]*/, ""))
@@ -896,7 +896,7 @@ export class CaptureOverlayWindows implements OverlayPort {
     }
   }
 
-  /** A macOS panel can be clamped below the menu bar or moved by a Space change: ask again. */
+  /** Why: desktop/overlay-and-shade-windows (Overlay bounds are asked again when shown). */
   private syncBounds({ window, displayBounds }: OverlayEntry): void {
     if (this.deps.platform !== "darwin" || window.isDestroyed()) return;
     window.setResizable?.(true);
