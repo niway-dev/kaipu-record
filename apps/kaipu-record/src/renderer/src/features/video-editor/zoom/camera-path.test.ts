@@ -236,45 +236,34 @@ describe("buildCameraPath", () => {
   });
 
   describe("follow mode", () => {
-    it("ignores pointer motion inside the deadzone", () => {
+    it("moves with a small pointer motion", () => {
       const tr = track({
         t: [0, 3000, 3100, 3200, 6000],
         x: [0.5, 0.5, 0.52, 0.5, 0.5],
         y: [0.5, 0.5, 0.5, 0.5, 0.5],
       });
       const path = buildCameraPath([seg({ start: 0, end: 6, preset: "smooth" })], tr, 6);
-      expect(cameraAt(path, 3.1).cx).toBeCloseTo(0.5, 3);
+      const cx = cameraAt(path, 3.1).cx;
+      expect(Math.abs(cx - 0.5)).toBeGreaterThan(1e-5);
+      expect(cx).toBeGreaterThan(0.5);
     });
 
-    it("tracks the pointer when it leaves the deadzone", () => {
+    it("tracks the pointer", () => {
       const tr = track({
         t: [0, 2000, 2100, 8000],
         x: [0.3, 0.3, 0.7, 0.7],
         y: [0.5, 0.5, 0.5, 0.5],
       });
       const path = buildCameraPath([seg({ start: 0, end: 8, preset: "smooth" })], tr, 8);
-      expect(cameraAt(path, 6).cx).toBeCloseTo(0.555, 2);
+      expect(cameraAt(path, 6).cx).toBeCloseTo(0.7, 2);
     });
 
-    it("aims once at the cursor where the zoom-in is going, and never turns back during it", () => {
-      const tr = track({
-        t: [0, 1000, 2000, 3000, 9000],
-        x: [0.9, 0.9, 0.2, 0.2, 0.2],
-        y: [0.5, 0.5, 0.5, 0.5, 0.5],
-      });
-      const s = seg({ start: 1, end: 8, preset: "smooth" });
+    it("follows the pointer during the zoom-in", () => {
+      const tr = track({ t: [0, 9000], x: [0.3, 0.3], y: [0.5, 0.5] });
+      const s = seg({ start: 1, end: 8, anchor: { x: 0.6, y: 0.5 }, preset: "smooth" });
       const path = buildCameraPath([s], tr, 9);
       const { rampIn } = motionRamps(s);
-      const i0 = Math.round(s.start * FPS);
-      const i1 = Math.ceil((s.start + rampIn) * FPS) - 1;
-      let direction = 0;
-      for (let i = i0 + 1; i <= i1; i++) {
-        const d = path.cx[i] - path.cx[i - 1];
-        if (Math.abs(d) < 1e-7) continue;
-        if (direction === 0) direction = Math.sign(d);
-        expect(Math.sign(d), `step ${i}`).toBe(direction);
-      }
-      expect(direction).not.toBe(0);
+      expect(cameraAt(path, s.start + rampIn).cx).toBeLessThan(0.45);
     });
 
     it("uses the anchor, when the segment has one, as its first aim", () => {
@@ -282,7 +271,9 @@ describe("buildCameraPath", () => {
       const s = seg({ start: 1, end: 8, anchor: { x: 0.3, y: 0.5 }, preset: "smooth" });
       const path = buildCameraPath([s], tr, 9);
       const { rampIn } = motionRamps(s);
-      expect(cameraAt(path, s.start + rampIn - 1 / FPS).cx).toBeCloseTo(0.3, 3);
+      const cx = cameraAt(path, s.start + 0.25 * rampIn).cx;
+      expect(cx).toBeLessThan(0.49);
+      expect(cx).toBeGreaterThan(0.3);
     });
 
     it("freezes the focus while zooming out instead of chasing a fleeing pointer", () => {
@@ -296,6 +287,36 @@ describe("buildCameraPath", () => {
       });
       const path = buildCameraPath([s], tr, 9);
       for (let t = flee; t <= s.end; t += 0.05) expect(cameraAt(path, t).cx).toBeCloseTo(0.5, 5);
+    });
+
+    it("keeps settling during the zoom-out toward the target it had when the zoom-out began", () => {
+      const s = seg({ start: 1, end: 8, preset: "smooth" });
+      const { rampOut } = motionRamps(s);
+      const rampOutStart = s.end - rampOut;
+      const R = rampOutStart * 1000;
+      const trackA = track({
+        t: [0, R - 100, R - 99, 9000],
+        x: [0.3, 0.3, 0.7, 0.7],
+        y: [0.5, 0.5, 0.5, 0.5],
+      });
+      const trackB = track({
+        t: [0, R - 100, R - 99, R + 50, R + 51, 9000],
+        x: [0.3, 0.3, 0.7, 0.7, 0.1, 0.1],
+        y: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
+      });
+      const pathA = buildCameraPath([s], trackA, 9);
+      const pathB = buildCameraPath([s], trackB, 9);
+      const n = (p: CameraPath, t: number) => {
+        const c = cameraAt(p, t);
+        return (c.cx - 0.5) / (0.5 * (1 - 1 / c.scale));
+      };
+
+      for (let t = rampOutStart; t <= rampOutStart + 0.5 * rampOut; t += 0.05) {
+        expect(cameraAt(pathA, t).cx).toBeCloseTo(cameraAt(pathB, t).cx, 6);
+      }
+      expect(n(pathA, rampOutStart + 0.4 * rampOut)).toBeGreaterThan(
+        n(pathA, rampOutStart + 0.1 * rampOut) + 1e-3,
+      );
     });
 
     it("ignores a pointer that leaves the display instead of pulling toward the edge", () => {

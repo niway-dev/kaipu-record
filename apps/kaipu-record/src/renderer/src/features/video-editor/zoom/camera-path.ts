@@ -289,35 +289,30 @@ function simulate(
       leanX = lerp(ax, bx, e);
       leanY = lerp(ay, by, e);
     } else if (cur && cur.start <= t) {
+      enter(cur);
+      const rampOutStart = cur.end - cur.rampOut;
       let u: number;
-      let fxNow: number;
-      let fyNow: number;
-      if (t < cur.start + cur.rampIn) {
-        u = easeWarp((t - cur.start) / cur.rampIn, cur.inWarp);
-        [fxNow, fyNow] = entryFocus(cur, track);
-      } else {
-        enter(cur);
-        const rampOutStart = cur.end - cur.rampOut;
+      if (t < cur.start + cur.rampIn) u = easeWarp((t - cur.start) / cur.rampIn, cur.inWarp);
+      else if (t < rampOutStart) u = 1;
+      else u = 1 - easeWarp((t - rampOutStart) / cur.rampOut, cur.outWarp);
+
+      if (!cur.fixed) {
         if (t < rampOutStart) {
-          u = 1;
-          if (!cur.fixed) {
-            const q = track ? sampleCursor(track, t * 1000) : null;
-            if (q && isOnDisplay(q)) {
-              if (q.x > tx + cur.deadzone) tx = q.x - cur.deadzone;
-              else if (q.x < tx - cur.deadzone) tx = q.x + cur.deadzone;
-              if (q.y > ty + cur.deadzone) ty = q.y - cur.deadzone;
-              else if (q.y < ty - cur.deadzone) ty = q.y + cur.deadzone;
-              tx = clamp(tx, cur.half, 1 - cur.half);
-              ty = clamp(ty, cur.half, 1 - cur.half);
-            }
-            [fx, vx] = springStep(fx, vx, tx, cur.followOmega, dt);
-            [fy, vy] = springStep(fy, vy, ty, cur.followOmega, dt);
+          const q = track ? sampleCursor(track, t * 1000) : null;
+          if (q && isOnDisplay(q)) {
+            if (q.x > tx + cur.deadzone) tx = q.x - cur.deadzone;
+            else if (q.x < tx - cur.deadzone) tx = q.x + cur.deadzone;
+            if (q.y > ty + cur.deadzone) ty = q.y - cur.deadzone;
+            else if (q.y < ty - cur.deadzone) ty = q.y + cur.deadzone;
+            tx = clamp(tx, cur.half, 1 - cur.half);
+            ty = clamp(ty, cur.half, 1 - cur.half);
           }
-        } else {
-          u = 1 - easeWarp((t - rampOutStart) / cur.rampOut, cur.outWarp);
         }
-        [fxNow, fyNow] = cur.fixed ? entryFocus(cur, track) : [fx, fy];
+        // The target is frozen during the ramp-out, so the camera settles instead of chasing.
+        [fx, vx] = springStep(fx, vx, tx, cur.followOmega, dt);
+        [fy, vy] = springStep(fy, vy, ty, cur.followOmega, dt);
       }
+      const [fxNow, fyNow] = cur.fixed ? entryFocus(cur, track) : [fx, fy];
       scale = Math.pow(cur.scale, u);
       leanX = lean(fxNow, cur.scale);
       leanY = lean(fyNow, cur.scale);
