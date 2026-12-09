@@ -68,10 +68,7 @@ export const WEBCAM_COMPOSE_REVISION = "wc3";
  */
 export const BACKGROUND_COMPOSE_REVISION = "bg1";
 
-/**
- * The camera that draws zooms; bump it when a zoom's rendered pixels change. Tagged only
- * when the scene has zooms, so a plain scene's old exports stay reusable.
- */
+/** Bump when a zoom's rendered pixels change. */
 export const ZOOM_COMPOSE_REVISION = "zoom3";
 
 /**
