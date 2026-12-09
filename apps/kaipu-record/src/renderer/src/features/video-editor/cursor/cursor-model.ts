@@ -105,6 +105,8 @@ function pressScale(age: number): number {
 }
 const POINTER_STEP_MS = 1000 / 60;
 const POINTER_MOVE_EPSILON = 0.01 / 2560;
+/** Radians: a tilt below 0.1 degree is not visible, so it does not keep the export fill on. */
+const TILT_VISIBLE_EPSILON = (0.1 * Math.PI) / 180;
 
 export interface CursorFrame {
   x: number;
@@ -207,7 +209,7 @@ export function prepareCursor(track: CursorTrack, settings: CursorSettings) {
     if (settings.clickEffect !== "none" && age < CLICK_EFFECT_MS && isOnDisplay(click!))
       return true;
     if (settings.clickBounce && age < CLICK_BOUNCE_MS) return true;
-    if (settings.style === "arrow" && tiltAt(t, 1) !== 0) return true;
+    if (settings.style === "arrow" && Math.abs(tiltAt(t, 1)) > TILT_VISIBLE_EPSILON) return true;
     const before = sampleCursor(filtered, t - POINTER_STEP_MS);
     return (
       !!before &&
