@@ -312,9 +312,9 @@ export function LibraryDetailPage(): React.JSX.Element {
   // where the owner sees they exist (a section under a long tab was out of view).
   const hasCaptures = !isScreenshot && captures.length > 0;
   // The Transcript tab follows the header Transcribe button's rule, plus a duration (below): the
-  // button can still start a job where the tab has no timeline to show it on. Where the engine
-  // cannot run (Windows, Linux, Intel Mac) the tab shows only for a transcript already on disk, so
-  // synced words stay readable.
+  // button can still start a job where the tab has no timeline to show it on. A transcript already
+  // on disk always keeps the tab, so synced words stay readable where the engine cannot run
+  // (Windows, Linux, Intel Mac).
   const hasAudio = probe ? probe.hasAudio : undefined;
   // Without a stored duration the tab needs the probed one: it waits while the file is being read
   // and is not offered once the read failed (the editor refuses such an item too).

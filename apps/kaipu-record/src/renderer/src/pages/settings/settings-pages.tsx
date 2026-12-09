@@ -54,7 +54,7 @@ import { uiArea } from "@renderer/lib/ui-area";
  *   • Recording quality → AppSettings.recordingQuality → encoder
  *                         + AppSettings.exportQuality → export sheet's preselected row
  *   • Recording         → AppSettings.showBarInRecording / recordingCountdownSeconds / showBrandBadge
- *   • Transcription    → the speech model's download, install and removal (flag `transcription`)
+ *   • Transcription    → the speech model's download, install and removal
  *   • Files             → the real on-disk recordings vault
  *   • App               → Dock policy, replay the first-run flow, diagnostics opt-out
  *   • Developer         → dev-only overrides (stripped from production)
