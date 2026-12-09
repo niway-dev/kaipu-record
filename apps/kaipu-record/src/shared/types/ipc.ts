@@ -343,6 +343,11 @@ export interface AppSettings {
    * missing or unknown (`resolveActiveModel`). App-wide, never per workspace. Null: no pick.
    */
   transcriptionModelId: string | null;
+  /**
+   * Start transcribing a recording the moment it finishes, when the take had audio and a speech
+   * model is already installed. Never downloads anything. App-wide, never per workspace.
+   */
+  autoTranscribeRecordings: boolean;
 }
 
 /**
@@ -384,6 +389,7 @@ export const DEFAULT_SETTINGS: Omit<AppSettings, "shortcuts"> = {
   imageInspect: DEFAULT_IMAGE_INSPECT_SETTINGS,
   adminMode: false,
   transcriptionModelId: null,
+  autoTranscribeRecordings: true,
 };
 
 /** Prefixes on the `recording:finalize` rejection message; the renderer picks the toast from them. */

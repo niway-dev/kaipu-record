@@ -39,6 +39,7 @@ import { ScreenshotCopySettings } from "./screenshot-copy-settings";
 import { BrandBadgeSettings } from "./brand-badge-settings";
 import { AppWideBadge, OverrideBlock } from "./scope/scope-controls";
 import { CountdownSettings } from "./countdown-settings";
+import { useTranscriptionStatus } from "@renderer/features/transcription/use-transcription-status";
 import { TranscriptionSettings } from "./transcription-settings";
 import { DiagnosticsSettings } from "./diagnostics-settings";
 import { AdminModeSettings } from "./admin-mode-settings";
@@ -466,6 +467,8 @@ export function ScreenshotsSettingsPage(): React.JSX.Element {
 export function TranscriptionSettingsPage(): React.JSX.Element {
   const t = useTranslations("settings");
   const tt = useTranslations("transcription");
+  const { status } = useTranscriptionStatus();
+  const { settings, update } = useAppSettings();
   return (
     <SettingsPanel
       ui={uiArea("settingsTranscription.page")}
@@ -473,6 +476,21 @@ export function TranscriptionSettingsPage(): React.JSX.Element {
       subtitle={t("transcriptionDescription")}
       scope="global"
     >
+      {status?.availability.status === "available" && (
+        <Section ui={uiArea("settingsTranscription.autoTranscribe")} title={tt("autoSection")}>
+          <Row
+            label={tt("autoTranscribe")}
+            description={tt("autoTranscribeDescription")}
+            action={
+              <Toggle
+                aria-label={tt("autoTranscribe")}
+                checked={settings?.autoTranscribeRecordings ?? true}
+                onChange={(checked) => void update({ autoTranscribeRecordings: checked })}
+              />
+            }
+          />
+        </Section>
+      )}
       <Section title={tt("modelSection")}>
         <TranscriptionSettings />
       </Section>

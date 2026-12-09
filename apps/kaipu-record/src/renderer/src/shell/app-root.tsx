@@ -14,6 +14,7 @@ import { useRecordingReadyHandOffs } from "@renderer/features/recording-ready/us
 import { StatusStackProvider } from "@renderer/features/status-cards/status-stack";
 import { cancelVideoExport } from "@renderer/features/video-editor/export/export-runner";
 import { useOptionalWorkspaces } from "@renderer/features/workspaces/workspaces-context";
+import { useAutoTranscribeOnRecord } from "@renderer/features/transcription/use-auto-transcribe-on-record";
 import { ROUTES } from "@shared/routes";
 import { TitleBar } from "./title-bar";
 import styles from "./app-root.module.css";
@@ -101,6 +102,10 @@ export function AppRoot(): React.JSX.Element {
       ),
     [navigate],
   );
+
+  // A finished recording starts its transcript on its own when a speech model is installed
+  // (Settings → Transcription turns it off). Here, not on a page, for the same reason as above.
+  useAutoTranscribeOnRecord();
 
   // Closing the window or quitting mid-export: main confirmed with the user and asks the
   // export to stop cleanly (its writer session aborted, no temp file left behind).

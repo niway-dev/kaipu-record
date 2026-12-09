@@ -81,6 +81,7 @@ describe("mergeSettings", () => {
         diagnosticsEnabled: false,
         adminMode: true,
         transcriptionModelId: "parakeet-tdt-0.6b-v2-int8",
+        autoTranscribeRecordings: false,
         microphone: { deviceId: "yeti", label: "Yeti Nano" },
       }),
     ).toEqual({
@@ -108,6 +109,7 @@ describe("mergeSettings", () => {
       diagnosticsEnabled: false,
       adminMode: true,
       transcriptionModelId: "parakeet-tdt-0.6b-v2-int8",
+      autoTranscribeRecordings: false,
       cameraBubble: {
         shape: "circle",
         cornerRadius: 0.18,
@@ -270,6 +272,16 @@ describe("mergeSettings", () => {
     expect(mergeSettings({ transcriptionModelId: "" }).transcriptionModelId).toBeNull();
     expect(mergeSettings({ transcriptionModelId: "   " }).transcriptionModelId).toBeNull();
     expect(mergeSettings({ transcriptionModelId: 3 as never }).transcriptionModelId).toBeNull();
+  });
+
+  it("transcribes recordings automatically by default and keeps only a boolean", () => {
+    expect(DEFAULT_SETTINGS.autoTranscribeRecordings).toBe(true);
+    expect(mergeSettings({}).autoTranscribeRecordings).toBe(true);
+    expect(mergeSettings({ autoTranscribeRecordings: false }).autoTranscribeRecordings).toBe(false);
+    expect(mergeSettings({ autoTranscribeRecordings: true }).autoTranscribeRecordings).toBe(true);
+    expect(
+      mergeSettings({ autoTranscribeRecordings: "no" as never }).autoTranscribeRecordings,
+    ).toBe(true);
   });
 
   it("drops the last-used export preset keys older settings files carry (NIW2-218)", () => {

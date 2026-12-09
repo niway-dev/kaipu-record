@@ -1,6 +1,10 @@
 import { catalog, type Step } from "../types";
 
 const page: Step = { navigate: "/settings/transcription" };
+const auto = (on: boolean): Step => ({
+  call: "updateSettings",
+  args: [{ autoTranscribeRecordings: on }],
+});
 
 /**
  * Settings → Transcription (`#/settings/transcription`). The page's own look is the `page` state. The model
@@ -31,7 +35,7 @@ export const settingsTranscription = catalog("settingsTranscription", {
     profile: "transcription-ready",
     how: "With the model pinned as installed, open the page: the Speech model section carries the “Installed” badge, “Installed. Transcribing runs on this Mac, offline.” and a Remove button.",
     steps: [page],
-    demonstrates: ["settingsTranscription.model:ready"],
+    demonstrates: ["settingsTranscription.model:ready", "settingsTranscription.autoTranscribe:on"],
   },
   "model-failed": {
     profile: "transcription-failed",
@@ -44,5 +48,12 @@ export const settingsTranscription = catalog("settingsTranscription", {
     how: "With the engine pinned as unable to run here, open the page: the Speech model section carries the “Not available” badge and says local transcription is not available on this Mac or platform yet.",
     steps: [page],
     demonstrates: ["settingsTranscription.model:unavailable"],
+  },
+  "auto-off": {
+    profile: "transcription-ready",
+    how: "With the model pinned as installed, turn off “Transcribe recordings automatically” and open the page: the Automatic transcription section above the Speech model shows the switch off.",
+    steps: [auto(false), page],
+    demonstrates: ["settingsTranscription.autoTranscribe:off"],
+    after: [auto(true)],
   },
 });

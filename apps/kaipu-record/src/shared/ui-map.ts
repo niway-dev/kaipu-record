@@ -731,6 +731,8 @@ export const UI_MAP = {
       // The speech model offer. Its look follows the model's state on this machine, and
       // `unavailable` is the engine that cannot run here, whatever the model's own state.
       model: { states: ["missing", "downloading", "ready", "failed", "unavailable"] },
+      // The "Transcribe recordings automatically" switch; absent where the engine cannot run.
+      autoTranscribe: { states: ["on", "off"] },
     },
   },
   settingsWorkspaces: {

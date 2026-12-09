@@ -106,6 +106,11 @@ export interface WebcamHandle {
 
 export interface EngineHandle extends LiveAudioControls, LiveWebcamControls {
   /**
+   * True once a microphone or the system audio was live (connected and not muted) at any point
+   * of the take. Optional so test doubles that do not care stay valid; absent reads as false.
+   */
+  readonly hadAudioInput?: boolean;
+  /**
    * Pauses (and `resume` resumes) every source in the same call: screen, audio, webcam. Each
    * source drops the paused time in steps of its own frames (mediabunny subtracts the gaps
    * between the frames it discards), so a pause can shift the webcam against the screen by
@@ -601,6 +606,9 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
       source.connect(level);
       return source;
     };
+    let hadAudioInput = false;
+    /** Set once the output has started: the countdown before it is not part of the take. */
+    let takeRunning = false;
     const connectMic = (stream: MediaStream): void => {
       micTrack = stream.getAudioTracks()[0] ?? null;
       micStream = stream;
@@ -669,10 +677,12 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
     let sysVolumeGain: GainNode | null = null;
     let sysDuckGain: GainNode | null = null;
     let sysMuteGain: GainNode | null = null;
+    let sysAudible = false;
     if (systemAudioTrack) {
       sysVolumeGain = createGain(clampSystemAudioVolume(options.audio.systemAudioVolume) / 100);
       sysDuckGain = createGain(1);
       sysMuteGain = createGain(options.systemAudio ? 1 : 0);
+      sysAudible = options.systemAudio;
       audioContext
         .createMediaStreamSource(new MediaStream([systemAudioTrack]))
         .connect(sysVolumeGain);
@@ -1111,6 +1121,17 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
     /** Ducking as last asked for; a prepared take starts the loop when it begins. */
     let duckingOn = options.audio.duckSystemAudioWhileTalking;
 
+    /**
+     * Latches `hadAudioInput` when an input is audible while the take records: not during the
+     * countdown and not while paused, since neither reaches the file.
+     */
+    const noteAudioInput = (): void => {
+      if (!takeRunning || pausedAt !== null) return;
+      if ((micMuteGain !== null && micAudible) || (sysMuteGain !== null && sysAudible)) {
+        hadAudioInput = true;
+      }
+    };
+
     const controls: LiveAudioControls = {
       hasSystemAudio: sysMuteGain !== null,
       async setMicrophoneEnabled(on, deviceId) {
@@ -1118,6 +1139,7 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
         if (micMuteGain) {
           micAudible = on;
           rampGain(micMuteGain, on ? 1 : 0);
+          noteAudioInput();
           return "ok";
         }
         if (!on) return "ok"; // never acquired, nothing to mute
@@ -1132,6 +1154,7 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
             return "unavailable";
           }
           connectMic(mic);
+          noteAudioInput();
           // The setting changed while the device was opening: bring it in line.
           if (micNoise !== noiseSuppression)
             void (noiseQueue = noiseQueue.then(reopenMic, reopenMic));
@@ -1142,7 +1165,9 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
       },
       setSystemAudioEnabled(on) {
         if (!sysMuteGain || stopped) return "unavailable";
+        sysAudible = on;
         rampGain(sysMuteGain, on ? 1 : 0);
+        noteAudioInput();
         return "ok";
       },
       setMicLevel(percent) {
@@ -1180,6 +1205,9 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
       firstMediaTimestamp: Promise<FirstMediaTimestamp>,
     ): EngineHandle => ({
       ...controls,
+      get hadAudioInput() {
+        return hadAudioInput;
+      },
       // Screen first, then the webcam, in the same call: both drop the same paused time.
       get cursorPixels() {
         return nativePixels;
@@ -1202,6 +1230,7 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
           pauses[pauses.length - 1]!.endMs = at;
           pausedAt = null;
         }
+        noteAudioInput();
         void native?.resume(at + nativeOffset).catch(notifyError);
         videoSource?.resume();
         audioSource?.resume();
@@ -1291,6 +1320,8 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
           await native.begin(epoch + nativeOffset);
         }
         await output.start();
+        takeRunning = true;
+        noteAudioInput();
         if (nativeVideo) {
           nativePump = nativeVideo.pump();
           void nativePump.catch(notifyError);

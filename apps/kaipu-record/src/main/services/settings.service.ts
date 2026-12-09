@@ -333,6 +333,10 @@ export function mergeSettings(
       typeof safe.transcriptionModelId === "string" && safe.transcriptionModelId.trim().length > 0
         ? safe.transcriptionModelId
         : DEFAULT_SETTINGS.transcriptionModelId,
+    autoTranscribeRecordings:
+      typeof safe.autoTranscribeRecordings === "boolean"
+        ? safe.autoTranscribeRecordings
+        : DEFAULT_SETTINGS.autoTranscribeRecordings,
   };
 }
 
