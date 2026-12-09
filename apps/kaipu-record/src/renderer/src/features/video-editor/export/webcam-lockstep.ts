@@ -118,7 +118,7 @@ export function createWebcamCursor<T extends { timestamp: number }>(
  * for seconds). Every `1/fps` after `from` (the held frame's time, or the last fill), and
  * only while a whole fill period is left before the next screen frame and before the clip's
  * end, so a fill never shares a frame-rate-cap slot with the next frame and never crosses a
- * cut. `fps` is the webcam's rate, or the preset's cap when lower.
+ * cut. `fps` is the webcam's or the animation's rate, capped by the preset.
  */
 export function webcamFillTimes(
   from: number,
@@ -169,6 +169,7 @@ export async function fillWebcamGap<T>(opts: {
    */
   moving?(sourceTime: number): boolean;
   frameAt(sourceTime: number): Promise<T | null>;
+  /** Something animated is drawn at `sourceTime` (floating image, camera, cursor): a fill is due there and once at the first time it is not. */
   live?(sourceTime: number): boolean;
   emit(sourceTime: number, face: T | null, duration: number): Promise<boolean>;
 }): Promise<WebcamFillState<T>> {
