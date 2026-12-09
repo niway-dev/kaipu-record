@@ -437,6 +437,32 @@ describe("the recording shade: across displays", () => {
     expect(created[0]!.showInactive).not.toHaveBeenCalled();
   });
 
+  it("accepts a width that is a pixel off on a fractional-scale display", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.paint();
+    const fake = created[0]!;
+    const real = fake.getBounds;
+    fake.getBounds = () => ({ ...real(), width: real().width - 2 });
+
+    shade.show(EXTERNAL_2X, null);
+
+    expect(created).toHaveLength(1);
+  });
+
+  it("still recreates the window when the width is off by more than the tolerance", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.paint();
+    const fake = created[0]!;
+    const real = fake.getBounds;
+    fake.getBounds = () => ({ ...real(), width: real().width - 3 });
+
+    shade.show(EXTERNAL_2X, null);
+
+    expect(created).toHaveLength(2);
+  });
+
   it("accepts a height the OS clamped below the menu bar", () => {
     const shade = new RecordingShadeWindow();
     shade.prewarm();

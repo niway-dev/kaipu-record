@@ -16,9 +16,11 @@ import { markRecordTiming } from "./record-timing";
 export interface ShadeDisplay {
   id: number;
   bounds: { x: number; y: number; width: number; height: number };
-  /** Backing scale; a window is never moved across two scales, it is made again. */
+  /** Why: desktop/overlay-and-shade-windows (A scale change recreates the window). */
   scaleFactor?: number;
 }
+
+const WIDTH_TOLERANCE_PX = 2;
 
 function sameGeometry(a: ShadeDisplay, b: ShadeDisplay): boolean {
   return (
@@ -70,7 +72,7 @@ export class RecordingShadeWindow {
   private visible = false;
   /** The callback of the `show` that is waiting for the page to load. */
   private pendingShown: (() => void) | undefined;
-  /** The last `show`'s callback, called again when a display change puts the shade back up. */
+  /** Why: desktop/overlay-and-shade-windows (`onShown` outlives the pending show). */
   private lastOnShown: (() => void) | undefined;
   /** `destroy()` ran: the app is quitting, so no window is created again. */
   private disposed = false;
@@ -216,10 +218,10 @@ export class RecordingShadeWindow {
     window.setResizable(false);
   }
 
-  /** A menu-bar clamp moves `y` and shortens the height together, so it still fits. */
+  /** Why: desktop/overlay-and-shade-windows (The width check keeps a small tolerance). */
   private fitsDisplay(window: BrowserWindow, bounds: ShadeDisplay["bounds"]): boolean {
     const actual = window.getBounds();
-    if (actual.width !== bounds.width) return false;
+    if (Math.abs(actual.width - bounds.width) > WIDTH_TOLERANCE_PX) return false;
     return actual.y !== bounds.y || actual.height === bounds.height;
   }
 
