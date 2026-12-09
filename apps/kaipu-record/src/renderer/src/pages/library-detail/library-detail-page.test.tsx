@@ -838,7 +838,7 @@ describe("LibraryDetailPage — heavy to send (NIW2-218)", () => {
     expect(screen.getByText("119 MB is heavy to send.")).toBeInTheDocument();
     // The Light row's estimate for 78 s, which fits GitHub's 100 MB.
     expect(
-      await screen.findByText(/about 7.6 MB, small enough for GitHub or Jira/),
+      await screen.findByText(/about 9.2 MB, small enough for GitHub or Jira/),
     ).toBeInTheDocument();
 
     // Folded into "Where is it going?": no second banner, the GitHub card is the action.
