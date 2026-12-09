@@ -75,6 +75,8 @@ export interface OverlayWindow {
     options?: { visibleOnFullScreen?: boolean; skipTransformProcessType?: boolean },
   ): void;
   getBounds(): Rectangle;
+  setBounds(bounds: Rectangle): void;
+  setResizable?(resizable: boolean): void;
   show(): void;
   showInactive(): void;
   hide(): void;
@@ -189,6 +191,8 @@ type OverlayEntry = {
   displayId: number;
   /** The display's bounds: the window's measured origin is taken relative to them. */
   displayBounds: Rectangle;
+  /** The display's work area as of the pick the window serves; sent as state, never frozen in its URL. */
+  workArea: Rectangle;
   /** Its renderer painted (`ready-to-show`): a spare that did is shown at once by its pick. */
   ready: boolean;
   /** Whether `setContentProtection(true)` is on, so a pick only calls it on a change. */
@@ -471,8 +475,12 @@ export class CaptureOverlayWindows implements OverlayPort {
       // changed) are thrown away, and this pick loads its own.
       const spares = this.spares;
       this.spares = null;
-      if (spares && spares.key === this.spareQueries(displays).join("|")) {
+      if (spares && spares.key === this.spareKey(displays)) {
         markRecordTiming("overlay spares reused");
+        spares.entries.forEach((entry, index) => {
+          entry.displayBounds = displays[index]!.bounds;
+          entry.workArea = displays[index]!.workArea;
+        });
         this.entries.push(...spares.entries);
       } else {
         markRecordTiming("overlay loaded fresh");
@@ -541,6 +549,16 @@ export class CaptureOverlayWindows implements OverlayPort {
     return { frameDisplayId: frame!.id, underCursor };
   }
 
+  /**
+   * What decides whether spares fit `displays`: their queries without the work area, which
+   * changes with the Space (menu bar, full screen) and reaches a window as state.
+   */
+  private spareKey(displays: Display[]): string {
+    return this.spareQueries(displays)
+      .map((query) => query.replace(/&work=[^&]*/, ""))
+      .join("|");
+  }
+
   /** What the spares of `displays` load: independent of mode, intent and frame (`overlaySpareQuery`). */
   private spareQueries(displays: Display[]): string[] {
     const displayIds = displays.map((display) => display.id);
@@ -583,7 +601,7 @@ export class CaptureOverlayWindows implements OverlayPort {
     if (!next || next.displays.length === 0) return;
     const queries = this.spareQueries(next.displays);
     this.spares = {
-      key: queries.join("|"),
+      key: this.spareKey(next.displays),
       entries: next.displays.map((display, index) => this.createOverlay(display, queries[index]!)),
     };
   }
@@ -729,7 +747,7 @@ export class CaptureOverlayWindows implements OverlayPort {
       // The renderer drops the pick it showed, so a stale frame never flashes on the next one.
       window.webContents.send(IPC_CHANNELS.screenshotOverlayReset);
     }
-    this.spares = { key: this.spareQueries(session!.displays).join("|"), entries };
+    this.spares = { key: this.spareKey(session!.displays), entries };
     this.hiddenWait?.finish();
     session!.settle?.({ kind: "cancelled" });
   }
@@ -801,9 +819,12 @@ export class CaptureOverlayWindows implements OverlayPort {
       window,
       displayId: display.id,
       displayBounds: display.bounds,
+      workArea: display.workArea,
       ready: false,
       protected: protect,
     };
+    // The panel was made at the floating level, below the menu bar, where the OS can clamp its frame.
+    this.syncBounds(entry);
     window.once("ready-to-show", () => {
       entry.ready = true;
       // A spare waits hidden for its pick; one whose pick ended is kept, not in `entries`, and waits for the next.
@@ -849,6 +870,7 @@ export class CaptureOverlayWindows implements OverlayPort {
     // Answered or destroyed before it painted: never show a stale overlay.
     if (window.isDestroyed() || !this.session?.settle) return;
     this.setSpaceBehavior(window, true);
+    this.syncBounds(entry);
     // A spare warmed before a take is protected now; one protected for a take that has
     // ended is exposed again, so a plain screenshot behaves as it always did.
     const protect = this.deps.protectContent();
@@ -877,6 +899,18 @@ export class CaptureOverlayWindows implements OverlayPort {
     if (session.shown >= this.entries.length && session.watchdog) {
       clearTimeout(session.watchdog);
       session.watchdog = null;
+    }
+  }
+
+  /** Ask the OS for the display's exact bounds, which a clamped or Space-moved window may have lost. */
+  private syncBounds({ window, displayBounds }: OverlayEntry): void {
+    if (window.isDestroyed()) return;
+    if (this.deps.platform === "darwin" && window.setResizable) {
+      window.setResizable(true);
+      window.setBounds(displayBounds);
+      window.setResizable(false);
+    } else {
+      window.setBounds(displayBounds);
     }
   }
 
@@ -909,6 +943,8 @@ export class CaptureOverlayWindows implements OverlayPort {
       session: this.session?.id ?? 0,
       mode: this.mode,
       intent: this.intent,
+      bounds: entry.displayBounds,
+      work: entry.workArea,
       hoverDisplayId: this.hoverDisplayId,
       frameDisplayId: this.frameDisplayId,
       windows: this.windows,

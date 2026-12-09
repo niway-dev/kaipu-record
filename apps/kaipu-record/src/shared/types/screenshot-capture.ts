@@ -269,6 +269,13 @@ export interface OverlayState {
    * so every display's overlay confirms with the same intent. Absent from older senders.
    */
   intent?: CaptureIntent;
+  /**
+   * This overlay's display bounds and work area in global DIP as of this pick. They override
+   * the `&bounds=` / `&work=` of the URL a spare was loaded with, which can predate a Space
+   * change. Absent from older senders.
+   */
+  bounds?: CaptureRect;
+  work?: CaptureRect;
   hoverDisplayId: number | null;
   frameDisplayId: number | null;
   windows: ListedWindow[] | null;
