@@ -514,7 +514,13 @@ export function VideoEditorLoader({ source }: { source: VideoEditorSource }): Re
         if (cancelled) return;
         setResolved({
           source: editorSource,
-          scene: withInitialZooms(scene, hasZoomData, cursorTrack, source.durationSeconds),
+          scene: withInitialZooms(
+            scene,
+            hasZoomData,
+            cursorTrack,
+            source.durationSeconds,
+            source.capture?.height || undefined,
+          ),
           cursorTrack,
         });
       };
@@ -718,7 +724,12 @@ function VideoEditor({
   // and every joined recording that is READY (ADR 0058).
   const zoomRecordings = useMemo(
     () => [
-      { offset: 0, duration: source.durationSeconds, track: cursorTrack },
+      {
+        offset: 0,
+        duration: source.durationSeconds,
+        track: cursorTrack,
+        sourceHeight: source.capture?.height || undefined,
+      },
       ...joinedRecordings.flatMap((j, i) =>
         j.status === "ready"
           ? [
@@ -732,7 +743,7 @@ function VideoEditor({
           : [],
       ),
     ],
-    [source.durationSeconds, cursorTrack, joinedRecordings, joinedFrameTracks],
+    [source.durationSeconds, source.capture, cursorTrack, joinedRecordings, joinedFrameTracks],
   );
   const cursorData = useMemo(
     () => overlayLayerData(overlayTrack, scene.cursor ?? DEFAULT_CURSOR),
