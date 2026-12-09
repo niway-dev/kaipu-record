@@ -329,6 +329,10 @@ export function mergeSettings(
     captureWidget: sanitizeCaptureWidgetSettings(safe.captureWidget),
     imageInspect: sanitizeImageInspectSettings(safe.imageInspect),
     adminMode: safe.adminMode === true,
+    transcriptionModelId:
+      typeof safe.transcriptionModelId === "string" && safe.transcriptionModelId.trim().length > 0
+        ? safe.transcriptionModelId
+        : DEFAULT_SETTINGS.transcriptionModelId,
   };
 }
 

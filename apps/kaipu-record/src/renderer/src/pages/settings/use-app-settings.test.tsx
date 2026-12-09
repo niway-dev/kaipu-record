@@ -47,6 +47,7 @@ const SETTINGS: AppSettings = {
   captureWidget: { screenshotExpanded: false, recordingExpanded: false },
   imageInspect: { picked: null, recents: [], loupe: true },
   adminMode: false,
+  transcriptionModelId: null,
 };
 
 describe("useAppSettings", () => {

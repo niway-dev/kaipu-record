@@ -337,6 +337,12 @@ export interface AppSettings {
    * permission, and main computes that once at launch (see `shared/admin-mode.ts`).
    */
   adminMode: boolean;
+  /**
+   * The speech model the user picked as active when more than one is installed. It is a
+   * preference, not a promise: the renderer falls back to any installed model when this one is
+   * missing or unknown (`resolveActiveModel`). App-wide, never per workspace. Null: no pick.
+   */
+  transcriptionModelId: string | null;
 }
 
 /**
@@ -377,6 +383,7 @@ export const DEFAULT_SETTINGS: Omit<AppSettings, "shortcuts"> = {
   captureWidget: DEFAULT_CAPTURE_WIDGET_SETTINGS,
   imageInspect: DEFAULT_IMAGE_INSPECT_SETTINGS,
   adminMode: false,
+  transcriptionModelId: null,
 };
 
 /** Prefixes on the `recording:finalize` rejection message; the renderer picks the toast from them. */
