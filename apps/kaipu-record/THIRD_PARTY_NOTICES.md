@@ -31,20 +31,22 @@ upstream's published terms and not re-read against the pinned artifact.
 ### sherpa-onnx `sherpa-onnx-offline`, release `v1.13.8`
 
 - License: Apache-2.0, <https://www.apache.org/licenses/LICENSE-2.0>. Upstream:
-  <https://github.com/k2-fsa/sherpa-onnx> (not verified against the release archive's own
-  `LICENSE`).
+  <https://github.com/k2-fsa/sherpa-onnx> (the full text in `THIRD_PARTY_NOTICES.txt` matches the
+  `LICENSE` at tag `v1.13.8`, checked 2026-12-09; the release archive ships no license file of its own).
 - Pinned in `src/main/transcription/engine/engine-catalog.ts` with the SHA-256 of the release archive (verified).
 - Kaipu runs it as a separate process; it does not link it.
 
 ### ONNX Runtime `libonnxruntime.dylib`
 
-- License: MIT. Upstream: <https://github.com/microsoft/onnxruntime> (not verified against the
-  copy inside the sherpa-onnx archive).
+- License: MIT. Upstream: <https://github.com/microsoft/onnxruntime> (the MIT text matches upstream's
+  `LICENSE`, checked 2026-12-09; the sherpa-onnx archive ships no license file for it).
 - Comes inside the sherpa-onnx release archive; the app keeps it next to the CLI in its data folder.
 
 ## Where the notices are
 
 The engine is downloaded from the upstream sherpa-onnx release into the app's data folder, not
-shipped in the installer. What is still outstanding is the license texts: the full Apache-2.0 and
-MIT texts are neither shown in the app nor stored next to the downloaded files, and one of the two
-has to happen (tracked in the PR that introduced this file).
+shipped in the installer. On install, `EngineStore` writes `THIRD_PARTY_NOTICES.txt` (the full
+Apache-2.0 and MIT license texts plus the NVIDIA Parakeet CC-BY-4.0 attribution) into
+`<userData>/speech-engine/<version>/THIRD_PARTY_NOTICES.txt`, alongside the binaries and
+libraries. The text lives in `src/main/transcription/engine/engine-notices.ts`. Installs made
+before this file existed stay valid and simply lack it until the engine is reinstalled.

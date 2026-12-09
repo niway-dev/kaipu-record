@@ -123,6 +123,38 @@ describe("EngineStore", () => {
     expect(await rootEntries()).toEqual(["9.9.9"]);
   });
 
+  it("writes the full third-party license notices next to the installed engine", async () => {
+    const { store } = makeStore();
+    await store.install({});
+
+    const notices = await readFile(join(store.installDir, "THIRD_PARTY_NOTICES.txt"), "utf8");
+    for (const expected of [
+      "Apache License",
+      "Version 2.0",
+      "END OF TERMS AND CONDITIONS",
+      "MIT License",
+      "Copyright (c) Microsoft Corporation",
+      "CC-BY-4.0",
+      "https://creativecommons.org/licenses/by/4.0/",
+    ]) {
+      expect(notices).toContain(expected);
+    }
+  });
+
+  it("leaves no notice file or partial directory behind when the handshake fails", async () => {
+    const { store } = makeStore({ handshake: async () => false });
+    await expect(store.install({})).rejects.toMatchObject({ code: "engine-failed-to-start" });
+    expect(await readdir(join(root, "speech-engine"))).toEqual([]);
+    expect(existsSync(join(finalDir(), "THIRD_PARTY_NOTICES.txt"))).toBe(false);
+  });
+
+  it("still reports an install without the notice file as available", async () => {
+    const { store } = makeStore();
+    await store.install({});
+    await rm(join(store.installDir, "THIRD_PARTY_NOTICES.txt"));
+    expect(store.locate()).toBe(finalDir());
+  });
+
   it("extracts the verified archive with the injected extractor, never before verification", async () => {
     const { store, extract } = makeStore();
     await store.install({});

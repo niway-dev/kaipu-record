@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, rmSync } from "node:fs";
-import { chmod, copyFile, lstat, mkdir, rename, rm } from "node:fs/promises";
+import { chmod, copyFile, lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import {
   assertAllowedUrl,
@@ -18,6 +18,7 @@ import {
   type EngineArchive,
 } from "./engine-catalog";
 import { inspectEngineDir } from "./engine-locator";
+import { ENGINE_NOTICES_FILE, ENGINE_NOTICES_TEXT } from "./engine-notices";
 
 /**
  * Downloads and installs the speech engine (ADR 0062, amendment 2026-11-16).
@@ -260,5 +261,7 @@ export class EngineStore {
       await copyFile(source, dest);
     }
     for (const binary of ENGINE_BINARIES) await chmod(join(destRoot, binary), 0o755);
+    // Not part of ENGINE_FILES: existing installs without it stay valid.
+    await writeFile(join(destRoot, ENGINE_NOTICES_FILE), ENGINE_NOTICES_TEXT, "utf8");
   }
 }
