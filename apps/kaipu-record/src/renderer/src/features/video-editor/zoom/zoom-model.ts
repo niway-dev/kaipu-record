@@ -7,6 +7,11 @@
 
 export type ZoomMode = "follow" | "fixed";
 
+/** Calibrated camera motion (see MOTION_PROFILES); chosen per segment, "smooth" by default. */
+export type ZoomMotionPreset = "quick" | "smooth" | "cinematic";
+
+export const ZOOM_MOTION_PRESETS: readonly ZoomMotionPreset[] = ["quick", "smooth", "cinematic"];
+
 export interface ZoomSegment {
   id: string;
   /** Source seconds, inclusive. */
@@ -18,8 +23,10 @@ export interface ZoomSegment {
   mode: ZoomMode;
   /** Normalized camera CENTER for "fixed"; null for "follow". */
   anchor: { x: number; y: number } | null;
-  /** 0 = snappy, 100 = floaty. */
+  /** 0 = snappy, 100 = floaty. Legacy slider: maps to `preset` when that is absent. */
   smoothing: number;
+  /** Optional motion profile; when absent it is derived from `smoothing` (resolveMotionPreset). */
+  preset?: ZoomMotionPreset;
   /** "auto" segments are replaced when detection re-runs; any user edit flips to "manual". */
   origin: "auto" | "manual";
   /** What produced an auto segment (inspector badge); null for hand-made ones. */
@@ -52,4 +59,46 @@ export const SHARP_WINDOW_MIN_HEIGHT = 720;
 /** True when a zoom of `scale` on a `sourceHeight` px recording upsamples visibly. */
 export function isSoftZoom(sourceHeight: number, scale: number): boolean {
   return sourceHeight > 0 && sourceHeight / scale < SHARP_WINDOW_MIN_HEIGHT;
+}
+
+/**
+ * Timing and follow behaviour of each motion preset. The ramps are the real duration of
+ * the zoom-in and zoom-out, inside `[start, end]`: the camera is at rest on both edges.
+ */
+export const MOTION_PROFILES = {
+  quick: { rampInSec: 0.42, rampOutSec: 0.45, followOmega: 7.5, deadzone: 0.5 },
+  smooth: { rampInSec: 0.62, rampOutSec: 0.68, followOmega: 4.5, deadzone: 0.58 },
+  cinematic: { rampInSec: 0.88, rampOutSec: 0.95, followOmega: 3, deadzone: 0.65 },
+} as const satisfies Record<
+  ZoomMotionPreset,
+  { rampInSec: number; rampOutSec: number; followOmega: number; deadzone: number }
+>;
+
+/** Share of a segment the two ramps may take together; the rest is the full-zoom plateau. */
+export const MAX_RAMP_SHARE = 0.85;
+
+/**
+ * The preset a segment moves with. A segment saved before presets existed has none:
+ * its legacy `smoothing` slider picks one (< 35 quick, 35..75 smooth, > 75 cinematic).
+ */
+export function resolveMotionPreset(
+  seg: Pick<ZoomSegment, "preset" | "smoothing">,
+): ZoomMotionPreset {
+  if (seg.preset) return seg.preset;
+  if (seg.smoothing < 35) return "quick";
+  return seg.smoothing <= 75 ? "smooth" : "cinematic";
+}
+
+/**
+ * Ramp durations of a segment in seconds. A segment too short for its preset's ramps
+ * has both scaled proportionally so they take at most MAX_RAMP_SHARE of it.
+ */
+export function motionRamps(seg: Pick<ZoomSegment, "preset" | "smoothing" | "start" | "end">): {
+  rampIn: number;
+  rampOut: number;
+} {
+  const profile = MOTION_PROFILES[resolveMotionPreset(seg)];
+  const sum = profile.rampInSec + profile.rampOutSec;
+  const k = Math.min(1, (MAX_RAMP_SHARE * Math.max(0, seg.end - seg.start)) / sum);
+  return { rampIn: profile.rampInSec * k, rampOut: profile.rampOutSec * k };
 }

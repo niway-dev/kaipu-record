@@ -69,6 +69,14 @@ export const WEBCAM_COMPOSE_REVISION = "wc3";
 export const BACKGROUND_COMPOSE_REVISION = "bg1";
 
 /**
+ * The camera that draws zooms; bump it when a zoom's rendered pixels change. Tagged only
+ * when the scene has zooms, so a plain scene's old exports stay reusable.
+ * zoom3: coupled log-scale camera with timeline-honest ramps (the camera was three
+ * independent springs), so an export made before it shows other frames during every zoom.
+ */
+export const ZOOM_COMPOSE_REVISION = "zoom3";
+
+/**
  * The editor's fingerprint: the scene as the export burns it in. Hashed in its saved form
  * (a session round-trip), so reopening the editor on the same edit — the scene rebuilt by
  * `parseSession` — gives the same fingerprint as the in-memory scene that was exported.
@@ -82,6 +90,7 @@ export function editFingerprint(scene: VideoScene, editableCursor = false): stri
   // Joined recordings (ADR 0058) are hashed by what the export reads: which Library recording,
   // where on the axis and how long. The scene-local id, the title and the capture size are not,
   // so renaming a recording never invalidates an export; a scene without joins hashes as before.
+  const zoomed = scene.zoomSegments.length > 0;
   const { background, sources, ...saved } = parseSession(serializeSession(scene))?.scene ?? scene;
   const joined = sources?.length
     ? sources.map(({ assetId, offset, durationSeconds }) => ({ assetId, offset, durationSeconds }))
@@ -92,6 +101,7 @@ export function editFingerprint(scene: VideoScene, editableCursor = false): stri
       "edit",
       revision,
       drawn ? BACKGROUND_COMPOSE_REVISION : null,
+      zoomed ? ZOOM_COMPOSE_REVISION : null,
       hash53(
         stableStringify({
           ...body,

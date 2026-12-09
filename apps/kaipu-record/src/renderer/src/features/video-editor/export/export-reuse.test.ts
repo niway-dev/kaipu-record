@@ -11,6 +11,7 @@ import {
   findReusableExports,
   isWholeFingerprint,
   wholeFingerprint,
+  ZOOM_COMPOSE_REVISION,
 } from "./export-reuse";
 
 function exported(
@@ -290,6 +291,30 @@ describe("editFingerprint", () => {
 
   it("never equals the whole-recording fingerprint", () => {
     expect(editFingerprint(initialScene(1))).not.toBe(WHOLE_RECORDING_FINGERPRINT);
+  });
+});
+
+describe("editFingerprint — zoom compose revision", () => {
+  const zoom = {
+    id: "z1",
+    start: 1,
+    end: 4,
+    scale: 2,
+    mode: "follow" as const,
+    anchor: null,
+    smoothing: 70,
+    origin: "auto" as const,
+    trigger: "click" as const,
+  };
+
+  it("tags a scene with zooms, so an export made before the v3 camera is never reused", () => {
+    const scene: VideoScene = { ...initialScene(10), zoomSegments: [zoom] };
+    expect(editFingerprint(scene)).toContain(`:${ZOOM_COMPOSE_REVISION}:`);
+    expect(editFingerprint(scene, true)).toContain(`:${ZOOM_COMPOSE_REVISION}:`);
+  });
+
+  it("leaves a scene without zooms hashed exactly as before", () => {
+    expect(editFingerprint(initialScene(10))).not.toContain(ZOOM_COMPOSE_REVISION);
   });
 });
 

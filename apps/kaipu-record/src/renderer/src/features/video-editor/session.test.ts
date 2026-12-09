@@ -336,6 +336,30 @@ describe("parseSession — v2 fields", () => {
     expect(result.scene.zoomSensitivity).toBe(80);
   });
 
+  it("round-trips a zoom segment's motion preset", () => {
+    const scene: VideoScene = {
+      ...initialScene(10),
+      zoomSegments: [{ ...ZOOM, preset: "cinematic" }],
+    };
+    expect(parseSession(serializeSession(scene))!.scene.zoomSegments[0].preset).toBe("cinematic");
+  });
+
+  it("opens a zoom saved without a preset, leaving it absent so smoothing decides", () => {
+    const scene: VideoScene = { ...initialScene(10), zoomSegments: [ZOOM] };
+    const parsed = parseSession(serializeSession(scene))!.scene.zoomSegments[0];
+    expect("preset" in parsed).toBe(false);
+  });
+
+  it("ignores an unknown preset instead of refusing the session", () => {
+    const json = JSON.stringify({
+      version: 1,
+      scene: { ...initialScene(10), zoomSegments: [{ ...ZOOM, preset: "warp" }] },
+    });
+    const parsed = parseSession(json)!.scene.zoomSegments;
+    expect(parsed).toHaveLength(1);
+    expect("preset" in parsed[0]).toBe(false);
+  });
+
   it("opens a pre-v2 session with defaults and hasZoomData = false", () => {
     const old = JSON.stringify({ version: 1, scene: { items: [CLIP_ITEM], overlays: [] } });
     const result = parseSession(old)!;
