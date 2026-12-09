@@ -19,10 +19,10 @@ export const DETECTION = {
   /** Dwell radius, as a fraction of the display diagonal. */
   dwellRadius: 0.015,
   /** Below this sensitivity dwells never open a zoom. */
-  dwellSensitivityFloor: 40,
+  dwellSensitivityFloor: 80,
   /** Minimum dwell (ms) at the floor and at sensitivity 100 (linear in between). */
   dwellMinMsAtFloor: 2500,
-  dwellMinMsAtMax: 900,
+  dwellMinMsAtMax: 1200,
   /** Dwells shown on the Activity track (evidence), independent of sensitivity. */
   activityDwellMinMs: 600,
   /** Dwell length that draws a full-height Activity bar (strength 1). */
@@ -51,7 +51,7 @@ function clampSensitivity(sensitivity: number): number {
 /** Minimum clicks a cluster needs to open a zoom at this sensitivity. */
 export function minClusterScore(sensitivity: number): number {
   const s = clampSensitivity(sensitivity);
-  if (s < 25) return 3;
+  if (s < 30) return 3;
   if (s < 50) return 2;
   return 1;
 }
@@ -196,6 +196,7 @@ export function detectZoomSegments(
   const durationMs = durationSeconds * 1000;
   if (durationMs < ZOOM_LIMITS.minSeconds * 1000) return [];
   const s = clampSensitivity(sensitivity);
+  if (s === 0) return [];
   const candidates: Candidate[] = [];
 
   if (track.clicksAvailable) {

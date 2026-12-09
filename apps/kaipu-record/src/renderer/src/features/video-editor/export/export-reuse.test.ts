@@ -44,6 +44,9 @@ function exported(
   };
 }
 
+/** The default sensitivity when the pinned fingerprints below were taken. */
+const PINNED_SENSITIVITY = 55;
+
 describe("editFingerprint — webcam", () => {
   const track = {
     startOffsetMs: 0,
@@ -58,6 +61,7 @@ describe("editFingerprint — webcam", () => {
     return {
       ...scene,
       items: [{ ...scene.items[0]!, id: "clip" }],
+      zoomSensitivity: PINNED_SENSITIVITY,
       webcam: scene.webcam && {
         ...scene.webcam,
         layout: { ...scene.webcam.layout, scaleDuringZoom: 0.7 },
@@ -103,6 +107,7 @@ describe("editFingerprint — camera block transitions (ADR 0039)", () => {
     return {
       ...scene,
       items: [{ ...scene.items[0]!, id: "clip" }],
+      zoomSensitivity: PINNED_SENSITIVITY,
       webcam: {
         layout: { ...scene.webcam!.layout, scaleDuringZoom: 0.7 },
         segments: [
@@ -159,6 +164,7 @@ describe("editFingerprint — background (NIW2-668)", () => {
     return {
       ...scene,
       items: [{ ...scene.items[0]!, id: "clip" }],
+      zoomSensitivity: PINNED_SENSITIVITY,
       webcam: scene.webcam && {
         ...scene.webcam,
         layout: { ...scene.webcam.layout, scaleDuringZoom: 0.7 },
@@ -481,7 +487,11 @@ describe("facelessFingerprint", () => {
 describe("editFingerprint — joined recordings (ADR 0058)", () => {
   const plain = (): VideoScene => {
     const scene = initialScene(10);
-    return { ...scene, items: [{ ...scene.items[0]!, id: "clip" }] };
+    return {
+      ...scene,
+      items: [{ ...scene.items[0]!, id: "clip" }],
+      zoomSensitivity: PINNED_SENSITIVITY,
+    };
   };
   const joined = (extra: Partial<SceneSource> = {}): SceneSource => ({
     id: "src-1",

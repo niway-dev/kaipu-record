@@ -48,7 +48,7 @@ export const ZOOM_LIMITS = {
  */
 export const ZOOM_DEFAULTS = {
   /** Detection sensitivity of a fresh scene, 0–100. */
-  sensitivity: 55,
+  sensitivity: 50,
   /** Camera smoothing of a new segment: 0 = snappy, 100 = floaty. */
   smoothing: 70,
 } as const;

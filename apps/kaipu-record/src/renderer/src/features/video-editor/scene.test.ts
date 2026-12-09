@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_CAMERA_BUBBLE } from "@shared/camera-bubble";
 import type { WebcamTrackMeta } from "@shared/webcam-track";
 import { initialScene, newId, reconcileWebcam, withJoinedWebcam, type SceneSource } from "./scene";
+import { ZOOM_DEFAULTS } from "./zoom/zoom-model";
 
 describe("initialScene", () => {
   it("creates a single clip covering the whole recording", () => {
@@ -23,7 +24,7 @@ describe("initialScene — v2 fields", () => {
     const scene = initialScene(10);
     expect(scene.zoomSegments).toEqual([]);
     expect(scene.redactions).toEqual([]);
-    expect(scene.zoomSensitivity).toBe(55);
+    expect(scene.zoomSensitivity).toBe(ZOOM_DEFAULTS.sensitivity);
   });
 });
 
