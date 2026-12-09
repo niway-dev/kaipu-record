@@ -1,0 +1,56 @@
+---
+title: "ADR 0071: A synced workspace is a shared library found by polling, and one Mac edits at a time"
+description: Several Macs can open the same synced workspace. Kaipu re-lists it every few seconds to show what reached this Mac from the others, lists outside photos and videos read-only, reports only what it can read without native code, and leaves concurrent editing to "last save wins" for now.
+---
+
+# ADR 0071: A synced workspace is a shared library found by polling, and one Mac edits at a time
+
+## Status
+
+| Field   | Value                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Status  | Proposed, 2026-12-03. Design PR pending the owner's go. [NIW2-912](https://linear.app/niway/issue/NIW2-912).                                                                                                                                                                                                                                                                                                                         |
+| Spec    | [Synced workspaces, part 2 — one library shared by several Macs](/specs/2026-12-03-synced-workspaces-shared-library-design/)                                                                                                                                                                                                                                                                                                         |
+| Extends | [ADR 0070](/architecture/decisions/0070-a-workspace-is-the-root-and-accounts-are-optional-connections/), the workspace as root with optional connections, and [ADR 0069](/architecture/decisions/0069-kaipu-syncs-through-the-providers-own-client-and-evicts-never-deletes/), the provider's client as the only transport. Neither is changed, except that this ADR proposes settling 0069's open download trigger as a plain read. |
+
+## Context
+
+ADRs 0069 and 0070 made a workspace connectable to a cloud folder and kept the provider's own client as the transport. The owner's goal, stated on 2026-12-03: several Macs point at the same Drive folder, and when a photo or video exists in the cloud, it appears in the folder and in Kaipu on every Mac. Today nothing re-lists the folder, so a file another Mac adds stays invisible in Kaipu until something else triggers a re-list.
+
+Google Drive for desktop in Stream mode delivers the file to the other Mac's folder as a cloud-only placeholder. The expectation, not yet verified, is that this happens only once its upload has finished; the release demo checks it with a large video. The owner asked for the smallest version that works, without heavy status reporting or concurrency handling, and without a Google login inside Kaipu.
+
+## Decision
+
+1. **A synced workspace is a library several Macs share.** Any Mac with the provider's client can open it. No Mac is the primary.
+2. **Kaipu finds what other Macs add by polling.** While a synced workspace is open, Kaipu re-lists it about every 15 seconds, and on start and on focus. Polls never overlap, and a re-list never reads the data of a cloud-only file.
+3. **"In the cloud" is the provider's fact, not Kaipu's.** A file is listed once it exists in this Mac's folder; one whose size changes between polls, or that is first seen less than one poll old, shows "Still copying" and cannot be opened. A cloud-only file shows a cloud icon; opening it offers "Download", a plain read in a killable child process with a percentage, which opens the item when it is local. Kaipu reports no upload state until a later change adds a native reader for it.
+4. **Outside photos and videos are listed read-only.** They show as "Not in the library yet" and no identity is minted for them, which keeps layer 1's rule that a synced vault never mints identities automatically.
+5. **One Mac edits a project at a time.** Two Macs saving the same project means the last save wins, or the provider keeps a conflict copy that Kaipu shows as a separate item. The same holds for shared registry files such as `.kaipu/tags.json`. The help page says so. In a synced workspace, "Check and fix files" no longer adopts raw media either; making such a file an item waits for a later "Add to library".
+6. **A second Mac never mints a workspace identity on its own.** Adding a synced folder that holds `.kaipu/` but no identity asks the user to wait or to use the folder; only that choice writes an identity.
+
+## Alternatives rejected
+
+- **A folder watcher (FSEvents) as the discovery mechanism.** Events on File Provider folders coalesce or drop, so a watcher still needs rescans as a safety net. Polling alone is simpler, and a watcher can be added later to cut latency.
+- **A Kaipu-side Google Drive API backend.** It needs a Google login in Kaipu, which complicates setup for non-technical users. The non-sensitive `drive.file` scope cannot see files added from Finder, a phone or the Drive website ([rclone Drive docs](https://rclone.org/drive/)), and broader scopes need Google's restricted-scope verification. Kaipu would also become a sync client. Its one gain is Linux, which has no Drive client.
+- **Upload state through a signed native helper in this change.** It is the riskiest part of the earlier plan (signing, per-provider behaviour), and the owner accepted not seeing upload progress inside Kaipu for the first release.
+- **Conflict-safe edits (base-revision checks, sibling revisions, per-tag merge).** The owner does not need simultaneous editing now. "Last save wins" plus a documented rule is the accepted limit.
+- **One shared database file in the folder as the library index.** Sync clients fork or corrupt databases written by two Macs. The index stays per Mac, rebuilt from the files.
+
+## Consequences
+
+- A re-list runs every ~15 seconds while a synced workspace is open. It must stay off the main process's critical path and stay cheap on large folders.
+- A file shows up on another Mac with the provider's delay plus up to one poll interval.
+- A project edited on two Macs can lose one Mac's changes. Users are told to edit on one Mac at a time.
+- Linux machines cannot join a shared library.
+
+## Non-goals
+
+- Upload state inside Kaipu, the faster helper download, presence, "last seen", and any merge of two edits.
+- Any Kaipu server or provider API in the sharing path.
+
+## Reopen when
+
+- Users edit the same project on two Macs and lose work in numbers: decision 5 then needs conflict-safe saves.
+- Users need to see upload state inside Kaipu: decision 3 then gains a native reader.
+- Linux or Windows machines must join a shared library: the transport decision in ADR 0069 then reopens.
+- Polling proves too slow or too costly on real folders: decision 2 then adds a watcher.
