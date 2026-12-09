@@ -89,6 +89,7 @@ export async function exportClipFrames<F extends ClipFrame, W>(
       nextFrame,
       segmentEnd: segment.sourceEnd,
       fps: opts.fillFps,
+      gridOrigin: segment.sourceStart - segment.timelineStart,
       // The same state function, with the same recording end, the composer draws from.
       visible: (t) => layer !== null && stateAt(layer, t) !== null,
       // A slide moves the bubble between webcam frames: those fills are due too (ADR 0039).

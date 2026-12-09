@@ -119,17 +119,29 @@ export function createWebcamCursor<T extends { timestamp: number }>(
  * only while a whole fill period is left before the next screen frame and before the clip's
  * end, so a fill never shares a frame-rate-cap slot with the next frame and never crosses a
  * cut. `fps` is the webcam's or the animation's rate, capped by the preset.
+ * With `gridOrigin` the times sit on the fixed grid `gridOrigin + k / fps`, and a screen frame within half a period of one takes its slot.
  */
 export function webcamFillTimes(
   from: number,
   nextFrame: number,
   segmentEnd: number,
   fps: number,
+  gridOrigin?: number,
 ): number[] {
   if (!(fps > 0)) return [];
-  const last = Math.min(nextFrame, segmentEnd) - 1 / fps + EPS;
   const times: number[] = [];
-  for (let k = 1; from + k / fps <= last; k++) times.push(from + k / fps);
+  if (gridOrigin === undefined) {
+    const last = Math.min(nextFrame, segmentEnd) - 1 / fps + EPS;
+    for (let k = 1; from + k / fps <= last; k++) times.push(from + k / fps);
+    return times;
+  }
+  const last = Math.min(nextFrame - 0.5 / fps, segmentEnd - 1 / fps) + EPS;
+  const earliest = from + 0.5 / fps + EPS;
+  for (let k = Math.ceil((earliest - gridOrigin) * fps - EPS); ; k++) {
+    const t = gridOrigin + k / fps;
+    if (t > last) break;
+    if (t >= earliest) times.push(t);
+  }
   return times;
 }
 
@@ -161,6 +173,7 @@ export async function fillWebcamGap<T>(opts: {
   nextFrame: number;
   segmentEnd: number;
   fps: number;
+  gridOrigin?: number;
   visible(sourceTime: number): boolean;
   /**
    * Whether the bubble is between two places at `sourceTime`. A fill is then due even when
@@ -179,7 +192,13 @@ export async function fillWebcamGap<T>(opts: {
   // The previous fill drew the bubble mid-slide: the next one is due even if nothing else
   // changed, because it draws the place the slide settled on.
   let settling = false;
-  for (const t of webcamFillTimes(from, opts.nextFrame, opts.segmentEnd, opts.fps)) {
+  for (const t of webcamFillTimes(
+    from,
+    opts.nextFrame,
+    opts.segmentEnd,
+    opts.fps,
+    opts.gridOrigin,
+  )) {
     from = t;
     const due = opts.visible(t) ? await opts.frameAt(t) : null;
     // A slide only needs fills where a bubble is drawn: without a webcam frame the screen
