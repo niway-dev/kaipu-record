@@ -17,12 +17,31 @@ import { useTranslations } from "@kaipu/i18n";
 import { sourceRangeToTimelineBlocks, sourceTimeAtTimeline } from "../source-time";
 import { type LayoutEntry, layoutDuration } from "../timeline";
 import type { ActivityMark } from "../zoom/detect-zoom-segments";
-import type { ZoomSegment } from "../zoom/zoom-model";
+import { motionRamps, type ZoomSegment } from "../zoom/zoom-model";
 import { ActivityMarks } from "./activity-marks";
 import { timeToFraction } from "./timeline-geometry";
 import { useTimelinePointer } from "./timeline-pointer";
 import styles from "./zoom-lane.module.css";
 import { uiArea } from "@renderer/lib/ui-area";
+
+function overlap(aStart: number, aEnd: number, bStart: number, bEnd: number): number {
+  return Math.max(0, Math.min(aEnd, bEnd) - Math.max(aStart, bStart));
+}
+
+/** The share of a piece's width taken by the zoom-in and zoom-out ramps that fall inside it. */
+function rampShares(
+  segment: ZoomSegment,
+  piece: { sourceStart: number; sourceEnd: number },
+): { rampIn: number; rampOut: number } {
+  const { rampIn, rampOut } = motionRamps(segment);
+  const length = piece.sourceEnd - piece.sourceStart;
+  return {
+    rampIn:
+      overlap(segment.start, segment.start + rampIn, piece.sourceStart, piece.sourceEnd) / length,
+    rampOut:
+      overlap(segment.end - rampOut, segment.end, piece.sourceStart, piece.sourceEnd) / length,
+  };
+}
 
 export type EdgePhase = "start" | "move" | "end";
 
@@ -127,31 +146,50 @@ export const ZoomLane = memo(function ZoomLane({
       {segments.flatMap((segment, index) => {
         const blocks = sourceRangeToTimelineBlocks(layout, segment.start, segment.end);
         const selected = segment.id === selectedId;
-        const nodes = blocks.map((block, i) => (
-          <button
-            key={`${segment.id}-${i}`}
-            type="button"
-            className={selected ? `${styles.block} ${styles.selected}` : styles.block}
-            style={{
-              left: `${timeToFraction(block.timelineStart, duration) * 100}%`,
-              width: `${timeToFraction(block.timelineEnd - block.timelineStart, duration) * 100}%`,
-            }}
-            data-zoom-id={segment.id}
-            // A block's visible text is "2.1×", which says nothing on its own; name it
-            // the same way the inspector heading does. Every piece of a split segment
-            // carries the same name and pressed state — they are one toggle.
-            aria-label={t("zoomTitle", { n: index + 1 })}
-            aria-pressed={selected}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={(event) => {
-              event.stopPropagation();
-              onSelect(segment.id);
-            }}
-          >
-            <span className={styles.level}>{segment.scale.toFixed(1)}×</span>
-            {segment.mode === "fixed" && <Lock size={10} className={styles.lock} />}
-          </button>
-        ));
+        const nodes = blocks.map((block, i) => {
+          const shares = rampShares(segment, block);
+          return (
+            <button
+              key={`${segment.id}-${i}`}
+              type="button"
+              className={selected ? `${styles.block} ${styles.selected}` : styles.block}
+              style={{
+                left: `${timeToFraction(block.timelineStart, duration) * 100}%`,
+                width: `${timeToFraction(block.timelineEnd - block.timelineStart, duration) * 100}%`,
+              }}
+              data-zoom-id={segment.id}
+              // A block's visible text is "2.1×", which says nothing on its own; name it
+              // the same way the inspector heading does. Every piece of a split segment
+              // carries the same name and pressed state — they are one toggle.
+              aria-label={t("zoomTitle", { n: index + 1 })}
+              aria-pressed={selected}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                onSelect(segment.id);
+              }}
+            >
+              {shares.rampIn > 0 && (
+                <span
+                  aria-hidden
+                  data-ramp="in"
+                  className={`${styles.ramp} ${styles.rampIn}`}
+                  style={{ width: `${shares.rampIn * 100}%` }}
+                />
+              )}
+              {shares.rampOut > 0 && (
+                <span
+                  aria-hidden
+                  data-ramp="out"
+                  className={`${styles.ramp} ${styles.rampOut}`}
+                  style={{ width: `${shares.rampOut * 100}%` }}
+                />
+              )}
+              <span className={styles.level}>{segment.scale.toFixed(1)}×</span>
+              {segment.mode === "fixed" && <Lock size={10} className={styles.lock} />}
+            </button>
+          );
+        });
         if (selected && blocks.length > 0) {
           const first = blocks[0];
           const last = blocks[blocks.length - 1];
