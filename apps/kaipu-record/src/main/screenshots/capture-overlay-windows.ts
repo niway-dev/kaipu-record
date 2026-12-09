@@ -189,7 +189,6 @@ const electronDeps = (): CaptureOverlayDeps => ({
 type OverlayEntry = {
   window: OverlayWindow;
   displayId: number;
-  /** The display's bounds: the window's measured origin is taken relative to them. */
   displayBounds: Rectangle;
   /** The work area as of this pick; it changes with the Space, so it is sent as state. */
   workArea: Rectangle;
