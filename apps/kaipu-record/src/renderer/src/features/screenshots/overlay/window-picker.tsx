@@ -10,7 +10,7 @@ import type { CaptureOverlayBridge } from "@shared/types/electron-api";
 import type { CaptureAction, CaptureRect, ListedWindow } from "@shared/types/screenshot-capture";
 import type { SendAnswer } from "./capture-overlay";
 import { actionForKey } from "./overlay-keys";
-import { workAreaInWindow, type OverlayQuery } from "./overlay-query";
+import { workAreaInDisplay, type OverlayQuery } from "./overlay-query";
 import { CaptureWidget } from "./capture-widget";
 import type { OverlayChrome } from "./overlay-chrome";
 import { devicePixelSize } from "./ratio-geometry";
@@ -86,7 +86,7 @@ export function WindowPicker({
 }: WindowPickerProps): React.JSX.Element {
   const t = useTranslations("screenshots");
   const area = useMemo(
-    () => displayRectToWindowLocal(workAreaInWindow(query), offset),
+    () => displayRectToWindowLocal(workAreaInDisplay(query), offset),
     [query, offset],
   );
   const onDisplay = useMemo(

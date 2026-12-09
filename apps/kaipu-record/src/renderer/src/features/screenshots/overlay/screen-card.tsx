@@ -11,7 +11,7 @@ import type { SendAnswer } from "./capture-overlay";
 import { CaptureWidget } from "./capture-widget";
 import type { OverlayChrome } from "./overlay-chrome";
 import { actionForKey, primaryAction } from "./overlay-keys";
-import { workAreaInWindow, type OverlayQuery } from "./overlay-query";
+import { workAreaInDisplay, type OverlayQuery } from "./overlay-query";
 import { devicePixelSize } from "./ratio-geometry";
 import styles from "./capture-overlay.module.css";
 import { uiArea } from "@renderer/lib/ui-area";
@@ -23,7 +23,6 @@ interface ScreenCardProps {
   hoverDisplayId: number | null;
   chrome: OverlayChrome;
   send: SendAnswer;
-  /** Where the OS put this window relative to its display. */
   offset?: WindowOriginOffset;
 }
 
@@ -81,7 +80,7 @@ export function ScreenCard({
   };
 
   const area = useMemo(
-    () => displayRectToWindowLocal(workAreaInWindow(query), offset),
+    () => displayRectToWindowLocal(workAreaInDisplay(query), offset),
     [query, offset],
   );
   const pixels = devicePixelSize(query.bounds, query.scaleFactor ?? 1);

@@ -903,7 +903,6 @@ export class CaptureOverlayWindows implements OverlayPort {
     return windowOriginOffset(window.getBounds(), displayBounds);
   }
 
-  /** Tell one overlay the pick's state, with where the OS put that window. */
   private sendState(entry: OverlayEntry): WindowOriginOffset {
     const windowOffset = this.measureOffset(entry);
     const state: OverlayState = {

@@ -29,7 +29,7 @@ import {
 import { CameraPreview, cameraPreviewPlacement } from "./camera-preview";
 import { CaptureWidget } from "./capture-widget";
 import type { OverlayChrome } from "./overlay-chrome";
-import { workAreaInWindow, type OverlayQuery } from "./overlay-query";
+import { workAreaInDisplay, type OverlayQuery } from "./overlay-query";
 import styles from "./capture-overlay.module.css";
 import { uiArea } from "@renderer/lib/ui-area";
 
@@ -50,7 +50,7 @@ export function initialFrame(
   query: Pick<OverlayQuery, "displayId" | "bounds" | "work">,
   remembered: CaptureRect | null,
 ): CaptureRect {
-  const area = workAreaInWindow(query);
+  const area = workAreaInDisplay(query);
   const margin = (1 - DEFAULT_BOX_SHARE) / 2;
   const fallback = {
     x: area.x + area.width * margin,
@@ -154,7 +154,7 @@ export function FrameBox({
   onSettled,
 }: FrameBoxProps): React.JSX.Element {
   const t = useTranslations("screenshots");
-  const area = useMemo(() => workAreaInWindow(query), [query]);
+  const area = useMemo(() => workAreaInDisplay(query), [query]);
   const size: Size = useMemo(() => ({ w: area.width, h: area.height }), [area]);
   const display = useMemo(
     () => ({ id: query.displayId, bounds: query.bounds, workArea: query.work, scaleFactor: 1 }),
