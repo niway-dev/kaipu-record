@@ -19,11 +19,9 @@ import sys
 
 import numpy as np
 
-# Per-frame |d ln(scale)| above this is a zoom ramp; below it is noise.
+# Thresholds: see "Reading the report" in docs/testing/zoom-motion-measurement.md.
 SCALE_NOISE = 0.0015
-# Per-frame translation (fraction of the frame width) above this is a pan.
 PAN_NOISE = 0.0015
-# A ramp must change the scale by at least this ratio to count as a zoom event.
 MIN_EVENT_RATIO = 1.08
 ANALYSIS_WIDTH = 640
 
@@ -50,7 +48,7 @@ def measure(video, start, duration):
             cv2.resize(frame, (ANALYSIS_WIDTH, int(ANALYSIS_WIDTH * h / w))), cv2.COLOR_BGR2GRAY
         )
         kp, des = orb.detectAndCompute(gray, None)
-        s, tx, ty = 1.0, 0.0, 0.0
+        s, tx, ty = (1.0, 0.0, 0.0) if prev is None else (math.nan, math.nan, math.nan)
         if prev is not None and des is not None and prev[1] is not None and len(kp) > 20:
             matches = matcher.match(prev[1], des)
             if len(matches) > 20:
@@ -62,9 +60,9 @@ def measure(video, start, duration):
                 if M is not None and inliers is not None and inliers.sum() > 15:
                     s = math.hypot(M[0, 0], M[1, 0])
                     tx, ty = M[0, 2] / ANALYSIS_WIDTH, M[1, 2] / ANALYSIS_WIDTH
-        rows.append((t, math.log(s), tx, ty))
+        rows.append((t, math.log(s) if s == s else math.nan, tx, ty))
         prev = (kp, des)
-    return fps, rows
+    return rows
 
 
 def runs(mask, min_len, bridge=0):
@@ -85,10 +83,14 @@ def runs(mask, min_len, bridge=0):
     return out
 
 
-def report(rows, fps, label):
+def report(rows, label):
+    if len(rows) < 2:
+        sys.exit(f"{label}: no frames decoded")
     t = np.array([r[0] for r in rows])
-    d = np.array([r[1] for r in rows])
-    pan = np.hypot([r[2] for r in rows], [r[3] for r in rows])
+    raw_d = np.array([r[1] for r in rows])
+    unmatched = int(np.isnan(raw_d).sum())
+    d = np.nan_to_num(raw_d)
+    pan = np.nan_to_num(np.hypot([r[2] for r in rows], [r[3] for r in rows]))
 
     events = []
     for i, j in runs(np.abs(d) > SCALE_NOISE, min_len=5, bridge=3):
@@ -99,7 +101,10 @@ def report(rows, fps, label):
         peak = int(np.argmax(np.abs(seg))) / max(1, len(seg) - 1)
         events.append(dict(i=i, j=j, start=t[i], dur=t[j] - t[i], ratio=ratio, peak=peak))
 
-    print(f"{label}: {t[-1] - t[0]:.0f} s, {len(rows)} frames, {len(events)} zoom events")
+    print(
+        f"{label}: {t[-1] - t[0]:.0f} s, {len(rows)} frames, {len(events)} zoom events, "
+        f"{unmatched} frames without a fit (counted as no motion)"
+    )
     print("  start_s  dur_s  ratio  peak_at")
     for e in events:
         print(f"  {e['start']:7.2f} {e['dur']:6.2f} {e['ratio']:6.2f} {e['peak']:8.2f}")
@@ -114,7 +119,6 @@ def report(rows, fps, label):
                 f"peak_at={np.median([g['peak'] for g in grp]):.2f}"
             )
 
-    # Holds: from the end of a zoom-in to the start of the next zoom-out.
     holds = []
     for a, b in zip(events, events[1:]):
         if a["ratio"] > 1 and b["ratio"] < 1:
@@ -163,17 +167,16 @@ def main():
     a = p.parse_args()
 
     if a.cmd == "measure":
-        fps, rows = measure(a.video, a.start, a.duration)
+        rows = measure(a.video, a.start, a.duration)
         with open(a.csv, "w", newline="") as f:
             w = csv.writer(f)
             w.writerow(["t", "dlog_s", "tx", "ty"])
             w.writerows((f"{x[0]:.4f}", f"{x[1]:.6f}", f"{x[2]:.6f}", f"{x[3]:.6f}") for x in rows)
-        report(rows, fps, a.video.split("/")[-1])
+        report(rows, a.video.split("/")[-1])
     else:
         with open(a.csv) as f:
             rows = [tuple(float(v) for v in row.values()) for row in csv.DictReader(f)]
-        fps = 1 / np.median(np.diff([x[0] for x in rows]))
-        report(rows, fps, a.csv.split("/")[-1])
+        report(rows, a.csv.split("/")[-1])
 
 
 if __name__ == "__main__":

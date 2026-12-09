@@ -43,6 +43,12 @@ A 75 s 60 fps video takes about a minute on an M-series Mac.
 | hold               | The stretch between a zoom-in and the next zoom-out: the camera is zoomed in.                                                 |
 | `pan moves/s`      | How often the camera reframes while zoomed in. `0` means the camera sits still.                                               |
 
+Thresholds (constants at the top of the script): a frame is part of a zoom ramp when its
+`|Δ ln scale|` exceeds `SCALE_NOISE` (0.0015), and part of a pan when its translation exceeds
+`PAN_NOISE` (0.0015 of the frame width) with no scale change. A ramp counts as a zoom event only
+when its total scale change is at least `MIN_EVENT_RATIO` (1.08×). A frame where the feature fit
+fails is reported in the header line and counted as no motion.
+
 Limits: it cannot tell a camera pan from the page scrolling, and the noise floors make short,
 slow movements invisible. Compare two videos of similar content at similar resolution; treat a
 difference under ~15% as noise.
