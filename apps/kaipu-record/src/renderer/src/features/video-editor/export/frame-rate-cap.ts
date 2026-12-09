@@ -4,9 +4,10 @@
  *
  * The output timeline is cut into slots of `1 / maxFps` seconds, and each frame goes to its
  * NEAREST slot; the first frame in a slot is kept and later ones are dropped. So the output
- * never carries more than `maxFps` frames a second, and a source at any rate lands on it:
- * 48 fps keeps every other frame, 30 fps keeps four in five, 60 fps two in five. Frames
- * flagged as ramp use the ramp rate's slots instead, so an animation keeps its cadence.
+ * carries at most `maxFps` frames a second, and a source at any rate lands on it: 48 fps
+ * keeps every other frame, 30 fps keeps four in five, 60 fps two in five. Frames flagged as
+ * ramp use the slots of `max(rampFps, maxFps)` instead, so an animation keeps its cadence and
+ * the output can exceed `maxFps` while one plays.
  *
  * Kept frames stay monotonic, and each one lasts until the next (the muxer derives sample
  * durations from timestamp deltas), so the timeline length is unchanged.
@@ -21,7 +22,7 @@ export interface FrameRateCap {
 
 const SLOT_EPSILON = 1e-6;
 
-/** Nearest slot of `slotFps`, a tie going to the earlier one: 60 fps thins to every other frame. */
+/** Nearest slot of `slotFps`; a tie goes to the earlier slot. */
 function slotOf(outTs: number, slotFps: number): number {
   return Math.ceil(outTs * slotFps - 0.5 - SLOT_EPSILON);
 }
