@@ -345,7 +345,7 @@ function simulate(
     if (splice && i >= splice.fromIndex) {
       const old = runAt(splice.prev.rests, i);
       if (old) {
-        // Rest resets all state, so the old path's tail is this path's tail.
+        // Splice rule: plans/zoom-v3/01-coupled-camera-kinematics.
         run.end = old.end;
         const from = i + 1;
         cxOut.set(splice.prev.path.cx.subarray(from), from);
