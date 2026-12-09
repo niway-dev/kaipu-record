@@ -7,7 +7,7 @@ sidebar:
 
 # Issue 07 — Editor Zoom UX, Live Preview & Motion Presets
 
-> **Status: 🟢 Ready to validate (prod review pending) — implemented in this PR** · **Priority: P2** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/), [02](/plans/zoom-v3/02-smart-auto-zoom-detection/) · **Blocks:** None
+> **Status: 🟢 Ready to validate (prod review pending)** · **Priority: P2** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/), [02](/plans/zoom-v3/02-smart-auto-zoom-detection/) · **Blocks:** None
 
 ## Problem & Evidence
 
