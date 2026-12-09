@@ -103,3 +103,51 @@ display bounds when the window is created and again when it is revealed, opening
 around `setBounds` for the same reason as the shade (see
 [Placing the frame follows the raise](#placing-the-frame-follows-the-raise-and-the-size-lock-opens-around-setbounds)).
 It does nothing off macOS, where the frame is not constrained or moved this way.
+
+## Space membership
+
+The shade joins every Space, full-screen ones included, in `show`, before its frame is placed
+and it is put on screen (a window that `show` recreates joins too), and leaves them when it is
+hidden. It does not join at prewarm: a panel that joined every Space once keeps the Space it was
+last shown on, so a prewarmed shade would come up on the wrong Space. The call always passes `skipTransformProcessType`, so no
+window can drop Kaipu from the Dock and Cmd+Tab as a side effect (see
+[ADR 0029](/architecture/decisions/0029-floating-windows-never-change-the-activation-policy/)).
+
+## Drift restore guards
+
+A Space switch re-evaluates a panel's frame against the menu bar and can move or resize the
+shade while a take runs. The shade puts itself back on its display and keeps whatever the OS
+settles on: it measures where the window really is and resends the offset when that changed.
+It listens to `moved` and `resize`; Electron does not raise `resized` for a programmatic size
+change on macOS. Three guards keep the shade from fighting the OS:
+
+- **Re-entry.** `syncingBounds` is true while our own `setBounds` runs, and the `moved` and
+  `resize` events that call raises are not the OS's, so they are ignored. A nested restore
+  would otherwise start inside the one in progress.
+- **Drift memo.** A drift to the same frame that was already restored less than a second ago
+  is not chased again: the OS put it back, and a second restore would only repeat the
+  fight. The memo is cleared when an event finds the shade on its intended frame, because a
+  later drift is then a new one.
+- **Rate cap.** At most 2 restores per second, whatever the OS does. This is the backstop for
+  what the memo cannot see. When a clamp lands on a later tick, the memo is cleared by the
+  intermediate event that sees the restored frame, so only the cap stops the loop; the cost is
+  bounded at 2 restores per second, and the offset is resent only when it changed.
+
+`recording-shade-window.macos-panel.test.ts` pins each guard on its own: removing a guard
+fails a test that names it.
+
+## What `FakeMacOSPanel` models
+
+`test-utils/fake-macos-panel.ts` is a test double for the `NSPanel` behind a `BrowserWindow`,
+for the AppKit frame rules that a plain `setBounds` spy hides. Both the shade tests and the
+capture overlay tests use it.
+
+- Below the `pop-up-menu` level the frame is constrained to the display's work area (the menu
+  bar), which moves `y` down and shortens the height with it.
+- A non-resizable window moves on `setBounds` but keeps its old size.
+- A Space switch re-evaluates the frame and reports `moved` and `resize`. The fake never emits
+  `resized`, so a regression to listening for it fails the listener test.
+- `deferClamp` makes the clamp land on a later `settle()` tick instead of inside `setBounds`.
+
+It models what the AppKit rules above do, not the whole window manager. It is not a
+substitute for checking on a Mac with a notched display and an external monitor.

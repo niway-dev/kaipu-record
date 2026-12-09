@@ -135,6 +135,19 @@ describe("the recording shade", () => {
     });
   });
 
+  it("leaves every Space when it is hidden, still without transforming the process", () => {
+    const shade = new RecordingShadeWindow();
+    shade.show(SHADE_DISPLAY, SHADE_AREA);
+    const [{ window }] = created;
+
+    shade.hide();
+
+    expect(window.setVisibleOnAllWorkspaces).toHaveBeenLastCalledWith(false, {
+      visibleOnFullScreen: false,
+      skipTransformProcessType: true,
+    });
+  });
+
   it("raises the level before it places the window, so the OS cannot clamp the frame first", () => {
     new RecordingShadeWindow().prewarm();
 

@@ -44,6 +44,7 @@ class FakeWindow {
   on = vi.fn((event: string, callback: () => void) => {
     if (event === "closed") this.closed = callback;
   });
+  removeListener = vi.fn();
   webContents = {
     send: vi.fn((_channel: string, view: unknown) => this.log.push(`send ${JSON.stringify(view)}`)),
   };
@@ -633,5 +634,99 @@ describe("the recording shade: across displays", () => {
 
       expect(created).toHaveLength(1);
     });
+  });
+});
+
+describe("the recording shade: Space membership", () => {
+  const realPlatform = process.platform;
+  const setPlatform = (value: string): void => {
+    Object.defineProperty(process, "platform", { value, configurable: true });
+  };
+  const JOIN = { visibleOnFullScreen: true, skipTransformProcessType: true };
+  const LEAVE = { visibleOnFullScreen: false, skipTransformProcessType: true };
+
+  beforeEach(() => setPlatform("darwin"));
+  afterEach(() => setPlatform(realPlatform));
+
+  it("a prewarmed shade has not joined any Space yet", () => {
+    new RecordingShadeWindow().prewarm();
+
+    expect(created[0]!.setVisibleOnAllWorkspaces).not.toHaveBeenCalled();
+  });
+
+  it("joins all Spaces and full-screen Spaces before it is put on screen", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.paint();
+
+    shade.show(DISPLAY, AREA);
+
+    const window = created[0]!;
+    expect(window.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, JOIN);
+    const joinedAt = window.setVisibleOnAllWorkspaces.mock.invocationCallOrder[0]!;
+    expect(joinedAt).toBeLessThan(window.showInactive.mock.invocationCallOrder[0]!);
+  });
+
+  it("joins for a window that was still loading when it was asked to show", () => {
+    const shade = new RecordingShadeWindow();
+
+    shade.show(DISPLAY, AREA);
+
+    expect(created[0]!.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, JOIN);
+  });
+
+  it("leaves every Space after it is hidden", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.paint();
+    shade.show(DISPLAY, AREA);
+
+    shade.hide();
+
+    const window = created[0]!;
+    expect(window.setVisibleOnAllWorkspaces).toHaveBeenLastCalledWith(false, LEAVE);
+    const leftAt = window.setVisibleOnAllWorkspaces.mock.invocationCallOrder.at(-1)!;
+    expect(leftAt).toBeGreaterThan(window.hide.mock.invocationCallOrder[0]!);
+  });
+
+  it("joins again on the next take of the same window", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.paint();
+    shade.show(DISPLAY, AREA);
+    shade.hide();
+
+    shade.show(DISPLAY, AREA);
+
+    expect(created[0]!.setVisibleOnAllWorkspaces).toHaveBeenCalledTimes(3);
+    expect(created[0]!.setVisibleOnAllWorkspaces).toHaveBeenLastCalledWith(true, JOIN);
+  });
+
+  it("joins the window made again when the first one did not fit the display (ADR 0029)", () => {
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.paint();
+    created[0]!.refuseResize = true;
+
+    shade.show(OTHER, AREA);
+
+    expect(created).toHaveLength(2);
+    expect(created[1]!.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, JOIN);
+    for (const window of created) {
+      for (const call of window.setVisibleOnAllWorkspaces.mock.calls) {
+        expect(call[1]).toMatchObject({ skipTransformProcessType: true });
+      }
+    }
+  });
+
+  it("does not touch Space membership off macOS", () => {
+    setPlatform("win32");
+    const shade = new RecordingShadeWindow();
+    shade.prewarm();
+    created[0]!.paint();
+    shade.show(DISPLAY, AREA);
+    shade.hide();
+
+    expect(created[0]!.setVisibleOnAllWorkspaces).not.toHaveBeenCalled();
   });
 });
