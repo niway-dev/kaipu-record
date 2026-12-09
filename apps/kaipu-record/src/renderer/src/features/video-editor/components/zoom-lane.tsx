@@ -28,7 +28,6 @@ function overlap(aStart: number, aEnd: number, bStart: number, bEnd: number): nu
   return Math.max(0, Math.min(aEnd, bEnd) - Math.max(aStart, bStart));
 }
 
-/** The share of a piece's width taken by the zoom-in and zoom-out ramps that fall inside it. */
 function rampShares(
   segment: ZoomSegment,
   piece: { sourceStart: number; sourceEnd: number },

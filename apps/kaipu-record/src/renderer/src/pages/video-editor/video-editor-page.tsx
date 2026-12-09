@@ -2247,8 +2247,6 @@ function VideoEditor({
     [redactionEdits, selectKind],
   );
 
-  // Preview camera (doc 09). The camera stays applied while a zoom is selected; the full frame
-  // + camera box only shows while Adjust framing is on; holding "original" shows the raw frame.
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [holdingOriginal, setHoldingOriginal] = useState(false);
   // Decoded source height, as STATE. It feeds the soft-zoom hint, and it cannot be read

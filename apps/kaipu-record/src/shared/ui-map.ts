@@ -280,8 +280,6 @@ export const UI_MAP = {
     route: ROUTES.editorVideo,
     areas: {
       page: { states: ["loaded"] },
-      // zoomSelected: the live zoomed picture while a zoom is selected; framingBox: the full frame
-      // with the dashed camera box, shown while Adjust framing is on.
       preview: {
         states: ["frame", "zoomSelected", "framingBox", "overlaySelected", "differentAspect"],
       },
