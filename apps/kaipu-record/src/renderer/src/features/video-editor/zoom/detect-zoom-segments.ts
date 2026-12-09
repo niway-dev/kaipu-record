@@ -37,17 +37,13 @@ export const DETECTION = {
   clickHoldMs: 1400,
   dwellLeadMs: 300,
   dwellHoldMs: 800,
-  /** Segments merge only when closer than this in time AND `mergeDistance` in space. */
   mergeGapMs: 900,
   mergeDistance: 0.24,
   clickStartIgnoreMs: 800,
   clickEndIgnoreMs: 1200,
   dragWindowMs: 350,
-  /** Pointer travel (diagonal fraction) inside the drag window that marks an isolated click as a drag. */
   dragDistance: 0.12,
-  /** A click cluster whose box diagonal is at most this gets a locked camera. */
   tightClusterDiag: 0.08,
-  /** Room added around a cluster's box when capping the scale. */
   clusterPadding: 0.18,
   /** Scale of a manually added zoom. */
   clickScale: 2,
@@ -206,7 +202,6 @@ interface Candidate {
   end: number;
   trigger: "click" | "dwell";
   focus: { x: number; y: number };
-  /** The clicks this candidate frames; null for a dwell. */
   box: Box | null;
 }
 
@@ -257,7 +252,6 @@ function merge(track: CursorTrack, candidates: Candidate[]): Candidate[] {
   return out;
 }
 
-/** Trims each segment to where the next opens; one that cannot keep the minimum length gives way. */
 function resolveOverlaps(candidates: Candidate[]): Candidate[] {
   const minMs = ZOOM_LIMITS.minSeconds * 1000;
   const out: Candidate[] = [];
@@ -294,7 +288,6 @@ function isDragClick(
   return false;
 }
 
-/** The magnification an auto zoom may use on a recording `sourceHeight` px tall without going soft. */
 export function sharpAutoScale(sourceHeight: number): number {
   if (!(sourceHeight > 0)) return DETECTION.unknownSourceScale;
   return Math.min(
