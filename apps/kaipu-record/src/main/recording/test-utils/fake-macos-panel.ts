@@ -1,14 +1,6 @@
 import { vi } from "vitest";
 
-/**
- * A test double for the macOS `NSPanel` behind a `BrowserWindow`, for the AppKit frame rules a
- * plain `setBounds` spy hides:
- * - below the "pop-up-menu" level the frame is constrained to the work area (the menu bar),
- *   which moves `y` down and shortens the height with it;
- * - a non-resizable window moves on `setBounds` but keeps its old size;
- * - a Space switch re-evaluates the frame and reports `moved` and `resize`. Electron's
- *   `resized` does not fire for a programmatic size change on macOS, so the fake never emits it.
- */
+/** A test double for the macOS `NSPanel`. Why: desktop/overlay-and-shade-windows (What FakeMacOSPanel models). */
 
 export interface PanelRect {
   x: number;
@@ -49,7 +41,6 @@ export class FakeMacOSPanel {
   level: PanelLevel = "normal";
   resizable: boolean;
   visible = false;
-  emitOnSetBounds = false;
   deferClamp = false;
 
   private bounds: PanelRect;
@@ -72,7 +63,6 @@ export class FakeMacOSPanel {
       ? requested
       : { ...requested, width: this.bounds.width, height: this.bounds.height };
     this.bounds = this.deferClamp ? sized : this.constrain(sized);
-    if (this.emitOnSetBounds) this.emitGeometry();
   });
   show = vi.fn(() => this.reveal());
   showInactive = vi.fn(() => this.reveal());

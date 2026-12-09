@@ -198,17 +198,24 @@ describe("the shade when the OS keeps clamping it", () => {
     expect(painted(panel(), MACBOOK)).toMatchObject({ screenY: AREA.y, height: AREA.height });
   });
 
-  it("does not recurse when every setBounds raises moved and resized at once", () => {
-    showOn(MACBOOK, AREA, { belowMenuBar: true });
-    panel().emitOnSetBounds = true;
-    const callsAfterShow = panel().setBounds.mock.calls.length;
+  it("ignores the geometry events its own setBounds raises", () => {
+    showOn(MACBOOK, AREA);
+    const window = panel();
+    const land = window.setBounds.getMockImplementation()!;
+    const callsAfterShow = window.setBounds.mock.calls.length;
+    window.setBounds.mockImplementationOnce((requested) => {
+      land(requested);
+      window.osSetBounds({ x: 0, y: 20, width: 1512, height: 960 });
+      land(requested);
+    });
 
-    expect(() => panel().simulateSpaceSwitch(MACBOOK_WORK)).not.toThrow();
+    window.osSetBounds({ x: 0, y: 12, width: 1512, height: 970 });
 
-    expect(panel().setBounds.mock.calls.length - callsAfterShow).toBe(1);
+    expect(window.setBounds.mock.calls.length - callsAfterShow).toBe(1);
+    expect(window.getBounds()).toEqual(MACBOOK.bounds);
   });
 
-  it("does not chase a clamp that lands on a later tick", () => {
+  it("restores a clamp that lands on a later tick at most twice per second", () => {
     showOn(MACBOOK, AREA, { belowMenuBar: true });
     panel().deferClamp = true;
     const callsAfterShow = panel().setBounds.mock.calls.length;
@@ -218,7 +225,7 @@ describe("the shade when the OS keeps clamping it", () => {
       panel().settle();
     }
 
-    expect(panel().setBounds.mock.calls.length - callsAfterShow).toBeLessThanOrEqual(2);
+    expect(panel().setBounds.mock.calls.length - callsAfterShow).toBe(2);
   });
 
   it("caps the restores per second when the OS alternates between two frames", () => {

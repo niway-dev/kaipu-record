@@ -85,7 +85,7 @@ export class RecordingShadeWindow {
   private lastOnShown: (() => void) | undefined;
   /** `destroy()` ran: the app is quitting, so no window is created again. */
   private disposed = false;
-  /** Our own `setBounds` is running: the `moved`/`resize` it raises are not the OS's. */
+  /** Why: desktop/overlay-and-shade-windows (Drift restore guards). */
   private syncingBounds = false;
   private lastSentOffset: WindowOriginOffset = ZERO_WINDOW_OFFSET;
   private lastDrift: { frame: Frame; at: number } | null = null;
@@ -229,10 +229,7 @@ export class RecordingShadeWindow {
     if (window && !window.isDestroyed()) window.destroy();
   }
 
-  /**
-   * A panel that joined every Space once, at prewarm, keeps the Space it was last shown on.
-   * `skipTransformProcessType` keeps the Dock icon and Cmd+Tab entry (ADR 0029).
-   */
+  /** Why: desktop/overlay-and-shade-windows (Space membership). */
   private setSpaceBehavior(window: BrowserWindow, open: boolean): void {
     if (process.platform !== "darwin" || window.isDestroyed()) return;
     window.setVisibleOnAllWorkspaces(open, {
@@ -262,11 +259,7 @@ export class RecordingShadeWindow {
     this.restoreTimes = [];
   }
 
-  /**
-   * A Space switch re-evaluates the frame against the menu bar: put the shade back once, then
-   * keep what the OS settles on. No re-entry from our own `setBounds`, no chasing a drift the
-   * OS reverted within a second, and a cap on restores per second, so it never fights the OS.
-   */
+  /** Why: desktop/overlay-and-shade-windows (Drift restore guards). */
   private onOsGeometryChange(window: BrowserWindow): void {
     if (this.syncingBounds || !this.visible || !this.ready || !this.displayBounds) return;
     if (this.window !== window || window.isDestroyed()) return;
