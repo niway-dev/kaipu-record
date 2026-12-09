@@ -75,11 +75,7 @@ export const RECORDING_QUALITY_VERSION = 1;
 
 const PREVIOUS_BALANCED = { resolution: 1080, fps: 30, bitrate: "medium" } as const;
 
-/**
- * Moves a persisted quality that still holds the previous Balanced values to the current
- * Balanced. Runs at load only, and only for a file below the current version, so the same
- * values picked afterwards stay as a custom quality.
- */
+/** Runs at load only, for a file below `RECORDING_QUALITY_VERSION`. */
 export function migrateRecordingQuality(stored: unknown, fromVersion = 0): unknown {
   if (fromVersion >= RECORDING_QUALITY_VERSION) return stored;
   const q = stored as Partial<RecordingQuality> | null | undefined;

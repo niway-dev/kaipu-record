@@ -94,6 +94,13 @@ each one leaves uneven gaps of about 32, 17 and 18 ms in a 60 fps ramp. A screen
 a period of a slot takes that slot, and a tie at exactly half a period goes to the screen frame,
 because a fill repeats content while the screen frame carries new content.
 
+### Frame-rate cap slots
+
+The cap cuts the output timeline into slots of `1 / maxFps` and keeps the first frame of each.
+`slotOf` rounds a tie at exactly half a period down, to the earlier slot: with a 60 fps source and
+a 30 fps cap every second frame sits on a tie, and rounding down keeps the frame on the slot
+boundary, so the output thins to every other frame without picking the late one of each pair.
+
 ### 3. Hardware-Encoder Measurement Gate (Before Merging)
 
 Before flipping `QUALITY_PRESETS.balanced` and `QUALITY_TIERS.balanced`, run the existing benchmark
@@ -122,7 +129,9 @@ harness (`apps/documentation/src/content/docs/testing/export-memory-benchmark.md
   from the old `balanced` preset may have `{ resolution: 1080, fps: 30, bitrate: "medium" }`
   persisted explicitly, which would silently show up as `"custom"` after `balanced` changes. Add a
   clean one-time migration (or store preset id vs custom overrides) so existing default users
-  seamlessly inherit the sharper `1440p` cap on HiDPI screens.
+  seamlessly inherit the sharper `1440p` cap on HiDPI screens. The migration runs only for a
+  settings file below `RECORDING_QUALITY_VERSION`, so the same values picked afterwards stay a
+  custom quality.
 - **60 fps bursts on older players / Safari / Slack / GitHub:** All modern H.264 decoders (Chrome,
   Safari, QuickTime, GitHub, Slack, Discord) handle VFR MP4s with `1/60 s` minimum sample delta
   natively — validate playback in QuickTime, Chrome, Safari, and GitHub attachment preview before

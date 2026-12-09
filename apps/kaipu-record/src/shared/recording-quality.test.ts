@@ -123,7 +123,7 @@ describe("the default capture on HiDPI and 1080p displays", () => {
     expect(fitToCap(1920, 1080, capHeight)).toEqual({ width: 1920, height: 1080 });
   });
 
-  it("keeps the recording's file weight at the old Balanced bitrate", () => {
+  it("defaults to 30 fps at the medium bitrate", () => {
     expect(DEFAULT_QUALITY.bitrate).toBe("medium");
     expect(DEFAULT_QUALITY.fps).toBe(30);
   });
