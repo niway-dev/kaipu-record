@@ -37,7 +37,13 @@ const mockState = vi.hoisted(() => ({
   /** The protection rule the hub built the bubble with. */
   bubbleProtect: null as null | (() => boolean),
   bar: { show: vi.fn(), hide: vi.fn(), sendTick: vi.fn(), reset: vi.fn(), raise: vi.fn() },
-  shade: { show: vi.fn(), hide: vi.fn(), update: vi.fn(), prewarm: vi.fn() },
+  shade: {
+    show: vi.fn(),
+    hide: vi.fn(),
+    update: vi.fn(),
+    prewarm: vi.fn(),
+    onDisplaysChanged: vi.fn(),
+  },
   shortcutRegister: vi.fn((_accelerator: string, _handler: () => void) => true),
   shortcutUnregister: vi.fn(),
   displays: [] as Array<{
@@ -158,6 +164,7 @@ vi.mock("./recording-shade-window", () => ({
     hide = mockState.shade.hide;
     update = mockState.shade.update;
     prewarm = mockState.shade.prewarm;
+    onDisplaysChanged = mockState.shade.onDisplaysChanged;
   },
 }));
 
@@ -1805,6 +1812,16 @@ describe("recording hub — choosing an area or a display on the overlay", () =>
     mockState.screenOn.get("display-metrics-changed")!();
     await handle.selectArea(2, null);
     expect(mockState.getSources).toHaveBeenCalledTimes(3);
+  });
+
+  it("tells the shade when a display is removed or its metrics change", async () => {
+    await hub();
+    mockState.shade.onDisplaysChanged.mockClear();
+
+    mockState.screenOn.get("display-removed")!();
+    mockState.screenOn.get("display-metrics-changed")!();
+
+    expect(mockState.shade.onDisplaysChanged).toHaveBeenCalledTimes(2);
   });
 
   it("a display change during a take waits for stop before dropping the area", async () => {

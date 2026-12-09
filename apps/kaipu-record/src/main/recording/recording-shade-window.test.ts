@@ -477,4 +477,89 @@ describe("the recording shade: across displays", () => {
     shade.show(EXTERNAL_1X, null);
     expect(created).toHaveLength(2);
   });
+
+  describe("when the display metrics change", () => {
+    it("drops an idle window whose display changed and prewarms on the primary", () => {
+      const shade = new RecordingShadeWindow();
+      shade.prewarm();
+      created[0]!.paint();
+      const resized = { ...MACBOOK, bounds: { x: 0, y: 0, width: 1728, height: 1117 } };
+      screenState.primary = resized;
+      screenState.all = [resized, EXTERNAL_2X];
+
+      shade.onDisplaysChanged();
+
+      expect(created).toHaveLength(2);
+      expect(created[0]!.destroy).toHaveBeenCalledTimes(1);
+      expect(created[1]!.options).toMatchObject({ width: 1728, height: 1117 });
+    });
+
+    it("drops an idle window whose scale factor changed", () => {
+      const shade = new RecordingShadeWindow();
+      shade.prewarm();
+      const rescaled = { ...MACBOOK, scaleFactor: 1 };
+      screenState.primary = rescaled;
+      screenState.all = [rescaled, EXTERNAL_2X];
+
+      shade.onDisplaysChanged();
+
+      expect(created).toHaveLength(2);
+    });
+
+    it("drops an idle window whose display was unplugged", () => {
+      const shade = new RecordingShadeWindow();
+      shade.prewarm();
+      created[0]!.paint();
+      shade.show(EXTERNAL_2X, null);
+      shade.hide();
+      screenState.all = [MACBOOK];
+
+      shade.onDisplaysChanged();
+
+      expect(created).toHaveLength(2);
+      expect(created[0]!.destroy).toHaveBeenCalledTimes(1);
+      expect(created[1]!.options).toMatchObject({ width: 1512, height: 982 });
+    });
+
+    it("keeps an idle window whose display is unchanged", () => {
+      const shade = new RecordingShadeWindow();
+      shade.prewarm();
+
+      shade.onDisplaysChanged();
+
+      expect(created).toHaveLength(1);
+      expect(created[0]!.destroy).not.toHaveBeenCalled();
+    });
+
+    it("realigns a visible shade on the new bounds and resends the offset", () => {
+      const shade = new RecordingShadeWindow();
+      shade.prewarm();
+      created[0]!.paint();
+      shade.show(EXTERNAL_2X, AREA, undefined, COUNTDOWN);
+      const resized = { ...EXTERNAL_2X, bounds: { x: 1512, y: 0, width: 1920, height: 1080 } };
+      screenState.all = [MACBOOK, resized];
+      created[0]!.osOffset = { x: 0, y: 25 };
+
+      shade.onDisplaysChanged();
+
+      expect(created).toHaveLength(1);
+      expect(created[0]!.destroy).not.toHaveBeenCalled();
+      expect(created[0]!.getBounds()).toMatchObject({ width: 1920, height: 1080 });
+      expect(sent(created[0]!).at(-1)).toEqual({
+        ...COUNTDOWN,
+        rect: AREA,
+        windowOffset: { x: 0, y: 25 },
+      });
+    });
+
+    it("does nothing after quit", () => {
+      const shade = new RecordingShadeWindow();
+      shade.prewarm();
+      shade.destroy();
+
+      shade.onDisplaysChanged();
+
+      expect(created).toHaveLength(1);
+    });
+  });
 });

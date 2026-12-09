@@ -20,6 +20,16 @@ export interface ShadeDisplay {
   scaleFactor?: number;
 }
 
+function sameGeometry(a: ShadeDisplay, b: ShadeDisplay): boolean {
+  return (
+    a.scaleFactor === b.scaleFactor &&
+    a.bounds.x === b.bounds.x &&
+    a.bounds.y === b.bounds.y &&
+    a.bounds.width === b.bounds.width &&
+    a.bounds.height === b.bounds.height
+  );
+}
+
 /**
  * The marker over the recorded display (spec "Record capture modes" decision 4, extended by
  * its task 5 notes; no ADR amendment). While the countdown runs it dims everything outside
@@ -127,6 +137,30 @@ export class RecordingShadeWindow {
     }
     if (reused) markRecordTiming("countdown shade reused");
     this.present(window);
+  }
+
+  /**
+   * The displays changed (resolution, scale, arrangement, unplug, wake). A shade on screen
+   * follows its display at once; an idle one whose display no longer matches is replaced by
+   * a window prewarmed on the primary display, so the next take never inherits the old frame.
+   */
+  onDisplaysChanged(): void {
+    const window = this.window;
+    const placed = this.windowDisplay;
+    if (this.disposed || !window || window.isDestroyed() || !placed) return;
+    const current = screen.getAllDisplays().find((display) => display.id === placed.id);
+    if (this.wanted) {
+      if (!current) return;
+      this.applyDisplayBounds(window, current.bounds);
+      this.windowDisplay = current;
+      this.displayBounds = current.bounds;
+      this.key = JSON.stringify([current.id, current.bounds, this.rect]);
+      if (this.ready) this.send(window);
+      return;
+    }
+    if (current && sameGeometry(current, placed)) return;
+    this.dropWindow();
+    this.prewarm();
   }
 
   /** Change what the shade paints (the next countdown tick, or recording). */

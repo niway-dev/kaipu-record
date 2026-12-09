@@ -423,6 +423,7 @@ export function registerRecordingHub(
   const onDisplaysChanged = (): void => {
     screenSources.invalidate();
     dropStaleArea();
+    shade.onDisplaysChanged();
   };
   screen.on("display-added", () => screenSources.invalidate());
   screen.on("display-removed", onDisplaysChanged);
