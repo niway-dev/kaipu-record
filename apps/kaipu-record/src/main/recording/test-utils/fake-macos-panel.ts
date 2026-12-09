@@ -41,6 +41,8 @@ export type PanelLevel = (typeof LEVELS)[number];
 
 type Listener = () => void;
 
+let nextWebContentsId = 1;
+
 const contains = (rect: PanelRect, x: number, y: number): boolean =>
   x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height;
 
@@ -91,7 +93,8 @@ export class FakeMacOSPanel {
   });
   loadURL = vi.fn(async () => {});
   loadFile = vi.fn(async () => {});
-  webContents = { send: vi.fn() };
+  focus = vi.fn();
+  webContents = { id: nextWebContentsId++, send: vi.fn(), on: vi.fn() };
 
   constructor(public options: Record<string, unknown>) {
     this.bounds = {
