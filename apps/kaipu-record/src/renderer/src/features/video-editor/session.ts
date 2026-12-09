@@ -24,6 +24,9 @@
  * unknown preset → none, numbers clamp to the screenshot editor's PADDING/RADIUS/SHADOW ranges.
  * Older builds ignore the key, so a session with a background opens there without one.
  *
+ * `motionBlur` is additive too: only `true` turns it on, anything else (absent, false, a wrong
+ * type) is off, so a session saved before it exports as it did.
+ *
  * `sources` (ADR 0058) is the one NOT additive: a scene that joined recordings is written as
  * version 2, because an older build that ignored the key would play the joined clips' seconds
  * against the opened recording's file. Version 2 requires valid, non-overlapping sources and a
@@ -230,6 +233,7 @@ export function parseSession(json: string, primaryDurationSeconds = 0): VideoEdi
       // floating images has no key, so it opens exactly as it did.
       ...(media ? { media } : {}),
       ...(sources ? { sources } : {}),
+      ...(sceneRaw["motionBlur"] === true ? { motionBlur: true } : {}),
     },
     hasZoomData,
   };
