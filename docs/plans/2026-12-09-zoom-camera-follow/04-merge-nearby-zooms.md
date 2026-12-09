@@ -36,7 +36,7 @@ In scope:
 
 - Remove the distance condition and the `mergeDistance` constant.
 - `mergeGapMs` 2600, `clickLeadMs` 900, `clickHoldMs` 2000.
-- Calibration coverage budget 0.60.
+- Calibration coverage budget 0.60 for the click-heavy demo; the dwell test keeps 0.45.
 - Updating the tests listed below.
 
 Out of scope:
@@ -52,7 +52,7 @@ Out of scope:
 | Modify | `zoom/detect-zoom-segments.ts:36-37`              | `clickLeadMs: 900`, `clickHoldMs: 2000`                                                                                                                                            |
 | Modify | `zoom/detect-zoom-segments.ts:40-41`              | `mergeGapMs: 2600`. Delete `mergeDistance`.                                                                                                                                        |
 | Modify | `zoom/detect-zoom-segments.ts:236-241`            | The condition becomes `last && c.start - last.end <= DETECTION.mergeGapMs`. The `track` parameter of `merge` becomes unused: remove it and its argument at the call site (`:364`). |
-| Modify | `zoom/detect-zoom-segments.calibration.test.ts:8` | `MAX_COVERAGE = 0.6`                                                                                                                                                               |
+| Modify | `zoom/detect-zoom-segments.calibration.test.ts:8` | `MAX_COVERAGE = 0.6`; add `MAX_DWELL_COVERAGE = 0.45` for the dwell test                                                                                                           |
 
 Why 0.60: merging raises the share of time spent zoomed in. The dry run of the whole plan measured
 `zoomedShare` 0.464 / 0.373 / 0.525 on the three fixtures. The owner asked for longer zooms that
@@ -91,7 +91,7 @@ code disagree.
 - [ ] **AC5** (mechanical) `never overlaps segments and never drops one below the minimum length` (`:358`): use four clicks `[0.1, 0.9, 0.1, 0.9]` at `5000 + i * 5600` ms, so they stay separate (gap 2.7 s > 2.6 s) within the 30 s fixture. Keep its assertions.
 - [ ] **AC6** (mechanical) `proposes the pauses from the dwell sensitivity floor` (`:441`): in the `paused` fixture (`:429-437`), move the second pause from `idle(10_000, 14_000, 0.7, 0.7)` to `idle(13_000, 17_000, 0.7, 0.7)`. The two pauses are then more than the merge gap apart, and `toHaveLength(2)` holds. `proposes nothing at the default sensitivity` (`:438`) passes unchanged.
 - [ ] **AC7** (mechanical) `keeps the click and the part of a long dwell that outlasts it` (`:466`) is renamed `extends the click zoom through the long dwell that follows it`. Same fixture. Expect exactly one segment with `trigger` `"click"`, `start ≤ 5 - DETECTION.clickLeadMs / 1000`, `end > 14`, anchor `{ x: 0.1, y: 0.1 }`, and no segment with `trigger` `"dwell"`.
-- [ ] **AC8** (mechanical) `zooms stay within the coverage budget` (`detect-zoom-segments.calibration.test.ts`, click-heavy demo) passes with `MAX_COVERAGE = 0.6`. The same constant also bounds `keeps dwell zooms within the coverage budget at maximum sensitivity` (`:25`), which keeps passing.
+- [ ] **AC8** (mechanical) `zooms stay within the coverage budget` (`detect-zoom-segments.calibration.test.ts`, click-heavy demo) passes with `MAX_COVERAGE = 0.6`. Add `const MAX_DWELL_COVERAGE = 0.45;` and use it in `keeps dwell zooms within the coverage budget at maximum sensitivity` (`:25`), so the dwell guard keeps its old strength; that test passes at 0.45.
 
 ## Verification
 

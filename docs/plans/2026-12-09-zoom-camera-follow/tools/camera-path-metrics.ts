@@ -2,15 +2,26 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+const USAGE =
+  "usage: --repo <checkout> --track <cursor.json> --duration <s> [--sensitivity 50] [--cursor-smoothing 50]";
+const KNOWN = new Set(["--repo", "--track", "--duration", "--sensitivity", "--cursor-smoothing"]);
 const args = new Map<string, string>();
-for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i], process.argv[i + 1]);
+for (let i = 2; i < process.argv.length; i += 2) {
+  const key = process.argv[i];
+  const value = process.argv[i + 1];
+  if (!KNOWN.has(key) || value === undefined || value.startsWith("--")) {
+    console.error(`bad argument: ${key}\n${USAGE}`);
+    process.exit(2);
+  }
+  args.set(key, value);
+}
 const repo = resolve(args.get("--repo") ?? ".");
 const trackPath = args.get("--track");
 const duration = Number(args.get("--duration"));
 const sensitivity = Number(args.get("--sensitivity") ?? 50);
 const cursorSmoothing = Number(args.get("--cursor-smoothing") ?? 50);
 if (!trackPath || !(duration > 0)) {
-  console.error("usage: --repo <checkout> --track <cursor.json> --duration <s> [--sensitivity 50]");
+  console.error(USAGE);
   process.exit(2);
 }
 
