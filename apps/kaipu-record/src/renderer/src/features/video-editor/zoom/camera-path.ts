@@ -9,20 +9,6 @@
  * Coordinates: (cx, cy) is the normalized CENTER of the visible window; `scale` is the
  * magnification (1 = whole frame). The visible window is 1/scale of the frame on each
  * axis, so it always keeps the frame's aspect ratio.
- *
- * The model is OPTICAL, not three springs fighting a clamp. Inside a segment the zoom
- * level is an envelope `u(t)` (quintic ramp in, plateau, quintic ramp out; durations
- * from the segment's motion preset) and
- *
- *   scale = S ^ u                                    (equal magnification speed per ms)
- *   cx    = 0.5 + lean * 0.5 * (1 - 1 / scale)       (lean in [-1, 1])
- *
- * where `lean` is where the focus sits inside the room the window has at full zoom.
- * |cx - 0.5| <= 0.5 * (1 - 1 / scale) holds at every instant by construction, so the
- * window cannot leave the frame and nothing is ever clamped mid-flight. The camera is at
- * exact rest (0.5, 0.5, 1) outside `[start, end]`: there is no anticipation and no tail.
- * Only the follow-mode focus is state (a pan spring behind a deadzone, frozen while
- * zooming out); two segments less than CAMERA.chainGapSeconds apart hand off directly.
  */
 import { type CursorTrack, isOnDisplay, sampleCursor } from "@shared/cursor-track";
 import {
@@ -91,7 +77,6 @@ export function springStep(
   return [goal + (d + k) * e, (v - omega * k) * e];
 }
 
-/** Quintic S-curve: zero velocity and acceleration at both ends, exactly 0 and 1 there. */
 function ease(x: number): number {
   const c = clamp(x, 0, 1);
   return c * c * c * (c * (c * 6 - 15) + 10);
@@ -144,12 +129,6 @@ const isChained = (a: Plan, b: Plan): boolean => {
   return gap >= 0 && gap <= CAMERA.chainGapSeconds + 1e-9;
 };
 
-/**
- * Where a segment first aims the camera, as a point inside the room its window has at full
- * zoom: its anchor if it has one (a fixed zoom's lock point, a follow zoom's detected
- * focus); otherwise, for follow, the pointer halfway up the zoom-in (never mid-flight
- * before the block opens); otherwise the frame centre.
- */
 function entryFocus(p: Plan, track: CursorTrack | null): [number, number] {
   let x = 0.5;
   let y = 0.5;
@@ -238,8 +217,6 @@ function simulate(
   const plans = sorted.map(planOf);
   // `chainedToNext[j]`: segment j hands the camera straight to segment j + 1.
   const chainedToNext = plans.map((p, j) => j + 1 < plans.length && isChained(p, plans[j + 1]));
-  // Index of the first segment that has not ended at `t`. It only walks forward, so
-  // starting at 0 lands where an uninterrupted run from t = 0 would have it.
   let k = 0;
 
   const cp = checkpoints.data;
@@ -272,7 +249,6 @@ function simulate(
   };
 
   for (let i = i0; i < n; i++) {
-    // `i / fps`, not `i * dt`: a block edge on a whole frame must land exactly on its step.
     const t = i / fps;
     while (k < plans.length && plans[k].end <= t) k++;
     const cur = k < plans.length ? plans[k] : null;
@@ -310,7 +286,6 @@ function simulate(
       let fxNow: number;
       let fyNow: number;
       if (t < cur.start + cur.rampIn) {
-        // Zoom-in: aimed once, at the entry point; the pointer's wake is not followed.
         u = ease((t - cur.start) / cur.rampIn);
         [fxNow, fyNow] = entryFocus(cur, track);
       } else {
@@ -320,18 +295,11 @@ function simulate(
           u = 1;
           if (!cur.fixed) {
             const q = track ? sampleCursor(track, t * 1000) : null;
-            // An off-display sample (x = 1.4, or the -1 marker) says nothing about the
-            // action: clamping it to the edge would drag the camera there.
             if (q && isOnDisplay(q)) {
-              // The deadzone is measured from the current TARGET, not from the focus:
-              // the focus is still easing toward the target, so measuring from it would
-              // re-trigger on every step and defeat the deadzone.
               if (q.x > tx + cur.deadzone) tx = q.x - cur.deadzone;
               else if (q.x < tx - cur.deadzone) tx = q.x + cur.deadzone;
               if (q.y > ty + cur.deadzone) ty = q.y - cur.deadzone;
               else if (q.y < ty - cur.deadzone) ty = q.y + cur.deadzone;
-              // The target stays where the window can actually go, so the spring never
-              // winds up behind the frame edge.
               tx = clamp(tx, cur.half, 1 - cur.half);
               ty = clamp(ty, cur.half, 1 - cur.half);
             }
@@ -339,7 +307,6 @@ function simulate(
             [fy, vy] = springStep(fy, vy, ty, cur.followOmega, dt);
           }
         } else {
-          // Zoom-out: the focus is frozen, the camera never chases a fleeing pointer.
           u = 1 - ease((t - rampOutStart) / cur.rampOut);
         }
         [fxNow, fyNow] = cur.fixed ? entryFocus(cur, track) : [fx, fy];
@@ -506,7 +473,6 @@ export function rebuildCameraPath(
       mark(s.start - REACH_BEFORE_START, s.end);
       continue;
     }
-    // The preset, not `smoothing`: two slider values on one preset move the camera alike.
     const sameButEnd =
       old.start === s.start &&
       old.scale === s.scale &&
@@ -515,8 +481,6 @@ export function rebuildCameraPath(
       sameAnchor(old.anchor, s.anchor);
     if (sameButEnd && old.end === s.end) continue;
     const to = Math.max(old.end, s.end);
-    // A moved end changes the ramp-out, and the ramps themselves when a segment is too
-    // short for its preset (they scale with its length); nothing before that differs.
     const from =
       sameButEnd && !hasShortenedRamps(old) && !hasShortenedRamps(s)
         ? Math.min(old.end, s.end) - MAX_RAMP_OUT_SECONDS
@@ -609,7 +573,6 @@ export function cameraVelocityAt(path: CameraPath, t: number): CameraVelocity {
   const h = 1 / path.fps;
   const a = cameraAt(path, t - h);
   const b = cameraAt(path, t + h);
-  // The span is shorter than 2h at the ends of the path, where the time is clamped.
   const span =
     clamp(t + h, 0, (path.scale.length - 1) / path.fps) -
     clamp(t - h, 0, (path.scale.length - 1) / path.fps);

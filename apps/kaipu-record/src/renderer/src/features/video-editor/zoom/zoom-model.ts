@@ -74,7 +74,6 @@ export const MOTION_PROFILES = {
   { rampInSec: number; rampOutSec: number; followOmega: number; deadzone: number }
 >;
 
-/** Share of a segment the two ramps may take together; the rest is the full-zoom plateau. */
 export const MAX_RAMP_SHARE = 0.85;
 
 /**
