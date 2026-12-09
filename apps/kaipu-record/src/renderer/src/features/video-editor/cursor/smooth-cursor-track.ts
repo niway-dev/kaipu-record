@@ -143,6 +143,8 @@ export function smoothCursorTrack(track: CursorTrack, smoothing: number): Cursor
         x[i] += amplitude[k][0] * w;
         y[i] += amplitude[k][1] * w;
       });
+      x[i] = Math.min(1, Math.max(0, x[i]));
+      y[i] = Math.min(1, Math.max(0, y[i]));
     }
   }
   return { ...base, x, y };
