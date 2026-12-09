@@ -105,6 +105,20 @@ export interface LocalRecording {
    * written for the item until a later read succeeds.
    */
   metadataIssue?: MetadataIssue;
+  /**
+   * Synced workspaces only: the file has no `.kaipu` record yet (a photo or video another app
+   * or Mac put there, or a recording whose project files have not arrived). Listed read-only
+   * as "Not in the library yet"; nothing is written for it. Absent otherwise.
+   */
+  notInLibrary?: true;
+  /**
+   * Synced workspaces only: the file's size changed between two listings, or it appeared
+   * moments ago, so the provider may still be delivering it. It cannot be opened until two
+   * listings see the same size. Absent for files this Mac wrote itself.
+   */
+  stillCopying?: true;
+  /** A root file the vault does not own (uppercase extension, JPG), listed only in a synced workspace. */
+  outside?: true;
 }
 
 /** Where recordings are stored, and whether the user picked a custom folder. */
@@ -177,3 +191,19 @@ export const EDIT_PROJECT_UNAVAILABLE_MARKER = "vault-edit-project-unavailable";
 
 /** Added to that message when the project's files are offloaded: retrying never downloads them. */
 export const EDIT_PROJECT_CLOUD_ONLY_MARKER = "vault-edit-project-cloud-only";
+
+/** Where a shared library's "Download" of an evicted file stands (spec layer 3, AC3). */
+export type EvictedDownloadStatus =
+  | { state: "downloading"; percent: number }
+  /** Allocated size did not grow for a minute; Retry starts a new read. */
+  | { state: "stalled" }
+  | { state: "failed" }
+  | { state: "done" }
+  /** Cancelled: nothing is running. */
+  | { state: "idle" };
+
+/** Pushed to every window as a download moves; `id` is the item's local id when it started. */
+export interface EvictedDownloadEvent {
+  id: string;
+  status: EvictedDownloadStatus;
+}

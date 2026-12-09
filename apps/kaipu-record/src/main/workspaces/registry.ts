@@ -174,7 +174,7 @@ export type Availability =
 
 export type AddOutcome =
   | { ok: true; entry: WorkspaceEntry; created: boolean }
-  | { ok: false; reason: "not-writable" | "unreadable" | "read-only" };
+  | { ok: false; reason: "not-writable" | "unreadable" | "read-only" | "needs-confirmation" };
 
 export type CreateOutcome =
   | { ok: true; entry: WorkspaceEntry }
@@ -818,8 +818,12 @@ export class WorkspaceRegistry {
    * and never touches the user's content. A folder with an identity is adopted: an id this
    * Mac knows at an unreachable path is a relocation, at a reachable one it is a copy, which
    * gets a new id. Does not switch.
+   *
+   * A synced folder that holds `.kaipu/` but no identity is refused with `needs-confirmation`
+   * and nothing is written: the identity may still be syncing from another Mac. Only
+   * `mintIdentity: true` (the user's explicit choice) mints one there.
    */
-  async add(path: string): Promise<AddOutcome> {
+  async add(path: string, options: { mintIdentity?: boolean } = {}): Promise<AddOutcome> {
     if (this.readOnly) return { ok: false, reason: "read-only" };
     const known = this.key.entries.find((e) => samePath(e.path, path));
     if (known) return { ok: true, entry: known, created: false };
@@ -864,6 +868,13 @@ export class WorkspaceRegistry {
       return { ok: true, entry, created: true };
     }
 
+    if (
+      !options.mintIdentity &&
+      connectionOfPath(path, this.env.home) &&
+      (await isDirectory(join(path, ".kaipu")))
+    ) {
+      return { ok: false, reason: "needs-confirmation" };
+    }
     const name = normalizeWorkspaceName(basename(path)) ?? DEFAULT_WORKSPACE_NAME;
     const minted: WorkspaceIdentity = {
       version: 1,

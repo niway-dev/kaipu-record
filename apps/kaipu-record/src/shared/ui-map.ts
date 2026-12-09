@@ -143,6 +143,12 @@ export const UI_MAP = {
     areas: {
       page: { states: ["items", "empty", "noMatch", "error", "loading"] },
       workspaceNotice: { states: ["notConnected"] },
+      /** Header text while a synced folder's check is slow (AC1). */
+      folderStatus: { states: ["checking"], gatedBy: [{ flag: "synced-workspaces" }] },
+      /** Header link that opens "Use one library on several Macs" (AC6). */
+      helpLink: { states: ["visible"], gatedBy: [{ flag: "synced-workspaces" }] },
+      /** The panel the help link opens. */
+      sharedLibraryHelp: { states: ["open"], gatedBy: [{ flag: "synced-workspaces" }] },
       toolbar: { states: ["default"] },
       sortMenu: { states: ["closed", "open"] },
       /** The open list: positioned below the button, outside its box, so its own area. */
@@ -164,15 +170,32 @@ export const UI_MAP = {
           "selected",
           "cloudOnly",
           "notDownloaded",
+          "notInLibrary",
+          "stillCopying",
         ],
       },
       // notDownloaded (card and row): the provider offloaded the file (synced workspace), so the
       // poster is the "Not downloaded" cloud icon and label instead of a frame.
-      videoRow: { states: ["recording", "screenshot", "selected", "notDownloaded"] },
+      videoRow: {
+        states: [
+          "recording",
+          "screenshot",
+          "selected",
+          "notDownloaded",
+          "notInLibrary",
+          "stillCopying",
+        ],
+      },
       // The Transcribe action on a card and on a row (NIW2-818): an icon button on a local
       // recording, behind the `transcription` flag. needsModel is the same button, whose click
       // opens the download dialog; running shows "Transcribing 3/12" with a Cancel; done is the
       // non-clickable "Transcribed" badge.
+      // Download on an evicted item's poster (shared library): ready is the button, downloading
+      // shows the percentage with Cancel, stalled offers Retry after 60 s without progress.
+      evictedDownload: {
+        states: ["ready", "downloading", "stalled", "failed"],
+        gatedBy: [{ flag: "synced-workspaces" }],
+      },
       videoCardTranscribe: {
         states: ["needsModel", "ready", "running", "done"],
         gatedBy: [{ flag: "transcription" }],

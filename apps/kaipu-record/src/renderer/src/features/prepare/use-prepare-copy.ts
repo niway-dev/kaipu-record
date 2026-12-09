@@ -1,3 +1,4 @@
+import { isReadOnlyItem } from "@renderer/features/library/read-only-item";
 import { parseCursorTrack } from "@shared/cursor-track";
 import { canOverlayRecordedCursor } from "@shared/native-capture";
 import { cursorLayerData } from "@renderer/features/video-editor/cursor/cursor-model";
@@ -28,7 +29,11 @@ export type PreparableVideo = LibraryVideo & { id: string };
 /** The library item as a preparable recording, or null (cloud-only, a screenshot, a GIF). */
 export function asPreparable(video: LibraryVideo | undefined): PreparableVideo | null {
   // An evicted recording (synced folders) is not read: the probe would download it.
-  return video && video.id !== null && video.kind === "recording" && video.evicted !== "media"
+  return video &&
+    video.id !== null &&
+    video.kind === "recording" &&
+    video.evicted !== "media" &&
+    !isReadOnlyItem(video)
     ? { ...video, id: video.id }
     : null;
 }

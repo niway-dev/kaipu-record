@@ -248,6 +248,8 @@ export type MoveRefusal =
   | "checksum-mismatch"
   /** A synced workspace's provider offloaded the media: copying it would download it. */
   | "evicted"
+  /** A synced provider may still be delivering the file: a move would remove a half-delivered source. */
+  | "still-copying"
   /** "Check and fix files" is running. */
   | "maintenance"
   /** The window's workspace is no longer the active one. */

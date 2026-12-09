@@ -64,6 +64,10 @@
     "captureWhileRecordingTitle": "Finish the recording first",
     "folderUnusable": "We couldn't use that folder",
     "folderUnusableDetail": "Kaipu can't write there. Pick another folder.",
+    "sharedFolderNoIdentity": "This folder may still be arriving from another Mac",
+    "sharedFolderNoIdentityDetail": "It has Kaipu files but no workspace identity yet. If another Mac made this library, waiting until Drive shows the folder as synced keeps both Macs on the same library. Using the folder now creates a new identity.",
+    "sharedFolderWait": "Wait",
+    "sharedFolderUse": "Use this folder",
     "exportPdfTitle": "Export as PDF",
     "saveRecordingElsewhere": "Your recordings folder isn't available. Choose where to save this recording.",
     "pdfFileType": "PDF document",
@@ -777,6 +781,14 @@
   },
   "library": {
     "title": "Library",
+    "checkingFolder": "Checking the folder…",
+    "sharedLibraryHelpTitle": "Use one library on several Macs",
+    "sharedLibraryHelpIntro": "A workspace in a synced folder is one library that every Mac you add it on shares.",
+    "sharedLibraryHelpEditOneMac": "Edit on one Mac at a time. If two Macs save the same project, the last save wins, or your provider keeps a conflict copy that shows as a separate item.",
+    "sharedLibraryHelpAppearAfterUpload": "New files appear after your provider finishes uploading them. Kaipu checks the folder about every 15 seconds. On a second Mac, wait until the folder shows as synced before adding it.",
+    "sharedLibraryHelpDownloadFirst": "Items marked with a cloud are only in the cloud. Choose Download to open them.",
+    "sharedLibraryHelpOutsideMedia": "Photos and videos Kaipu did not create show as “Not in the library yet” and are read-only.",
+    "sharedLibraryHelpDone": "Done",
     "recoveredRecordingTitle": "Recovered recording",
     "rescan": "Rescan local vault",
     "sync": "Sync",
@@ -1086,8 +1098,16 @@
     "reconcileKept": "{count, plural, one {# item kept its name for now (open in the editor, locked by another app, or its new name just taken). Fix all again later.} other {# items kept their names for now (open in the editor, locked by another app, or their new name just taken). Fix all again later.}}",
     "reconcileFailed": "{count, plural, one {# change failed. Details are in .kaipu/reconcile.} other {# changes failed. Details are in .kaipu/reconcile.}}",
     "reconcileError": "Fix all stopped: {message}",
+    "notInLibraryLabel": "Not in the library yet",
+    "stillCopyingLabel": "Still copying",
     "evictedLabel": "Not downloaded",
-    "evictedHint": "Not downloaded: download it in Finder to open it here."
+    "evictedHint": "Not downloaded: download it in Finder to open it here.",
+    "download": "Download",
+    "downloadProgress": "Downloading {percent}%",
+    "downloadCancel": "Cancel",
+    "downloadRetry": "Retry",
+    "downloadFailed": "Download failed",
+    "downloadStalled": "Download stalled. The cloud folder may be busy uploading."
   },
   "prepare": {
     "pageTitle": "Where is it going?",
@@ -3653,6 +3673,8 @@
     "closeRefused": "The editor stayed open, so nothing moved.",
     "costSynced": "Synced folder · copies",
     "notMovableEvicted": "Not downloaded: download it in Finder first",
+    "notMovableStillCopying": "Still copying: wait until it has arrived to move it",
+    "reason_still-copying": "it is still being copied by your cloud folder: wait for it to arrive",
     "reason_evicted": "it is not downloaded: download it in Finder first"
   },
   "settingsScope": {

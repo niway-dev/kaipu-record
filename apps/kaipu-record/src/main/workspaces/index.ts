@@ -1,4 +1,5 @@
 import { stat } from "node:fs/promises";
+import { CommittedListeners } from "./committed-listeners";
 import { dirname, join } from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { createMainTranslator } from "@kaipu/i18n/main";
@@ -348,6 +349,13 @@ export function ownsLegacyCloud(): boolean {
   return reg.active().id === reg.state.legacyCloudOwnerId;
 }
 
+const committedListeners = new CommittedListeners();
+
+/** Run `listener` after every committed change of the active workspace. */
+export function onActiveWorkspaceCommitted(listener: () => void): void {
+  committedListeners.add(listener);
+}
+
 /** The active workspace's eviction probe, when it is synced (`LibraryVault`, the media protocol). */
 export function activeEvictionProbe(): EvictionProbe | null {
   return syncStates.of(requireRegistry().active()) === null ? null : probeDataless;
@@ -463,7 +471,10 @@ async function listState(): Promise<WorkspacesState> {
             remainingMs: SYNCED_PROBE_TIMEOUT_MS - (Date.now() - startedAt),
           },
           {
-            count: () => new LibraryVault(entry.path).countMedia().catch(() => null),
+            count: () =>
+              new LibraryVault(entry.path)
+                .countMedia({ includeOutside: syncStates.of(entry) !== null })
+                .catch(() => null),
             device: () =>
               stat(entry.path).then(
                 (info) => String(info.dev),
@@ -534,6 +545,7 @@ function activeTransactionDeps(): ActiveTransactionDeps {
     dropPendingCaptures: () => host?.dropPendingCaptures(),
     afterCommit: () => {
       // The new workspace's effective settings reach every window and every main listener.
+      committedListeners.run();
       notifyOverridesChanged();
       refreshTitles();
       void broadcastState();
@@ -585,7 +597,21 @@ async function addWorkspace(
   const chosen = picked.filePaths[0];
   if (picked.canceled || !chosen) return { ok: false, reason: "cancelled" };
 
-  const outcome = await reg.add(chosen);
+  let outcome = await reg.add(chosen);
+  if (!outcome.ok && outcome.reason === "needs-confirmation") {
+    // The identity may still be syncing from another Mac: "Wait" writes nothing.
+    const ask: Electron.MessageBoxOptions = {
+      type: "question",
+      message: t("dialogs.sharedFolderNoIdentity"),
+      detail: t("dialogs.sharedFolderNoIdentityDetail"),
+      buttons: [t("dialogs.sharedFolderWait"), t("dialogs.sharedFolderUse")],
+      defaultId: 0,
+      cancelId: 0,
+    };
+    const answer = await (window ? dialog.showMessageBox(window, ask) : dialog.showMessageBox(ask));
+    if (answer.response !== 1) return { ok: false, reason: "cancelled" };
+    outcome = await reg.add(chosen, { mintIdentity: true });
+  }
   if (outcome.ok) await syncStates.refresh(outcome.entry);
   if (!outcome.ok) {
     if (outcome.reason !== "read-only") {

@@ -338,6 +338,55 @@ describe("add workspace", () => {
     expect(registry.active().path).toBe(defaultDir); // adding does not switch
   });
 
+  describe("a synced folder with .kaipu/ but no identity", () => {
+    async function syncedFolder(withKaipu: boolean): Promise<string> {
+      const folder = join(
+        root,
+        "Library",
+        "CloudStorage",
+        "GoogleDrive-a@example.com",
+        "My Drive",
+        "Shared",
+      );
+      await mkdir(folder, { recursive: true });
+      if (withKaipu) await mkdir(join(folder, ".kaipu", "library"), { recursive: true });
+      return folder;
+    }
+
+    it("writes nothing and asks for confirmation", async () => {
+      const registry = await WorkspaceRegistry.open(env({ home: root }));
+      const folder = await syncedFolder(true);
+      const before = await snapshot(folder);
+      expect(await registry.add(folder)).toEqual({
+        ok: false,
+        reason: "needs-confirmation",
+      });
+      expect(await snapshot(folder)).toEqual(before);
+      expect(registry.entries()).toHaveLength(1);
+    });
+
+    it("mints an identity only on the explicit choice", async () => {
+      const registry = await WorkspaceRegistry.open(env({ home: root }));
+      const folder = await syncedFolder(true);
+      const result = await registry.add(folder, { mintIdentity: true });
+      expect(result).toMatchObject({ ok: true, created: true });
+      expect((await readIdentity(folder)).kind).toBe("ok");
+    });
+
+    it("mints as before when the synced folder has no .kaipu/ at all", async () => {
+      const registry = await WorkspaceRegistry.open(env({ home: root }));
+      const folder = await syncedFolder(false);
+      expect(await registry.add(folder)).toMatchObject({ ok: true, created: true });
+    });
+
+    it("keeps a plain local folder with .kaipu/ minting as today", async () => {
+      const registry = await WorkspaceRegistry.open(env({ home: root }));
+      const folder = join(root, "Local");
+      await mkdir(join(folder, ".kaipu"), { recursive: true });
+      expect(await registry.add(folder)).toMatchObject({ ok: true, created: true });
+    });
+  });
+
   it("adopts a folder that already has an identity, with its id and name", async () => {
     const registry = await WorkspaceRegistry.open(env());
     const folder = join(root, "From another Mac");

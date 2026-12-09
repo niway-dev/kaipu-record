@@ -26,6 +26,7 @@ import { fetchCloudCatalog } from "../cloud/catalog-client";
 import { EditorSessions } from "./editor-sessions";
 import { LibraryService } from "./library-service";
 import { LibraryVault, isPlainItemId } from "./library-vault";
+import { resolveDownloadFile } from "./download-file";
 import { loadDeviceId, VaultTagRepository, type TagRepository } from "./tag-repository";
 import { isTagColor } from "@kaipu/domain/constants";
 import { saveGif } from "./gif-save";
@@ -39,6 +40,7 @@ import {
   activeStagingDir,
   activeScratch,
   activeWorkspace,
+  onActiveWorkspaceCommitted,
   ownsLegacyCloud,
   workspaceGate,
 } from "../workspaces";
@@ -46,6 +48,9 @@ import { scratchDrag } from "../workspaces/sync-state";
 import { registerVideoEditSessionHandlers } from "./video-edit-session";
 import { MaintenanceError, vaultActivity, type ActivityKind } from "./vault-activity";
 import { skipPaths } from "./vault-reconcile";
+import { EvictedDownloadService } from "./evicted-download-service";
+import { readSizes, spawnReader } from "./evicted-download";
+import { evictions } from "./eviction-gate";
 
 /** A JPEG starts with FFD8FF; the renderer composites it, so main checks before it lands on disk. */
 function isJpeg(bytes: Buffer): boolean {
@@ -126,11 +131,11 @@ async function localRecordingFile(id: string): Promise<string | null> {
 
 /** Absolute path to a recording's real video file in the current vault. */
 export async function recordingFilePath(id: string): Promise<string> {
-  return currentVault().filePath(id);
+  return currentVault().mediaFilePath(id);
 }
 
 export async function screenshotFilePath(id: string): Promise<string> {
-  return currentVault().filePath(id); // resolves <id>.png
+  return currentVault().mediaFilePath(id); // resolves <id>.png, or an outside photo in a synced workspace
 }
 
 /** Absolute path to a recording's webcam track (may not exist; ADR 0037). */
@@ -366,6 +371,33 @@ export function registerLibraryVaultHandlers(deps: {
     await currentVault().assertLocal([file]);
     const error = await shell.openPath(file);
     if (error) throw new Error(error);
+  });
+  // Shared library (AC3): "Download" reads an evicted item's file in a killable child. The renderer
+  // names an item id; the file is resolved inside the active vault. A read never outlives the
+  // workspace it started in, or the app.
+  const downloads = new EvictedDownloadService({
+    synced: () => activeEvictionProbe() !== null,
+    resolveFile: (id) => resolveDownloadFile(currentVault(), vaultPath(), id),
+    isEvicted: (file) => evictions.isEvicted(file),
+    invalidate: (file) => evictions.invalidate(file),
+    spawn: spawnReader,
+    sizes: readSizes,
+    publish: (event) => broadcast(IPC_CHANNELS.libraryDownloadProgress, event),
+    changed: broadcastLibraryChanged,
+  });
+  onActiveWorkspaceCommitted(() => downloads.killAll({ notify: true }));
+  app.on("before-quit", () => downloads.killAll());
+  handleVault(IPC_CHANNELS.libraryDownloadStart, (id: unknown) => {
+    if (typeof id !== "string") throw new Error("download: invalid id");
+    return downloads.start(id);
+  });
+  handleVault(IPC_CHANNELS.libraryDownloadCancel, (id: unknown) => {
+    if (typeof id !== "string") throw new Error("download: invalid id");
+    return downloads.cancel(id);
+  });
+  handleVault(IPC_CHANNELS.libraryDownloadStatus, (id: unknown) => {
+    if (typeof id !== "string") throw new Error("download: invalid id");
+    return downloads.status(id);
   });
   handleVault(IPC_CHANNELS.localRecordingPath, (id: string) => localRecordingFile(id));
   // NIW2-217: GIF export. Bytes are validated (GIF89a, ≤ 64 MB) and the path is chosen here.

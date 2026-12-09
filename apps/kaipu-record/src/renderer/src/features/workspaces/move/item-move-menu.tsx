@@ -87,9 +87,11 @@ export function ItemMoveMenu({
       ? t("notMovableCloud")
       : blocked === "record"
         ? t("notMovableRecord")
-        : blocked === "evicted"
-          ? t("notMovableEvicted")
-          : null;
+        : blocked === "still-copying"
+          ? t("notMovableStillCopying")
+          : blocked === "evicted"
+            ? t("notMovableEvicted")
+            : null;
 
   return (
     <div className={styles.itemMenuAnchor} onClick={(event) => event.stopPropagation()}>

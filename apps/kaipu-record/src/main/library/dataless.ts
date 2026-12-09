@@ -152,6 +152,7 @@ export const probeDataless: EvictionProbe = (paths) => datalessPaths(paths);
  */
 export class EvictionCache {
   private readonly evictedAt = new Map<string, number>();
+  private generation = 0;
   private pending: { paths: Set<string>; result: Promise<ReadonlySet<string>> } | null = null;
 
   constructor(
@@ -161,10 +162,19 @@ export class EvictionCache {
     private readonly windowMs: number = 15,
   ) {}
 
+  /** Forget a remembered answer (a download just ended): the next question probes again. */
+  invalidate(path: string): void {
+    this.generation++;
+    this.evictedAt.delete(path);
+  }
+
   async isEvicted(path: string): Promise<boolean> {
     const at = this.evictedAt.get(path);
     if (at !== undefined && this.now() - at < this.ttlMs) return true;
+    const generation = this.generation;
     const evicted = (await this.batch(path)).has(path);
+    // An invalidation during the probe means the answer may predate a finished download.
+    if (generation !== this.generation) return evicted;
     if (evicted) {
       this.evictedAt.set(path, this.now());
       if (this.evictedAt.size > 2_000) this.evictedAt.delete(this.evictedAt.keys().next().value!);

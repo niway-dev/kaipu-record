@@ -479,6 +479,14 @@ export const IPC_CHANNELS = {
   libraryReconcileFix: "library:reconcile-fix",
   /** NIW2-561: stop waiting for the vault to be idle (before any file is touched). */
   libraryReconcileCancel: "library:reconcile-cancel",
+  /** Shared library: start "Download" of an evicted item (a read in a killable child). */
+  libraryDownloadStart: "library:download-start",
+  /** Shared library: cancel that download. */
+  libraryDownloadCancel: "library:download-cancel",
+  /** Shared library: the current `EvictedDownloadStatus` of one item (a window that just opened). */
+  libraryDownloadStatus: "library:download-status",
+  /** Shared library: main → renderer, `EvictedDownloadEvent` as a download moves. */
+  libraryDownloadProgress: "library:download-progress",
   /** NIW2-561: main → renderer, `ReconcileProgress` while Fix all waits or runs. */
   libraryReconcileProgress: "library:reconcile-progress",
   /** NIW2-561: main → renderer, maintenance mode ended: editors retry their pending saves. */

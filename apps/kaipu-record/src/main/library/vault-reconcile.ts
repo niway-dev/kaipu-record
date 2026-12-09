@@ -352,6 +352,10 @@ export async function scanVault(input: ScanInput): Promise<VaultScan> {
     const needsIdentity = vault.synced && !record.assetId;
     const mints = needsIdentity ? { mints: true } : {};
     if (read.status === "missing") {
+      // A synced workspace never adopts raw media: the record may be on its way from another
+      // Mac, and two Macs adopting the same file would mint two identities. The file is listed
+      // "Not in the library yet" until its record arrives.
+      if (vault.synced) continue;
       // A file with no record becomes a new item under its disk name; a legacy writer
       // stem reads as its default name, as an untitled legacy item does.
       const newTitle = LEGACY_STEM.test(item.stem) ? humanizeId(item.stem) : item.stem;
@@ -988,8 +992,10 @@ export async function fixVault(directory: string, options: FixOptions): Promise<
         for (const path of problems) fail(path, "could not be moved to the orphans folder");
       } else if (finding.kind === "missing-sidecar") {
         if (
-          // The user asked for this fix: in a synced workspace it is the only way an
-          // identity is minted for a file whose sidecar has not arrived.
+          // `explicit` lets a synced vault mint here, but the scan never reports
+          // "missing-sidecar" for a synced workspace (see the `vault.synced` skip above), so this
+          // is reached only for a plain vault. Kept as the one place that would mint if a later
+          // "Add to library" action produced such a finding.
           await vault.adoptMedia(
             finding.stem,
             { title: finding.newTitle!, createdAt: finding.createdAt! },

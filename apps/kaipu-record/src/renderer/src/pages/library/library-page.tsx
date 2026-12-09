@@ -56,6 +56,7 @@ import type { ItemSelection } from "@renderer/features/library/components/select
 import type { LibraryVideo } from "@renderer/features/library/types";
 import styles from "./library-page.module.css";
 import { uiArea } from "@renderer/lib/ui-area";
+import { SyncedLibraryNotice } from "@renderer/features/library/synced-library-notice";
 
 /** The search field's share of the toolbar, moved out of the module: the shared
  *  SearchInput takes StyleX styles, not a className. */
@@ -77,8 +78,17 @@ export function LibraryPage(): React.JSX.Element {
   const tCopy = useTranslations("backgroundCopy");
   const navigate = useNavigate();
   const { openItem } = useOpenInEditor();
-  const { videos, isLoading, isRefreshing, hasError, refresh, sync, remove, setTags } =
-    useLocalLibrary();
+  const {
+    videos,
+    isLoading,
+    isRefreshing,
+    isCheckingFolder,
+    hasError,
+    refresh,
+    sync,
+    remove,
+    setTags,
+  } = useLocalLibrary({ poll: true });
   const tagApi = useTags();
   const workspaceId = useOptionalWorkspaces()?.active?.id ?? "";
   // Outside videos come in through Export, the door for any video: the Library only lists.
@@ -163,9 +173,11 @@ export function LibraryPage(): React.JSX.Element {
           ? tMove("notMovableCloud")
           : blocked === "record"
             ? tMove("notMovableRecord")
-            : blocked === "evicted"
-              ? tMove("notMovableEvicted")
-              : null,
+            : blocked === "still-copying"
+              ? tMove("notMovableStillCopying")
+              : blocked === "evicted"
+                ? tMove("notMovableEvicted")
+                : null,
       label: tMove("selectItem", { title: video.title || t("untitled") }),
       onToggle: (range) => selection.toggle(video.assetId, range),
     };
@@ -233,6 +245,11 @@ export function LibraryPage(): React.JSX.Element {
   const taggingId = tagDrawer?.assetId ?? null;
   const tagging = taggingId ? (videos.find((v) => v.assetId === taggingId) ?? null) : null;
   const closeTagPanel = useCallback(() => setTagDrawer(null), []);
+  // A re-list can mark the item being tagged while its drawer is open: it is read-only then.
+  const taggingBlocked = tagging !== null && (tagging.notInLibrary || tagging.stillCopying);
+  useEffect(() => {
+    if (taggingBlocked) setTagDrawer(null);
+  }, [taggingBlocked]);
   const openTagPanel = (assetId: string): void => setTagDrawer({ assetId, tab: "item" });
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
 
@@ -255,6 +272,7 @@ export function LibraryPage(): React.JSX.Element {
                 {tCopy("libraryChip", { count: unseenCount })}
               </span>
             )}
+            <SyncedLibraryNotice checking={isCheckingFolder === true} />
           </div>
         </div>
         <div className={styles.headerActions}>
@@ -516,12 +534,16 @@ export function LibraryPage(): React.JSX.Element {
                 video={video}
                 destination={copyDestinationOf(video, readyInfo.get(video.assetId)?.destination)}
                 badge={editBadge(video, lineage)}
-                onNavigate={() => openDetail(video.assetId)}
+                onNavigate={() => (video.stillCopying ? undefined : openDetail(video.assetId))}
                 onEdit={canOpenInEditor(video) ? () => openItem(video) : undefined}
                 onPrepare={
                   asPreparable(video) ? () => navigate(preparePath(video.assetId)) : undefined
                 }
-                onTags={video.id !== null ? () => openTagPanel(video.assetId) : undefined}
+                onTags={
+                  video.id !== null && !video.notInLibrary && !video.stillCopying
+                    ? () => openTagPanel(video.assetId)
+                    : undefined
+                }
                 selected={video.assetId === taggingId}
                 justReady={unseenCopies.has(video.assetId)}
                 tags={resolveTags(video.tagIds, tagApi.byId)}
@@ -544,12 +566,16 @@ export function LibraryPage(): React.JSX.Element {
                 video={video}
                 isLast={i === visibleItems.length - 1}
                 badge={editBadge(video, lineage)}
-                onNavigate={() => openDetail(video.assetId)}
+                onNavigate={() => (video.stillCopying ? undefined : openDetail(video.assetId))}
                 onEdit={canOpenInEditor(video) ? () => openItem(video) : undefined}
                 onPrepare={
                   asPreparable(video) ? () => navigate(preparePath(video.assetId)) : undefined
                 }
-                onTags={video.id !== null ? () => openTagPanel(video.assetId) : undefined}
+                onTags={
+                  video.id !== null && !video.notInLibrary && !video.stillCopying
+                    ? () => openTagPanel(video.assetId)
+                    : undefined
+                }
                 selected={video.assetId === taggingId}
                 tags={resolveTags(video.tagIds, tagApi.byId)}
                 moveMenu={moveMenuFor(video)}
@@ -578,7 +604,13 @@ export function LibraryPage(): React.JSX.Element {
           video={tagging}
           tags={tagApi.tags}
           initialTab={tagDrawer.tab}
-          onAssign={(next) => (tagging?.id ? setTags(tagging.id, next) : undefined)}
+          onAssign={(next) =>
+            // The same eligibility as the card's Tags button: a re-list can mark the item
+            // while the drawer is open.
+            tagging?.id && !tagging.notInLibrary && !tagging.stillCopying
+              ? setTags(tagging.id, next)
+              : undefined
+          }
           onCreate={tagApi.create}
           onRename={tagApi.rename}
           onRecolor={tagApi.recolor}

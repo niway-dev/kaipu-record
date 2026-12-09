@@ -4,6 +4,7 @@ import {
   access,
   copyFile,
   cp,
+  lstat,
   mkdir,
   open,
   readFile,
@@ -41,6 +42,7 @@ import {
   renameCaseOnlyByRename,
   takenError,
 } from "./safe-place";
+import { CopyState, copyStateFor } from "./copy-state";
 import { sha256FileBase64 } from "./content-hash";
 import { legacyStampMatches, sameStat, stampFields, stampMatches } from "./hash-stamp";
 import { EvictedFileError, type EvictionProbe } from "./dataless";
@@ -61,6 +63,25 @@ const GIF_EXTS = [".gif"] as const;
 const ALL_EXTS = [...VIDEO_EXTS, ...IMAGE_EXTS, ...GIF_EXTS] as const;
 /** Every media extension the vault lists, lowercase and exact (`Demo.MP4` is not one, F4). */
 export const MEDIA_EXTS: readonly string[] = ALL_EXTS;
+
+/**
+ * What a synced workspace lists read-only as "Not in the library yet" when it sits at the
+ * folder root without a record: any case, plus the JPG/JPEG photos the vault never writes.
+ */
+const OUTSIDE_EXTS: readonly string[] = [...ALL_EXTS, ".jpg", ".jpeg"];
+/** The stem of a root file that is outside media (not an item of this vault), or null. */
+function outsideStem(name: string): string | null {
+  if (name.startsWith(".") || ALL_EXTS.some((ext) => name.endsWith(ext))) return null;
+  const ext = extname(name);
+  if (!OUTSIDE_EXTS.includes(ext.toLowerCase())) return null;
+  const stem = name.slice(0, -ext.length);
+  return stem === "" || isVaultOwnedStem(stem) ? null : stem;
+}
+
+/** The renderer's re-list interval, and so how recent a first-seen file must be to be copying. */
+const COPY_POLL_MS = 15_000;
+/** Listings closer together than this are one poll for the Still copying rule. */
+const COPY_RESAMPLE_MS = 10_000;
 
 /** Version 2 adds identity + provenance + hash cache. Every field stays optional so a v1 file reads fine. */
 export interface Sidecar {
@@ -521,7 +542,41 @@ export class LibraryVault {
     private readonly reader: VaultReader = fsReader,
     private readonly evictionProbe: EvictionProbe | null = null,
     private readonly stagingDir: string | null = null,
+    /** Outlives the vault: every vault on one folder shares it (see `copy-state.ts`). */
+    private readonly copyState: CopyState = copyStateFor(directory),
   ) {}
+
+  /** This Mac wrote the item: the app knows when it is complete, so it is never "copying". */
+  noteOwnFile(id: string): void {
+    this.copyState.noteOwn(id);
+  }
+
+  /** Test seam: pretend the last samples were taken a poll interval ago. */
+  ageCopyHistoryForTest(): void {
+    for (const entry of this.copyState.history.values()) entry.sampledAt -= 2 * COPY_RESAMPLE_MS;
+  }
+
+  /**
+   * Whether the provider may still be delivering this file: its size moved since the last
+   * sample, or it was first seen with a modification time under one poll interval old. A listing
+   * inside `COPY_RESAMPLE_MS` of the last sample is not a second poll (a rename or a tag edit
+   * re-lists at once) and repeats the verdict. Always false outside a synced workspace.
+   */
+  private isStillCopying(id: string, filePath: string, info: { size: number; mtimeMs: number }) {
+    if (!this.synced || this.copyState.ownIds.has(id)) return false;
+    const now = Date.now();
+    const prev = this.copyState.history.get(filePath);
+    let copying: boolean;
+    let sampledAt = now;
+    if (!prev) copying = now - info.mtimeMs < COPY_POLL_MS;
+    else if (prev.size !== info.size) copying = true;
+    else if (now - prev.sampledAt < COPY_RESAMPLE_MS) {
+      copying = prev.copying;
+      sampledAt = prev.sampledAt;
+    } else copying = false;
+    this.copyState.sample(filePath, { size: info.size, sampledAt, copying });
+    return copying;
+  }
 
   /** Sidecar reads of this vault that gave up (see `readSidecarText`); only ever goes up. */
   private sidecarTimeouts = 0;
@@ -641,6 +696,40 @@ export class LibraryVault {
     return join(this.directory, `${id}${VIDEO_EXTS[0]}`);
   }
 
+  /**
+   * The file behind an item id for serving it (the media protocol). Like `filePath`, plus, in a
+   * synced workspace, the outside file that stem stands for (`Photo.JPG`): the Library lists it
+   * read-only and views it through the same URL.
+   */
+  async mediaFilePath(id: string): Promise<string> {
+    const path = await this.filePath(id);
+    if (!this.synced) return path;
+    // `lstat`, not `exists`: a link in a synced folder could point anywhere on this disk. A
+    // non-regular file at the exact path is answered with a path that does not exist (a 404).
+    const exact = await lstat(path).catch(() => null);
+    if (exact) return exact.isFile() ? path : `${path}.not-a-file`;
+    // The listing (or an earlier request) already read the folder: reuse its answer for a few
+    // seconds, so a grid of outside photos does not read the provider's folder once per photo.
+    const now = Date.now();
+    let byStem = this.copyState.cachedNames(now);
+    if (!byStem) {
+      const names = await readdir(this.directory).catch(() => [] as string[]);
+      byStem = new Map<string, string>();
+      for (const name of names) {
+        const stem = outsideStem(name);
+        if (stem !== null && !byStem.has(stem)) byStem.set(stem, name);
+      }
+      this.copyState.rememberNames(byStem, now);
+    }
+    const outside = byStem.get(id);
+    if (!outside) return path;
+    // A synced folder is written by other apps and Macs: a link there could point anywhere on
+    // this disk, and the media protocol would stream its target. Only a regular file is served.
+    const candidate = join(this.directory, outside);
+    const info = await lstat(candidate).catch(() => null);
+    return info?.isFile() ? candidate : path;
+  }
+
   private metaDirectory(): string {
     return join(this.directory, META_DIR);
   }
@@ -754,6 +843,7 @@ export class LibraryVault {
       const { id } = await this.firstCandidate(stem, async (candidate) =>
         (await this.isStemFree(candidate)) ? { id: candidate, mode: "free" } : null,
       );
+      this.noteOwnFile(id);
       await mkdir(this.metaDirectory(), { recursive: true });
       const assetId = randomUUID();
       const stub: Sidecar = {
@@ -778,6 +868,7 @@ export class LibraryVault {
       const { id } = await this.firstCandidate(stem, async (candidate) =>
         (await this.stemState(candidate)) === "free" ? { id: candidate, mode: "free" } : null,
       );
+      this.noteOwnFile(id);
       await mkdir(this.metaDirectory(), { recursive: true });
       await this.writeAtomic(
         this.sidecarPath(id),
@@ -797,6 +888,7 @@ export class LibraryVault {
       const read = await this.readRecordStrict(this.sidecarPath(id));
       if (read.status !== "ok" || read.sidecar.assetId !== assetId) return;
       await this.removeCompanions(this.companionPaths(id));
+      this.copyState.forgetOwn(id);
     });
   }
 
@@ -874,7 +966,9 @@ export class LibraryVault {
    *
    * In a synced workspace the missing sidecar may be on its way down from the provider, and a
    * second one written here would conflict with it. It is minted only when the user asked for
-   * it (`explicit`: "Check and fix files"); otherwise this returns false.
+   * it (`explicit`); otherwise this returns false. "Check and fix files" does not reach this for
+   * a synced workspace: its scan skips raw media, which stays "Not in the library yet" until its
+   * record arrives from the other Mac.
    */
   async adoptMedia(
     id: string,
@@ -1426,8 +1520,24 @@ export class LibraryVault {
     // "vault is empty" and gets rendered as the first-run empty state, which
     // reads as data loss. The caller surfaces the real error.
     const entries = await readdir(this.directory);
+    const listingStartedAt = this.copyState.beginListing();
     const media = entries.filter((f) => ALL_EXTS.some((ext) => f.endsWith(ext)));
     const ids = media.map((f) => basename(f, ALL_EXTS.find((ext) => f.endsWith(ext))!));
+    // A synced workspace also lists what other apps and Macs put at the root, read-only. An
+    // exact item (lowercase extension) wins over a same-stem outside file.
+    const outside: { name: string; id: string }[] = [];
+    if (this.synced) {
+      const taken = new Set(ids);
+      for (const name of entries) {
+        const stem = outsideStem(name);
+        if (stem === null || taken.has(stem)) continue;
+        taken.add(stem);
+        outside.push({ name, id: stem });
+      }
+    }
+    if (this.synced) {
+      this.copyState.rememberNames(new Map(outside.map((o) => [o.id, o.name])), Date.now());
+    }
     // A synced workspace asks the provider once for the whole folder: every media file and
     // every thumbnail, in one batched `stat` (never a read).
     // Only posters that exist are asked about (one `readdir`, never a download): a path that is
@@ -1439,6 +1549,7 @@ export class LibraryVault {
       const posters = new Set(await readdir(this.metaDirectory()).catch(() => [] as string[]));
       evicted = await this.evictionProbe([
         ...media.map((f) => join(this.directory, f)),
+        ...outside.map((o) => join(this.directory, o.name)),
         ...ids.flatMap((id, index) =>
           IMAGE_EXTS.some((ext) => media[index]!.endsWith(ext)) || !posters.has(`${id}.jpg`)
             ? []
@@ -1455,15 +1566,39 @@ export class LibraryVault {
       this.synced ? SYNCED_LIST_CONCURRENCY : Math.max(1, ids.length),
       (id) => this.describe(id, evicted, stalls),
     );
-    return described
+    const describedOutside = await mapLimit(outside, SYNCED_LIST_CONCURRENCY, (o) =>
+      this.describeOutside(o.id, o.name, evicted),
+    );
+    this.copyState.prune(listingStartedAt);
+    return [...described, ...describedOutside]
       .filter((r): r is LocalRecording => r !== null)
       .sort((a, b) => b.createdAt - a.createdAt);
   }
 
   /** How many media files the root holds, without describing them (the switcher's counts). */
-  async countMedia(): Promise<number> {
+  async countMedia({ includeOutside = this.synced } = {}): Promise<number> {
     const entries = await readdir(this.directory);
-    return entries.filter((f) => ALL_EXTS.some((ext) => f.endsWith(ext))).length;
+    const own = entries.filter((f) => ALL_EXTS.some((ext) => f.endsWith(ext)));
+    if (!includeOutside) return own.length;
+    // The same discovery as `list()`: an exact item wins over a same-stem outside file, and
+    // case variants of one stem count once.
+    const taken = new Set(own.map((f) => basename(f, ALL_EXTS.find((ext) => f.endsWith(ext))!)));
+    let count = own.length;
+    for (const name of entries) {
+      const stem = outsideStem(name);
+      if (stem === null || taken.has(stem)) continue;
+      // Like `describeOutside`: only a regular file is an item (never a link or a folder).
+      if (
+        !(await lstat(join(this.directory, name)).then(
+          (i) => i.isFile(),
+          () => false,
+        ))
+      )
+        continue;
+      taken.add(stem);
+      count++;
+    }
+    return count;
   }
 
   /**
@@ -1501,7 +1636,10 @@ export class LibraryVault {
       if (error instanceof ItemGoneError) return null;
       // Still listed, so the user sees the file exists; read-only until the sidecar reads again.
       if (error instanceof SidecarUnavailableError) {
-        return this.describeUnreadable(id, filePath, info, error.issue, evicted);
+        // A synced item with no record at all is not in the library yet; one with a record
+        // that cannot be read keeps the plain read-only state.
+        const absent = this.synced && !(await existsStrict(this.sidecarPath(id)).catch(() => true));
+        return this.describeUnreadable(id, filePath, info, error.issue, evicted, absent);
       }
       throw error;
     }
@@ -1575,7 +1713,31 @@ export class LibraryVault {
         : thumbEvicted
           ? { evicted: "thumbnail" as const }
           : {}),
+      ...(this.isStillCopying(id, filePath, info) ? { stillCopying: true as const } : {}),
     };
+  }
+
+  /**
+   * A root file the vault does not own (uppercase extension, JPG): read-only, never given a
+   * record. Its id is its stem; when a record and a lowercase file appear, `describe` takes over
+   * under the same id.
+   */
+  private async describeOutside(
+    id: string,
+    name: string,
+    evicted?: ReadonlySet<string>,
+  ): Promise<LocalRecording | null> {
+    const filePath = join(this.directory, name);
+    let info;
+    try {
+      info = await lstat(filePath);
+    } catch {
+      return null;
+    }
+    // `lstat`, not `stat`: a link is never listed (see `mediaFilePath`).
+    if (!info.isFile()) return null;
+    const item = await this.describeUnreadable(id, filePath, info, "unreadable", evicted, true);
+    return { ...item, outside: true };
   }
 
   /**
@@ -1587,12 +1749,15 @@ export class LibraryVault {
   private async describeUnreadable(
     id: string,
     filePath: string,
-    info: { size: number; birthtimeMs: number },
+    info: { size: number; birthtimeMs: number; mtimeMs: number },
     issue: MetadataIssue,
     evicted?: ReadonlySet<string>,
+    notInLibrary = false,
   ): Promise<LocalRecording> {
-    const isImage = IMAGE_EXTS.some((ext) => filePath.endsWith(ext));
-    const isGif = GIF_EXTS.some((ext) => filePath.endsWith(ext));
+    // Case-insensitive: an outside file is `Photo.JPG` as often as `photo.png`.
+    const lower = filePath.toLowerCase();
+    const isImage = [...IMAGE_EXTS, ".jpg", ".jpeg"].some((ext) => lower.endsWith(ext));
+    const isGif = GIF_EXTS.some((ext) => lower.endsWith(ext));
     const { mediaEvicted, thumbEvicted } = await this.evictionOf(id, filePath, isImage, evicted);
     return {
       id,
@@ -1613,13 +1778,20 @@ export class LibraryVault {
       editorOpenedAt: null,
       editorSavedAt: null,
       capture: null,
-      thumbnailUrl: null,
+      // An outside photo is its own thumbnail (the protocol finds it by stem); a video has no
+      // poster (those live in `.kaipu/`) and draws the generic one.
+      thumbnailUrl:
+        notInLibrary && isImage && !mediaEvicted
+          ? mediaUrl("screenshot", id, this.mediaParams({ v: String(Math.round(info.mtimeMs)) }))
+          : null,
       metadataIssue: issue,
+      ...(notInLibrary ? { notInLibrary: true as const } : {}),
       ...(mediaEvicted
         ? { evicted: "media" as const }
         : thumbEvicted
           ? { evicted: "thumbnail" as const }
           : {}),
+      ...(this.isStillCopying(id, filePath, info) ? { stillCopying: true as const } : {}),
     };
   }
 
@@ -2018,6 +2190,7 @@ export class LibraryVault {
    * extension) or left behind.
    */
   async writeGif(id: string, bytes: Uint8Array): Promise<NewMedia> {
+    this.noteOwnFile(id);
     await mkdir(this.directory, { recursive: true });
     const target = join(this.directory, `${id}${GIF_EXTS[0]}`);
     return { path: target, file: await this.placeNewFile(target, bytes) };
@@ -2094,6 +2267,7 @@ export class LibraryVault {
     png: Buffer,
     options: { replace?: boolean } = {},
   ): Promise<NewMedia | void> {
+    this.noteOwnFile(id);
     await mkdir(this.directory, { recursive: true });
     const target = join(this.directory, `${id}.png`);
     if (options.replace) return atomicWriteFile(target, png, "part", this.stagingDir ?? undefined);
@@ -2118,6 +2292,7 @@ export class LibraryVault {
       await this.removeCompanions(this.companionPaths(id));
     });
     await rm(await this.filePath(id), { force: true });
+    this.copyState.forgetOwn(id);
   }
 
   /**

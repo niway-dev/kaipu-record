@@ -132,6 +132,9 @@ async function seedItem(dir: string, id = "Demo", options: { tags?: string[] } =
   const media = randomBytes(64 * 1024);
   const webcam = randomBytes(16 * 1024);
   await writeFile(join(dir, `${id}.mp4`), media);
+  // Delivered a while ago: a fresh file reads as still copying in a synced vault.
+  const past = new Date(Date.now() - 120_000);
+  await utimes(join(dir, `${id}.mp4`), past, past);
   const info = await stat(join(dir, `${id}.mp4`));
   const assetId = `asset-${id}`;
   const meta = join(dir, ".kaipu");
@@ -437,6 +440,22 @@ describe("moveItem — a synced side (decision 15; NIW2-577): copy, verify at th
     );
     expect(outcome).toEqual({ ok: false, id: "Demo", reason: "evicted" });
     expect(read).toEqual([]);
+    expect(await filesOf(dst.directory, "Demo")).toEqual([]);
+    expect(await filesOf(src.directory, "Demo")).toEqual(before);
+  });
+
+  it("refuses an item the provider is still delivering, and leaves the source alone", async () => {
+    const item = await seedItem(src.directory);
+    const source: MoveSide = { ...src, scratch: join(root, "scratch", "src") };
+    const before = await filesOf(src.directory, "Demo");
+    // The file was just delivered: a synced vault reports it as still copying.
+    const now = new Date();
+    await utimes(join(src.directory, "Demo.mp4"), now, now);
+    const outcome = await moveItem(
+      { source, target: dst, id: item.id },
+      deps({ fs: { evicted: async () => new Set() } }),
+    );
+    expect(outcome).toEqual({ ok: false, id: "Demo", reason: "still-copying" });
     expect(await filesOf(dst.directory, "Demo")).toEqual([]);
     expect(await filesOf(src.directory, "Demo")).toEqual(before);
   });

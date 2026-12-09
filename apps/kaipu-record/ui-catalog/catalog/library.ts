@@ -327,6 +327,18 @@ export const libraryCatalog = catalog(
     notCapturable: {
       "library.page:loading": nc("transient", "a transient state while the vault is listed"),
       "library.emptyState:loading": nc("transient", "a transient state while the vault is listed"),
+      "library.folderStatus:checking": nc(
+        "needsSetup",
+        "needs a synced workspace whose provider stalls a listing; the seeded vault is not synced",
+      ),
+      "library.sharedLibraryHelp:open": nc(
+        "needsSetup",
+        "needs a synced workspace with cloud folder features on; the seeded vault is not synced",
+      ),
+      "library.helpLink:visible": nc(
+        "needsSetup",
+        "needs a synced workspace with cloud folder features on; the seeded vault is not synced",
+      ),
       "library.videoCard:cloudOnly": nc(
         "needsApi",
         "needs a cloud-only item; the catalog runs offline",
@@ -338,6 +350,38 @@ export const libraryCatalog = catalog(
       "library.videoRow:notDownloaded": nc(
         "needsSetup",
         "needs a file a sync provider offloaded (SF_DATALESS); the seeded vault is not synced",
+      ),
+      "library.videoCard:notInLibrary": nc(
+        "needsSetup",
+        "needs a file with no record in a synced workspace; the seeded vault is not synced",
+      ),
+      "library.videoCard:stillCopying": nc(
+        "needsSetup",
+        "needs a file a sync provider is still delivering; the seeded vault is not synced",
+      ),
+      "library.videoRow:notInLibrary": nc(
+        "needsSetup",
+        "needs a file with no record in a synced workspace; the seeded vault is not synced",
+      ),
+      "library.videoRow:stillCopying": nc(
+        "needsSetup",
+        "needs a file a sync provider is still delivering; the seeded vault is not synced",
+      ),
+      "library.evictedDownload:ready": nc(
+        "needsSetup",
+        "needs a file a sync provider offloaded (SF_DATALESS); the seeded vault is not synced",
+      ),
+      "library.evictedDownload:downloading": nc(
+        "needsSetup",
+        "needs an offloaded file whose provider is delivering it; the seeded vault is not synced",
+      ),
+      "library.evictedDownload:stalled": nc(
+        "needsSetup",
+        "needs an offloaded file whose download shows no progress for 60 s; not reproducible in the seeded vault",
+      ),
+      "library.evictedDownload:failed": nc(
+        "needsSetup",
+        "needs an offloaded file whose read failed; not reproducible in the seeded vault",
       ),
       "library.readyCopyCard:ready": nc(
         "needsSetup",

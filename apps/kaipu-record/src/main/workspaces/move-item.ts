@@ -657,6 +657,8 @@ async function moveLocked(request: MoveRequest, deps: MoverDeps): Promise<MoveOu
     return refuse("not-found");
   }
   if (item.metadataIssue) return refuse("metadata-issue");
+  // A synced provider may still be delivering the file: the move removes the source afterwards.
+  if (item.stillCopying) return refuse("still-copying");
   const read = await from.readRecordStrict(from.sidecarPath(id));
   if (read.status !== "ok" || !read.sidecar.assetId) return refuse("metadata-issue");
   const record = read.sidecar;

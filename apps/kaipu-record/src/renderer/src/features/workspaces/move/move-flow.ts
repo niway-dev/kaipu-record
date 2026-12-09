@@ -14,12 +14,18 @@ export interface MovableItem {
    * the move copies both, so either one stops it until downloaded.
    */
   evicted?: "media" | "thumbnail";
+  /** A synced provider may still be delivering the file: a move would delete a half-delivered source. */
+  stillCopying?: boolean;
 }
 
 /** Why an item cannot be offered for a move, or null when it can. */
-export function notMovableReason(item: MovableItem): "cloud" | "record" | "evicted" | null {
+export function notMovableReason(
+  item: MovableItem,
+): "cloud" | "record" | "still-copying" | "evicted" | null {
   if (item.id === null) return "cloud";
   if (item.metadataIssue) return "record";
+  // The move verifies against the source as it is now, then removes it: refuse a half-delivered one.
+  if (item.stillCopying) return "still-copying";
   // Copying an evicted file would download it (decision 15): "Download it first". The move
   // copies the poster too, so an offloaded poster refuses it just like the media does.
   if (item.evicted) return "evicted";

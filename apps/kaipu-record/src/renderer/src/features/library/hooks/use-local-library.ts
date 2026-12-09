@@ -11,11 +11,27 @@ import {
   notifyAmbiguousIdentity,
   notifyRenameOutcome,
 } from "@renderer/features/library/rename-outcome";
+import { useSyncedLibrary } from "@renderer/features/workspaces/synced-library";
 import { useOrphanHeal } from "./use-orphan-heal";
 import { useWebcamThumbnail } from "./use-webcam-thumbnail";
 
 /** The fewest ms between two re-lists started by the window regaining focus (see `anyEvicted`). */
 export const FOCUS_RELIST_MIN_INTERVAL_MS = 10_000;
+/** A synced workspace is re-listed this often while its Library is open (AC1). */
+export const LIBRARY_POLL_INTERVAL_MS = 15_000;
+/** A poll still running after this long is abandoned and the next tick may start a fresh one (AC4). */
+export const LIBRARY_POLL_ABANDON_MS = 60_000;
+/** A poll running this long shows "Checking the folder…": the provider is slow to answer. */
+export const LIBRARY_POLL_NOTICE_MS = 5_000;
+
+/** Outside files and the Still copying / Not in the library yet states exist only in a shared library. */
+export function gateSyncedStates(videos: LibraryVideo[], syncedLibrary: boolean): LibraryVideo[] {
+  if (syncedLibrary) return videos;
+  if (!videos.some((v) => v.outside || v.notInLibrary || v.stillCopying)) return videos;
+  return videos
+    .filter((v) => !v.outside)
+    .map(({ notInLibrary: _n, stillCopying: _s, outside: _o, ...rest }) => rest);
+}
 
 export interface LocalLibrary {
   videos: LibraryVideo[];
@@ -23,6 +39,8 @@ export interface LocalLibrary {
   isLoading: boolean;
   /** True while a re-list is in flight after the first one; the current list stays visible. */
   isRefreshing: boolean;
+  /** True while a poll of a synced workspace has run long enough that the provider looks slow. */
+  isCheckingFolder: boolean;
   /** True when the vault couldn't be read — distinct from "vault is empty". Cloud
    *  items from the cached catalog still show, so this drives a banner, not a
    *  blank page (see the Library page). */
@@ -50,14 +68,38 @@ export interface LocalLibrary {
   removeLocalCopy(id: string): Promise<RemoveLocalCopyResult>;
 }
 
+export interface LocalLibraryOptions {
+  /**
+   * Re-list a shared library every `LIBRARY_POLL_INTERVAL_MS` and on focus. The page that shows
+   * the Library list sets it, and the detail page sets it only while its shown item is still
+   * copying. The editor and export pages never do: each polling instance lists the folder again.
+   */
+  poll?: boolean;
+}
+
 /** Loads + manages the combined local/cloud library via the main process. */
-export function useLocalLibrary(): LocalLibrary {
+export function useLocalLibrary({
+  poll: pollEnabled = false,
+}: LocalLibraryOptions = {}): LocalLibrary {
   const t = useTranslations("library");
   const tCommon = useTranslations("common");
-  const [videos, setVideos] = useState<LibraryVideo[]>([]);
+  const [loadedVideos, setVideos] = useState<LibraryVideo[]>([]);
+  // Main lists a synced folder's outside files and copy states without reading any flag; this is
+  // the gate (AC7): with the shared library off, the Library looks as it did before.
+  const syncedLibrary = useSyncedLibrary();
+  const videos = useMemo(
+    () => gateSyncedStates(loadedVideos, syncedLibrary),
+    [loadedVideos, syncedLibrary],
+  );
   const [isLoading, setLoading] = useState(true);
   const [isRefreshing, setRefreshing] = useState(false);
   const inFlight = useRef(0);
+  // Requests the user asked for: the header spinner follows these, not a stalled background poll.
+  const manualInFlight = useRef(0);
+  // The first list has landed (or failed): until then a quiet re-list would supersede it.
+  const firstListDone = useRef(false);
+  // Whether the newest request is a quiet one (a poll or a focus).
+  const latestQuiet = useRef(false);
   // Request order: a re-list that started later always read newer state, so only the
   // latest started refresh may write results (an older one resolving last would
   // overwrite a fresh list with a stale one).
@@ -74,6 +116,7 @@ export function useLocalLibrary(): LocalLibrary {
   // would otherwise raise one on every focus, and it does not turn the page into an error page.
   const runRefresh = useCallback((quiet: boolean): Promise<void> => {
     const seq = ++latest.current;
+    latestQuiet.current = quiet;
     const run = relist(seq);
     latestRun.current = run;
     return run;
@@ -82,15 +125,27 @@ export function useLocalLibrary(): LocalLibrary {
       // Stale-while-revalidate: only the first list shows "loading"; a re-list keeps the
       // current videos on screen so open pages (detail, editor home) do not blank.
       inFlight.current += 1;
-      setRefreshing(true);
+      // The header spinner means "you asked for this": a quiet re-list (a poll, a focus) skips it.
+      if (!quiet) {
+        manualInFlight.current += 1;
+        setRefreshing(true);
+      }
       let applied = false;
       try {
         const result = await window.electronAPI.listLibraryItems();
-        if (seq !== latest.current) return await latestRun.current; // superseded: wait for the newer list
+        // Superseded: wait for the newer list. Unless nothing has been shown yet and the newer
+        // one is a quiet poll, which may fail without showing anything: this result still lands.
+        if (seq !== latest.current && !(latestQuiet.current && !firstListDone.current)) {
+          return await latestRun.current;
+        }
         applied = true;
         // A quiet re-list that hit a vault error read no local items: keep what is on screen
         // (and keep the focus listener attached) instead of replacing it with a partial list.
-        if (quiet && result.vaultError !== null) return;
+        if (quiet && result.vaultError !== null) {
+          // Before the first list lands, a quiet failure must not end "loading" on an empty page.
+          if (!firstListDone.current) applied = false;
+          return;
+        }
         // Do NOT blank the list to [] on a vault error — cloud items from the
         // cached catalog are still real data, and blanking would render as the
         // "No recordings yet" empty state, indistinguishable from real data loss.
@@ -105,8 +160,11 @@ export function useLocalLibrary(): LocalLibrary {
           });
         }
       } catch (error) {
-        if (seq !== latest.current) return await latestRun.current;
-        applied = true;
+        if (seq !== latest.current && !(latestQuiet.current && !firstListDone.current)) {
+          return await latestRun.current;
+        }
+        // A quiet failure before the first list lands must not end "loading" on an empty page.
+        applied = firstListDone.current || !quiet;
         if (!quiet) {
           setHasError(true);
           reportError(t("errorRead"), error, {
@@ -116,10 +174,14 @@ export function useLocalLibrary(): LocalLibrary {
         }
       } finally {
         inFlight.current -= 1;
-        if (inFlight.current === 0) setRefreshing(false);
+        if (!quiet) manualInFlight.current -= 1;
+        if (manualInFlight.current === 0) setRefreshing(false);
         // A dropped result must not end "loading": the newer request is still in flight and
         // will, so the first paint is never an empty list read as "no recordings".
-        if (applied) setLoading(false);
+        if (applied) {
+          firstListDone.current = true;
+          setLoading(false);
+        }
       }
     }
   }, []);
@@ -267,7 +329,8 @@ export function useLocalLibrary(): LocalLibrary {
   const anyEvicted = useMemo(() => videos.some((v) => v.evicted !== undefined), [videos]);
   const lastFocusRelist = useRef(0);
   useEffect(() => {
-    if (!anyEvicted) return;
+    // A polling shared library re-lists on focus below; one that does not poll keeps this.
+    if (!anyEvicted || (syncedLibrary && pollEnabled)) return;
     const onFocus = (): void => {
       const now = Date.now();
       if (inFlight.current > 0) return;
@@ -277,7 +340,49 @@ export function useLocalLibrary(): LocalLibrary {
     };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [anyEvicted, runRefresh]);
+  }, [anyEvicted, syncedLibrary, pollEnabled, runRefresh]);
+
+  // A shared library (AC1, AC4, AC7): other Macs add files and nothing in main watches the
+  // folder, so while a page asks for it (`poll`) it re-lists every `LIBRARY_POLL_INTERVAL_MS` and on
+  // focus. Polls never overlap: a tick or focus while one runs does nothing, unless that poll
+  // has run past `LIBRARY_POLL_ABANDON_MS`, which abandons it (its late result is dropped by
+  // the request order in `runRefresh`) so a stalled provider cannot stop polling for good.
+  // A poll lists metadata only; the list path never reads the file data of cloud-only files.
+  const [isCheckingFolder, setCheckingFolder] = useState(false);
+  useEffect(() => {
+    if (!syncedLibrary || !pollEnabled) return;
+    let token = 0;
+    let startedAt: number | null = null;
+    let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+    const poll = (): void => {
+      if (startedAt !== null && Date.now() - startedAt < LIBRARY_POLL_ABANDON_MS) return;
+      const mine = ++token;
+      startedAt = Date.now();
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => {
+        if (token === mine) setCheckingFolder(true);
+      }, LIBRARY_POLL_NOTICE_MS);
+      void runRefresh(true).finally(() => {
+        if (token !== mine) return;
+        startedAt = null;
+        clearTimeout(noticeTimer);
+        setCheckingFolder(false);
+      });
+    };
+    // A hidden window skips its ticks (focus starts a poll when it comes back).
+    const tick = (): void => {
+      if (!document.hidden) poll();
+    };
+    const timer = setInterval(tick, LIBRARY_POLL_INTERVAL_MS);
+    window.addEventListener("focus", poll);
+    return () => {
+      token += 1;
+      clearInterval(timer);
+      clearTimeout(noticeTimer);
+      window.removeEventListener("focus", poll);
+      setCheckingFolder(false);
+    };
+  }, [syncedLibrary, pollEnabled, runRefresh]);
 
   return {
     videos,
@@ -285,6 +390,7 @@ export function useLocalLibrary(): LocalLibrary {
     isRefreshing,
     hasError,
     catalogVerifiedAt,
+    isCheckingFolder,
     refresh,
     refreshCloud,
     sync,

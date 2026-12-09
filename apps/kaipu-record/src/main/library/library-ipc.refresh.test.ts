@@ -16,7 +16,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("electron", () => ({
-  app: { getPath: () => state.dir },
+  app: { getPath: () => state.dir, on: () => {} },
   ipcMain: {
     handle: (channel: string, fn: (event: unknown, ...args: unknown[]) => unknown) =>
       state.handle.set(channel, fn),
@@ -33,6 +33,7 @@ vi.mock("electron", () => ({
 vi.mock("../infrastructure/settings-store", () => ({ getAppSettings: () => ({ locale: "en" }) }));
 vi.mock("../workspaces", () => ({
   activeWorkspace: () => ({ id: "ws-test", path: join(state.dir, "vault") }),
+  onActiveWorkspaceCommitted: () => {},
   activeEvictionProbe: () => null,
   activeStagingDir: () => null,
   activeScratch: () => null,
