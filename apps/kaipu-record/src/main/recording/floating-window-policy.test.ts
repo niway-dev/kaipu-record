@@ -126,8 +126,6 @@ describe("the recording shade", () => {
 
     const [{ options, window }] = created;
     expect(options.type).toBe("panel");
-    // One sub-layer under the bar's and the bubble's "screen-saver": they are never dimmed,
-    // and the shade still clears the menu bar, which "status" cannot.
     expect(window.setAlwaysOnTop).toHaveBeenCalledWith(true, "screen-saver", -1);
     expect(window.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, {
       visibleOnFullScreen: true,
