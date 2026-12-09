@@ -8,6 +8,8 @@ import {
 import { planWebcamDraw, type WebcamImage } from "./compose-webcam";
 import type { RenderClipSegment } from "./export-plan";
 import { exportClipFrames, type ClipFrame } from "./export-clip-frames";
+import { ANIMATION_FPS } from "./export-motion";
+import { packetCountsFor } from "./export-presets";
 import { createFrameRateCap } from "./frame-rate-cap";
 import { createWebcamCursor } from "./webcam-lockstep";
 import { buildCameraPath, cameraAt, isCameraMovingAt } from "../zoom/camera-path";
@@ -494,6 +496,34 @@ describe("exportClipFrames over a still screen with a zoom", () => {
     const times = out.emitted.map((e) => e.outTs);
     expect(times.length).toBeGreaterThan(1);
     expect(times.every((t) => t > prevOutTs)).toBe(true);
+  });
+
+  it("stays inside the packet reservation for a long take with many zooms", async () => {
+    const seconds = 120;
+    const zooms = Array.from({ length: 15 }, (_, i) => ({
+      ...zoom,
+      id: `z${i}`,
+      start: 4 + i * 8,
+      end: 8 + i * 8,
+    }));
+    const longPath = buildCameraPath(zooms, null, seconds);
+    const out = run({
+      segment: { ...clipSegment, duration: seconds, sourceEnd: seconds },
+      screens: [screen(0, seconds), screen(seconds, 1)],
+      fillFps: ANIMATION_FPS,
+      motionLive: (t) => isCameraMovingAt(longPath, t),
+    });
+    await out.result;
+    const reserved = packetCountsFor({
+      durationSec: seconds,
+      fps: ANIMATION_FPS,
+      maxFps: null,
+      slideFrames: 0,
+      hasAudio: false,
+      sampleRate: 48000,
+    }).video;
+    expect(out.emitted.length).toBeGreaterThan(zooms.length);
+    expect(out.emitted.length).toBeLessThanOrEqual(reserved);
   });
 
   it("adds nothing on a take without zoom, cursor or webcam", async () => {
