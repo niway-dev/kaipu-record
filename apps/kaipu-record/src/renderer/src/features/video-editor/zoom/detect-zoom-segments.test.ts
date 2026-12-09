@@ -164,6 +164,15 @@ describe("detectZoomSegments", () => {
       ],
     ]);
   });
+  it("keeps a dwell zoom sharp on a 1080p recording", () => {
+    const tr = track({
+      clicksAvailable: false,
+      ...concat(idle(0, 500, 0.1, 0.1), idle(3000, 6000, 0.5, 0.5), idle(6100, 20_000, 0.9, 0.9)),
+    });
+    const [seg] = detectZoomSegments(tr, 20, DETECTION.dwellSensitivityFloor, 1080);
+    expect(seg.trigger).toBe("dwell");
+    expect(seg.scale).toBeLessThanOrEqual(1.5);
+  });
   it("is deterministic (same ids for the same input)", () => {
     expect(detectZoomSegments(clicks, 20, 55)).toEqual(detectZoomSegments(clicks, 20, 55));
     expect(detectZoomSegments(clicks, 20, 55)[0].id).toBe(`auto-${5000 - DETECTION.clickLeadMs}`);
@@ -346,8 +355,9 @@ describe("spatial-temporal merging", () => {
     expect(segs.map((s) => s.anchor)).toEqual([{ x: 0.9, y: 0.9 }]);
   });
   it("never overlaps segments and never drops one below the minimum length", () => {
-    const clicks = [0.1, 0.9, 0.1, 0.9, 0.1, 0.9].map((v, i) => click(5000 + i * 700, v, v));
+    const clicks = [0.1, 0.9, 0.1, 0.9, 0.1, 0.9].map((v, i) => click(5000 + i * 1100, v, v));
     const segs = detect(clicks);
+    expect(segs.length).toBeGreaterThan(1);
     for (const [i, seg] of segs.entries()) {
       expect(seg.end - seg.start).toBeGreaterThanOrEqual(ZOOM_LIMITS.minSeconds);
       if (i > 0) expect(segs[i - 1].end).toBeLessThanOrEqual(seg.start);
