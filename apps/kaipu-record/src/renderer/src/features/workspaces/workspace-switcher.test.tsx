@@ -330,7 +330,6 @@ describe("WorkspaceSwitcher with several workspaces", () => {
     setup(state({ workspaces: [DEFAULT, PERSONAL] }));
     renderSwitcher();
     await openMenu();
-    // The first list answer is not a switch.
     expect(getTranscriptionJobs().failures).toEqual({ rec: "engine-failed" });
 
     act(() => changed?.(state({ workspaces: [DEFAULT, PERSONAL], busy: "recording" })));

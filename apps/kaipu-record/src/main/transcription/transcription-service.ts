@@ -61,7 +61,6 @@ export const ENGINE_NAME = "sherpa-onnx-offline";
 
 /** What the job needs from the vault of the workspace it started in. */
 export interface TranscriptionVault {
-  /** The workspace this vault belongs to; stamped on every progress event the job emits. */
   workspaceId?: string;
   /** `<vault>/.kaipu/tmp`: the job's audio and WAV files, and the partial files. */
   tmpDir: string;

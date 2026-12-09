@@ -9,7 +9,6 @@ import { refreshTranscriptionStatus } from "./use-transcription-status";
 
 export interface RunningTranscription {
   itemId: string;
-  /** The workspace the job runs in: known upfront from the caller, or from main's first progress. */
   workspaceId?: string;
   /** `starting` covers the time before main reports its first progress. */
   phase: TranscriptionJobPhase | "starting";
@@ -42,7 +41,6 @@ const EMPTY: TranscriptionJobStoreSnapshot = { running: null, failures: {}, done
 
 let snapshot = EMPTY;
 let controller: AbortController | null = null;
-/** Bumped on every workspace switch; a job that started in an earlier epoch writes no result. */
 let workspaceEpoch = 0;
 const listeners = new Set<() => void>();
 
@@ -106,7 +104,9 @@ function withoutKey<T>(record: Readonly<Record<string, T>>, key: string): Record
  * recorded as the item's failure, so the click that was refused says why; its `unavailable` and
  * `model-missing` refusals mean the model status is stale, so they refresh it instead. An
  * automatic start that main refuses as `busy` (another window already took this content) records
- * nothing: nobody clicked, so there is nothing to explain.
+ * nothing, and neither does an automatic job that ends in `no-audio` (a silent recording is not
+ * an error to show): nobody clicked, so there is nothing to explain. A job that outlives a
+ * workspace switch records nothing either.
  */
 export async function startTranscription(args: {
   itemId: string;
@@ -116,7 +116,6 @@ export async function startTranscription(args: {
   durationMs: number;
   /** Set when the app started this job on its own (the stale auto re-transcribe). */
   automatic?: boolean;
-  /** The workspace the job starts in, when the caller knows it; main's progress fills it in otherwise. */
   workspaceId?: string;
 }): Promise<StartOutcome> {
   if (snapshot.running) return { status: "refused", reason: "busy" };
@@ -182,7 +181,6 @@ export async function startTranscription(args: {
   }
   // One publish for the end of the job and its result, so a subscriber never sees the job gone
   // before the failure or the done count that explains it.
-  // A job that outlived a workspace switch belongs to the old workspace: its result is dropped.
   const sameEpoch = workspaceEpoch === startedEpoch;
   publish({
     running: null,

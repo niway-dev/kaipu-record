@@ -19,7 +19,6 @@ const ARGS = {
   durationMs: 1000,
 };
 
-/** Starts a job in `workspaceId` that stays running until the test ends. */
 function startRunning(workspaceId?: string): void {
   vi.mocked(runTranscriptionJob).mockImplementationOnce(() => new Promise(() => {}));
   void startTranscription({ ...ARGS, ...(workspaceId ? { workspaceId } : {}) });
