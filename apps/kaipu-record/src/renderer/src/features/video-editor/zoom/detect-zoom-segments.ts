@@ -254,10 +254,11 @@ function merge(track: CursorTrack, candidates: Candidate[]): Candidate[] {
 function resolveOverlaps(candidates: Candidate[]): Candidate[] {
   const minMs = ZOOM_LIMITS.minSeconds * 1000;
   const out: Candidate[] = [];
-  candidates: for (const c of candidates) {
+  next: for (const c of candidates) {
     for (let last = out[out.length - 1]; last && last.end > c.start; last = out[out.length - 1]) {
       if (c.trigger === "dwell" && last.trigger === "click" && c.start - last.start < minMs) {
-        continue candidates;
+        if (c.end - last.end >= minMs) out.push({ ...c, start: last.end });
+        continue next;
       }
       if (c.start - last.start >= minMs) {
         last.end = c.start;
