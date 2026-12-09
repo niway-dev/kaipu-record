@@ -14,7 +14,6 @@ import { smoothCursorTrack } from "./smooth-cursor-track";
 export interface CursorSettings {
   visible: boolean;
   style: "arrow" | "dot" | "spotlight";
-  /** Pixels on a 1080-high output at 1x; the inspector moves it on a log scale (`cursorSizeToSlider`). */
   size: number;
   smoothing: number;
   clickEffect: "none" | "circle" | "ripple";
