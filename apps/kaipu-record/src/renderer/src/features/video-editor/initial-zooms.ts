@@ -16,12 +16,13 @@ export function withInitialZooms(
   hasZoomData: boolean,
   track: CursorTrack | null,
   sourceDurationSeconds: number,
+  sourceHeight?: number,
 ): VideoScene {
   if (!track || hasZoomData) return scene;
   return {
     ...scene,
     zoomSegments: detectRecordingZooms(
-      [{ offset: 0, duration: sourceDurationSeconds, track }],
+      [{ offset: 0, duration: sourceDurationSeconds, track, sourceHeight }],
       scene.zoomSensitivity,
     ),
   };
@@ -40,7 +41,14 @@ export function withJoinedZooms(
 ): VideoScene {
   if (!track) return scene;
   const detected = detectRecordingZooms(
-    [{ offset: source.offset, duration: source.durationSeconds, track }],
+    [
+      {
+        offset: source.offset,
+        duration: source.durationSeconds,
+        track,
+        sourceHeight: source.height > 0 ? source.height : undefined,
+      },
+    ],
     scene.zoomSensitivity,
   ).filter(
     (d) => !scene.zoomSegments.some((z) => z.id === d.id || (d.start < z.end && z.start < d.end)),

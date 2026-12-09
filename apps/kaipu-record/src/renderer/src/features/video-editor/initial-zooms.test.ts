@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CursorTrack } from "@shared/cursor-track";
 import { initialScene, type SceneSource } from "./scene";
 import { withInitialZooms, withJoinedZooms } from "./initial-zooms";
-import { detectZoomSegments } from "./zoom/detect-zoom-segments";
+import { detectZoomSegments, sharpAutoScale } from "./zoom/detect-zoom-segments";
 
 const TRACK: CursorTrack = {
   version: 1,
@@ -25,6 +25,30 @@ describe("withInitialZooms", () => {
   it("does nothing without a track", () => {
     const scene = initialScene(20);
     expect(withInitialZooms(scene, false, null, 20)).toBe(scene);
+  });
+});
+
+describe("recording height", () => {
+  it("scales the opened recording's zooms to the height it is given", () => {
+    const height = 1080;
+    const sharp = withInitialZooms(initialScene(20), false, TRACK, 20, height).zoomSegments[0];
+    expect(sharp.scale).toBe(sharpAutoScale(height));
+    expect(sharp.scale).not.toBe(
+      withInitialZooms(initialScene(20), false, TRACK, 20).zoomSegments[0].scale,
+    );
+  });
+  it("scales a joined recording's zooms to its own capture height", () => {
+    const source: SceneSource = {
+      id: "b",
+      assetId: "lib-b",
+      title: "B",
+      offset: 3600,
+      durationSeconds: 20,
+      width: 1920,
+      height: 1080,
+    };
+    const [seg] = withJoinedZooms(initialScene(20), source, TRACK).zoomSegments;
+    expect(seg.scale).toBe(sharpAutoScale(source.height));
   });
 });
 

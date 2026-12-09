@@ -16,6 +16,8 @@ export interface RecordingZoomInput {
   duration: number;
   /** Its cursor track, in its own seconds; null when it has none (nothing is detected). */
   track: CursorTrack | null;
+  /** Capture height in px; defaults to the track's display height in physical pixels. */
+  sourceHeight?: number;
 }
 
 /**
@@ -28,9 +30,9 @@ export function detectRecordingZooms(
   sensitivity: number,
 ): ZoomSegment[] {
   const out: ZoomSegment[] = [];
-  for (const { offset, duration, track } of recordings) {
+  for (const { offset, duration, track, sourceHeight } of recordings) {
     if (!track) continue;
-    for (const segment of detectZoomSegments(track, duration, sensitivity)) {
+    for (const segment of detectZoomSegments(track, duration, sensitivity, sourceHeight)) {
       if (offset === 0) {
         out.push(segment);
         continue;
