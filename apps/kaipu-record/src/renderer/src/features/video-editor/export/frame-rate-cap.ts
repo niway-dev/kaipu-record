@@ -5,7 +5,8 @@
  * The output timeline is cut into slots of `1 / maxFps` seconds, and each frame goes to its
  * NEAREST slot; the first frame in a slot is kept and later ones are dropped. So the output
  * never carries more than `maxFps` frames a second, and a source at any rate lands on it:
- * 48 fps keeps every other frame, 30 fps keeps four in five, 60 fps two in five.
+ * 48 fps keeps every other frame, 30 fps keeps four in five, 60 fps two in five. Frames
+ * flagged as ramp use the ramp rate's slots instead, so an animation keeps its cadence.
  *
  * It replaces a "next frame no sooner than 1/maxFps after the last kept one" rule, which
  * halved any source slower than twice the cap: a 30 fps recording (the default recording
@@ -16,19 +17,35 @@
  * durations from timestamp deltas), so the timeline length is unchanged.
  */
 export interface FrameRateCap {
-  /** True when the frame at output time `outTs` (seconds) should be encoded. */
-  keep(outTs: number): boolean;
+  /**
+   * True when the frame at output time `outTs` (seconds) should be encoded. `ramp` marks a
+   * frame of an animation (camera or cursor motion), which keeps the cap's ramp rate.
+   */
+  keep(outTs: number, ramp?: boolean): boolean;
 }
 
-/** null keeps every frame. */
-export function createFrameRateCap(maxFps: number | null): FrameRateCap {
+const SLOT_EPSILON = 1e-6;
+
+/** Nearest slot of `rate`, a tie going to the earlier one: 60 fps thins to every other frame. */
+function slotOf(outTs: number, rate: number): number {
+  return Math.ceil(outTs * rate - 0.5 - SLOT_EPSILON);
+}
+
+/** null keeps every frame. `rampFps` is the rate of the frames that `keep` flags as ramp. */
+export function createFrameRateCap(
+  maxFps: number | null,
+  rampFps: number | null = null,
+): FrameRateCap {
   if (maxFps === null || maxFps <= 0) return { keep: () => true };
-  let lastSlot = -Infinity;
+  let last: { ts: number; rate: number } | null = null;
   return {
-    keep(outTs) {
-      const slot = Math.round(outTs * maxFps);
-      if (slot <= lastSlot) return false;
-      lastSlot = slot;
+    keep(outTs, ramp = false) {
+      const rate = ramp && rampFps !== null ? Math.max(rampFps, maxFps) : maxFps;
+      // Across a rate change both frames sit on the finer grid, so they stay a slot apart.
+      const grid = last ? Math.max(rate, last.rate) : rate;
+      if (last && slotOf(outTs, grid) <= slotOf(last.ts, grid)) return false;
+      if (last && outTs - last.ts <= 0.5 / rate + SLOT_EPSILON / rate) return false;
+      last = { ts: outTs, rate };
       return true;
     },
   };
