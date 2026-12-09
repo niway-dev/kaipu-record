@@ -49,6 +49,24 @@ The tool (`tools/camera-path-metrics.ts`) uses these thresholds. The outcome tar
 - **Camera moving:** its centre moves faster than 0.01 frame widths per second.
 - **Pump:** a rest at 1× shorter than 3 s between two stretches.
 
+## Dry run
+
+Measured on 2026-12-09 on the top of the plan's dry run (base `ec734142a` plus `reference/01.patch`–`04.patch`), with `tools/camera-path-metrics.ts`.
+
+| Outcome                  | A           | B           | C           | Target    |
+| ------------------------ | ----------- | ----------- | ----------- | --------- |
+| O1 `followShare`         | 0.949       | 0.963       | 0.959       | ≥ 0.85    |
+| O2 `medianPeakScale`     | 1.51        | 1.51        | 1.51        | 1.50–1.51 |
+| O3 `pumpsPerMinute`      | 0           | 0           | 0           | ≤ 0.25    |
+| O4 `medianHoldSeconds`   | 6.46        | 5.58        | 5.0         | ≥ 4.5     |
+| O5 `medianRampInSeconds` | 0.75        | 0.75        | 0.75        | ≥ 0.70    |
+| O6 ramp-out vs ramp-in   | 0.52 < 0.75 | 0.52 < 0.75 | 0.52 < 0.75 | out < in  |
+| O7 `medianRampOutPeakAt` | 0.42        | 0.42        | 0.42        | ≤ 0.45    |
+| N1 `pointerVisibleShare` | 0.985       | 0.992       | 0.991       | ≥ 0.97    |
+| N2 `zoomedShare`         | 0.464       | 0.373       | 0.525       | ≤ 0.60    |
+
+With issue 01 alone, O5–O7 also hold: 0.73 s in, 0.50 s out, peak at 0.42–0.43.
+
 ## Must not break
 
 | ID  | What stays true                                           | Check                                                                                                                             |
