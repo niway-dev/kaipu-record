@@ -9,6 +9,7 @@ import { canOverlayRecordedCursor, type CursorPixelProvenance } from "@shared/na
 import type { CameraState } from "../zoom/camera-path";
 import { cropRect } from "../zoom/camera-path";
 import type { Redaction } from "../privacy/redaction";
+import { smoothCursorTrack } from "./smooth-cursor-track";
 
 export interface CursorSettings {
   visible: boolean;
@@ -93,32 +94,11 @@ export interface CursorFrame {
   bounce: number;
   click: null | { x: number; y: number; progress: number; effect: "circle" | "ripple" };
 }
-/** Precompute a zero-lag smoothing filter and last movement times ONCE per settings/track.
+/** Precompute the smoothed track and last movement times ONCE per settings/track.
  * Sampling never depends on playback history, seek direction, frame rate or cut order. */
 export function prepareCursor(track: CursorTrack, settings: CursorSettings) {
-  const x = track.x.slice(),
-    y = track.y.slice(),
-    moved = track.t.slice();
-  const tau = settings.smoothing * 2;
+  const moved = track.t.slice();
   const n = track.t.length;
-  const discontinuity = (i: number, j: number): boolean =>
-    !isOnDisplay({ x: track.x[i], y: track.y[i] }) ||
-    !isOnDisplay({ x: track.x[j], y: track.y[j] });
-  const gain = (i: number, j: number): number =>
-    tau > 0 && !discontinuity(i, j) ? 1 - Math.exp(-Math.abs(track.t[i] - track.t[j]) / tau) : 1;
-  // A forward pass alone trails the real pointer by about tau, so a click ring would
-  // appear before the cursor reaches it. The whole track is known, so a backward pass
-  // cancels that lag (forward-backward filtering is zero-phase).
-  for (let i = 1; i < n; i++) {
-    const k = gain(i, i - 1);
-    x[i] = x[i - 1] + (x[i] - x[i - 1]) * k;
-    y[i] = y[i - 1] + (y[i] - y[i - 1]) * k;
-  }
-  for (let i = n - 2; i >= 0; i--) {
-    const k = gain(i, i + 1);
-    x[i] = x[i + 1] + (x[i] - x[i + 1]) * k;
-    y[i] = y[i + 1] + (y[i] - y[i + 1]) * k;
-  }
   let movementAnchor = 0;
   for (let i = 1; i < n; i++) {
     if (
@@ -128,7 +108,7 @@ export function prepareCursor(track: CursorTrack, settings: CursorSettings) {
       moved[i] = moved[i - 1];
     else movementAnchor = i;
   }
-  const filtered = { ...track, x, y };
+  const filtered = smoothCursorTrack(track, settings.smoothing);
   const clicks = track.clicksAvailable ? track.clicks : [];
   const clickTimes = clicks.map((c) => c.t);
   const frameAt = (
@@ -150,8 +130,10 @@ export function prepareCursor(track: CursorTrack, settings: CursorSettings) {
       p = sampleCursor(filtered, t);
     if (!raw || !p || !isOnDisplay(raw) || !isOnDisplay(p)) return null;
     const i = lastIndexAtOrBefore(track.t, t);
+    const covered = (ms: number): boolean =>
+      redactions.some((r) => ms / 1000 >= r.start && ms / 1000 <= r.end);
     const ci = lastIndexAtOrBefore(clickTimes, t);
-    const click = ci >= 0 ? clicks[ci] : null;
+    const click = ci >= 0 && !covered(clicks[ci].t) ? clicks[ci] : null;
     const age = click ? t - click.t : Infinity;
     if (settings.idleHide && t - Math.max(moved[Math.max(0, i)], click?.t ?? -Infinity) >= 1500)
       return null;

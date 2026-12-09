@@ -145,6 +145,44 @@ describe("editable cursor", () => {
     expect(mid).toBeGreaterThan(300);
     expect(mid).toBeLessThan(700);
   });
+  it("draws the click ripple exactly under the arrow tip when the pointer sweeps in and out", () => {
+    const t = [
+      0, 1000, 1010, 1020, 1030, 1040, 1050, 1060, 1070, 1080, 1090, 1100, 1110, 1120, 3000,
+    ];
+    const progress = (ms: number): number => Math.min(1, Math.max(0, (ms - 1000) / 120));
+    const at = (ms: number) => {
+      const p = progress(ms);
+      return ms <= 1060
+        ? { x: 0.2 + 0.3 * (p / 0.5), y: 0.5 }
+        : { x: 0.5, y: 0.5 + 0.3 * ((p - 0.5) / 0.5) };
+    };
+    const sweep: CursorTrack = {
+      ...track,
+      t,
+      x: t.map((ms) => at(ms).x),
+      y: t.map((ms) => at(ms).y),
+      clicks: [{ t: 1060, x: 0.5, y: 0.5, button: 0 }],
+    };
+    const frame = prepareCursor(sweep, { ...DEFAULT_CURSOR, smoothing: 80 })(
+      1.06,
+      identity,
+      1920,
+      1080,
+    )!;
+    expect(frame.click).not.toBeNull();
+    expect(Math.hypot(frame.x - frame.click!.x, frame.y - frame.click!.y)).toBeLessThan(0.5);
+  });
+  it("hides the pointer and the click ripple while a redaction covers the click, and its ripple afterwards", () => {
+    const redactions = [{ start: 0.45, end: 0.55 } as Redaction];
+    const at = prepareCursor(track, { ...DEFAULT_CURSOR, smoothing: 80, clickEffect: "ripple" });
+    expect(at(0.5, identity, 1920, 1080)?.click).not.toBeNull();
+    for (const seconds of [0.45, 0.5, 0.55])
+      expect(at(seconds, identity, 1920, 1080, redactions)).toBeNull();
+    const after = at(0.6, identity, 1920, 1080, redactions);
+    expect(after).not.toBeNull();
+    expect(after?.click).toBeNull();
+    expect(after?.bounce).toBe(1);
+  });
   it("maps the size slider on a ratio scale, so each step is a visible change", () => {
     expect(cursorSliderToSize(0)).toBe(CURSOR_SIZE_MIN);
     expect(cursorSliderToSize(100)).toBe(CURSOR_SIZE_MAX);
