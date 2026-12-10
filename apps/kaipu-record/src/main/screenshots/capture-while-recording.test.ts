@@ -25,10 +25,11 @@ describe("resolveCaptureWhileRecording", () => {
     ).toBe(true);
   });
   it("uses platform default and admin mode before renderer reports", () => {
-    // `reported: null` is the state before the renderer has reported anything.
+    // `reported: null` is the state before the renderer has reported anything. On darwin the
+    // platform default is on, so admin mode is not needed to open the feature.
     expect(
       resolveCaptureWhileRecording({ platform: "darwin", override: undefined, reported: null }),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       resolveCaptureWhileRecording({
         platform: "darwin",

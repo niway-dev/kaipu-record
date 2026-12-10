@@ -1008,7 +1008,8 @@ describe("recording hub — a Dock dropped by a floating panel comes back", () =
 
     mockState.ipcOn.get(IPC_CHANNELS.recordingReportTick)!({}, tick);
 
-    expect(mockState.bar.sendTick).toHaveBeenCalledWith({ ...tick, screenshotAvailable: false });
+    // No renderer report yet, so the darwin default (capture-while-recording on) decides.
+    expect(mockState.bar.sendTick).toHaveBeenCalledWith({ ...tick, screenshotAvailable: true });
   });
 
   it("resolves screenshot availability in main for the widget", async () => {
