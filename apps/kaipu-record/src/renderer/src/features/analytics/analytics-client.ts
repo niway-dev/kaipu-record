@@ -5,7 +5,7 @@ import "posthog-js/dist/exception-autocapture";
 import {
   DEFAULT_PRODUCT,
   DEFAULT_SURFACE,
-  RELEASE_FLAGS,
+  isReleaseFlag,
   scrubEventProperties,
   scrubPersonalPathsDeep,
   type FlagName,
@@ -213,18 +213,21 @@ function adminModeAtLaunch(): boolean {
   return window.electronAPI?.adminMode === true;
 }
 
+const currentPlatform = () => window.electronAPI?.platform;
+
 /**
  * The effective value of a flag and which layer decided it: dev override, then Admin mode
  * (every release flag on), then PostHog, then the code default. A flag that defaults to `true`
- * is not a release flag and skips the Admin layer.
+ * on `platform` is not a release flag there and skips the Admin layer.
  */
 export function flagState(
   name: FlagName,
   fallback: boolean,
+  platform = currentPlatform(),
 ): { value: boolean; source: FlagSource } {
   const override = currentFlagOverrides()[name];
   if (override !== undefined) return { value: override, source: "override" };
-  if (adminModeAtLaunch() && RELEASE_FLAGS.includes(name)) return { value: true, source: "admin" };
+  if (adminModeAtLaunch() && isReleaseFlag(name, platform)) return { value: true, source: "admin" };
   if (initialized) {
     const value = posthog.isFeatureEnabled(name);
     if (value !== undefined) return { value, source: "posthog" };

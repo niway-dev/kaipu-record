@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FLAG_DEFAULTS, FLAG_NAMES, RELEASE_FLAGS } from "@shared/analytics";
+import { FLAG_NAMES, flagDefault, releaseFlagsFor } from "@shared/analytics";
+
+/** The platform the window reports unless a test launches it on another one. */
+const PLATFORM = "darwin";
+const releaseFlags = releaseFlagsFor(PLATFORM);
 
 const posthog = vi.hoisted(() => ({
   init: vi.fn(),
@@ -17,6 +21,7 @@ vi.mock("posthog-js", () => ({ default: posthog }));
 
 type Api = {
   adminMode: boolean;
+  platform?: string;
   flagOverrides: unknown;
   getSettings: unknown;
   getAdminModeState: unknown;
@@ -27,9 +32,14 @@ const api = window.electronAPI as unknown as Api;
 const original = { ...api };
 
 /** A fresh copy of the client (module state), with the window launched in `adminMode`. */
-async function launch(options: { adminMode: boolean; overrides?: Record<string, boolean> }) {
+async function launch(options: {
+  adminMode: boolean;
+  platform?: string;
+  overrides?: Record<string, boolean>;
+}) {
   vi.resetModules();
   api.adminMode = options.adminMode;
+  api.platform = options.platform ?? PLATFORM;
   api.flagOverrides = options.overrides ?? {};
   return import("./analytics-client");
 }
@@ -53,13 +63,16 @@ describe("flagState with Admin mode", () => {
 
   it("turns every release flag on, even before PostHog loads or when it says off", async () => {
     const client = await launch({ adminMode: true });
-    for (const name of RELEASE_FLAGS) {
-      expect(client.flagState(name, FLAG_DEFAULTS[name])).toEqual({ value: true, source: "admin" });
+    for (const name of releaseFlags) {
+      expect(client.flagState(name, flagDefault(name, PLATFORM))).toEqual({
+        value: true,
+        source: "admin",
+      });
     }
 
-    await withPosthog(client, Object.fromEntries(RELEASE_FLAGS.map((name) => [name, false])));
-    for (const name of RELEASE_FLAGS) {
-      expect(client.isFlagEnabled(name, FLAG_DEFAULTS[name])).toBe(true);
+    await withPosthog(client, Object.fromEntries(releaseFlags.map((name) => [name, false])));
+    for (const name of releaseFlags) {
+      expect(client.isFlagEnabled(name, flagDefault(name, PLATFORM))).toBe(true);
     }
   });
 
@@ -83,10 +96,10 @@ describe("flagState with Admin mode", () => {
   });
 
   it("a release flag pinned to false by an override reads as the override, not Admin", async () => {
-    const pinned = RELEASE_FLAGS[0]!;
+    const pinned = releaseFlags[0]!;
     const client = await launch({ adminMode: true, overrides: { [pinned]: false } });
     expect(client.flagState(pinned, false)).toEqual({ value: false, source: "override" });
-    for (const name of RELEASE_FLAGS.slice(1)) {
+    for (const name of releaseFlags.slice(1)) {
       expect(client.flagState(name, false)).toEqual({ value: true, source: "admin" });
     }
   });
@@ -110,8 +123,8 @@ describe("flagState in User mode", () => {
   it("reads the default while PostHog has not loaded", async () => {
     const client = await launch({ adminMode: false });
     for (const name of FLAG_NAMES) {
-      expect(client.flagState(name, FLAG_DEFAULTS[name])).toEqual({
-        value: FLAG_DEFAULTS[name],
+      expect(client.flagState(name, flagDefault(name, PLATFORM))).toEqual({
+        value: flagDefault(name, PLATFORM),
         source: "default",
       });
     }
@@ -172,13 +185,13 @@ describe("the mode is the launch value, never the live setting (AC5)", () => {
   }
 
   const readAll = (client: typeof import("./analytics-client")) =>
-    FLAG_NAMES.map((name) => client.flagState(name, FLAG_DEFAULTS[name]));
+    FLAG_NAMES.map((name) => client.flagState(name, flagDefault(name, PLATFORM)));
 
   it("turning the preference off mid-session changes no flag until relaunch", async () => {
     const client = await launchListening(true);
-    await withPosthog(client, Object.fromEntries(RELEASE_FLAGS.map((name) => [name, false])));
+    await withPosthog(client, Object.fromEntries(releaseFlags.map((name) => [name, false])));
     const before = readAll(client);
-    expect(RELEASE_FLAGS.every((name) => client.flagState(name, false).source === "admin")).toBe(
+    expect(releaseFlags.every((name) => client.flagState(name, false).source === "admin")).toBe(
       true,
     );
 
@@ -197,7 +210,7 @@ describe("the mode is the launch value, never the live setting (AC5)", () => {
   it("turning the preference on mid-session changes no flag until relaunch", async () => {
     const client = await launchListening(false);
     const before = readAll(client);
-    expect(RELEASE_FLAGS.every((name) => client.flagState(name, false).value === false)).toBe(true);
+    expect(releaseFlags.every((name) => client.flagState(name, false).value === false)).toBe(true);
 
     const reads = await changeSettingMidSession({
       isAdmin: true,

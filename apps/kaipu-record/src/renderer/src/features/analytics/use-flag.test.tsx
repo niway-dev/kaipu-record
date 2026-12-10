@@ -14,7 +14,7 @@ afterEach(() => vi.clearAllMocks());
 describe("useFlag", () => {
   it("returns the flag default when unresolved", () => {
     const { result } = renderHook(() => useFlag("native-cursor-capture"));
-    expect(result.current).toBe(true); // FLAG_DEFAULTS["native-cursor-capture"]
+    expect(result.current).toBe(true); // flagDefault("native-cursor-capture", platform)
   });
 
   it("reflects a resolved flag value", () => {
