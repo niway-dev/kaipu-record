@@ -88,7 +88,7 @@ describe("useScreenshotCapture", () => {
       },
     );
     it.each(["counting", "starting", "finalizing"])(
-      "refuses countdown and non-darwin captures with toast even when flag is true (%s on darwin)",
+      "refuses a %s take with toast on darwin even when flag is true",
       async (status) => {
         captureWhileRecordingFlag = true;
         recorderStatus = status;
@@ -100,7 +100,7 @@ describe("useScreenshotCapture", () => {
       },
     );
     it.each(["win32", "linux"] as const)(
-      "refuses countdown and non-darwin captures with toast even when flag is true (%s)",
+      "refuses captures on %s with toast even when flag is true",
       async (platform) => {
         captureWhileRecordingFlag = true;
         recorderStatus = "recording";
