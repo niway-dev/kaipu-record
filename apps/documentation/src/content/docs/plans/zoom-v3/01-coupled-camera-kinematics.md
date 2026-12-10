@@ -7,7 +7,7 @@ sidebar:
 
 # Issue 01 — Coupled Optical Camera Kinematics
 
-> **Status: 🔵 Proposed** · **Priority: P0** · **Depends on:** None · **Blocks:** 02, 03, 05, 06, 07
+> **Status: 🟢 Ready to validate (prod review pending)** · **Priority: P0** · **Depends on:** None · **Blocks:** 02, 03, 05, 06, 07
 
 ## Problem & Evidence
 
@@ -101,7 +101,9 @@ preserving at least a 15 % plateau at full magnification and guaranteeing exact 
 
 **Adjacent / chained segments:** If two segments sit within `0.15 s` of each other (or touch
 edge-to-edge), cross-fade smoothly from the first segment's `(scale, focus)` directly into the
-second segment's `(scale, focus)` instead of bouncing through `1.0×`.
+second segment's `(scale, focus)` instead of bouncing through `1.0×`. The hand-off spans from the
+first segment's ramp-out start to the second's ramp-in end; scale (in log space) and lean
+cross-fade along one curve.
 
 ### 3. Coupled Optical Projection (Log-Scale + Anchor-Invariant Center)
 
@@ -188,9 +190,13 @@ memory footprint and Worker transfer messages unchanged (`3 × Float32Array`).
 
 - `rebuildCameraPath` keeps its checkpoint/splice design, now even cleaner because every rest gap
   outside `[start, end]` is **guaranteed exact rest** `(0.5, 0.5, 1.0)` at `i = ceil(end * fps)` —
-  no waiting 1.13 s for float64 denormals to settle!
+  no waiting 1.13 s for float64 denormals to settle! Rest resets all simulation state, so a rest run
+  needs no carried state to splice: once the new path reaches a rest run the old path also had, the
+  old tail is the new tail. Any change to `simulate` must keep every piece of state reset at rest.
 - Add `ZOOM_COMPOSE_REVISION = "zoom3"` in `export-reuse.ts` (included in `editFingerprint`
-  whenever `scene.zoomSegments.length > 0`) so pre-v3 exports are never falsely reused.
+  whenever `scene.zoomSegments.length > 0`) so pre-v3 exports are never falsely reused. Bump it
+  whenever a zoom's rendered pixels change; a scene without zooms is not tagged, so its old
+  exports stay reusable.
 
 ## Files to Change
 

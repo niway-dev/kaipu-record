@@ -30,7 +30,13 @@
  * damaged table rejects the session (the clips are meaningless without it); a scene without
  * sources is still written as version 1, byte for byte as before.
  */
-import { ZOOM_DEFAULTS, ZOOM_LIMITS, type ZoomSegment } from "./zoom/zoom-model";
+import {
+  ZOOM_DEFAULTS,
+  ZOOM_LIMITS,
+  ZOOM_MOTION_PRESETS,
+  type ZoomMotionPreset,
+  type ZoomSegment,
+} from "./zoom/zoom-model";
 import { clampIntensity, REDACTION, type NormRect, type Redaction } from "./privacy/redaction";
 import { CAMERA_BUBBLE_SHAPES } from "@shared/camera-bubble";
 import {
@@ -489,6 +495,10 @@ function validatePoint(raw: unknown): { x: number; y: number } | null {
   return { x: p["x"] as number, y: p["y"] as number };
 }
 
+function isMotionPreset(v: unknown): v is ZoomMotionPreset {
+  return ZOOM_MOTION_PRESETS.includes(v as ZoomMotionPreset);
+}
+
 function validateZoomSegment(raw: unknown): ZoomSegment | null {
   const z = obj(raw);
   if (!z) return null;
@@ -516,6 +526,7 @@ function validateZoomSegment(raw: unknown): ZoomSegment | null {
     mode: z["mode"],
     anchor,
     smoothing: Math.min(100, Math.max(0, z["smoothing"] as number)),
+    ...(isMotionPreset(z["preset"]) ? { preset: z["preset"] } : {}),
     origin: z["origin"],
     trigger,
   };
