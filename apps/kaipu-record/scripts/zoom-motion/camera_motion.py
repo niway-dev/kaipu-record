@@ -120,9 +120,13 @@ def report(rows, label):
             )
 
     holds = []
-    for a, b in zip(events, events[1:]):
-        if a["ratio"] > 1 and b["ratio"] < 1:
-            lo, hi = a["j"] + 1, b["i"]
+    zoom_in = None
+    for event in events:
+        if event["ratio"] > 1:
+            if zoom_in is None:
+                zoom_in = event
+        elif event["ratio"] < 1 and zoom_in is not None:
+            lo, hi = zoom_in["j"] + 1, event["i"]
             mask = (pan[lo:hi] > PAN_NOISE) & (np.abs(d[lo:hi]) < SCALE_NOISE)
             moves = runs(mask, min_len=4)
             holds.append(
@@ -136,6 +140,7 @@ def report(rows, label):
                     ],
                 )
             )
+            zoom_in = None
     print("  holds (zoomed in, between a zoom-in and the next zoom-out):")
     for h in holds:
         print(f"    {h['start']:7.2f}  {h['dur']:5.2f}s  pan moves={h['moves']}")

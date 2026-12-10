@@ -28,7 +28,7 @@ python3 -m venv /tmp/zoom-motion-venv
 
 # Print the report again from a saved CSV (no video needed)
 /tmp/zoom-motion-venv/bin/python -I apps/kaipu-record/scripts/zoom-motion/camera_motion.py \
-  report apps/kaipu-record/scripts/zoom-motion/baselines/2026-12-09-screenflare-reference.csv
+  report /tmp/candidate.csv
 ```
 
 A 75 s 60 fps video takes about a minute on an M-series Mac.
@@ -55,8 +55,6 @@ difference under ~15% as noise.
 
 ## Baselines (2026-12-09)
 
-Both CSVs are in `apps/kaipu-record/scripts/zoom-motion/baselines/`.
-
 | Metric                       | Screenflare reference (75 s, 1280×720) | Kaipu zoom v3 export (first 150 s, 1920×1050) |
 | ---------------------------- | -------------------------------------- | --------------------------------------------- |
 | Zoom events per minute       | ~4                                     | ~4                                            |
@@ -64,10 +62,11 @@ Both CSVs are in `apps/kaipu-record/scripts/zoom-motion/baselines/`.
 | Zoom-out ramp, median        | 0.77 s, `peak_at` 0.41                 | 0.55 s, `peak_at` 0.48                        |
 | Zoom-in ratio, median        | 1.67×                                  | 1.34×                                         |
 | Hold, median                 | 8.5 s                                  | 2.0 s                                         |
-| Pan moves per second in hold | 1.20                                   | 0.06                                          |
+| Pan moves per second in hold | 1.20                                   | 0.09                                          |
 
 The Kaipu export is the zoom v3 stack (top layer `feat/zoom-v3-07-editor-zoom-ux-and-presets`).
-The source videos are not in the repository; the CSVs are the durable record.
+The source videos and per-frame CSVs are not kept in the repository; the table above is the durable
+record.
 
 ## Targets for the next zoom round
 
