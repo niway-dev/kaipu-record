@@ -82,6 +82,14 @@ function ease(x: number): number {
   return c * c * c * (c * (c * 6 - 15) + 10);
 }
 
+/** `ease` on a warped clock: x + k·x·(1 − x). k = 0 is `ease`; k > 0 moves the fastest moment
+ * earlier (k 0.3 → ~0.40 of the ramp, k 0.5 → ~0.35). Exact rest and zero acceleration at both
+ * ends; the warp is smooth, so jerk stays finite. Valid for 0 ≤ k < 1. */
+export function easeWarp(x: number, k: number): number {
+  const c = clamp(x, 0, 1);
+  return ease(c + k * c * (1 - c));
+}
+
 /** What the simulation needs of a segment, resolved once per build. */
 interface Plan {
   id: string;
@@ -96,6 +104,8 @@ interface Plan {
   anchor: { x: number; y: number } | null;
   rampIn: number;
   rampOut: number;
+  inWarp: number;
+  outWarp: number;
   followOmega: number;
   /** Deadzone half-width, in frame units, at full zoom. */
   deadzone: number;
@@ -117,6 +127,8 @@ function planOf(seg: ZoomSegment): Plan {
     anchor: seg.anchor,
     rampIn,
     rampOut,
+    inWarp: profile.inWarp,
+    outWarp: profile.outWarp,
     followOmega: profile.followOmega,
     deadzone: profile.deadzone * half,
   };
@@ -270,7 +282,7 @@ function simulate(
     if (from && to) {
       const t0 = from.end - from.rampOut;
       const t1 = to.start + to.rampIn;
-      const e = t1 > t0 ? ease((t - t0) / (t1 - t0)) : 1;
+      const e = t1 > t0 ? easeWarp((t - t0) / (t1 - t0), to.inWarp) : 1;
       const [ax, ay] = exitLean(from);
       const [bx, by] = (([x, y]) => [lean(x, to.scale), lean(y, to.scale)])(entryFocus(to, track));
       scale = Math.exp(lerp(from.ln, to.ln, e));
@@ -281,7 +293,7 @@ function simulate(
       let fxNow: number;
       let fyNow: number;
       if (t < cur.start + cur.rampIn) {
-        u = ease((t - cur.start) / cur.rampIn);
+        u = easeWarp((t - cur.start) / cur.rampIn, cur.inWarp);
         [fxNow, fyNow] = entryFocus(cur, track);
       } else {
         enter(cur);
@@ -302,7 +314,7 @@ function simulate(
             [fy, vy] = springStep(fy, vy, ty, cur.followOmega, dt);
           }
         } else {
-          u = 1 - ease((t - rampOutStart) / cur.rampOut);
+          u = 1 - easeWarp((t - rampOutStart) / cur.rampOut, cur.outWarp);
         }
         [fxNow, fyNow] = cur.fixed ? entryFocus(cur, track) : [fx, fy];
       }

@@ -6,13 +6,14 @@ import {
   cameraVelocityAt,
   clampAnchor,
   cropRect,
+  easeWarp,
   isCameraMovingAt,
   MOTION_BLUR,
   motionBlurSamples,
   springStep,
   type CameraPath,
 } from "./camera-path";
-import { motionRamps, type ZoomSegment } from "./zoom-model";
+import { MOTION_PROFILES, motionRamps, type ZoomSegment } from "./zoom-model";
 
 const DISPLAY = { id: "1", width: 1600, height: 1000, scaleFactor: 2 };
 
@@ -115,15 +116,21 @@ describe("buildCameraPath", () => {
     it("zooms out inside the block, over the preset's ramp", () => {
       const { rampOut } = motionRamps(fixed);
       expect(cameraAt(path, fixed.end - rampOut - 0.01).scale).toBeCloseTo(2, 3);
-      expect(cameraAt(path, fixed.end - rampOut / 2).scale).toBeCloseTo(Math.SQRT2, 2);
+      expect(cameraAt(path, fixed.end - rampOut / 2).scale).toBeCloseTo(
+        Math.exp(Math.log(2) * (1 - easeWarp(0.5, MOTION_PROFILES.smooth.outWarp))),
+        2,
+      );
     });
   });
 
-  it("interpolates the scale in log space: a 4x zoom is 2x halfway", () => {
+  it("interpolates the scale in log space along the warped ramp", () => {
     const s = seg({ start: 0.99, end: 5, scale: 4, mode: "fixed", anchor: null, preset: "smooth" });
     const path = buildCameraPath([s], null, 8);
-    expect(path.scale[78]).toBeCloseTo(2, 5);
-    expect(path.scale[78]).toBeLessThan(2.1);
+    const { rampIn } = motionRamps(s);
+    expect(cameraAt(path, s.start + rampIn / 2).scale).toBeCloseTo(
+      Math.exp(Math.log(4) * easeWarp(0.5, MOTION_PROFILES.smooth.inWarp)),
+      2,
+    );
   });
 
   it("gives a very short zoom a full plateau instead of aborting the ramp", () => {
@@ -259,7 +266,7 @@ describe("buildCameraPath", () => {
       const path = buildCameraPath([s], tr, 9);
       const { rampIn } = motionRamps(s);
       const i0 = Math.round(s.start * FPS);
-      const i1 = Math.round((s.start + rampIn) * FPS);
+      const i1 = Math.ceil((s.start + rampIn) * FPS) - 1;
       let direction = 0;
       for (let i = i0 + 1; i <= i1; i++) {
         const d = path.cx[i] - path.cx[i - 1];
@@ -275,7 +282,7 @@ describe("buildCameraPath", () => {
       const s = seg({ start: 1, end: 8, anchor: { x: 0.3, y: 0.5 }, preset: "smooth" });
       const path = buildCameraPath([s], tr, 9);
       const { rampIn } = motionRamps(s);
-      expect(cameraAt(path, s.start + rampIn).cx).toBeCloseTo(0.3, 3);
+      expect(cameraAt(path, s.start + rampIn - 1 / FPS).cx).toBeCloseTo(0.3, 3);
     });
 
     it("freezes the focus while zooming out instead of chasing a fleeing pointer", () => {
@@ -325,7 +332,7 @@ describe("buildCameraPath", () => {
         const b = { ...touching, start: a.end + gap, end: a.end + gap + 4 };
         const path = buildCameraPath([a, b], null, 12);
         let minScale = Infinity;
-        for (let t = a.start + 1; t <= b.end - 1; t += 1 / FPS) {
+        for (let t = a.start + motionRamps(a).rampIn + 1 / FPS; t <= b.end - 1; t += 1 / FPS) {
           minScale = Math.min(minScale, cameraAt(path, t).scale);
         }
         expect(minScale, `gap ${gap}`).toBeGreaterThanOrEqual(2 - 1e-5);
@@ -425,11 +432,13 @@ describe("camera velocity", () => {
     expect(Math.abs(plateau.vLogScale)).toBeLessThan(1e-6);
   });
 
-  it("reports d(ln scale)/dt: the quintic's peak rate halfway up the ramp", () => {
+  it("reports d(ln scale)/dt peaking before the middle of the ramp", () => {
     const v = cameraVelocityAt(path, s.start + rampIn / 2);
-    expect(v.vLogScale).toBeCloseTo((Math.log(4) * 1.875) / rampIn, 1);
     expect(v.vx).toBeGreaterThan(0);
     expect(Math.abs(v.vy)).toBeLessThan(1e-6);
+    const early = cameraVelocityAt(path, s.start + 0.4 * rampIn).vLogScale;
+    expect(early).toBeGreaterThan(cameraVelocityAt(path, s.start + 0.5 * rampIn).vLogScale);
+    expect(early).toBeGreaterThan(cameraVelocityAt(path, s.start + 0.25 * rampIn).vLogScale);
   });
 
   it("tells a moving camera from a still one", () => {
@@ -516,5 +525,57 @@ describe("motionBlurSamples", () => {
 describe("clampAnchor", () => {
   it("keeps a 2× window inside the frame", () => {
     expect(clampAnchor({ x: 0.9, y: 0.1 }, 2)).toEqual({ x: 0.75, y: 0.25 });
+  });
+});
+
+describe("easeWarp", () => {
+  function steepestX(k: number): number {
+    let bestX = 0;
+    let bestSlope = -Infinity;
+    for (let i = 0; i < 1000; i++) {
+      const x = i / 1000;
+      const slope = (easeWarp(x + 0.001, k) - easeWarp(x, k)) * 1000;
+      if (slope > bestSlope) {
+        bestSlope = slope;
+        bestX = x;
+      }
+    }
+    return bestX;
+  }
+
+  it("returns 0 and 1 at the ends, clamping outside [0, 1]", () => {
+    expect(easeWarp(0, 0.3)).toBe(0);
+    expect(easeWarp(1, 0.3)).toBe(1);
+    expect(easeWarp(-0.5, 0.3)).toBe(0);
+    expect(easeWarp(1.5, 0.3)).toBe(1);
+  });
+
+  it("is strictly increasing on 100 evenly spaced points", () => {
+    let prev = -Infinity;
+    for (let i = 0; i < 100; i++) {
+      const value = easeWarp(i / 99, 0.5);
+      expect(value).toBeGreaterThan(prev);
+      prev = value;
+    }
+  });
+
+  it("equals the quintic ease when k is 0", () => {
+    for (let i = 0; i <= 10; i++) {
+      const x = i / 10;
+      const expected = 6 * x ** 5 - 15 * x ** 4 + 10 * x ** 3;
+      expect(easeWarp(x, 0)).toBeCloseTo(expected, 12);
+    }
+  });
+
+  it("moves the steepest point earlier for k = 0.5", () => {
+    const x = steepestX(0.5);
+    expect(x, `steepest x for k = 0.5 was ${x}`).toBeGreaterThanOrEqual(0.32);
+    expect(x, `steepest x for k = 0.5 was ${x}`).toBeLessThanOrEqual(0.38);
+  });
+
+  it("moves the steepest point earlier for k = 0.3", () => {
+    const x = steepestX(0.3);
+    expect(x, `steepest x for k = 0.3 was ${x}`).toBeGreaterThanOrEqual(0.37);
+    expect(x, `steepest x for k = 0.3 was ${x}`).toBeLessThanOrEqual(0.43);
   });
 });

@@ -46,9 +46,9 @@ describe("resolveMotionPreset", () => {
 
 describe("motionRamps", () => {
   it("returns the preset's own ramps when the segment is long enough", () => {
-    expect(motionRamps(seg({ preset: "smooth" }))).toEqual({ rampIn: 0.62, rampOut: 0.68 });
-    expect(motionRamps(seg({ preset: "quick" }))).toEqual({ rampIn: 0.42, rampOut: 0.45 });
-    expect(motionRamps(seg({ preset: "cinematic" }))).toEqual({ rampIn: 0.88, rampOut: 0.95 });
+    expect(motionRamps(seg({ preset: "smooth" }))).toEqual({ rampIn: 1.05, rampOut: 0.8 });
+    expect(motionRamps(seg({ preset: "quick" }))).toEqual({ rampIn: 0.7, rampOut: 0.55 });
+    expect(motionRamps(seg({ preset: "cinematic" }))).toEqual({ rampIn: 1.35, rampOut: 1.05 });
   });
   it("scales both ramps proportionally so a 15% plateau always remains", () => {
     const { rampIn, rampOut } = motionRamps(seg({ preset: "smooth", start: 0, end: 1 }));
@@ -59,8 +59,8 @@ describe("motionRamps", () => {
     );
   });
   it("does not scale a segment whose ramps already leave 15% plateau", () => {
-    const { rampIn, rampOut } = motionRamps(seg({ preset: "smooth", start: 0, end: 1.53 }));
-    expect(rampIn).toBe(0.62);
-    expect(rampOut).toBe(0.68);
+    const { rampIn, rampOut } = motionRamps(seg({ preset: "smooth", start: 0, end: 2.18 }));
+    expect(rampIn).toBe(1.05);
+    expect(rampOut).toBe(0.8);
   });
 });
