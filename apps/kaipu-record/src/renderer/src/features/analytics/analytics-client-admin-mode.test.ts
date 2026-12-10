@@ -76,7 +76,7 @@ describe("flagState with Admin mode", () => {
     }
   });
 
-  it("leaves a flag that defaults to true to PostHog and the default", async () => {
+  it("graduated platform default ignores PostHog false while dev override still wins", async () => {
     const client = await launch({ adminMode: true });
     expect(client.flagState("native-cursor-capture", true)).toEqual({
       value: true,
@@ -84,9 +84,25 @@ describe("flagState with Admin mode", () => {
     });
     await withPosthog(client, { "native-cursor-capture": false });
     expect(client.flagState("native-cursor-capture", true)).toEqual({
-      value: false,
-      source: "posthog",
+      value: true,
+      source: "default",
     });
+
+    const pinned = await launch({
+      adminMode: true,
+      overrides: { "native-cursor-capture": false },
+    });
+    await withPosthog(pinned, { "native-cursor-capture": false });
+    expect(pinned.flagState("native-cursor-capture", true)).toEqual({
+      value: false,
+      source: "override",
+    });
+  });
+
+  it("on an unreleased platform Admin mode still beats PostHog false", async () => {
+    const client = await launch({ adminMode: true, platform: "win32" });
+    await withPosthog(client, { "image-text": false });
+    expect(client.flagState("image-text", false)).toEqual({ value: true, source: "admin" });
   });
 
   it("a dev override still wins over Admin mode", async () => {

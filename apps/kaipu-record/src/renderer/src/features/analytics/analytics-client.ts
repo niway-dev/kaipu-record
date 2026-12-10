@@ -216,9 +216,13 @@ function adminModeAtLaunch(): boolean {
 const currentPlatform = () => window.electronAPI?.platform;
 
 /**
- * The effective value of a flag and which layer decided it: dev override, then Admin mode
- * (every release flag on), then PostHog, then the code default. A flag that defaults to `true`
- * on `platform` is not a release flag there and skips the Admin layer.
+ * The effective value of a flag and which layer decided it: dev override, then a `true` code
+ * default, then Admin mode (every release flag on), then PostHog, then the code default.
+ *
+ * A flag whose default is `true` on this OS has graduated there: PostHog is not consulted, so
+ * a `false` it holds for other users (an "owner devices only" rollout meant for another OS)
+ * cannot turn the feature off. Such a flag is not a release flag on `platform`, so it also
+ * skips the Admin layer. Only a dev override beats it.
  */
 export function flagState(
   name: FlagName,
@@ -227,6 +231,7 @@ export function flagState(
 ): { value: boolean; source: FlagSource } {
   const override = currentFlagOverrides()[name];
   if (override !== undefined) return { value: override, source: "override" };
+  if (fallback) return { value: true, source: "default" };
   if (adminModeAtLaunch() && isReleaseFlag(name, platform)) return { value: true, source: "admin" };
   if (initialized) {
     const value = posthog.isFeatureEnabled(name);
@@ -239,7 +244,8 @@ export function flagState(
  * Read a flag, returning `fallback` while unresolved or when the build has no PostHog key.
  * It does not depend on the usage-and-crash-reports preference. An override (unpackaged
  * builds only: `KAIPU_FLAG_OVERRIDES` at launch, or the Developer page while running) wins
- * over everything, and Admin mode over PostHog, initialized or not (see `flagState`).
+ * over everything. A `true` `fallback` is final without PostHog, and otherwise Admin mode
+ * wins over PostHog, initialized or not (see `flagState`).
  */
 export function isFlagEnabled(name: FlagName, fallback: boolean): boolean {
   return flagState(name, fallback).value;
