@@ -319,15 +319,19 @@ export async function openEditor(page: Page): Promise<void> {
 /**
  * Enter the screenshot editor for the seeded screenshot. The editor reads its image from
  * react-router `state` (an ImageSource); a bare hash navigation to `/screenshot-editor`
- * arrives stateless and redirects away, so the only reliable entry is the real "Edit" button
- * on the screenshot's detail page (which passes the state). Waits until the editor's Save
- * control is present (the toolbar has rendered).
+ * arrives stateless and redirects away, so the only reliable entry is the real "Edit image"
+ * button in the detail page's header actions (which passes the state). The viewer also has an
+ * icon-only overlay button with the same name, so the lookup is scoped to the header actions
+ * area. Waits until the editor's Save control is present (the toolbar has rendered).
  */
 export async function openScreenshotEditor(page: Page): Promise<void> {
   await dismissOnboarding(page);
   await page.evaluate((assetId) => {
     location.hash = `#/library/${assetId}`;
   }, SCREENSHOT_ASSET_ID);
-  await page.getByRole("button", { name: "Edit" }).click();
+  await page
+    .locator('[data-ui-area="libraryDetail.actions"]')
+    .getByRole("button", { name: "Edit image" })
+    .click();
   await page.getByRole("button", { name: /^Save/ }).waitFor({ state: "visible" });
 }
