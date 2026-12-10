@@ -1050,7 +1050,7 @@ describe("VideoEditorPage — a selected zoom keeps the live zoomed preview", ()
     expect(screen.queryByTestId("camera-box")).toBeNull();
   });
 
-  it("selecting another zoom or none closes the framing box", async () => {
+  it("removing the selected zoom closes the framing box, and a new zoom starts without it", async () => {
     await selectNewZoom();
     fireEvent.click(screen.getByRole("button", { name: "Adjust framing" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove this zoom" }));

@@ -51,7 +51,6 @@ export function ZoomInspector({
   sourceHeight: number;
   /** Where the camera box is right now, normalized and clamped — the anchor Lock pins. */
   anchorNow(): { x: number; y: number };
-  /** The full-frame camera box is out on the stage instead of the live zoomed picture. */
   framing: boolean;
   onFramingChange(framing: boolean): void;
   onRemoved(): void;

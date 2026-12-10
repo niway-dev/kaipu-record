@@ -46,7 +46,6 @@ export interface ZoomEditing {
   coverage: number;
   addAtPlayhead(timelineTime: number): AddZoomResult;
   remove(id: string): void;
-  /** Removes every zoom, auto and manual, as one undo step. */
   clearAll(): void;
   commitPatch(id: string, patch: ZoomPatch): void;
   begin(): void;
