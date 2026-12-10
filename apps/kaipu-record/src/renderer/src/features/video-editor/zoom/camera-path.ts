@@ -83,7 +83,7 @@ function ease(x: number): number {
 }
 
 /** `ease` on a warped clock: x + k·x·(1 − x). k = 0 is `ease`; k > 0 moves the fastest moment
- * earlier (k 0.3 → ~0.40 of the ramp, k 0.5 → ~0.35). Exact rest and zero acceleration at both
+ * earlier (k 0.3 → ~0.40 of the ramp, k 0.5 → ~0.34). Exact rest and zero acceleration at both
  * ends; the warp is smooth, so jerk stays finite. Valid for 0 ≤ k < 1. */
 export function easeWarp(x: number, k: number): number {
   const c = clamp(x, 0, 1);

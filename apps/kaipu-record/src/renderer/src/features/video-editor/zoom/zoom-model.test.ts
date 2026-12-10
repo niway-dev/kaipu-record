@@ -21,7 +21,7 @@ const seg = (partial: Partial<ZoomSegment> = {}): ZoomSegment => ({
 });
 
 describe("isSoftZoom", () => {
-  it("flags windows shorter than 720 source px", () => {
+  it("flags windows shorter than SHARP_WINDOW_MIN_HEIGHT (690) source px", () => {
     expect(isSoftZoom(1080, 1.5)).toBe(false);
     expect(isSoftZoom(1080, 1.6)).toBe(true);
     expect(isSoftZoom(2160, 3)).toBe(false);
