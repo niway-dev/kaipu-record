@@ -8,8 +8,12 @@ import {
 import { planWebcamDraw, type WebcamImage } from "./compose-webcam";
 import type { RenderClipSegment } from "./export-plan";
 import { exportClipFrames, type ClipFrame } from "./export-clip-frames";
+import { ANIMATION_FPS } from "./export-motion";
+import { packetCountsFor } from "./export-presets";
 import { createFrameRateCap } from "./frame-rate-cap";
 import { createWebcamCursor } from "./webcam-lockstep";
+import { buildCameraPath, cameraAt, isCameraMovingAt } from "../zoom/camera-path";
+import { motionRamps, type ZoomSegment } from "../zoom/zoom-model";
 
 // The MP4 worker's per-clip loop over fakes (review E10): a synthetic screen sink, a real
 // lockstep cursor over synthetic webcam frames, a recording composer and encoder.
@@ -56,6 +60,8 @@ function run(opts: {
   /** The recording's end in source seconds (the plan's `sourceDurationSeconds`). */
   recordingEnd?: number;
   floatingLive?: (outTs: number) => boolean;
+  motionLive?: (sourceTime: number) => boolean;
+  fillFps?: number;
 }) {
   const clip = vi.fn();
   const emitted: { outTs: number; duration: number }[] = [];
@@ -65,12 +71,13 @@ function run(opts: {
     webcamCursor: opts.webcam ? webcamCursor(opts.webcam.seconds, opts.webcam.fps) : null,
     layer: opts.webcam?.layer ?? null,
     webcamImageOf: imageOf,
-    fillFps: 30,
+    fillFps: opts.fillFps ?? 30,
     cap: createFrameRateCap(opts.maxFps ?? null),
     minFrameGap: opts.maxFps ? 1 / opts.maxFps : 0,
     prevOutTs: opts.prevOutTs ?? null,
     sourceEndSeconds: opts.recordingEnd,
     floatingLive: opts.floatingLive,
+    motionLive: opts.motionLive,
     compose: { clip },
     emit: async (outTs, duration) => void emitted.push({ outTs, duration }),
   });
@@ -386,5 +393,147 @@ describe("exportClipFrames — a camera section's slide", () => {
       // Still sliding at the clip's end: the fills at 5.90, 5.93 and 5.97 move the bubble.
       expect(times(clip.mock.calls, 5.85 + 1 / 30, 6).length).toBeGreaterThanOrEqual(3);
     });
+  });
+});
+
+describe("exportClipFrames over a still screen with a zoom", () => {
+  const FILL_FPS = 60;
+  const clipSegment: RenderClipSegment = {
+    kind: "clip",
+    timelineStart: 0,
+    duration: 5,
+    sourceStart: 0,
+    sourceEnd: 5,
+    sourceId: null,
+  };
+  const zoom: ZoomSegment = {
+    id: "z",
+    start: 1,
+    end: 3,
+    scale: 2,
+    mode: "fixed",
+    anchor: { x: 0.7, y: 0.4 },
+    smoothing: 70,
+    origin: "auto",
+    trigger: "click",
+  };
+  const { rampIn, rampOut } = motionRamps(zoom);
+  const path = buildCameraPath([zoom], null, 5);
+  const exportZoom = async () => {
+    const out = run({
+      segment: clipSegment,
+      screens: [screen(0, 5), screen(5, 1)],
+      fillFps: FILL_FPS,
+      motionLive: (t) => isCameraMovingAt(path, t),
+    });
+    await out.result;
+    const times = out.emitted.map((e) => e.outTs);
+    const fills = times.filter((t) => t > 0 && t < 5);
+    return { ...out, times, fills };
+  };
+
+  it("adds frames only where the camera moves and none over the static stretches", async () => {
+    const { fills } = await exportZoom();
+    expect(fills.length).toBeGreaterThan(0);
+    expect(fills.filter((t) => t < zoom.start || t > zoom.end + 1 / FILL_FPS)).toEqual([]);
+    const plateau = fills.filter(
+      (t) => t > zoom.start + rampIn + 1 / FILL_FPS && t < zoom.end - rampOut - 1 / FILL_FPS,
+    );
+    expect(plateau).toEqual([]);
+  });
+
+  it("emits a frame at every fill step across both ramps", async () => {
+    const { fills } = await exportZoom();
+    const step = 1 / FILL_FPS;
+    const inRamp = (from: number, to: number) => fills.filter((t) => t >= from && t <= to);
+    for (const [from, to] of [
+      [zoom.start + 0.1 * rampIn, zoom.start + 0.9 * rampIn],
+      [zoom.end - 0.9 * rampOut, zoom.end - 0.1 * rampOut],
+    ] as const) {
+      const ramp = inRamp(from, to);
+      expect(ramp.length).toBeGreaterThanOrEqual(Math.floor((to - from) / step) - 1);
+      for (let i = 1; i < ramp.length; i++) expect(ramp[i]! - ramp[i - 1]!).toBeCloseTo(step, 6);
+    }
+  });
+
+  it("ends each ramp on a frame that shows the settled camera", async () => {
+    const { clip, fills } = await exportZoom();
+    const cameraAtFill = (outTs: number) => {
+      const call = clip.mock.calls.find((c) => c[3] === outTs)!;
+      return cameraAt(path, call[5] as number).scale;
+    };
+    const settledIn = fills.find((t) => t > zoom.start + rampIn)!;
+    expect(cameraAtFill(settledIn)).toBeCloseTo(zoom.scale, 3);
+    const settledOut = fills.filter((t) => t > zoom.end - rampOut).at(-1)!;
+    expect(cameraAtFill(settledOut)).toBeCloseTo(1, 3);
+  });
+
+  it("re-composes the held screen frame, so only the camera time moves", async () => {
+    const { clip, fills } = await exportZoom();
+    const filled = clip.mock.calls.filter((c) => fills.includes(c[3] as number));
+    for (const call of filled) {
+      expect(call[0]).toEqual({ tag: "screen@0" });
+      expect(call[1]).toBe(0);
+      expect(call[5]).toBe(call[3]);
+    }
+  });
+
+  it("keeps output timestamps strictly increasing", async () => {
+    const { times } = await exportZoom();
+    for (let i = 1; i < times.length; i++) expect(times[i]!).toBeGreaterThan(times[i - 1]!);
+  });
+
+  it("never emits a fill at or before the previous segment's last timestamp", async () => {
+    const prevOutTs = zoom.start + rampIn / 2;
+    const out = run({
+      segment: clipSegment,
+      screens: [screen(0, 5), screen(5, 1)],
+      fillFps: FILL_FPS,
+      prevOutTs,
+      motionLive: (t) => isCameraMovingAt(path, t),
+    });
+    await out.result;
+    const times = out.emitted.map((e) => e.outTs);
+    expect(times.length).toBeGreaterThan(1);
+    expect(times.every((t) => t > prevOutTs)).toBe(true);
+  });
+
+  it("stays inside the packet reservation for a long take with many zooms", async () => {
+    const seconds = 120;
+    const zooms = Array.from({ length: 15 }, (_, i) => ({
+      ...zoom,
+      id: `z${i}`,
+      start: 4 + i * 8,
+      end: 8 + i * 8,
+    }));
+    const longPath = buildCameraPath(zooms, null, seconds);
+    const out = run({
+      segment: { ...clipSegment, duration: seconds, sourceEnd: seconds },
+      screens: [screen(0, seconds), screen(seconds, 1)],
+      fillFps: ANIMATION_FPS,
+      motionLive: (t) => isCameraMovingAt(longPath, t),
+    });
+    await out.result;
+    const reserved = packetCountsFor({
+      durationSec: seconds,
+      fps: ANIMATION_FPS,
+      maxFps: null,
+      slideFrames: 0,
+      hasAudio: false,
+      sampleRate: 48000,
+    }).video;
+    expect(out.emitted.length).toBeGreaterThan(zooms.length);
+    expect(out.emitted.length).toBeLessThanOrEqual(reserved);
+  });
+
+  it("adds nothing on a take without zoom, cursor or webcam", async () => {
+    const out = run({
+      segment: clipSegment,
+      screens: [screen(0, 5), screen(5, 1)],
+      fillFps: FILL_FPS,
+      motionLive: () => false,
+    });
+    await out.result;
+    expect(out.emitted.map((e) => e.outTs)).toEqual([0, 5]);
   });
 });

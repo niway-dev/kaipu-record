@@ -81,6 +81,7 @@ import { exportClipFrames } from "./export-clip-frames";
 import { exportCanvasSinkOptions } from "./canvas-sink-options";
 import { createOutputComposer } from "./compose-output-frame";
 import { floatingLiveAt } from "./floating-frame";
+import { ANIMATION_FPS, motionLiveOf } from "./export-motion";
 import {
   audioEncodingCandidates,
   packetCountsFor,
@@ -294,14 +295,16 @@ async function runExportWithInput(
   // real source rate/sample rate when the worker sees more (too small → the muxer throws
   // and the hook retries once without fast start).
   const stats = await videoTrack.computePacketStats(240).catch(() => null);
-  // Webcam fills (see the header) add frames up to the webcam's rate over a still screen.
-  const fillFps = Math.min(WEBCAM_FPS, preset.maxFps ?? WEBCAM_FPS);
+  const motionLive = motionLiveOf(msg.camera, msg.cursor);
+  const fillFps = motionLive
+    ? cappedSlideFps(ANIMATION_FPS, preset.maxFps)
+    : Math.min(WEBCAM_FPS, preset.maxFps ?? WEBCAM_FPS);
   const sourceFps = stats?.averagePacketRate ?? 30;
   // Floating images add frames over a still screen too, at the same rate.
   const floatingItems = (plan.floating?.items.length ?? 0) > 0;
   const workerCounts = packetCountsFor({
     durationSec: plan.totalDuration,
-    fps: webcams.size > 0 || floatingItems ? Math.max(sourceFps, fillFps) : sourceFps,
+    fps: webcams.size > 0 || floatingItems || motionLive ? Math.max(sourceFps, fillFps) : sourceFps,
     maxFps: preset.maxFps,
     slideFrames: slideFrameCount(plan.segments, plan.slideFps),
     hasAudio: audioSource !== null,
@@ -442,6 +445,7 @@ async function runExportWithInput(
             floatingLive: floatingItems
               ? (outTs) => floatingLiveAt(plan.floating, outTs)
               : undefined,
+            motionLive,
             compose,
             emit: addVideoFrame,
           });

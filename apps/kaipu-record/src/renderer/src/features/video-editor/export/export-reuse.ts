@@ -20,7 +20,7 @@ import { encodeFingerprint, type ExportPresetId } from "./export-presets";
 /** Share (no editor): the whole source file, as it is on disk. */
 export const WHOLE_RECORDING_FINGERPRINT = "whole";
 /** The painter revision of a redrawn cursor; bump it when the cursor's drawing changes. */
-export const CURSOR_COMPOSE_REVISION = "cursor3";
+export const CURSOR_COMPOSE_REVISION = "cursor4";
 
 /** True for Share's fingerprints: `whole`, or `whole:<hash>` when the face is composed. */
 export function isWholeFingerprint(fingerprint: string | undefined): boolean {
@@ -69,7 +69,7 @@ export const WEBCAM_COMPOSE_REVISION = "wc3";
 export const BACKGROUND_COMPOSE_REVISION = "bg1";
 
 /** Bump policy: plans/zoom-v3/01-coupled-camera-kinematics. */
-export const ZOOM_COMPOSE_REVISION = "zoom3";
+export const ZOOM_COMPOSE_REVISION = "zoom3-vfr";
 
 /**
  * The editor's fingerprint: the scene as the export burns it in. Hashed in its saved form

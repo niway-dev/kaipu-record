@@ -7,7 +7,7 @@ sidebar:
 
 # Issue 03 — VFR Animation Frame Synthesis (Export & Preview)
 
-> **Status: 🔵 Proposed** · **Priority: P0** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/) · **Blocks:** 04, 05
+> **Status: 🟢 Ready to validate (prod review pending)** · **Priority: P0** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/) · **Blocks:** 04, 05
 
 ## Problem & Evidence
 
@@ -77,7 +77,7 @@ Add two tiny O(1) pure helpers usable by both the export worker and preview:
    ): boolean
    ```
    Returns `true` if a click ripple/bounce is active (`age < 500 ms`) or the smoothed pointer moved
-   `> 0.25 px` relative to the previous sample.
+   `> 0.01 px` relative to the previous refresh step (1/60 s), so a slow creep still counts as motion.
 
 ### 2. Generalize Gap-Fill in `export-clip-frames.ts` & `webcam-lockstep.ts`
 
