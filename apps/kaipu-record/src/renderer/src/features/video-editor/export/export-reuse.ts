@@ -69,7 +69,7 @@ export const WEBCAM_COMPOSE_REVISION = "wc3";
 export const BACKGROUND_COMPOSE_REVISION = "bg1";
 
 /** Bump policy: plans/zoom-v3/01-coupled-camera-kinematics. */
-export const ZOOM_COMPOSE_REVISION = "zoom6-smoothed-follow";
+export const ZOOM_COMPOSE_REVISION = "zoom8-continuous-follow";
 
 /**
  * The editor's fingerprint: the scene as the export burns it in. Hashed in its saved form
