@@ -33,12 +33,11 @@ export const DETECTION = {
   clusterGapMs: 2200,
   /** Cluster radius, as a fraction of the display diagonal. */
   clusterRadius: 0.16,
-  clickLeadMs: 600,
-  clickHoldMs: 1400,
+  clickLeadMs: 900,
+  clickHoldMs: 2000,
   dwellLeadMs: 300,
   dwellHoldMs: 800,
-  mergeGapMs: 900,
-  mergeDistance: 0.24,
+  mergeGapMs: 2600,
   clickStartIgnoreMs: 800,
   clickEndIgnoreMs: 1200,
   dragWindowMs: 350,
@@ -226,17 +225,12 @@ function mergeBoxes(a: Box | null, b: Box | null): Box | null {
   };
 }
 
-function merge(track: CursorTrack, candidates: Candidate[]): Candidate[] {
+function merge(candidates: Candidate[]): Candidate[] {
   const sorted = [...candidates].sort((a, b) => a.start - b.start);
   const out: Candidate[] = [];
   for (const c of sorted) {
     const last = out[out.length - 1];
-    if (
-      last &&
-      c.start - last.end <= DETECTION.mergeGapMs &&
-      diagDistance(track, c.focus.x, c.focus.y, last.focus.x, last.focus.y) <=
-        DETECTION.mergeDistance
-    ) {
+    if (last && c.start - last.end <= DETECTION.mergeGapMs) {
       last.end = Math.max(last.end, c.end);
       if (c.trigger === "click") last.trigger = "click";
       last.box = mergeBoxes(last.box, c.box);
@@ -351,10 +345,7 @@ export function detectZoomSegments(
   }
 
   const sharpScale = sharpAutoScale(sourceHeight);
-  const merged = merge(
-    track,
-    candidates.map((c) => withMinDuration(c, durationMs)),
-  );
+  const merged = merge(candidates.map((c) => withMinDuration(c, durationMs)));
   return resolveOverlaps(merged).map((c) => {
     const base = {
       id: `auto-${Math.round(c.start)}`,
