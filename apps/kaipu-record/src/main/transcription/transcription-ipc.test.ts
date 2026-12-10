@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IPC_CHANNELS } from "@shared/types/ipc";
 import { VAULT_MAINTENANCE_MARKER } from "@shared/types/library-storage";
+import type { TranscriptionJobProgress } from "@shared/types/transcription";
 
 const state = vi.hoisted(() => ({
   dir: "",
@@ -103,8 +104,13 @@ beforeEach(() => {
 });
 
 describe("broadcastJobProgress", () => {
-  const progress = (phase: "transcribing" | "done" | "failed") =>
-    ({ jobId: "j", id: "r", phase, segmentsDone: 1, segmentsTotal: 1 }) as never;
+  const progress = (phase: "transcribing" | "done" | "failed"): TranscriptionJobProgress => ({
+    jobId: "j",
+    id: "r",
+    phase,
+    segmentsDone: 1,
+    segmentsTotal: 1,
+  });
 
   beforeEach(() => {
     state.sent.length = 0;
@@ -122,6 +128,22 @@ describe("broadcastJobProgress", () => {
     broadcastJobProgress(progress("transcribing"));
     broadcastJobProgress(progress("failed"));
     expect(state.sent).not.toContain(IPC_CHANNELS.libraryChanged);
+  });
+
+  it("re-lists when the finished job belongs to the active workspace", () => {
+    broadcastJobProgress({ ...progress("done"), workspaceId: "ws-test" });
+    expect(state.sent).toContain(IPC_CHANNELS.libraryChanged);
+  });
+
+  it("tells the windows about a job of another workspace but does not re-list this one", () => {
+    broadcastJobProgress({ ...progress("done"), workspaceId: "ws-other" });
+    expect(state.sent).toEqual([IPC_CHANNELS.transcriptionJobProgress]);
+  });
+});
+
+describe("openTranscriptionVault", () => {
+  it("names the workspace the job starts in", () => {
+    expect(openTranscriptionVault().workspaceId).toBe("ws-test");
   });
 });
 

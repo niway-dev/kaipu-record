@@ -3,6 +3,7 @@ import type { BrowserWindowConstructorOptions, Display, Rectangle } from "electr
 import { join } from "path";
 import { withFlagOverrides } from "../flag-overrides";
 import { is } from "@electron-toolkit/utils";
+import { windowOriginOffset, type WindowOriginOffset } from "@shared/capture-geometry";
 import { IPC_CHANNELS } from "@shared/types/ipc";
 import {
   ENABLED_CAPTURE_MODES,
@@ -73,6 +74,9 @@ export interface OverlayWindow {
     visible: boolean,
     options?: { visibleOnFullScreen?: boolean; skipTransformProcessType?: boolean },
   ): void;
+  getBounds(): Rectangle;
+  setBounds(bounds: Rectangle): void;
+  setResizable?(resizable: boolean): void;
   show(): void;
   showInactive(): void;
   hide(): void;
@@ -185,6 +189,9 @@ const electronDeps = (): CaptureOverlayDeps => ({
 type OverlayEntry = {
   window: OverlayWindow;
   displayId: number;
+  displayBounds: Rectangle;
+  /** The work area as of this pick; it changes with the Space, so it is sent as state. */
+  workArea: Rectangle;
   /** Its renderer painted (`ready-to-show`): a spare that did is shown at once by its pick. */
   ready: boolean;
   /** Whether `setContentProtection(true)` is on, so a pick only calls it on a change. */
@@ -467,8 +474,11 @@ export class CaptureOverlayWindows implements OverlayPort {
       // changed) are thrown away, and this pick loads its own.
       const spares = this.spares;
       this.spares = null;
-      if (spares && spares.key === this.spareQueries(displays).join("|")) {
+      if (spares && spares.key === this.spareKey(displays)) {
         markRecordTiming("overlay spares reused");
+        spares.entries.forEach((entry, index) => {
+          entry.workArea = displays[index]!.workArea;
+        });
         this.entries.push(...spares.entries);
       } else {
         markRecordTiming("overlay loaded fresh");
@@ -537,6 +547,13 @@ export class CaptureOverlayWindows implements OverlayPort {
     return { frameDisplayId: frame!.id, underCursor };
   }
 
+  /** Why: desktop/overlay-and-shade-windows (The spare key leaves out the work area). */
+  private spareKey(displays: Display[]): string {
+    return this.spareQueries(displays)
+      .map((query) => query.replace(/&work=[^&]*/, ""))
+      .join("|");
+  }
+
   /** What the spares of `displays` load: independent of mode, intent and frame (`overlaySpareQuery`). */
   private spareQueries(displays: Display[]): string[] {
     const displayIds = displays.map((display) => display.id);
@@ -579,7 +596,7 @@ export class CaptureOverlayWindows implements OverlayPort {
     if (!next || next.displays.length === 0) return;
     const queries = this.spareQueries(next.displays);
     this.spares = {
-      key: queries.join("|"),
+      key: this.spareKey(next.displays),
       entries: next.displays.map((display, index) => this.createOverlay(display, queries[index]!)),
     };
   }
@@ -725,7 +742,7 @@ export class CaptureOverlayWindows implements OverlayPort {
       // The renderer drops the pick it showed, so a stale frame never flashes on the next one.
       window.webContents.send(IPC_CHANNELS.screenshotOverlayReset);
     }
-    this.spares = { key: this.spareQueries(session!.displays).join("|"), entries };
+    this.spares = { key: this.spareKey(session!.displays), entries };
     this.hiddenWait?.finish();
     session!.settle?.({ kind: "cancelled" });
   }
@@ -793,7 +810,15 @@ export class CaptureOverlayWindows implements OverlayPort {
     const protect = this.deps.protectContent();
     if (protect) window.setContentProtection(true);
 
-    const entry: OverlayEntry = { window, displayId: display.id, ready: false, protected: protect };
+    const entry: OverlayEntry = {
+      window,
+      displayId: display.id,
+      displayBounds: display.bounds,
+      workArea: display.workArea,
+      ready: false,
+      protected: protect,
+    };
+    this.syncBounds(entry);
     window.once("ready-to-show", () => {
       entry.ready = true;
       // A spare waits hidden for its pick; one whose pick ended is kept, not in `entries`, and waits for the next.
@@ -839,6 +864,7 @@ export class CaptureOverlayWindows implements OverlayPort {
     // Answered or destroyed before it painted: never show a stale overlay.
     if (window.isDestroyed() || !this.session?.settle) return;
     this.setSpaceBehavior(window, true);
+    this.syncBounds(entry);
     // A spare warmed before a take is protected now; one protected for a take that has
     // ended is exposed again, so a plain screenshot behaves as it always did.
     const protect = this.deps.protectContent();
@@ -848,7 +874,7 @@ export class CaptureOverlayWindows implements OverlayPort {
     }
     // The state first: a spare learns its mode, intent and frame display here, and it paints
     // nothing until it has them.
-    this.sendState(window);
+    const sentOffset = this.sendState(entry);
     // `show()` also makes the window key, so with several displays whichever overlay
     // painted LAST took the keyboard and Enter / ⌘C on the frame went nowhere. Only the
     // focus target is shown active; the others never take focus on their own.
@@ -858,6 +884,9 @@ export class CaptureOverlayWindows implements OverlayPort {
     } else {
       window.showInactive();
     }
+    // The OS can constrain the frame only once the window is on screen.
+    const shownOffset = this.measureOffset(entry);
+    if (shownOffset.x !== sentOffset.x || shownOffset.y !== sentOffset.y) this.sendState(entry);
     if (this.intent === "record") markRecordTiming(`overlay shown on display ${displayId}`);
     const session = this.session;
     session.shown += 1;
@@ -865,6 +894,14 @@ export class CaptureOverlayWindows implements OverlayPort {
       clearTimeout(session.watchdog);
       session.watchdog = null;
     }
+  }
+
+  /** Why: desktop/overlay-and-shade-windows (Overlay bounds are asked again when shown). */
+  private syncBounds({ window, displayBounds }: OverlayEntry): void {
+    if (this.deps.platform !== "darwin" || window.isDestroyed()) return;
+    window.setResizable?.(true);
+    window.setBounds(displayBounds);
+    window.setResizable?.(false);
   }
 
   /** Join every Space, full-screen ones included, while shown; leave them when hidden. */
@@ -886,22 +923,30 @@ export class CaptureOverlayWindows implements OverlayPort {
     this.answer({ kind: "cancelled" });
   }
 
-  private sendState(window: OverlayWindow): void {
+  private measureOffset({ window, displayBounds }: OverlayEntry): WindowOriginOffset {
+    return windowOriginOffset(window.getBounds(), displayBounds);
+  }
+
+  private sendState(entry: OverlayEntry): WindowOriginOffset {
+    const windowOffset = this.measureOffset(entry);
     const state: OverlayState = {
       session: this.session?.id ?? 0,
       mode: this.mode,
       intent: this.intent,
+      work: entry.workArea,
       hoverDisplayId: this.hoverDisplayId,
       frameDisplayId: this.frameDisplayId,
       windows: this.windows,
       // Window: where the pointer is now, so a picker can highlight under a still pointer.
       ...(this.windows !== null ? { cursor: this.deps.cursorPoint() } : {}),
+      ...(windowOffset.x !== 0 || windowOffset.y !== 0 ? { windowOffset } : {}),
     };
-    window.webContents.send(IPC_CHANNELS.screenshotOverlayState, state);
+    entry.window.webContents.send(IPC_CHANNELS.screenshotOverlayState, state);
+    return windowOffset;
   }
 
   private broadcastState(): void {
-    for (const { window } of this.liveEntries()) this.sendState(window);
+    for (const entry of this.liveEntries()) this.sendState(entry);
   }
 
   private answer(answer: OverlayAnswer): void {
@@ -991,7 +1036,7 @@ export class CaptureOverlayWindows implements OverlayPort {
       const entry = this.liveEntries().find(
         ({ window }) => window.webContents.id === event.sender.id,
       );
-      if (entry) this.sendState(entry.window);
+      if (entry) this.sendState(entry);
     });
 
     this.deps.ipc.on(IPC_CHANNELS.screenshotOverlayAnswer, (event, payload) => {

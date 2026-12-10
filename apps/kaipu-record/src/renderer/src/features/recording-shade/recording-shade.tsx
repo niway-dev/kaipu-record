@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "@kaipu/i18n";
+import {
+  displayRectToWindowLocal,
+  ZERO_WINDOW_OFFSET,
+  type WindowOriginOffset,
+} from "@shared/capture-geometry";
 import type { RecordingShadeView } from "@shared/types/ipc";
 import type { CaptureRect } from "@shared/types/screenshot-capture";
 import { CountdownOverlay } from "@renderer/features/recording/components/countdown-overlay";
@@ -40,10 +45,12 @@ export function RecordingShade({
   // The region travels with the state (the window is reused across takes); a view without
   // one keeps the last.
   const [rect, setRect] = useState<CaptureRect | null>(initialRect);
+  const [offset, setOffset] = useState<WindowOriginOffset>(ZERO_WINDOW_OFFSET);
   useEffect(
     () =>
       api.onRecordingShadeState((view) => {
         if (view.rect !== undefined) setRect(view.rect);
+        setOffset(view.windowOffset ?? ZERO_WINDOW_OFFSET);
         setState(view);
       }),
     [api],
@@ -52,6 +59,8 @@ export function RecordingShade({
   // Neutral: the preloaded window waits here, and a hidden one is reset to it.
   if (state.phase === "idle") return <></>;
 
+  const local = rect ? displayRectToWindowLocal(rect, offset) : null;
+
   if (state.phase === "countdown") {
     // The same pink countdown the Record page shows; click-through here, so no Cancel
     // button: Esc is a global shortcut the hub holds, and the hint says so.
@@ -59,13 +68,13 @@ export function RecordingShade({
       <CountdownOverlay
         ui={uiArea("recordingShade.countdown")}
         value={state.value}
-        region={rect}
+        region={local}
         hint={t("shadeCountdownHint")}
       />
     );
   }
 
-  if (!rect) {
+  if (!local) {
     return (
       <div
         {...uiArea("recordingShade.displayBorder")}
@@ -79,19 +88,19 @@ export function RecordingShade({
       <div
         className={styles.area}
         data-testid="recording-shade-area"
-        style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
+        style={{ left: local.x, top: local.y, width: local.width, height: local.height }}
       />
       <div
         {...uiArea("recordingShade.areaBorder")}
         className={styles.border}
         data-testid="recording-shade-border"
         // No room above the area for the tag (it would leave the display): draw it inside.
-        data-tag-inside={rect.y < TAG_ROOM_DIP}
+        data-tag-inside={local.y < TAG_ROOM_DIP}
         style={{
-          left: rect.x - 5,
-          top: rect.y - 5,
-          width: rect.width + 10,
-          height: rect.height + 10,
+          left: local.x - 5,
+          top: local.y - 5,
+          width: local.width + 10,
+          height: local.height + 10,
         }}
       >
         <span className={styles.tag}>

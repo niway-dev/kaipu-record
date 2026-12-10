@@ -1,10 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@kaipu/i18n";
+import {
+  displayRectToWindowLocal,
+  windowPointToDisplay,
+  ZERO_WINDOW_OFFSET,
+  type WindowOriginOffset,
+} from "@shared/capture-geometry";
 import type { CaptureOverlayBridge } from "@shared/types/electron-api";
 import type { CaptureAction, CaptureRect, ListedWindow } from "@shared/types/screenshot-capture";
 import type { SendAnswer } from "./capture-overlay";
 import { actionForKey } from "./overlay-keys";
-import { workAreaInWindow, type OverlayQuery } from "./overlay-query";
+import { workAreaInDisplay, type OverlayQuery } from "./overlay-query";
 import { CaptureWidget } from "./capture-widget";
 import type { OverlayChrome } from "./overlay-chrome";
 import { devicePixelSize } from "./ratio-geometry";
@@ -54,6 +60,8 @@ interface WindowPickerProps {
   cursor: { x: number; y: number } | null;
   chrome: OverlayChrome;
   send: SendAnswer;
+  /** Where the OS put this window relative to its display; the rects stay display-relative. */
+  offset?: WindowOriginOffset;
 }
 
 /**
@@ -74,9 +82,13 @@ export function WindowPicker({
   cursor,
   chrome,
   send,
+  offset = ZERO_WINDOW_OFFSET,
 }: WindowPickerProps): React.JSX.Element {
   const t = useTranslations("screenshots");
-  const area = useMemo(() => workAreaInWindow(query), [query]);
+  const area = useMemo(
+    () => displayRectToWindowLocal(workAreaInDisplay(query), offset),
+    [query, offset],
+  );
   const onDisplay = useMemo(
     () => (windows ?? []).filter((window) => window.displayId === query.displayId),
     [windows, query.displayId],
@@ -147,17 +159,19 @@ export function WindowPicker({
   const track = (event: React.PointerEvent<HTMLDivElement>): void => {
     pointerSeen.current = true;
     reportPointerHere();
-    const { clientX: x, clientY: y } = event;
+    const { x, y } = windowPointToDisplay({ x: event.clientX, y: event.clientY }, offset);
     const next = windowAt(onDisplay, query.displayId, x, y);
     if (next?.id === hovered?.id) return;
     setHovered(next);
   };
 
   const onClick = (event: React.MouseEvent<HTMLDivElement>): void => {
-    const target = windowAt(onDisplay, query.displayId, event.clientX, event.clientY);
+    const { x, y } = windowPointToDisplay({ x: event.clientX, y: event.clientY }, offset);
+    const target = windowAt(onDisplay, query.displayId, x, y);
     if (target) answer(target, "capture");
   };
 
+  const local = hovered ? displayRectToWindowLocal(hovered.rect, offset) : null;
   const status =
     windows === null
       ? t("overlay.findingWindows")
@@ -181,28 +195,25 @@ export function WindowPicker({
           </span>
         </div>
       )}
-      {hovered && (
+      {hovered && local && (
         <>
           <div
             className={styles.windowHighlight}
             data-testid="window-highlight"
             data-window-id={hovered.id}
             style={{
-              left: hovered.rect.x,
-              top: hovered.rect.y,
-              width: hovered.rect.width,
-              height: hovered.rect.height,
+              left: local.x,
+              top: local.y,
+              width: local.width,
+              height: local.height,
             }}
           />
           <div
             className={styles.windowLabel}
             style={{
-              left: hovered.rect.x,
-              top:
-                hovered.rect.y - LABEL_ROOM_DIP < area.y
-                  ? hovered.rect.y + 8
-                  : hovered.rect.y - LABEL_ROOM_DIP,
-              marginLeft: hovered.rect.y - LABEL_ROOM_DIP < area.y ? 8 : 0,
+              left: local.x,
+              top: local.y - LABEL_ROOM_DIP < area.y ? local.y + 8 : local.y - LABEL_ROOM_DIP,
+              marginLeft: local.y - LABEL_ROOM_DIP < area.y ? 8 : 0,
             }}
           >
             {windowLabel(hovered)}
@@ -211,7 +222,7 @@ export function WindowPicker({
       )}
       <CaptureWidget
         chrome={chrome}
-        selection={hovered?.rect ?? null}
+        selection={local}
         area={area}
         ratio="free"
         size={devicePixelSize(hovered?.rect ?? { width: 0, height: 0 }, query.scaleFactor ?? 1)}

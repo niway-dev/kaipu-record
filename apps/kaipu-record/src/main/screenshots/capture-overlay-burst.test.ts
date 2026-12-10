@@ -36,9 +36,17 @@ class FakeWindow {
     }),
   };
   setAlwaysOnTop = vi.fn();
+  setBounds = vi.fn();
+  setResizable = vi.fn();
   setContentProtection = vi.fn();
   setVisibleOnAllWorkspaces = vi.fn();
   private visible = false;
+  getBounds = () => ({
+    x: Number(this.options["x"] ?? 0),
+    y: Number(this.options["y"] ?? 0),
+    width: Number(this.options["width"] ?? 0),
+    height: Number(this.options["height"] ?? 0),
+  });
   show = vi.fn(() => {
     this.visible = true;
   });
@@ -66,7 +74,7 @@ class FakeWindow {
   on = vi.fn((event: string, callback: () => void) => {
     if (event === "closed") this.closed = callback;
   });
-  constructor() {
+  constructor(private options: Record<string, unknown> = {}) {
     created.push(this);
     setTimeout(() => {
       if (!this.destroyed) this.readyToShow?.();

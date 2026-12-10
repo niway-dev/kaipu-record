@@ -212,6 +212,8 @@ import {
 } from "@renderer/features/video-editor/components/add-from-library-modal";
 import { TranscriptPanel } from "@renderer/features/video-editor/transcript-panel";
 import { EditorTranscribeButton } from "@renderer/features/transcription/editor-transcribe-button";
+import { useTranscript } from "@renderer/features/transcription/use-transcript";
+import { useTranscriptionStatus } from "@renderer/features/transcription/use-transcription-status";
 import { probeSource, type SourceProbe } from "@renderer/features/video-editor/export/probe-source";
 import { useAppSettings } from "@renderer/pages/settings/use-app-settings";
 import { useHiddenTracks } from "@renderer/features/video-editor/use-hidden-tracks";
@@ -754,9 +756,13 @@ function VideoEditor({
   const [sidePanel, setSidePanel] = useState<SidePanel>(null);
   const cursorInspectorOpen = sidePanel === "cursor";
   const capturesOpen = sidePanel === "captures";
-  // The Transcript panel and its rail button exist only with the flag on (NIW2-818).
-  const transcriptionOn = useFlag("transcription");
-  const transcriptOpen = transcriptionOn && sidePanel === "transcript";
+  // The Transcript panel and its rail button exist where the engine can run, or where a transcript
+  // already exists, so synced words stay readable on Windows, Linux and Intel Macs (NIW2-818).
+  const { status: transcriptionStatus } = useTranscriptionStatus();
+  const editorTranscript = useTranscript(source.id);
+  const transcriptionAvailable = transcriptionStatus?.availability.status === "available";
+  const transcriptVisible = transcriptionAvailable || editorTranscript.state === "ready";
+  const transcriptOpen = transcriptVisible && sidePanel === "transcript";
   /** Close `panel` only when it is the open one; another panel stays. */
   const closeSidePanel = useCallback(
     (panel: Exclude<SidePanel, null>) => setSidePanel((open) => (open === panel ? null : open)),
@@ -2869,7 +2875,7 @@ function VideoEditor({
           cursorSelected={cursorInspectorOpen && cursorData !== null}
           onToggleCaptures={toggleCaptures}
           capturesOpen={capturesOpen}
-          onToggleTranscript={transcriptionOn ? toggleTranscript : undefined}
+          onToggleTranscript={transcriptVisible ? toggleTranscript : undefined}
           transcriptOpen={transcriptOpen}
         />
         {/* The editor's actions live in the title bar's right side (Kaipu Black,
@@ -2895,7 +2901,9 @@ function VideoEditor({
                 leave the button room; without the button it keeps its own, narrower breakpoint. */}
             <span
               data-collapse={
-                transcriptionOn && sourceProbe?.hasAudio !== false ? "badge badge-early" : "badge"
+                transcriptionAvailable && sourceProbe?.hasAudio !== false
+                  ? "badge badge-early"
+                  : "badge"
               }
               className={styles.badgeSlot}
             >
@@ -2903,14 +2911,12 @@ function VideoEditor({
                 <Shield size={12} strokeWidth={2} /> {t("originalUntouched")}
               </Badge>
             </span>
-            {transcriptionOn && (
-              <EditorTranscribeButton
-                videoId={source.id}
-                assetId={source.assetId}
-                durationSeconds={source.durationSeconds}
-                hasAudio={sourceProbe?.hasAudio}
-              />
-            )}
+            <EditorTranscribeButton
+              videoId={source.id}
+              assetId={source.assetId}
+              durationSeconds={source.durationSeconds}
+              hasAudio={sourceProbe?.hasAudio}
+            />
             {autosave.state !== "idle" && (
               <button
                 type="button"

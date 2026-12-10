@@ -117,4 +117,56 @@ describe("RecordingShade", () => {
     expect(screen.queryByTestId("recording-shade-area")).toBeNull();
     expect(screen.getByTestId("recording-shade-display")).toBeInTheDocument();
   });
+
+  describe("when the OS places the window below its display origin", () => {
+    const OFFSET = { x: 0, y: 38 };
+    const AREA = { x: 200, y: 150, width: 800, height: 400 };
+
+    it("paints the area and border where the display coordinate really is", () => {
+      const { api, push } = fakeApi();
+      render(<RecordingShade rect={null} initialState={{ phase: "idle" }} api={api} />);
+
+      push({ phase: "recording", rect: AREA, windowOffset: OFFSET });
+
+      const area = screen.getByTestId("recording-shade-area");
+      expect(area.style.left).toBe("200px");
+      expect(area.style.top).toBe("112px");
+      expect(area.style.height).toBe("400px");
+      const border = screen.getByTestId("recording-shade-border");
+      expect(border.style.left).toBe("195px");
+      expect(border.style.top).toBe("107px");
+      expect(border.style.height).toBe("410px");
+    });
+
+    it("confines the countdown to the translated region", () => {
+      const { api, push } = fakeApi();
+      render(<RecordingShade rect={null} initialState={{ phase: "idle" }} api={api} />);
+
+      push({ phase: "countdown", value: 3, rect: AREA, windowOffset: OFFSET });
+
+      expect(screen.getByRole("status").style.top).toBe("112px");
+    });
+
+    it("puts the tag inside when the window-local top leaves no room for it", () => {
+      const { api, push } = fakeApi();
+      render(<RecordingShade rect={null} initialState={{ phase: "idle" }} api={api} />);
+
+      push({ phase: "recording", rect: { ...AREA, y: 60 }, windowOffset: OFFSET });
+      expect(screen.getByTestId("recording-shade-border").dataset.tagInside).toBe("true");
+
+      push({ phase: "recording", rect: { ...AREA, y: 70 }, windowOffset: OFFSET });
+      expect(screen.getByTestId("recording-shade-border").dataset.tagInside).toBe("false");
+    });
+
+    it("forgets the offset when the window is reset", () => {
+      const { api, push } = fakeApi();
+      render(<RecordingShade rect={null} initialState={{ phase: "idle" }} api={api} />);
+      push({ phase: "recording", rect: AREA, windowOffset: OFFSET });
+
+      push({ phase: "idle", rect: null });
+      push({ phase: "recording", rect: AREA });
+
+      expect(screen.getByTestId("recording-shade-area").style.top).toBe("150px");
+    });
+  });
 });

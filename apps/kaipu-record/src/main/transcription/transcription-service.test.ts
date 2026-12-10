@@ -205,8 +205,23 @@ function makeHarness(overrides: Partial<TranscriptionServiceDeps> = {}) {
 
 const REQUEST = { id: "rec", assetId: "asset-1", modelId: MODEL_ID, durationMs: 70_000 };
 
-/** Streams `ms` of silence as 16 kHz mono PCM16, in chunks under the cap. */
+/** Streams `ms` of audible tone (constant amplitude 1000, about -30 dBFS) as 16 kHz mono PCM16. */
 async function sendAudio(service: TranscriptionService, jobId: string, ms: number): Promise<void> {
+  let remaining = Math.round(ms * 32);
+  while (remaining > 0) {
+    const size = Math.min(remaining, 1024 * 1024);
+    const samples = new Int16Array(Math.floor(size / 2)).fill(1000);
+    await service.chunk(jobId, samples.buffer);
+    remaining -= size;
+  }
+}
+
+/** Streams `ms` of digital silence (all-zero bytes) as 16 kHz mono PCM16. */
+async function sendSilence(
+  service: TranscriptionService,
+  jobId: string,
+  ms: number,
+): Promise<void> {
   let remaining = Math.round(ms * 32);
   while (remaining > 0) {
     const size = Math.min(remaining, 1024 * 1024);
@@ -294,6 +309,30 @@ describe("status", () => {
     });
     await h.service.cancel(jobId);
     expect((await h.service.status()).job).toBeNull();
+  });
+
+  it("tags the job's progress with the workspace its vault belongs to", async () => {
+    const h = makeHarness();
+    h.vault.workspaceId = "ws-a";
+    const jobId = await startJob(h);
+    expect((await h.service.status()).job).toEqual({
+      jobId,
+      id: "rec",
+      workspaceId: "ws-a",
+      phase: "receiving-audio",
+      segmentsDone: 0,
+      segmentsTotal: 0,
+    });
+    expect(h.events.length).toBeGreaterThan(0);
+    for (const event of h.events) expect(event.workspaceId).toBe("ws-a");
+    await h.service.cancel(jobId);
+  });
+
+  it("omits the workspace key when the vault has none", async () => {
+    const h = makeHarness();
+    await startJob(h);
+    expect(h.events.length).toBeGreaterThan(0);
+    for (const event of h.events) expect("workspaceId" in event).toBe(false);
   });
 });
 
@@ -1008,6 +1047,21 @@ describe("audio that is not there", () => {
     await h.service.end(jobId);
     expect(await h.settled()).toMatchObject({ phase: "failed", failure: "no-audio" });
     expect(h.runBatch).not.toHaveBeenCalled();
+    expect(await tmpEntries(h)).toEqual([]);
+  });
+
+  it("fails digital silence with no-audio before any engine batch or file is written", async () => {
+    const h = makeHarness();
+    await mkdir(join(root, ".kaipu"), { recursive: true });
+    await writeFile(h.state.mediaPath, "media");
+    const result = await h.service.begin(REQUEST);
+    if (result.status !== "accepted") throw new Error(`refused: ${result.reason}`);
+    await sendSilence(h.service, result.jobId, 5000);
+    await h.service.end(result.jobId);
+    expect(await h.settled()).toMatchObject({ phase: "failed", failure: "no-audio" });
+    expect(h.runBatch).not.toHaveBeenCalled();
+    expect(existsSync(h.state.transcriptPath)).toBe(false);
+    expect(existsSync(join(root, ".kaipu", "tmp", `${h.state.id}.partial.json`))).toBe(false);
     expect(await tmpEntries(h)).toEqual([]);
   });
 

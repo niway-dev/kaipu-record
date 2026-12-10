@@ -26,6 +26,8 @@ class FakeWindow {
     }),
   };
   setAlwaysOnTop = vi.fn();
+  setBounds = vi.fn();
+  setResizable = vi.fn();
   setContentProtection = vi.fn();
   setVisibleOnAllWorkspaces = vi.fn();
   show = vi.fn(() => {
@@ -52,7 +54,15 @@ class FakeWindow {
   on = vi.fn((event: string, callback: () => void) => {
     if (event === "closed") this.closed = callback;
   });
-  constructor(options: Record<string, unknown>) {
+  /** Where the fake OS puts the window relative to the bounds it was created with. */
+  osOffset = { x: 0, y: 0 };
+  getBounds = () => ({
+    x: Number(this.options["x"]) + this.osOffset.x,
+    y: Number(this.options["y"]) + this.osOffset.y,
+    width: Number(this.options["width"]),
+    height: Number(this.options["height"]),
+  });
+  constructor(private options: Record<string, unknown>) {
     created.push({ options, window: this });
   }
   paint(): void {
@@ -561,6 +571,7 @@ describe("CaptureOverlayWindows: answers", () => {
     for (const window of [first, second]) {
       expect(window.webContents.send).toHaveBeenCalledWith(IPC_CHANNELS.screenshotOverlayState, {
         session: expect.any(Number),
+        work: expect.any(Object),
         mode: "screen",
         intent: "capture",
         hoverDisplayId: 2,
@@ -581,7 +592,7 @@ describe("CaptureOverlayWindows: answers", () => {
 
     const states = second.webContents.send.mock.calls
       .filter(([channel]) => channel === IPC_CHANNELS.screenshotOverlayState)
-      .map(([, { session: _session, ...state }]) => state);
+      .map(([, { session: _session, work: _work, ...state }]) => state);
     expect(states).toEqual([
       { mode: "screen", intent: "capture", hoverDisplayId: 1, frameDisplayId: null, windows: null },
       { mode: "screen", intent: "capture", hoverDisplayId: 2, frameDisplayId: null, windows: null },
@@ -591,6 +602,7 @@ describe("CaptureOverlayWindows: answers", () => {
     second.send(IPC_CHANNELS.screenshotOverlayHover, { displayId: null });
     expect(second.webContents.send).toHaveBeenLastCalledWith(IPC_CHANNELS.screenshotOverlayState, {
       session: expect.any(Number),
+      work: expect.any(Object),
       mode: "screen",
       intent: "capture",
       hoverDisplayId: null,
@@ -603,7 +615,7 @@ describe("CaptureOverlayWindows: answers", () => {
     const states = (window: FakeWindow) =>
       window.webContents.send.mock.calls
         .filter(([channel]) => channel === IPC_CHANNELS.screenshotOverlayState)
-        .map(([, { session: _session, ...state }]) => state);
+        .map(([, { session: _session, work: _work, ...state }]) => state);
     const pickFrame = (cursor: { x: number; y: number }, primaryDisplayId: number | null = 1) => {
       const port = new CaptureOverlayWindows({
         enabledModes: CAPTURE_MODES,
@@ -700,6 +712,7 @@ describe("CaptureOverlayWindows: answers", () => {
           IPC_CHANNELS.screenshotOverlayState,
           {
             session: expect.any(Number),
+            work: expect.any(Object),
             mode: "frame",
             intent: "capture",
             hoverDisplayId: null,
@@ -804,7 +817,7 @@ describe("CaptureOverlayWindows: switching mode inside the overlay", () => {
   const states = (window: FakeWindow) =>
     window.webContents.send.mock.calls
       .filter(([channel]) => channel === IPC_CHANNELS.screenshotOverlayState)
-      .map(([, { session: _session, ...state }]) => state as Record<string, unknown>);
+      .map(([, { session: _session, work: _work, ...state }]) => state as Record<string, unknown>);
 
   function pickWith(
     ui: "frame" | "window" | "screen",
@@ -2489,5 +2502,169 @@ describe("CaptureOverlayWindows: the frame opens where it was last used (NIW2-87
 
       await expect(picked).resolves.toEqual({ kind: "cancelled" });
     });
+  });
+});
+
+describe("CaptureOverlayWindows: re-asserting each window's bounds", () => {
+  const states = (window: FakeWindow) =>
+    window.webContents.send.mock.calls
+      .filter(([channel]) => channel === IPC_CHANNELS.screenshotOverlayState)
+      .map(([, state]) => state as Record<string, unknown>);
+
+  it("sets the display bounds after the window is raised to screen-saver", () => {
+    void overlays().pick("screen", [left]);
+    const [first] = created.map(({ window }) => window);
+
+    expect(first.setBounds).toHaveBeenCalledWith(left.bounds);
+    expect(first.setAlwaysOnTop.mock.invocationCallOrder[0]).toBeLessThan(
+      first.setBounds.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("sets them again in reveal, after joining the Spaces and before state and show", () => {
+    void overlays().pick("screen", [left]);
+    const [first] = created.map(({ window }) => window);
+    first.setBounds.mockClear();
+
+    first.paint();
+
+    expect(first.setBounds).toHaveBeenCalledTimes(1);
+    expect(first.setBounds).toHaveBeenCalledWith(left.bounds);
+    const bounds = first.setBounds.mock.invocationCallOrder[0]!;
+    const spaces = first.setVisibleOnAllWorkspaces.mock.invocationCallOrder[0]!;
+    const state = first.webContents.send.mock.invocationCallOrder.at(-1)!;
+    expect(spaces).toBeLessThan(bounds);
+    expect(bounds).toBeLessThan(state);
+    expect(state).toBeLessThan(first.show.mock.invocationCallOrder[0]!);
+  });
+
+  it("lets a macOS panel be resized only while its bounds are set", () => {
+    void overlays("darwin").pick("screen", [left]);
+    const [first] = created.map(({ window }) => window);
+
+    expect(first.setResizable.mock.calls.slice(0, 2)).toEqual([[true], [false]]);
+    expect(first.setResizable.mock.invocationCallOrder[0]).toBeLessThan(
+      first.setBounds.mock.invocationCallOrder[0]!,
+    );
+    expect(first.setBounds.mock.invocationCallOrder[0]).toBeLessThan(
+      first.setResizable.mock.invocationCallOrder[1]!,
+    );
+  });
+
+  it("leaves the bounds alone off macOS", () => {
+    void overlays("win32").pick("screen", [left]);
+    const [first] = created.map(({ window }) => window);
+    first.paint();
+
+    expect(first.setBounds).not.toHaveBeenCalled();
+    expect(first.setResizable).not.toHaveBeenCalled();
+  });
+
+  it("sends the live work area with every state", () => {
+    void overlays().pick("screen", [left]);
+    const [first] = created.map(({ window }) => window);
+
+    first.paint();
+
+    expect(states(first).at(-1)).toMatchObject({ work: left.workArea });
+  });
+
+  it("tells a reused spare the work area of this pick, not the one it was loaded with", () => {
+    vi.useFakeTimers();
+    const next = vi.fn(() => ({
+      ui: "frame" as const,
+      intent: "record" as const,
+      displays: [left],
+    }));
+    const port = new CaptureOverlayWindows({
+      platform: "darwin",
+      enabledModes: CAPTURE_MODES,
+      warmup: { next, canWarm: () => true },
+      warmDelayMs: 100,
+      warmRetryMs: 500,
+    });
+    port.prewarm();
+    vi.advanceTimersByTime(0);
+    const [spare] = created.map(({ window }) => window);
+    spare.paint();
+    const fullScreenSpace = {
+      ...left,
+      workArea: { x: 0, y: 0, width: 1440, height: 900 },
+    } as Display;
+
+    void port.pick("frame", [fullScreenSpace], "record");
+
+    expect(created).toHaveLength(1);
+    expect(spare.destroy).not.toHaveBeenCalled();
+    expect(states(spare).at(-1)).toMatchObject({ work: fullScreenSpace.workArea });
+  });
+});
+
+describe("CaptureOverlayWindows: where the OS placed each window", () => {
+  const states = (window: FakeWindow) =>
+    window.webContents.send.mock.calls
+      .filter(([channel]) => channel === IPC_CHANNELS.screenshotOverlayState)
+      .map(([, state]) => state as Record<string, unknown>);
+
+  it("sends each window its own measured offset", () => {
+    void overlays().pick("screen", [left, right]);
+    const [first, second] = created.map(({ window }) => window);
+    first.osOffset = { x: 0, y: 38 };
+    second.osOffset = { x: 0, y: 25 };
+
+    first.paint();
+    second.paint();
+
+    expect(states(first).at(-1)).toMatchObject({ windowOffset: { x: 0, y: 38 } });
+    expect(states(second).at(-1)).toMatchObject({ windowOffset: { x: 0, y: 25 } });
+  });
+
+  it("is relative to the display origin, for a display left of the primary", () => {
+    void overlays().pick("screen", [display(3, -1920)]);
+    const [first] = created.map(({ window }) => window);
+    first.osOffset = { x: 0, y: 25 };
+
+    first.paint();
+
+    expect(states(first).at(-1)).toMatchObject({ windowOffset: { x: 0, y: 25 } });
+  });
+
+  it("leaves the offset out for a window the OS did not move", () => {
+    void overlays().pick("screen", [left]);
+    const [first] = created.map(({ window }) => window);
+
+    first.paint();
+
+    expect(states(first).at(-1)).not.toHaveProperty("windowOffset");
+  });
+
+  it("measures again once the window is on screen and resends when it moved", () => {
+    void overlays().pick("screen", [left]);
+    const [first] = created.map(({ window }) => window);
+    first.showInactive.mockImplementation(() => {
+      first.osOffset = { x: 0, y: 38 };
+    });
+    first.show.mockImplementation(() => {
+      first.osOffset = { x: 0, y: 38 };
+      keyWindowId = first.webContents.id;
+    });
+
+    first.paint();
+
+    const sent = states(first);
+    expect(sent.at(-2)).not.toHaveProperty("windowOffset");
+    expect(sent.at(-1)).toMatchObject({ windowOffset: { x: 0, y: 38 } });
+  });
+
+  it("answers a state request with the window's current offset", () => {
+    void overlays().pick("screen", [left]);
+    const [first] = created.map(({ window }) => window);
+    first.osOffset = { x: 0, y: 38 };
+    first.paint();
+    first.webContents.send.mockClear();
+
+    first.send(IPC_CHANNELS.screenshotOverlayStateRequest);
+
+    expect(states(first).at(-1)).toMatchObject({ windowOffset: { x: 0, y: 38 } });
   });
 });

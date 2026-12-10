@@ -510,9 +510,44 @@ describe("recorder-store", () => {
     );
     expect(engine.stop).toHaveBeenCalledOnce();
     expect(window.electronAPI.recordingFinalize).toHaveBeenCalledOnce();
-    expect(onComplete).toHaveBeenCalledWith(RECORDING);
+    expect(onComplete).toHaveBeenCalledWith(RECORDING, expect.any(Object));
     expect(store.getRecorderSnapshot()).toEqual({ status: "idle", countdown: null });
     unsubscribe();
+  });
+
+  it("tells completion listeners whether the take had audio input and its unfloored duration", async () => {
+    const engine = fakeEngine({
+      hadAudioInput: true,
+      firstMediaTimestamp: Promise.resolve({ rendererMs: 3000, quality: "exact" as const }),
+    });
+    prepareEngineMock.mockResolvedValue(fakePrepared(engine));
+    const onComplete = vi.fn();
+    const unsubscribe = store.subscribeRecordingComplete(onComplete);
+
+    store.requestStartRecording(() => input);
+    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(2400);
+    await stopAndSettle();
+
+    expect(onComplete).toHaveBeenCalledWith(RECORDING, { hadAudioInput: true, durationMs: 2400 });
+    unsubscribe();
+  });
+
+  it("reports no audio input when the engine never had one, or does not say", async () => {
+    for (const over of [{ hadAudioInput: false }, {}] as Partial<EngineHandle>[]) {
+      prepareEngineMock.mockResolvedValue(fakePrepared(fakeEngine(over)));
+      const onComplete = vi.fn();
+      const unsubscribe = store.subscribeRecordingComplete(onComplete);
+      store.requestStartRecording(() => input);
+      await vi.advanceTimersByTimeAsync(3000);
+      store.stopOrCancelRecording();
+      await vi.advanceTimersByTimeAsync(700);
+      expect(onComplete).toHaveBeenCalledWith(
+        RECORDING,
+        expect.objectContaining({ hadAudioInput: false }),
+      );
+      unsubscribe();
+    }
   });
 
   it("finalizes with the unfloored elapsed time in durationMs, not durationSeconds * 1000", async () => {

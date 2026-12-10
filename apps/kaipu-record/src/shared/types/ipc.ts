@@ -10,6 +10,7 @@ import type { TagColor } from "@kaipu/domain/constants";
 
 import { DEFAULT_QUALITY, type RecordingQuality } from "../recording-quality";
 import type { Locale } from "@kaipu/i18n";
+import type { WindowOriginOffset } from "../capture-geometry";
 import type { ExportDestinationId, ExportPresetId, ExportQuality } from "./export-preset";
 import type { RecordingCapture } from "../recording-capture";
 import type { WebcamTrackMeta } from "../webcam-track";
@@ -336,6 +337,17 @@ export interface AppSettings {
    * permission, and main computes that once at launch (see `shared/admin-mode.ts`).
    */
   adminMode: boolean;
+  /**
+   * The speech model the user picked as active when more than one is installed. It is a
+   * preference, not a promise: the renderer falls back to any installed model when this one is
+   * missing or unknown (`resolveActiveModel`). App-wide, never per workspace. Null: no pick.
+   */
+  transcriptionModelId: string | null;
+  /**
+   * Start transcribing a recording the moment it finishes, when the take had audio and a speech
+   * model is already installed. Never downloads anything. App-wide, never per workspace.
+   */
+  autoTranscribeRecordings: boolean;
 }
 
 /**
@@ -376,6 +388,8 @@ export const DEFAULT_SETTINGS: Omit<AppSettings, "shortcuts"> = {
   captureWidget: DEFAULT_CAPTURE_WIDGET_SETTINGS,
   imageInspect: DEFAULT_IMAGE_INSPECT_SETTINGS,
   adminMode: false,
+  transcriptionModelId: null,
+  autoTranscribeRecordings: true,
 };
 
 /** Prefixes on the `recording:finalize` rejection message; the renderer picks the toast from them. */
@@ -930,6 +944,8 @@ export type RecordingShadeState =
  */
 export type RecordingShadeView = RecordingShadeState & {
   rect?: CaptureRect | null;
+  /** The window's origin minus the display's, in DIP; the renderer subtracts it to paint `rect`. */
+  windowOffset?: WindowOriginOffset;
 };
 
 /** Source identity for placing the bar on the recorded screen. */

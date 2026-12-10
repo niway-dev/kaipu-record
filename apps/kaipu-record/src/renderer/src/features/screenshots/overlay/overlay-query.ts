@@ -14,9 +14,9 @@ import {
  *    &bounds=x,y,w,h&work=x,y,w,h&ids=<id1>,<id2>,…[&internal=1]&scale=<n>&spare=1
  *
  * `bounds` and `work` are the display's bounds and work area in DIP, absolute in screen
- * coordinates (x can be negative). The window covers `bounds`, so window-local (0,0) is
- * `bounds.x, bounds.y`. `ids` lists every picked display in order. `internal=1` marks the
- * built-in display (the Screen card says "Built-in" or "External").
+ * coordinates (x can be negative); window-local (0,0) is `bounds` plus `OverlayState.windowOffset`.
+ * `ids` lists every picked display in order. `internal=1` marks the built-in display (the
+ * Screen card says "Built-in" or "External").
  */
 export interface OverlayQuery {
   displayId: number;
@@ -104,8 +104,8 @@ function parseScale(value: string | null): number {
   return Number.isFinite(scale) && scale > 0 ? scale : 1;
 }
 
-/** The work area in the window's own (display-relative) coordinates. */
-export function workAreaInWindow(query: Pick<OverlayQuery, "bounds" | "work">): CaptureRect {
+/** The work area in display-relative DIP; subtract the window's offset to paint it. */
+export function workAreaInDisplay(query: Pick<OverlayQuery, "bounds" | "work">): CaptureRect {
   return {
     x: query.work.x - query.bounds.x,
     y: query.work.y - query.bounds.y,

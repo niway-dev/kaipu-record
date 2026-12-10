@@ -9,8 +9,6 @@ const gridView: Step = {
   click: { area: "library.toolbar", part: { role: "button", name: "Gallery view" } },
 };
 
-const transcribeOn = { flag: "transcription", side: "on" } as const;
-
 /**
  * The Transcribe action of a card (`library.videoCardTranscribe`) or a row
  * (`library.videoRowTranscribe`). It is drawn once the speech model status is read, so a state
@@ -59,10 +57,7 @@ export const libraryCatalog = catalog(
         "library.grid:items",
         "library.videoCard:recording",
       ],
-      gates: [
-        { account: "cloud", side: "signed-out" },
-        { flag: "transcription", side: "off" },
-      ],
+      gates: [{ account: "cloud", side: "signed-out" }],
     },
     "grid@min": {
       profile: "default",
@@ -151,18 +146,16 @@ export const libraryCatalog = catalog(
     },
     "card-transcribe-needs-model": {
       profile: "transcription-missing",
-      how: "With the flag forced on and the speech model pinned as not installed, rest the pointer on the first recording's card: its Transcribe button shows. A click opens the download offer.",
+      how: "With the speech model pinned as not installed, rest the pointer on the first recording's card: its Transcribe button shows. A click opens the download offer.",
       steps: [library, card.present, card.hover],
       demonstrates: ["library.videoCardTranscribe:needsModel"],
-      gates: [transcribeOn],
       keepPointer: true,
     },
     "card-transcribe-ready": {
       profile: "transcription-ready",
-      how: "With the flag forced on and the speech model pinned as installed, rest the pointer on the first recording's card: its Transcribe button shows.",
+      how: "With the speech model pinned as installed, rest the pointer on the first recording's card: its Transcribe button shows.",
       steps: [library, card.present, card.hover],
       demonstrates: ["library.videoCardTranscribe:ready"],
-      gates: [transcribeOn],
       keepPointer: true,
     },
     "card-transcribe-running": {
@@ -171,7 +164,6 @@ export const libraryCatalog = catalog(
       steps: [library, card.present, card.click, card.running],
       demonstrates: ["library.videoCardTranscribe:running"],
       crops: { "library.videoCardTranscribe": { hasText: "Transcribing" } },
-      gates: [transcribeOn],
       after: card.cancel,
     },
     "card-transcribe-done": {
@@ -180,14 +172,12 @@ export const libraryCatalog = catalog(
       steps: [library, { waitFor: { area: card.area, part: { text: "Transcribed" } } }],
       demonstrates: ["library.videoCardTranscribe:done"],
       crops: { "library.videoCardTranscribe": { hasText: "Transcribed" } },
-      gates: [transcribeOn],
     },
     "row-transcribe-needs-model": {
       profile: "transcription-missing",
       how: "With the speech model pinned as not installed, switch to the list and rest the pointer on the first recording's row: its Transcribe button shows.",
       steps: [library, listView, row.present, row.hover],
       demonstrates: ["library.videoRowTranscribe:needsModel"],
-      gates: [transcribeOn],
       keepPointer: true,
       after: [gridView],
     },
@@ -196,7 +186,6 @@ export const libraryCatalog = catalog(
       how: "With the speech model pinned as installed, switch to the list and rest the pointer on the first recording's row: its Transcribe button shows.",
       steps: [library, listView, row.present, row.hover],
       demonstrates: ["library.videoRowTranscribe:ready"],
-      gates: [transcribeOn],
       keepPointer: true,
       after: [gridView],
     },
@@ -206,7 +195,6 @@ export const libraryCatalog = catalog(
       steps: [library, listView, row.present, row.click, row.running],
       demonstrates: ["library.videoRowTranscribe:running"],
       crops: { "library.videoRowTranscribe": { hasText: "Transcribing" } },
-      gates: [transcribeOn],
       after: [...row.cancel, gridView],
     },
     "row-transcribe-done": {
@@ -215,7 +203,6 @@ export const libraryCatalog = catalog(
       steps: [library, listView, { waitFor: { area: row.area, part: { text: "Transcribed" } } }],
       demonstrates: ["library.videoRowTranscribe:done"],
       crops: { "library.videoRowTranscribe": { hasText: "Transcribed" } },
-      gates: [transcribeOn],
       after: [gridView],
     },
     "transcribe-model-dialog": {
@@ -224,7 +211,6 @@ export const libraryCatalog = catalog(
       steps: [library, card.present, card.click],
       demonstrates: ["library.transcribeModelDialog:open"],
       ready: { area: dialog },
-      gates: [transcribeOn],
       after: [closeOffer, { waitFor: { area: dialog, state: "hidden" } }],
     },
     "tag-panel-item": {

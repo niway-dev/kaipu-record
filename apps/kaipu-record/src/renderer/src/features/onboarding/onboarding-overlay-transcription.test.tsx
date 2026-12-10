@@ -1,14 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { defaultShortcutsFor } from "@shared/shortcut-defaults";
 import type { KaipuElectronAPI, PermissionStatus } from "@shared/types";
 import type { TranscriptionModelInfo, TranscriptionStatus } from "@shared/types/transcription";
 import { OnboardingOverlay } from "./onboarding-overlay";
-
-const flags = vi.hoisted(() => ({ transcription: true }));
-vi.mock("@renderer/features/analytics/use-flag", () => ({
-  useFlag: (name: string) => (name === "transcription" ? flags.transcription : false),
-}));
 
 const MODEL_ID = "parakeet-tdt-0.6b-v3-int8";
 
@@ -74,9 +69,6 @@ async function privacyToDone(): Promise<void> {
 }
 
 describe("OnboardingOverlay: the Transcription step", () => {
-  beforeEach(() => {
-    flags.transcription = true;
-  });
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -127,17 +119,6 @@ describe("OnboardingOverlay: the Transcription step", () => {
     expect(downloadTranscriptionModel).toHaveBeenCalledTimes(1);
   });
 
-  it("is absent with the flag off, and the status is never read", async () => {
-    flags.transcription = false;
-    const { getTranscriptionStatus } = mockApi(transcriptionStatus());
-    render(<OnboardingOverlay onClose={vi.fn()} />);
-    await toShortcuts();
-    expect(dots()).toHaveLength(5);
-    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
-    await privacyToDone();
-    expect(getTranscriptionStatus).not.toHaveBeenCalled();
-  });
-
   it.each([
     [
       "the engine is unavailable",
@@ -180,39 +161,5 @@ describe("OnboardingOverlay: the Transcription step", () => {
 
     await waitFor(() => expect(dots()).toHaveLength(6));
     expect(screen.getByRole("heading", { name: /you're set/i })).toBeInTheDocument();
-  });
-
-  it("goes to Privacy, not past it, when the offer goes away while Transcription is open", async () => {
-    mockApi(transcriptionStatus());
-    const { rerender } = render(<OnboardingOverlay onClose={vi.fn()} />);
-    await waitFor(() => expect(dots()).toHaveLength(6));
-    await toShortcuts();
-    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
-    await screen.findByRole("heading", { name: /turn recordings into text/i });
-
-    flags.transcription = false;
-    rerender(<OnboardingOverlay onClose={vi.fn()} />);
-
-    expect(
-      await screen.findByRole("heading", { name: /your recordings are yours/i }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: /you're set/i })).toBeNull();
-    expect(dots()).toHaveLength(5);
-  });
-
-  it("stays on You're set when the flag turns off after the offer was shown", async () => {
-    mockApi(transcriptionStatus());
-    const { rerender } = render(<OnboardingOverlay onClose={vi.fn()} />);
-    await waitFor(() => expect(dots()).toHaveLength(6));
-    await toShortcuts();
-    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
-    fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
-    await privacyToDone();
-
-    flags.transcription = false;
-    rerender(<OnboardingOverlay onClose={vi.fn()} />);
-
-    expect(screen.getByRole("heading", { name: /you're set/i })).toBeInTheDocument();
-    expect(dots()).toHaveLength(5);
   });
 });

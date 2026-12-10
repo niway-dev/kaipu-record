@@ -7,10 +7,9 @@ import {
 
 /** An item that could be transcribed right now; each test spoils one thing. */
 const BASE: TranscribeControlInput = {
-  flagOn: true,
   hasLocalMedia: true,
   availability: { status: "available" },
-  defaultModelReady: true,
+  activeModelReady: true,
   downloading: false,
   transcript: "none",
   running: null,
@@ -30,10 +29,6 @@ describe("transcribeControlState kinds", () => {
     expect(stateOf({})).toEqual({ kind: "idle" });
   });
 
-  it("is hidden with the flag off", () => {
-    expect(stateOf({ flagOn: false })).toEqual({ kind: "hidden" });
-  });
-
   it("is hidden without local media", () => {
     expect(stateOf({ hasLocalMedia: false })).toEqual({ kind: "hidden" });
   });
@@ -43,19 +38,19 @@ describe("transcribeControlState kinds", () => {
   });
 
   it("is loading before the status arrives", () => {
-    expect(stateOf({ availability: null, defaultModelReady: null })).toEqual({ kind: "loading" });
+    expect(stateOf({ availability: null, activeModelReady: null })).toEqual({ kind: "loading" });
   });
 
   it("is loading while the model state is unknown", () => {
-    expect(stateOf({ defaultModelReady: null })).toEqual({ kind: "loading" });
+    expect(stateOf({ activeModelReady: null })).toEqual({ kind: "loading" });
   });
 
   it("needs a model when it is not installed and not downloading", () => {
-    expect(stateOf({ defaultModelReady: false })).toEqual({ kind: "needs-model" });
+    expect(stateOf({ activeModelReady: false })).toEqual({ kind: "needs-model" });
   });
 
   it("shows the model downloading", () => {
-    expect(stateOf({ defaultModelReady: false, downloading: true })).toEqual({
+    expect(stateOf({ activeModelReady: false, downloading: true })).toEqual({
       kind: "model-downloading",
     });
   });
@@ -105,14 +100,14 @@ describe("transcribeControlState precedence", () => {
   // hidden > running > unavailable > loading > failed(only when none) > done/stale/invalid
   //   > busy-elsewhere > model-downloading > needs-model > idle
   const cases: Array<[string, Partial<TranscribeControlInput>, TranscribeControlState["kind"]]> = [
-    ["hidden over running", { flagOn: false, running: RUNNING }, "hidden"],
+    ["hidden over running", { hasLocalMedia: false, running: RUNNING }, "hidden"],
     ["hidden over unavailable", { hasLocalMedia: false, availability: UNAVAILABLE }, "hidden"],
     ["running over unavailable", { running: RUNNING, availability: UNAVAILABLE }, "running"],
     ["running over a ready transcript", { running: RUNNING, transcript: "ready" }, "running"],
     ["running over busy elsewhere", { running: RUNNING, busyElsewhere: true }, "running"],
     [
       "unavailable over loading",
-      { availability: UNAVAILABLE, defaultModelReady: null },
+      { availability: UNAVAILABLE, activeModelReady: null },
       "unavailable",
     ],
     [
@@ -127,45 +122,41 @@ describe("transcribeControlState precedence", () => {
     ],
     [
       "loading over failed",
-      { availability: null, defaultModelReady: null, failure: "unknown" },
+      { availability: null, activeModelReady: null, failure: "unknown" },
       "loading",
     ],
-    [
-      "loading over a ready transcript",
-      { defaultModelReady: null, transcript: "ready" },
-      "loading",
-    ],
+    ["loading over a ready transcript", { activeModelReady: null, transcript: "ready" }, "loading"],
     ["busy elsewhere over failed", { failure: "unknown", busyElsewhere: true }, "busy-elsewhere"],
     [
       "model-downloading over failed",
-      { failure: "unknown", defaultModelReady: false, downloading: true },
+      { failure: "unknown", activeModelReady: false, downloading: true },
       "model-downloading",
     ],
     ["failed once nothing blocks a retry", { failure: "unknown" }, "failed"],
-    ["failed over needs-model", { failure: "unknown", defaultModelReady: false }, "failed"],
+    ["failed over needs-model", { failure: "unknown", activeModelReady: false }, "failed"],
     ["done over a failure", { failure: "unknown", transcript: "ready" }, "done"],
     ["stale over a failure", { failure: "unknown", transcript: "stale" }, "stale"],
     ["invalid over a failure", { failure: "unknown", transcript: "invalid" }, "invalid"],
     ["done over busy elsewhere", { transcript: "ready", busyElsewhere: true }, "done"],
-    ["stale over needs-model", { transcript: "stale", defaultModelReady: false }, "stale"],
+    ["stale over needs-model", { transcript: "stale", activeModelReady: false }, "stale"],
     [
       "invalid over model-downloading",
-      { transcript: "invalid", defaultModelReady: false, downloading: true },
+      { transcript: "invalid", activeModelReady: false, downloading: true },
       "invalid",
     ],
     [
       "busy elsewhere over model-downloading",
-      { busyElsewhere: true, defaultModelReady: false, downloading: true },
+      { busyElsewhere: true, activeModelReady: false, downloading: true },
       "busy-elsewhere",
     ],
     [
       "busy elsewhere over needs-model",
-      { busyElsewhere: true, defaultModelReady: false },
+      { busyElsewhere: true, activeModelReady: false },
       "busy-elsewhere",
     ],
     [
       "model-downloading over needs-model",
-      { downloading: true, defaultModelReady: false },
+      { downloading: true, activeModelReady: false },
       "model-downloading",
     ],
   ];

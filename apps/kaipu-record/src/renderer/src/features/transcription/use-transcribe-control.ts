@@ -1,5 +1,7 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
-import { useFlag } from "@renderer/features/analytics/use-flag";
+import type { AppSettings } from "@shared/types";
+import { useSettings } from "@renderer/features/settings/settings-store";
+import { resolveActiveModel } from "./active-model";
 import {
   STARTABLE,
   transcribeControlState,
@@ -12,8 +14,12 @@ import {
   subscribe,
   type StartOutcome,
 } from "./transcription-job-store";
+import { useOptionalWorkspaces } from "@renderer/features/workspaces/workspaces-context";
 import { useTranscriptionJob } from "./use-transcription-job";
 import { useTranscriptionStatus, type TranscriptionStatusApi } from "./use-transcription-status";
+
+const pickPreferredModelId = (settings: AppSettings): string | null =>
+  settings.transcriptionModelId;
 
 export interface TranscribeControlItem {
   id: string;
@@ -51,6 +57,13 @@ export interface TranscribeControl {
    * download offer a control opens changes the same state the control shows.
    */
   offer: TranscriptionStatusApi;
+  /**
+   * The model the next start uses and whose download state the control shows: the user's pick
+   * when installed, else the default, else any installed, downloading or failed one. A job that
+   * is already running keeps the model it started with. `null` until the status arrives.
+   * Optional so a stand-in control built by a test need not set it.
+   */
+  activeModelId?: string | null;
 }
 
 /**
@@ -61,22 +74,24 @@ export interface TranscribeControl {
  * transcript passes those to `transcribeControlState` itself.
  */
 export function useTranscribeControl(item: TranscribeControlItem): TranscribeControl {
-  const flagOn = useFlag("transcription");
-  const offer = useTranscriptionStatus({ enabled: flagOn });
+  // A video with no local media shows no control, so it never needs the engine status.
+  const offer = useTranscriptionStatus({ enabled: item.mediaUrl !== null });
   const { status } = offer;
   const { running, busyElsewhere, failure } = useTranscriptionJob(item.id);
+  const activeWorkspaceId = useOptionalWorkspaces()?.active?.id ?? null;
   const doneThisSession = useSyncExternalStore(
     subscribe,
     () => (getSnapshot().doneCounts[item.id] ?? 0) > 0,
   );
 
-  const defaultModel = status?.models.find((m) => m.id === status.defaultModelId);
+  const preferredModelId = useSettings(pickPreferredModelId);
+  const activeModel = resolveActiveModel(status, preferredModelId);
+  const activeModelId = activeModel?.id ?? null;
   const input = {
-    flagOn,
     hasLocalMedia: item.mediaUrl !== null,
     availability: status?.availability ?? null,
-    defaultModelReady: status ? defaultModel?.status.state === "ready" : null,
-    downloading: defaultModel?.status.state === "downloading",
+    activeModelReady: status ? activeModel?.status.state === "ready" : null,
+    downloading: activeModel?.status.state === "downloading",
     transcript:
       item.transcriptStale !== true &&
       (item.transcribedAt !== null || item.hasTranscript === true || doneThisSession)
@@ -99,13 +114,26 @@ export function useTranscribeControl(item: TranscribeControlItem): TranscribeCon
     state,
     canStartAutomatically,
     item,
-    modelId: status?.defaultModelId ?? null,
+    modelId: activeModelId,
+    workspaceId: activeWorkspaceId,
   });
-  latest.current = { state, canStartAutomatically, item, modelId: status?.defaultModelId ?? null };
+  latest.current = {
+    state,
+    canStartAutomatically,
+    item,
+    modelId: activeModelId,
+    workspaceId: activeWorkspaceId,
+  };
 
   const start = useCallback(
     async (options?: { automatic?: boolean }): Promise<StartOutcome | null> => {
-      const { state: current, canStartAutomatically: free, item: target, modelId } = latest.current;
+      const {
+        state: current,
+        canStartAutomatically: free,
+        item: target,
+        modelId,
+        workspaceId,
+      } = latest.current;
       // An automatic start may also follow a job that finished this session: the media can have
       // been replaced since, and main's own guard decides whether this content may run again.
       const startable = options?.automatic === true ? free : STARTABLE.has(current.kind);
@@ -116,6 +144,7 @@ export function useTranscribeControl(item: TranscribeControlItem): TranscribeCon
         modelId,
         mediaUrl: target.mediaUrl,
         durationMs: target.durationMs,
+        ...(workspaceId ? { workspaceId } : {}),
         ...(options?.automatic ? { automatic: true } : {}),
       });
     },
@@ -126,5 +155,5 @@ export function useTranscribeControl(item: TranscribeControlItem): TranscribeCon
     if (latest.current.state.kind === "running") cancelRunningTranscription();
   }, []);
 
-  return { state, start, cancel, offer, canStartAutomatically };
+  return { state, start, cancel, offer, canStartAutomatically, activeModelId };
 }

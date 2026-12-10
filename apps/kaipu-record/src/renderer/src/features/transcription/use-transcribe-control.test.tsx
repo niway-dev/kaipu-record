@@ -5,13 +5,21 @@ import type {
   TranscriptionModelInfo,
   TranscriptionStatus,
 } from "@shared/types/transcription";
+import { resetSettingsStoreForTests } from "@renderer/features/settings/settings-store";
+import { STUB_SETTINGS } from "@renderer/test/stub-settings";
 import { runTranscriptionJob } from "./audio/run-transcription-job";
-import { resetTranscriptionJobStore, startTranscription } from "./transcription-job-store";
+import {
+  getSnapshot,
+  resetTranscriptionJobStore,
+  startTranscription,
+} from "./transcription-job-store";
 import { useTranscribeControl, type TranscribeControlItem } from "./use-transcribe-control";
 
+const provider = vi.hoisted(() => ({ activeId: null as string | null }));
+vi.mock("@renderer/features/workspaces/workspaces-context", () => ({
+  useOptionalWorkspaces: () => (provider.activeId ? { active: { id: provider.activeId } } : null),
+}));
 vi.mock("./audio/run-transcription-job", () => ({ runTranscriptionJob: vi.fn() }));
-const flag = vi.hoisted(() => ({ on: true }));
-vi.mock("@renderer/features/analytics/use-flag", () => ({ useFlag: () => flag.on }));
 
 const MODEL_ID = "parakeet-tdt-0.6b-v3-int8";
 const realApi = window.electronAPI;
@@ -57,6 +65,19 @@ function progress(
 
 const run = vi.mocked(runTranscriptionJob);
 
+const V2_ID = "parakeet-tdt-0.6b-v2-int8";
+
+function twoModels(
+  v3: TranscriptionModelInfo["status"],
+  v2: TranscriptionModelInfo["status"],
+): TranscriptionStatus {
+  const base = statusOf(v3);
+  return {
+    ...base,
+    models: [base.models[0]!, { ...base.models[0]!, id: V2_ID, label: "Parakeet v2", status: v2 }],
+  };
+}
+
 /** A job the test finishes and reports on by hand. */
 function controlledJob() {
   let finish: (p: TranscriptionJobProgress) => void = () => {};
@@ -74,7 +95,8 @@ function controlledJob() {
 }
 
 beforeEach(() => {
-  flag.on = true;
+  provider.activeId = null;
+  resetSettingsStoreForTests();
   resetTranscriptionJobStore();
   run.mockReset();
 });
@@ -84,11 +106,10 @@ afterEach(() => {
 });
 
 describe("useTranscribeControl", () => {
-  it("is hidden with the flag off and never reads the status", async () => {
-    flag.on = false;
+  it("is hidden without local media and never reads the status", async () => {
     const getTranscriptionStatus = vi.fn(async () => statusOf({ state: "ready" }));
     stubApi({ getTranscriptionStatus });
-    const { result } = renderHook(() => useTranscribeControl(ITEM));
+    const { result } = renderHook(() => useTranscribeControl({ ...ITEM, mediaUrl: null }));
 
     await act(async () => {});
     expect(result.current.state).toEqual({ kind: "hidden" });
@@ -156,6 +177,21 @@ describe("useTranscribeControl", () => {
       await outcome;
     });
     expect(run.mock.calls[1]![0].automatic).toBe(true);
+  });
+
+  it("tags the job with the active workspace from the moment it starts", async () => {
+    provider.activeId = "ws-a";
+    stubApi({ getTranscriptionStatus: async () => statusOf({ state: "ready" }) });
+    const { result } = renderHook(() => useTranscribeControl(ITEM));
+    await waitFor(() => expect(result.current.state.kind).toBe("idle"));
+
+    const job = controlledJob();
+    await act(async () => {
+      const outcome = result.current.start();
+      expect(getSnapshot().running?.workspaceId).toBe("ws-a");
+      job.finish(progress("a", "done"));
+      await outcome;
+    });
   });
 
   it("goes idle, running, then done, starting the job with the default model", async () => {
@@ -458,5 +494,73 @@ describe("useTranscribeControl", () => {
     expect(signals).toHaveLength(2);
     act(() => result.current.cancel());
     expect(signals[1]?.aborted).toBe(true);
+  });
+  describe("active model", () => {
+    it("transcribes with the only installed model when it is not the default", async () => {
+      stubApi({
+        getTranscriptionStatus: async () => twoModels({ state: "missing" }, { state: "ready" }),
+      });
+      const job = controlledJob();
+      const { result } = renderHook(() => useTranscribeControl(ITEM));
+      await waitFor(() => expect(result.current.state.kind).toBe("idle"));
+      expect(result.current.activeModelId).toBe(V2_ID);
+
+      await act(async () => {
+        const outcome = result.current.start();
+        job.finish(progress("a", "done"));
+        await outcome;
+      });
+      expect(run).toHaveBeenCalledWith(expect.objectContaining({ modelId: V2_ID }));
+    });
+
+    it("uses the preferred installed model over the default when both are installed", async () => {
+      stubApi({
+        getTranscriptionStatus: async () => twoModels({ state: "ready" }, { state: "ready" }),
+        getSettings: async () => ({ ...STUB_SETTINGS, transcriptionModelId: V2_ID }),
+      });
+      const job = controlledJob();
+      const { result } = renderHook(() => useTranscribeControl(ITEM));
+      await waitFor(() => expect(result.current.activeModelId).toBe(V2_ID));
+      await waitFor(() => expect(result.current.state.kind).toBe("idle"));
+
+      await act(async () => {
+        const outcome = result.current.start();
+        job.finish(progress("a", "done"));
+        await outcome;
+      });
+      expect(run).toHaveBeenCalledWith(expect.objectContaining({ modelId: V2_ID }));
+    });
+
+    it("falls back to the default model when the preferred one is not installed", async () => {
+      stubApi({
+        getTranscriptionStatus: async () => twoModels({ state: "ready" }, { state: "missing" }),
+        getSettings: async () => ({ ...STUB_SETTINGS, transcriptionModelId: V2_ID }),
+      });
+      const { result } = renderHook(() => useTranscribeControl(ITEM));
+      await waitFor(() => expect(result.current.state.kind).toBe("idle"));
+      expect(result.current.activeModelId).toBe(MODEL_ID);
+    });
+
+    it("shows the download of a non-default model as downloading", async () => {
+      stubApi({
+        getTranscriptionStatus: async () =>
+          twoModels(
+            { state: "missing" },
+            { state: "downloading", receivedBytes: 1, totalBytes: 2 },
+          ),
+      });
+      const { result } = renderHook(() => useTranscribeControl(ITEM));
+      await waitFor(() => expect(result.current.state.kind).toBe("model-downloading"));
+      expect(result.current.activeModelId).toBe(V2_ID);
+    });
+
+    it("keeps needing a model when nothing is installed, offering the default", async () => {
+      stubApi({
+        getTranscriptionStatus: async () => twoModels({ state: "missing" }, { state: "missing" }),
+      });
+      const { result } = renderHook(() => useTranscribeControl(ITEM));
+      await waitFor(() => expect(result.current.state.kind).toBe("needs-model"));
+      expect(result.current.activeModelId).toBe(MODEL_ID);
+    });
   });
 });

@@ -17,6 +17,8 @@ class FakeWindow {
   setIgnoreMouseEvents = vi.fn();
   moveTop = vi.fn();
   setBounds = vi.fn();
+  setResizable = vi.fn();
+  getBounds = () => ({ x: 0, y: 0, width: 0, height: 0 });
   show = vi.fn();
   showInactive = vi.fn();
   hide = vi.fn();
@@ -37,6 +39,7 @@ vi.mock("electron", () => ({
   BrowserWindow: FakeWindow,
   screen: {
     getCursorScreenPoint: () => ({ x: 0, y: 0 }),
+    getPrimaryDisplay: () => ({ id: 1, bounds: { x: 0, y: 0, width: 1440, height: 900 } }),
     getAllDisplays: () => [],
     getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 1440, height: 900 } }),
   },
@@ -98,6 +101,15 @@ describe("the recording panels off macOS", () => {
     expect(created).toHaveLength(2);
     for (const { options } of created) expect(options.type).toBeUndefined();
   });
+
+  it("the shade is a plain window too, with no macOS relative level", () => {
+    new RecordingShadeWindow().show(SHADE_DISPLAY, SHADE_AREA);
+
+    const [{ options, window }] = created;
+    expect(options.type).toBeUndefined();
+    expect(window.setAlwaysOnTop).toHaveBeenCalledWith(true, "screen-saver");
+    expect(window.setAlwaysOnTop).not.toHaveBeenCalledWith(true, "screen-saver", -1);
+  });
 });
 
 describe("the recording shade", () => {
@@ -116,12 +128,33 @@ describe("the recording shade", () => {
 
     const [{ options, window }] = created;
     expect(options.type).toBe("panel");
-    // "status" is under the bar's and the bubble's "screen-saver": they are never dimmed.
-    expect(window.setAlwaysOnTop).toHaveBeenCalledWith(true, "status");
+    expect(window.setAlwaysOnTop).toHaveBeenCalledWith(true, "screen-saver", -1);
     expect(window.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, {
       visibleOnFullScreen: true,
       skipTransformProcessType: true,
     });
+  });
+
+  it("leaves every Space when it is hidden, still without transforming the process", () => {
+    const shade = new RecordingShadeWindow();
+    shade.show(SHADE_DISPLAY, SHADE_AREA);
+    const [{ window }] = created;
+
+    shade.hide();
+
+    expect(window.setVisibleOnAllWorkspaces).toHaveBeenLastCalledWith(false, {
+      visibleOnFullScreen: false,
+      skipTransformProcessType: true,
+    });
+  });
+
+  it("raises the level before it places the window, so the OS cannot clamp the frame first", () => {
+    new RecordingShadeWindow().prewarm();
+
+    const [{ window }] = created;
+    const raisedAt = window.setAlwaysOnTop.mock.invocationCallOrder[0] ?? Infinity;
+    const placedAt = window.setBounds.mock.invocationCallOrder[0] ?? -Infinity;
+    expect(raisedAt).toBeLessThan(placedAt);
   });
 
   it("covers the recorded display, never takes a click and never lands in the video", () => {

@@ -160,20 +160,18 @@ export const UI_MAP = {
       },
       videoRow: { states: ["recording", "screenshot", "selected"] },
       // The Transcribe action on a card and on a row (NIW2-818): an icon button on a local
-      // recording, behind the `transcription` flag. needsModel is the same button, whose click
+      // recording where the engine runs. needsModel is the same button, whose click
       // opens the download dialog; running shows "Transcribing 3/12" with a Cancel; done is the
       // non-clickable "Transcribed" badge.
       videoCardTranscribe: {
         states: ["needsModel", "ready", "running", "done"],
-        gatedBy: [{ flag: "transcription" }],
       },
       videoRowTranscribe: {
         states: ["needsModel", "ready", "running", "done"],
-        gatedBy: [{ flag: "transcription" }],
       },
       // The speech model offer a Transcribe click opens when the model is missing. It is a
       // dialog over the whole window, so its own area, not part of the button's box.
-      transcribeModelDialog: { states: ["open"], gatedBy: [{ flag: "transcription" }] },
+      transcribeModelDialog: { states: ["open"] },
       selectionBar: { states: ["selecting", "moving"] },
       tagPanel: { states: ["item", "all"] },
     },
@@ -191,20 +189,18 @@ export const UI_MAP = {
       // imageHover: the pointer over a screenshot shows the copy button in its corner.
       preview: { states: ["video", "image", "imageHover", "gif", "unavailable"] },
       actions: { states: ["recording", "screenshot", "gif", "cloudOnly"] },
-      // The Transcribe action beside Edit video (NIW2-818), icon and word, behind the
-      // `transcription` flag; the states are the same looks as on a Library card.
+      // The Transcribe action beside Edit video (NIW2-818), icon and word, where the engine runs; the
+      // states are the same looks as on a Library card.
       transcribe: {
         states: ["needsModel", "ready", "running", "done"],
-        gatedBy: [{ flag: "transcription" }],
       },
-      transcribeModelDialog: { states: ["open"], gatedBy: [{ flag: "transcription" }] },
+      transcribeModelDialog: { states: ["open"] },
       // Tab states keep their ids: "destinations" is the Export tab, "versions" the Copies tab.
       tabs: { states: ["destinations", "versions", "transcript", "details", "captures"] },
-      // The Transcript tab (NIW2-870): the editor's TranscriptPanel beside the detail video, behind
-      // the `transcription` flag; the states are the panel's own views, see `viewState`.
+      // The Transcript tab (NIW2-870): the editor's TranscriptPanel beside the detail video, shown
+      // where the engine runs or a transcript exists; the states are the panel's own views, see `viewState`.
       transcriptPanel: {
         states: ["idle", "needsModel", "transcribing", "done", "stale", "staleRerunning"],
-        gatedBy: [{ flag: "transcription" }],
       },
       // VersionsList, the "Copies" tab (shown only with a copy or a running export, NIW2-894): the
       // original with the copies made from it; a copy viewed on its own page (the Viewing pill
@@ -325,14 +321,14 @@ export const UI_MAP = {
       // exists only during the drag, and nothing drags a recording today (NIW2-789 reuses it).
       insertIndicator: { states: ["visible"], gatedBy: [{ flag: "timeline-levels" }] },
       // The Transcript panel (NIW2-818): the words of the edited video, in the right column in
-      // place of the inspector, behind the `transcription` flag. One state per look: `idle` is a
+      // place of the inspector, where the engine runs or a transcript exists. One state per look: `idle` is a
       // video with no transcript and the Transcribe button; `needsModel` explains the speech model
       // and opens its offer; `downloading` shows the offer's progress; `transcribing` the job's
       // progress with Cancel; `done` the paragraphs; `unresolved` the same with the stretches the
       // engine could not recognise marked and a note; `stale` a banner over the old words after
       // the recording changed; `staleRerunning` the same banner while the automatic re-run (or
       // Transcribe again) works: progress and Cancel replace its button; `failed` the reason and Try again (also an unreadable file);
-      // `noAudio` a video without an audio track; `unavailable` an engine that cannot run here;
+      // `noAudio` a video without an audio track;
       // `busy` another video's job holds the engine; `loading` while the file is read.
       transcriptPanel: {
         states: [
@@ -346,15 +342,13 @@ export const UI_MAP = {
           "staleRerunning",
           "failed",
           "noAudio",
-          "unavailable",
           "busy",
           "loading",
         ],
-        gatedBy: [{ flag: "transcription" }],
       },
       // The Export menu under the Transcript panel's Export button (NIW2-818 M3): SubRip, WebVTT
       // and plain text. Portalled to the body, so it is its own area, not part of the panel's.
-      transcriptExportMenu: { states: ["open"], gatedBy: [{ flag: "transcription" }] },
+      transcriptExportMenu: { states: ["open"] },
       // The camera bubble in the preview. `resizeHandles` is the bubble selected: four corner
       // handles on its box (a drag resizes it with the opposite corner fixed), drawn in a
       // preview-only overlay beside the bubble and so never in the export.
@@ -394,13 +388,12 @@ export const UI_MAP = {
       // The Timeline guide (NIW2-679): a dialog over the editor, one tab per lane.
       trackGuide: { states: ["clips", "zooms", "webcam"] },
       toolbar: { states: ["default", "saving", "saved"] },
-      // The Transcribe action in the top bar (NIW2-818), icon and word, behind the
-      // `transcription` flag; the states are the same looks as on a Library card.
+      // The Transcribe action in the top bar (NIW2-818), icon and word, where the engine runs; the
+      // states are the same looks as on a Library card.
       transcribe: {
         states: ["needsModel", "ready", "running", "done"],
-        gatedBy: [{ flag: "transcription" }],
       },
-      transcribeModelDialog: { states: ["open"], gatedBy: [{ flag: "transcription" }] },
+      transcribeModelDialog: { states: ["open"] },
       zoomInspector: { states: ["liveZoomed", "framing"] },
       detectionPanel: { states: ["withZooms"] },
       // webcamBlock: a camera part or hidden range selected; `webcam` is the bubble selected
@@ -738,12 +731,12 @@ export const UI_MAP = {
     kind: "route",
     route: "/settings/transcription",
     areas: {
-      // Behind the `transcription` flag: with it off the nav entry is not drawn and the route
-      // goes back to General.
-      page: { states: ["default"], gatedBy: [{ flag: "transcription" }] },
+      page: { states: ["default"] },
       // The speech model offer. Its look follows the model's state on this machine, and
       // `unavailable` is the engine that cannot run here, whatever the model's own state.
       model: { states: ["missing", "downloading", "ready", "failed", "unavailable"] },
+      // The "Transcribe recordings automatically" switch; absent where the engine cannot run.
+      autoTranscribe: { states: ["on", "off"] },
     },
   },
   settingsWorkspaces: {
@@ -935,9 +928,8 @@ export const UI_MAP = {
         ],
       },
       shortcutsStep: { states: ["none", "someTried"] },
-      // The offer to install the speech model. The step exists only with the `transcription`
-      // flag on, an engine that runs here and the default model not installed.
-      transcriptionStep: { states: ["offer"], gatedBy: [{ flag: "transcription" }] },
+      // The offer to install the speech model. The step exists only with an engine that runs here and the default model not installed.
+      transcriptionStep: { states: ["offer"] },
       // The step for new users, and the same content as a one-time notice over the app for
       // people who finished before it existed (NIW2-849). Off is the one thing that differs.
       privacyStep: { states: ["on", "off"] },

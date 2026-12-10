@@ -93,6 +93,17 @@ function quietestCut(levels: Float32Array, fromMs: number, toMs: number, frameMs
   return Math.round(best * frameMs + frameMs / 2);
 }
 
+/** Frames at or below this RMS level (dBFS) carry no audible speech (AAC silence is <= -85 dBFS). */
+export const DIGITAL_SILENCE_DB = -70;
+
+/** True when `levels` is empty or every frame is at or below `ceilingDb` (default -70 dBFS). */
+export function isAllSilent(levels: Float32Array, ceilingDb = DIGITAL_SILENCE_DB): boolean {
+  for (let i = 0; i < levels.length; i++) {
+    if (levels[i]! > ceilingDb) return false;
+  }
+  return true;
+}
+
 /**
  * The level above which a frame counts as speech: the 10th percentile of the whole file (its
  * noise floor) plus a margin. Compute it once per file and pass it to `voicedMs`.

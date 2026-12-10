@@ -353,14 +353,14 @@ export function TranscriptPanel({
               </Button>
             </div>
           )}
-          {offerOpen && <ModelOfferHost />}
+          {offerOpen && <ModelOfferHost modelId={control.activeModelId} />}
         </div>
       )}
 
       {view.kind === "downloading" && (
         <div className={styles.block}>
           <p className={styles.note}>{t("transcriptDownloadingBody")}</p>
-          <ModelOfferHost />
+          <ModelOfferHost modelId={control.activeModelId} />
         </div>
       )}
 
@@ -488,7 +488,13 @@ export function TranscriptPanel({
             </button>
           </div>
           {occurrences.length === 0 && marks.length === 0 ? (
-            <p className={styles.note}>{t("transcriptEmptyEdit")}</p>
+            <p className={styles.note}>
+              {t(
+                file !== null && file.words.length === 0
+                  ? "transcriptNoSpeech"
+                  : "transcriptEmptyEdit",
+              )}
+            </p>
           ) : (
             // Event delegation: one handler for the whole list. Words are spans without
             // handlers; the time stamps are real buttons, which is the keyboard's way in.
@@ -653,11 +659,18 @@ const ParagraphView = memo(function ParagraphView({
   );
 });
 
-/** The speech model's offer inside the panel: the same component Settings and onboarding use. */
-function ModelOfferHost(): React.JSX.Element | null {
+/**
+ * The speech model's offer inside the panel: the same component Settings and onboarding use.
+ * It offers the model the control works with (`modelId`), so a non-default model that is
+ * downloading shows its own progress; the default model when the control has none yet.
+ */
+function ModelOfferHost({ modelId }: { modelId?: string | null }): React.JSX.Element | null {
   const { status, failures, download, cancel, remove } = useTranscriptionStatus();
   if (!status) return null;
-  const model = status.models.find((m) => m.id === status.defaultModelId) ?? null;
+  const model =
+    status.models.find((m) => m.id === (modelId ?? status.defaultModelId)) ??
+    status.models.find((m) => m.id === status.defaultModelId) ??
+    null;
   return (
     <ModelOffer
       model={model}

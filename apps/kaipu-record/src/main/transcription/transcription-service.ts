@@ -34,7 +34,7 @@ import { DEFAULT_MODEL_ID, listModels, type ModelCatalogEntry } from "./models/c
 import { DownloadError } from "./download-file";
 import type { ModelStore } from "./models/model-store";
 import { PcmWriter, computeFrameLevelsDb, writeSegmentWav } from "./pcm";
-import { planSegments, type Segment } from "./segment";
+import { isAllSilent, planSegments, type Segment } from "./segment";
 import { buildTranscript, writeTranscriptFileAtomic } from "./transcript-file";
 import { groupTokens, type Word } from "./words";
 
@@ -61,6 +61,7 @@ export const ENGINE_NAME = "sherpa-onnx-offline";
 
 /** What the job needs from the vault of the workspace it started in. */
 export interface TranscriptionVault {
+  workspaceId?: string;
   /** `<vault>/.kaipu/tmp`: the job's audio and WAV files, and the partial files. */
   tmpDir: string;
   /** The item `{ id, assetId }` names right now, or null (gone, renamed, not a recording). */
@@ -715,6 +716,7 @@ export class TranscriptionService {
     return {
       jobId: job.id,
       id: job.item.id,
+      ...(job.vault.workspaceId ? { workspaceId: job.vault.workspaceId } : {}),
       phase: job.phase,
       segmentsDone: job.segmentsDone,
       segmentsTotal: job.segmentsTotal,
@@ -783,6 +785,7 @@ export class TranscriptionService {
 
     const levels = await computeFrameLevelsDb(job.pcmPath);
     this.ensureLive(job);
+    if (isAllSilent(levels)) throw new JobFailure("no-audio");
     const plan = planSegments({ durationMs: audioMs, levels });
     const key: PartialKey = {
       mediaHash: contentHash,

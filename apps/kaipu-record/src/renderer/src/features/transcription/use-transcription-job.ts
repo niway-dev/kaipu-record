@@ -5,6 +5,7 @@ import {
   type RunningTranscription,
   type StartFailure,
 } from "./transcription-job-store";
+import { useOptionalWorkspaces } from "@renderer/features/workspaces/workspaces-context";
 
 export interface TranscriptionJobView {
   /** Set only when the running job is this item's. */
@@ -20,9 +21,13 @@ const IDLE_VIEW: TranscriptionJobView = { running: null, busyElsewhere: false, f
 /** What the shared job store says about one item. */
 export function useTranscriptionJob(itemId: string | null): TranscriptionJobView {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot);
+  const activeWorkspaceId = useOptionalWorkspaces()?.active?.id ?? null;
   if (itemId === null) return IDLE_VIEW;
   const running = snapshot.running;
-  const mine = running?.itemId === itemId;
+  // Ids are file stems, so another workspace can hold an item with the same id.
+  const sameWorkspace =
+    !running?.workspaceId || !activeWorkspaceId || running.workspaceId === activeWorkspaceId;
+  const mine = running !== null && running.itemId === itemId && sameWorkspace;
   return {
     running: mine ? running : null,
     busyElsewhere: running !== null && !mine,

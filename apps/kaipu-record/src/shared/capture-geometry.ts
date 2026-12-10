@@ -102,6 +102,35 @@ export function toGlobal(rect: Rectangle, display: DisplayLike): Rectangle {
   return { ...rect, x: rect.x + display.bounds.x, y: rect.y + display.bounds.y };
 }
 
+/** The OS can place a window off its display's origin; display-relative DIP stays canonical. */
+export interface WindowOriginOffset {
+  x: number;
+  y: number;
+}
+
+export const ZERO_WINDOW_OFFSET: WindowOriginOffset = { x: 0, y: 0 };
+
+/** The window's real origin minus the display's origin; a non-finite axis counts as 0. */
+export function windowOriginOffset(
+  actualWindowBounds: Pick<Rectangle, "x" | "y">,
+  displayBounds: Pick<Rectangle, "x" | "y">,
+): WindowOriginOffset {
+  const x = actualWindowBounds.x - displayBounds.x;
+  const y = actualWindowBounds.y - displayBounds.y;
+  return { x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0 };
+}
+
+export function displayRectToWindowLocal(rect: Rectangle, offset: WindowOriginOffset): Rectangle {
+  return { ...rect, x: rect.x - offset.x, y: rect.y - offset.y };
+}
+
+export function windowPointToDisplay(
+  point: { x: number; y: number },
+  offset: WindowOriginOffset,
+): { x: number; y: number } {
+  return { x: point.x + offset.x, y: point.y + offset.y };
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(max, min));
 }
