@@ -27,6 +27,11 @@ describe("isSoftZoom", () => {
     expect(isSoftZoom(2160, 3)).toBe(false);
     expect(isSoftZoom(0, 4)).toBe(false); // unknown size: no hint
   });
+
+  it("treats 1.51 as sharp and 1.53 as soft on the 1050 px display", () => {
+    expect(isSoftZoom(1050, 1.51)).toBe(false);
+    expect(isSoftZoom(1050, 1.53)).toBe(true);
+  });
 });
 
 describe("resolveMotionPreset", () => {

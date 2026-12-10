@@ -30,7 +30,7 @@ describe("withInitialZooms", () => {
 
 describe("recording height", () => {
   it("scales the opened recording's zooms to the height it is given", () => {
-    const height = 1080;
+    const height = 720;
     const sharp = withInitialZooms(initialScene(20), false, TRACK, 20, height).zoomSegments[0];
     expect(sharp.scale).toBe(sharpAutoScale(height));
     expect(sharp.scale).not.toBe(

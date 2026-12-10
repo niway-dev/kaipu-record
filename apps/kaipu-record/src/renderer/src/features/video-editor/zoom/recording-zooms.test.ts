@@ -33,7 +33,7 @@ const manual = (id: string, start: number, end: number): ZoomSegment => ({
 
 describe("detectRecordingZooms", () => {
   it("scales each recording's zooms to its own source height", () => {
-    const height = 1080;
+    const height = 720;
     const [seg] = detectRecordingZooms(
       [{ offset: 0, duration: 20, track: TRACK_A, sourceHeight: height }],
       SENSITIVITY,

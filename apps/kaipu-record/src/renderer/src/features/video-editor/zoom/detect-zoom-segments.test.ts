@@ -172,7 +172,8 @@ describe("detectZoomSegments", () => {
     });
     const [seg] = detectZoomSegments(tr, 20, DETECTION.dwellSensitivityFloor, 1080);
     expect(seg.trigger).toBe("dwell");
-    expect(seg.scale).toBeLessThanOrEqual(1.5);
+    expect(seg.scale).toBe(1.51);
+    expect(isSoftZoom(1080, seg.scale)).toBe(false);
   });
   it("is deterministic (same ids for the same input)", () => {
     expect(detectZoomSegments(clicks, 20, 55)).toEqual(detectZoomSegments(clicks, 20, 55));
@@ -201,11 +202,11 @@ describe("click clusters", () => {
 });
 
 describe("click framing", () => {
-  it("aims a single click's segment at the click, locked, ending its ramp as the click lands", () => {
+  it("aims a single click's segment at the click and follows from there", () => {
     const tr = track({ clicks: [click(5000, 0.85, 0.15)] });
     const [s, ...rest] = detectZoomSegments(tr, 20, ZOOM_DEFAULTS.sensitivity);
     expect(rest).toEqual([]);
-    expect(s).toMatchObject({ mode: "fixed", anchor: { x: 0.85, y: 0.15 } });
+    expect(s).toMatchObject({ mode: "follow", anchor: { x: 0.85, y: 0.15 } });
     expect(s.start).toBeCloseTo(5 - DETECTION.clickLeadMs / 1000, 9);
     expect(s.end).toBeCloseTo(5 + DETECTION.clickHoldMs / 1000, 9);
   });
@@ -216,10 +217,10 @@ describe("click framing", () => {
     expect(s.anchor?.x).toBeCloseTo(0.35, 9);
     expect(s.anchor?.y).toBeCloseTo(0.3, 9);
   });
-  it("locks a tight cluster on its centroid", () => {
+  it("starts a tight cluster on its centroid and follows", () => {
     const tr = track({ clicks: [click(5000, 0.5, 0.5), click(5500, 0.51, 0.5)] });
     const [s] = detectZoomSegments(tr, 20, ZOOM_DEFAULTS.sensitivity);
-    expect(s.mode).toBe("fixed");
+    expect(s.mode).toBe("follow");
     expect(s.anchor?.x).toBeCloseTo(0.505, 9);
   });
 });
@@ -377,7 +378,7 @@ describe("resolution-aware scale", () => {
 
   it("stays sharp on a 1080p recording", () => {
     const scale = one(1080).scale;
-    expect(scale).toBeLessThanOrEqual(1.5);
+    expect(scale).toBe(1.51);
     expect(isSoftZoom(1080, scale)).toBe(false);
   });
   it("uses the maximum auto scale on 1440p and 2160p recordings", () => {
@@ -405,7 +406,7 @@ describe("resolution-aware scale", () => {
   it("never goes below the minimum auto scale on a small recording", () => {
     expect(one(300).scale).toBe(DETECTION.minAutoScale);
   });
-  it("caps the scale so every click of a merged group fits with padding", () => {
+  it("gives a merged group the sharp scale and a following camera", () => {
     const segs = detectZoomSegments(
       track({
         clicks: [
@@ -420,8 +421,8 @@ describe("resolution-aware scale", () => {
       2160,
     );
     expect(segs).toHaveLength(1);
-    expect(segs[0].scale).toBeCloseTo(1 / (0.44 + DETECTION.clusterPadding), 9);
-    expect(segs[0].scale).toBeLessThan(DETECTION.maxAutoScale);
+    expect(segs[0].scale).toBe(1.51);
+    expect(segs[0].mode).toBe("follow");
   });
 });
 
