@@ -20,7 +20,7 @@ import {
   sanitizeExportQuality,
 } from "@shared/types";
 import { defaultShortcutsFor } from "@shared/shortcut-defaults";
-import { sanitizeQuality } from "@shared/recording-quality";
+import { QUALITY_PRESETS, sanitizeQuality, type RecordingQuality } from "@shared/recording-quality";
 import { sanitizeAudioSettings } from "@shared/audio-settings";
 import { sanitizeCaptureWidgetSettings } from "@shared/capture-widget-settings";
 import { sanitizeImageInspectSettings } from "@shared/image-inspect-settings";
@@ -69,6 +69,21 @@ export function mergeShortcuts(
     result[action] = typeof value === "string" && value.length > 0 ? value : defaults[action];
   }
   return result;
+}
+
+export const RECORDING_QUALITY_VERSION = 1;
+
+const PREVIOUS_BALANCED = { resolution: 1080, fps: 30, bitrate: "medium" } as const;
+
+/** Runs at load only, for a file below `RECORDING_QUALITY_VERSION`. */
+export function migrateRecordingQuality(stored: unknown, fromVersion = 0): unknown {
+  if (fromVersion >= RECORDING_QUALITY_VERSION) return stored;
+  const q = stored as Partial<RecordingQuality> | null | undefined;
+  const isPrevious =
+    q?.resolution === PREVIOUS_BALANCED.resolution &&
+    q.fps === PREVIOUS_BALANCED.fps &&
+    q.bitrate === PREVIOUS_BALANCED.bitrate;
+  return isPrevious ? QUALITY_PRESETS.balanced : stored;
 }
 
 /**

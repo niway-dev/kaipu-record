@@ -110,13 +110,13 @@ describe("planCopy", () => {
     });
   });
 
-  it("GitHub: lighter, same picture, smoothness capped to 24, standard sound", () => {
+  it("GitHub: lighter, same picture, smoothness capped to 30, standard sound", () => {
     const p = plan("github");
     expect(p.group).toBe("keep-light");
     expect(p.sizeKind).toBe("about");
     expect(p.direction).toBe("lighter");
     expect(p.picture).toEqual({ width: 1916, height: 1048, scale: "same", edges: "none" });
-    expect(p.smoothness).toEqual({ change: "capped", fps: 24 });
+    expect(p.smoothness).toEqual({ change: "capped", fps: 30 });
     expect(p.sound).toBe("standard");
   });
 

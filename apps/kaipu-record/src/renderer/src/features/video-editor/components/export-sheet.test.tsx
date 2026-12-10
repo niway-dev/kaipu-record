@@ -21,7 +21,7 @@ function renderSheet(overrides: Partial<Parameters<typeof ExportSheet>[0]> = {})
   return props;
 }
 
-/** The footer's primary action: "Export ~7.2 MB ↵", "Export", "Open ↵"… */
+/** The footer's primary action: "Export ~8.7 MB ↵", "Export", "Open ↵"… */
 const exportButton = (): HTMLElement => screen.getByRole("button", { name: /^Export( |$)/ });
 
 describe("ExportSheet", () => {
@@ -141,23 +141,23 @@ describe("presets (NIW2-218 export redesign)", () => {
 
   it("estimates every row from pure math, 'up to' only for the fixed canvases", () => {
     renderSheet({ timelineDuration: 60 });
-    // 6 MB/min of q30 video + 128 kbps × 60 s / 8 ≈ 7 MB, plus the moov reservation.
-    expect(sizeOf(/^Balanced/)).toMatch(/^~7\.2 MB/);
+    // 7.5 MB/min of q30 video + 128 kbps × 60 s / 8, plus the moov reservation.
+    expect(sizeOf(/^Balanced/)).toMatch(/^~8\.7 MB/);
     // The 1440p YouTube target (a bigger upload than the old 1080p one) × 60 s ≈ 123 MB.
     expect(sizeOf(/^YouTube/)).toMatch(/^up to ~123 MB/);
-    // 4.7 MB/min of q33 video + the same audio ≈ 5.7 MB, plus the moov reservation.
-    expect(sizeOf(/^Light/)).toMatch(/^~5\.9 MB/);
+    // 5.9 MB/min of q33 video + the same audio, plus the moov reservation.
+    expect(sizeOf(/^Light/)).toMatch(/^~7\.1 MB/);
     expect(sizeOf(/^Light/)).toContain("1920×1080");
   });
 
   it("shows the before/after meter for the selected row against the original's size", () => {
     renderSheet({ timelineDuration: 60, sourceSizeBytes: 119_000_000 });
     expect(screen.getByText("Original 119 MB")).toBeInTheDocument();
-    expect(screen.getByText("~7.2 MB", { selector: "strong" })).toBeInTheDocument();
-    expect(screen.getByText(/94% lighter/)).toBeInTheDocument();
+    expect(screen.getByText("~8.7 MB", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText(/93% lighter/)).toBeInTheDocument();
 
     fireEvent.click(row(/^Light/));
-    expect(screen.getByText(/95% lighter/)).toBeInTheDocument();
+    expect(screen.getByText(/94% lighter/)).toBeInTheDocument();
     fireEvent.click(row(/^YouTube/));
     expect(screen.getByText("Up to ~123 MB")).toBeInTheDocument();
     fireEvent.click(row(/^Maximum quality/));
@@ -171,7 +171,7 @@ describe("presets (NIW2-218 export redesign)", () => {
 
   it("puts the size on the primary button and Enter exports the selected row", () => {
     const props = renderSheet({ timelineDuration: 60 });
-    expect(exportButton().textContent).toBe("Export ~7.2 MB↵");
+    expect(exportButton().textContent).toBe("Export ~8.7 MB↵");
     fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Enter" });
     expect(props.onExportVideo).toHaveBeenCalledWith({ presetId: "balanced", framing: null });
 
@@ -308,7 +308,7 @@ describe("presets (NIW2-218 export redesign)", () => {
   });
 
   it("shows both GitHub plans for a tier, from its estimate", () => {
-    // One minute of Light (~5.9 MB) fits both.
+    // One minute of Light (~7.1 MB) fits both.
     renderSheet({ timelineDuration: 60, defaultPreset: "light" });
     expect(screen.getByText("GitHub Free · 10 MB")).toHaveAttribute("data-fits", "true");
     expect(screen.getByText("GitHub Pro / Team / Enterprise · 100 MB")).toHaveAttribute(

@@ -7,7 +7,7 @@ sidebar:
 
 # Issue 04 — Smooth Export Cadence & Sharpness-Aware Capture
 
-> **Status: 🔵 Proposed** · **Priority: P1** · **Depends on:** [03](/plans/zoom-v3/03-vfr-animation-frame-synthesis/) · **Blocks:** None
+> **Status: 🟢 Ready to validate (prod review pending)** · **Priority: P1** · **Depends on:** [03](/plans/zoom-v3/03-vfr-animation-frame-synthesis/) · **Blocks:** None
 
 ## Problem & Evidence
 
@@ -85,7 +85,26 @@ laptops:
   60 fps ramps on export, native 1440p sharpness on HiDPI displays), and keep `max` at
   `2160p @ 60fps` (or `1440p @ 60fps`).
 
-### 3. Hardware-Encoder Measurement Gate (Before Merging)
+### 3. Fill grid
+
+The synthesized fills of a clip (screen and webcam) sit on one fixed grid, `gridOrigin + k / fps`,
+where `gridOrigin` is the clip's source start minus its timeline start. A fill never restarts from
+a decoded frame's own timestamp: decoded timestamps can jitter by a millisecond, and a restart at
+each one leaves uneven gaps of about 32, 17 and 18 ms in a 60 fps ramp. A screen frame within half
+a period of a slot takes that slot, and a tie at exactly half a period goes to the screen frame,
+because a fill repeats content while the screen frame carries new content.
+
+### 4. Frame-rate cap slots
+
+The cap cuts the output timeline into slots of `1 / maxFps` and keeps the first frame of each.
+`slotOf` rounds a tie at exactly half a period down, to the earlier slot: with a 60 fps source and
+a 30 fps cap every second frame sits on a tie, and rounding down keeps the frame on the slot
+boundary, so the output thins to every other frame without picking the late one of each pair.
+
+### 5. Hardware-Encoder Measurement Gate (open: not run yet)
+
+The gate is open: the benchmark has not run, so 🟢 above means the code is built and tested, not that these
+numbers are measured. The pull request lists it under "Not verified".
 
 Before flipping `QUALITY_PRESETS.balanced` and `QUALITY_TIERS.balanced`, run the existing benchmark
 harness (`apps/documentation/src/content/docs/testing/export-memory-benchmark.md`) on macOS
@@ -113,7 +132,9 @@ harness (`apps/documentation/src/content/docs/testing/export-memory-benchmark.md
   from the old `balanced` preset may have `{ resolution: 1080, fps: 30, bitrate: "medium" }`
   persisted explicitly, which would silently show up as `"custom"` after `balanced` changes. Add a
   clean one-time migration (or store preset id vs custom overrides) so existing default users
-  seamlessly inherit the sharper `1440p` cap on HiDPI screens.
+  seamlessly inherit the sharper `1440p` cap on HiDPI screens. The migration runs only for a
+  settings file below `RECORDING_QUALITY_VERSION`, so the same values picked afterwards stay a
+  custom quality.
 - **60 fps bursts on older players / Safari / Slack / GitHub:** All modern H.264 decoders (Chrome,
   Safari, QuickTime, GitHub, Slack, Discord) handle VFR MP4s with `1/60 s` minimum sample delta
   natively — validate playback in QuickTime, Chrome, Safari, and GitHub attachment preview before

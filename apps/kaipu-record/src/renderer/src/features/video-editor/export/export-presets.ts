@@ -105,7 +105,7 @@ const TIER_REFERENCE_PIXELS = 1920 * 1080;
  *   A 78 s 1080p web-app demo at 24 fps: q28 = 8.41 MB, q30 = 6.96 MB, x264 crf28 = 7.89 MB
  *   (video only). The 171 s terminal recording: 18.7 MB at the old 2 Mbps VBR, ~5.5 MB at q30,
  *   with clean small text.
- * - 720p smudges text (keep 1080p), and 15 fps stutters on zooms and animations (24 fps).
+ * - 720p smudges text (keep 1080p), and 15 fps stutters on zooms and animations.
  * - Chromium's software H.264 (OpenH264) leaves text unreadable and has no quantizer mode; HEVC
  *   does not play in Chrome; VP9 and AV1 in software lost on size or speed.
  * The owner picked q30 at 24 fps (`full-gen_avc-hw-q30-kfi10-24fps.mp4`) → Balanced.
@@ -119,6 +119,8 @@ export interface QualityTier {
   /** Short side of the output, at the source aspect, never upscaled. */
   maxShortSide: number;
   maxFps: number;
+  /** Rate of the frames of camera and cursor animations, above `maxFps`. */
+  rampFps: number;
   /** AVC quantizer (0–51, lower is better), used where the encoder supports quantizer mode. */
   quantizer: number;
   /**
@@ -136,24 +138,26 @@ export interface QualityTier {
 export const QUALITY_TIERS = {
   balanced: {
     maxShortSide: 1080,
-    maxFps: 24,
+    maxFps: 30,
+    rampFps: 60,
     quantizer: 30,
-    // The old 2 Mbps @ 15 fps tier, scaled toward 24 fps. Not measured in quantizer's place.
-    fallbackBitrate: 2_500_000,
-    videoBytesPerMinute: 6 * MB,
+    // Not measured in quantizer's place.
+    fallbackBitrate: 3_100_000,
+    videoBytesPerMinute: 7.5 * MB,
     audioBitrate: FIXED_AUDIO_BITRATE,
     audioChannels: null,
   },
   light: {
     maxShortSide: 1080,
-    maxFps: 24,
+    maxFps: 30,
+    rampFps: 60,
     // Interpolated between the measured q32 and q34 (sizes 0.83× and 0.69–0.73× of q30 on the
     // spike's clips); the owner has not watched a q33 file.
     quantizer: 33,
-    // The old 1.2 Mbps @ 15 fps tier, scaled toward 24 fps. Not measured in quantizer's place.
-    fallbackBitrate: 1_600_000,
+    // Not measured in quantizer's place.
+    fallbackBitrate: 2_000_000,
     // ~0.78× Balanced, from the same q32/q34 interpolation.
-    videoBytesPerMinute: 4.7 * MB,
+    videoBytesPerMinute: 5.9 * MB,
     audioBitrate: FIXED_AUDIO_BITRATE,
     audioChannels: null,
   },
@@ -175,8 +179,8 @@ export function isQualityTier(presetId: ExportPresetId): presetId is QualityTier
  * and must never pass for a 1440p file. Bump a revision when its numbers change.
  */
 export const ENCODE_REVISION: Partial<Record<ExportPresetId, string>> = {
-  balanced: "q30-24fps-kfi10",
-  light: "q33-24fps-kfi10",
+  balanced: "q30-30fps-ramp60-kfi10",
+  light: "q33-30fps-ramp60-kfi10",
   "youtube-1440": "2560x1440-v1",
   "youtube-4k": "3840x2160-v1",
 };
@@ -355,6 +359,8 @@ export interface ResolvedExportTarget {
   audioChannels: 1 | null;
   /** Drop frames above this rate; null keeps the source cadence. */
   maxFps: number | null;
+  /** Rate of animation frames above `maxFps`; null when the cap has no ramp (or no cap). */
+  rampFps: number | null;
   /** moov at the front, reserved positionally (never 'in-memory', see FR9). */
   fastStart: "reserve" | false;
   /** `maximumPacketCount` per track for the reserve. */
@@ -469,6 +475,7 @@ export function resolveExportTarget(
       audioBitrate: "high",
       audioChannels: null,
       maxFps: null,
+      rampFps: null,
       fastStart: "reserve",
       packetCounts,
       estimateBytes: null,
@@ -509,6 +516,7 @@ export function resolveExportTarget(
       audioBitrate: targetAudioBitrate,
       audioChannels: null,
       maxFps: null,
+      rampFps: null,
       fastStart: "reserve",
       packetCounts,
       estimateBytes: Math.ceil(
@@ -566,6 +574,7 @@ function resolveTier(
     audioBitrate: tier.audioBitrate,
     audioChannels: tier.audioChannels,
     maxFps: tier.maxFps,
+    rampFps: tier.rampFps,
     fastStart: "reserve",
     packetCounts,
     estimateBytes: Math.ceil(videoBytes + (audioBitrate * d) / 8 + reserveBytes(packetCounts)),

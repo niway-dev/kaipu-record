@@ -8,7 +8,7 @@ import {
 import { planWebcamDraw, type WebcamImage } from "./compose-webcam";
 import type { RenderClipSegment } from "./export-plan";
 import { exportClipFrames, type ClipFrame } from "./export-clip-frames";
-import { ANIMATION_FPS } from "./export-motion";
+import { ANIMATION_FPS, exportRatesOf } from "./export-motion";
 import { packetCountsFor } from "./export-presets";
 import { createFrameRateCap } from "./frame-rate-cap";
 import { createWebcamCursor } from "./webcam-lockstep";
@@ -56,6 +56,7 @@ function run(opts: {
   screens: ClipFrame[];
   webcam?: { layer: WebcamScene; seconds: number; fps?: number } | null;
   maxFps?: number | null;
+  rampFps?: number | null;
   prevOutTs?: number | null;
   /** The recording's end in source seconds (the plan's `sourceDurationSeconds`). */
   recordingEnd?: number;
@@ -72,7 +73,7 @@ function run(opts: {
     layer: opts.webcam?.layer ?? null,
     webcamImageOf: imageOf,
     fillFps: opts.fillFps ?? 30,
-    cap: createFrameRateCap(opts.maxFps ?? null),
+    cap: createFrameRateCap(opts.maxFps ?? null, opts.rampFps ?? null),
     minFrameGap: opts.maxFps ? 1 / opts.maxFps : 0,
     prevOutTs: opts.prevOutTs ?? null,
     sourceEndSeconds: opts.recordingEnd,
@@ -524,6 +525,92 @@ describe("exportClipFrames over a still screen with a zoom", () => {
     }).video;
     expect(out.emitted.length).toBeGreaterThan(zooms.length);
     expect(out.emitted.length).toBeLessThanOrEqual(reserved);
+  });
+
+  it("stays inside the packet reservation of a capped export with 60 fps ramps", async () => {
+    const seconds = 120;
+    const zooms = Array.from({ length: 15 }, (_, i) => ({
+      ...zoom,
+      id: `z${i}`,
+      start: 4 + i * 8,
+      end: 8 + i * 8,
+    }));
+    const longPath = buildCameraPath(zooms, null, seconds);
+    const tier = { maxFps: 30, rampFps: 60 };
+    const rates = exportRatesOf(tier, { motion: true });
+    const out = run({
+      segment: { ...clipSegment, duration: seconds, sourceEnd: seconds },
+      screens: [screen(0, seconds), screen(seconds, 1)],
+      fillFps: rates.fillFps,
+      maxFps: tier.maxFps,
+      rampFps: tier.rampFps,
+      motionLive: (t) => isCameraMovingAt(longPath, t),
+    });
+    await out.result;
+    const reserved = packetCountsFor({
+      durationSec: seconds,
+      fps: rates.fillFps,
+      maxFps: rates.packetCapFps,
+      slideFrames: 0,
+      hasAudio: false,
+      sampleRate: 48000,
+    }).video;
+    expect(out.emitted.length).toBeGreaterThan(zooms.length);
+    expect(out.emitted.length).toBeLessThanOrEqual(reserved);
+  });
+
+  it("keeps the ramp rate through a capped export, and the cap rate outside the ramps", async () => {
+    const out = run({
+      segment: clipSegment,
+      screens: [screen(0, 5), screen(5, 1)],
+      fillFps: FILL_FPS,
+      maxFps: 30,
+      rampFps: 60,
+      motionLive: (t) => isCameraMovingAt(path, t),
+    });
+    await out.result;
+    const fills = out.emitted.map((e) => e.outTs).filter((t) => t > 0 && t < 5);
+    const mid = fills.filter((t) => t > zoom.start + 0.1 * rampIn && t < zoom.start + 0.9 * rampIn);
+    expect(mid.length).toBeGreaterThan(3);
+    for (let i = 1; i < mid.length; i++) expect(mid[i]! - mid[i - 1]!).toBeCloseTo(1 / 60, 6);
+  });
+
+  it("thins the same ramp to the cap rate when the cap has no ramp rate", async () => {
+    const out = run({
+      segment: clipSegment,
+      screens: [screen(0, 5), screen(5, 1)],
+      fillFps: FILL_FPS,
+      maxFps: 30,
+      motionLive: (t) => isCameraMovingAt(path, t),
+    });
+    await out.result;
+    const fills = out.emitted.map((e) => e.outTs).filter((t) => t > 0 && t < 5);
+    expect(fills.length).toBeGreaterThan(10);
+    for (let i = 1; i < fills.length; i++)
+      expect(fills[i]! - fills[i - 1]!).toBeGreaterThan(1 / 30 - 1e-6);
+  });
+
+  it("keeps the ramp cadence over a screen whose decoded timestamps jitter by a millisecond", async () => {
+    const sourceFps = 30;
+    const jitter = 0.001;
+    const jittered = Array.from({ length: 5 * sourceFps + 1 }, (_, i) =>
+      screen(i % 2 === 1 ? i / sourceFps - jitter : i / sourceFps, 1 / sourceFps),
+    );
+    const out = run({
+      segment: clipSegment,
+      screens: jittered,
+      fillFps: FILL_FPS,
+      maxFps: FILL_FPS,
+      motionLive: (t) => isCameraMovingAt(path, t),
+    });
+    await out.result;
+    const times = out.emitted.map((e) => e.outTs);
+    const from = zoom.start + 0.1 * rampIn;
+    const to = zoom.start + 0.9 * rampIn;
+    const ramp = times.filter((t) => t >= from && t <= to);
+    expect(ramp.length).toBeGreaterThan(3);
+    const gaps = ramp.slice(1).map((t, i) => t - ramp[i]!);
+    expect(Math.max(...gaps)).toBeLessThan(1.5 / FILL_FPS);
   });
 
   it("adds nothing on a take without zoom, cursor or webcam", async () => {

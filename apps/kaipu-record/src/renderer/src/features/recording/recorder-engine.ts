@@ -245,7 +245,7 @@ export interface EngineOptions {
   audio: AudioSettings;
   /**
    * Encoder targets resolved from the user's quality preset. All optional — the
-   * defaults below preserve the original 1080p · 30fps · 8 Mbps behaviour, so
+   * defaults below match the Balanced preset (1440p · 30fps · 8 Mbps), so
    * callers/tests that omit them are unaffected. The max* constraints are a
    * ceiling: capture never upscales past the display's native resolution.
    */
@@ -303,7 +303,7 @@ export interface EngineOptions {
 }
 
 // Fallback encoder targets when a caller omits them — derived from the model's
-// default preset (Equilibrado → 1080p · 30fps · 8 Mbps). No encoder number is
+// default preset (Equilibrado → 1440p · 30fps · 8 Mbps). No encoder number is
 // restated here; the single source of truth is `shared/recording-quality.ts`.
 const ENGINE_DEFAULTS = qualityToEngine(DEFAULT_QUALITY);
 
