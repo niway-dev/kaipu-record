@@ -54,7 +54,7 @@ export const ZOOM_DEFAULTS = {
 } as const;
 
 /** Below this many source pixels of window height, zoomed UI text looks soft. */
-export const SHARP_WINDOW_MIN_HEIGHT = 720;
+export const SHARP_WINDOW_MIN_HEIGHT = 690;
 
 /** True when a zoom of `scale` on a `sourceHeight` px recording upsamples visibly. */
 export function isSoftZoom(sourceHeight: number, scale: number): boolean {
@@ -66,12 +66,40 @@ export function isSoftZoom(sourceHeight: number, scale: number): boolean {
  * the zoom-in and zoom-out, inside `[start, end]`: the camera is at rest on both edges.
  */
 export const MOTION_PROFILES = {
-  quick: { rampInSec: 0.42, rampOutSec: 0.45, followOmega: 7.5, deadzone: 0.5 },
-  smooth: { rampInSec: 0.62, rampOutSec: 0.68, followOmega: 4.5, deadzone: 0.58 },
-  cinematic: { rampInSec: 0.88, rampOutSec: 0.95, followOmega: 3, deadzone: 0.65 },
+  quick: {
+    rampInSec: 0.7,
+    rampOutSec: 0.55,
+    inWarp: 0.3,
+    outWarp: 0.5,
+    followOmega: 5,
+    deadzone: 0,
+  },
+  smooth: {
+    rampInSec: 1.05,
+    rampOutSec: 0.8,
+    inWarp: 0.3,
+    outWarp: 0.5,
+    followOmega: 3.2,
+    deadzone: 0,
+  },
+  cinematic: {
+    rampInSec: 1.35,
+    rampOutSec: 1.05,
+    inWarp: 0.3,
+    outWarp: 0.5,
+    followOmega: 2.2,
+    deadzone: 0,
+  },
 } as const satisfies Record<
   ZoomMotionPreset,
-  { rampInSec: number; rampOutSec: number; followOmega: number; deadzone: number }
+  {
+    rampInSec: number;
+    rampOutSec: number;
+    inWarp: number;
+    outWarp: number;
+    followOmega: number;
+    deadzone: number;
+  }
 >;
 
 export const MAX_RAMP_SHARE = 0.85;

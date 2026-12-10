@@ -82,6 +82,14 @@ function ease(x: number): number {
   return c * c * c * (c * (c * 6 - 15) + 10);
 }
 
+/** `ease` on a warped clock: x + k·x·(1 − x). k = 0 is `ease`; k > 0 moves the fastest moment
+ * earlier (k 0.3 → ~0.40 of the ramp, k 0.5 → ~0.34). Exact rest and zero acceleration at both
+ * ends; the warp is smooth, so jerk stays finite. Valid for 0 ≤ k < 1. */
+export function easeWarp(x: number, k: number): number {
+  const c = clamp(x, 0, 1);
+  return ease(c + k * c * (1 - c));
+}
+
 /** What the simulation needs of a segment, resolved once per build. */
 interface Plan {
   id: string;
@@ -96,6 +104,8 @@ interface Plan {
   anchor: { x: number; y: number } | null;
   rampIn: number;
   rampOut: number;
+  inWarp: number;
+  outWarp: number;
   followOmega: number;
   /** Deadzone half-width, in frame units, at full zoom. */
   deadzone: number;
@@ -117,6 +127,8 @@ function planOf(seg: ZoomSegment): Plan {
     anchor: seg.anchor,
     rampIn,
     rampOut,
+    inWarp: profile.inWarp,
+    outWarp: profile.outWarp,
     followOmega: profile.followOmega,
     deadzone: profile.deadzone * half,
   };
@@ -270,42 +282,37 @@ function simulate(
     if (from && to) {
       const t0 = from.end - from.rampOut;
       const t1 = to.start + to.rampIn;
-      const e = t1 > t0 ? ease((t - t0) / (t1 - t0)) : 1;
+      const e = t1 > t0 ? easeWarp((t - t0) / (t1 - t0), to.inWarp) : 1;
       const [ax, ay] = exitLean(from);
       const [bx, by] = (([x, y]) => [lean(x, to.scale), lean(y, to.scale)])(entryFocus(to, track));
       scale = Math.exp(lerp(from.ln, to.ln, e));
       leanX = lerp(ax, bx, e);
       leanY = lerp(ay, by, e);
     } else if (cur && cur.start <= t) {
+      enter(cur);
+      const rampOutStart = cur.end - cur.rampOut;
       let u: number;
-      let fxNow: number;
-      let fyNow: number;
-      if (t < cur.start + cur.rampIn) {
-        u = ease((t - cur.start) / cur.rampIn);
-        [fxNow, fyNow] = entryFocus(cur, track);
-      } else {
-        enter(cur);
-        const rampOutStart = cur.end - cur.rampOut;
+      if (t < cur.start + cur.rampIn) u = easeWarp((t - cur.start) / cur.rampIn, cur.inWarp);
+      else if (t < rampOutStart) u = 1;
+      else u = 1 - easeWarp((t - rampOutStart) / cur.rampOut, cur.outWarp);
+
+      if (!cur.fixed) {
         if (t < rampOutStart) {
-          u = 1;
-          if (!cur.fixed) {
-            const q = track ? sampleCursor(track, t * 1000) : null;
-            if (q && isOnDisplay(q)) {
-              if (q.x > tx + cur.deadzone) tx = q.x - cur.deadzone;
-              else if (q.x < tx - cur.deadzone) tx = q.x + cur.deadzone;
-              if (q.y > ty + cur.deadzone) ty = q.y - cur.deadzone;
-              else if (q.y < ty - cur.deadzone) ty = q.y + cur.deadzone;
-              tx = clamp(tx, cur.half, 1 - cur.half);
-              ty = clamp(ty, cur.half, 1 - cur.half);
-            }
-            [fx, vx] = springStep(fx, vx, tx, cur.followOmega, dt);
-            [fy, vy] = springStep(fy, vy, ty, cur.followOmega, dt);
+          const q = track ? sampleCursor(track, t * 1000) : null;
+          if (q && isOnDisplay(q)) {
+            if (q.x > tx + cur.deadzone) tx = q.x - cur.deadzone;
+            else if (q.x < tx - cur.deadzone) tx = q.x + cur.deadzone;
+            if (q.y > ty + cur.deadzone) ty = q.y - cur.deadzone;
+            else if (q.y < ty - cur.deadzone) ty = q.y + cur.deadzone;
+            tx = clamp(tx, cur.half, 1 - cur.half);
+            ty = clamp(ty, cur.half, 1 - cur.half);
           }
-        } else {
-          u = 1 - ease((t - rampOutStart) / cur.rampOut);
         }
-        [fxNow, fyNow] = cur.fixed ? entryFocus(cur, track) : [fx, fy];
+        // The target is frozen during the ramp-out, so the camera settles instead of chasing.
+        [fx, vx] = springStep(fx, vx, tx, cur.followOmega, dt);
+        [fy, vy] = springStep(fy, vy, ty, cur.followOmega, dt);
       }
+      const [fxNow, fyNow] = cur.fixed ? entryFocus(cur, track) : [fx, fy];
       scale = Math.pow(cur.scale, u);
       leanX = lean(fxNow, cur.scale);
       leanY = lean(fyNow, cur.scale);

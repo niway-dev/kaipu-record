@@ -33,23 +33,20 @@ export const DETECTION = {
   clusterGapMs: 2200,
   /** Cluster radius, as a fraction of the display diagonal. */
   clusterRadius: 0.16,
-  clickLeadMs: 600,
-  clickHoldMs: 1400,
+  clickLeadMs: 900,
+  clickHoldMs: 2000,
   dwellLeadMs: 300,
   dwellHoldMs: 800,
-  mergeGapMs: 900,
-  mergeDistance: 0.24,
+  mergeGapMs: 2600,
   clickStartIgnoreMs: 800,
   clickEndIgnoreMs: 1200,
   dragWindowMs: 350,
   dragDistance: 0.12,
-  tightClusterDiag: 0.08,
-  clusterPadding: 0.18,
-  clickScale: 2,
-  dwellScale: 1.6,
+  clickScale: 1.51,
+  dwellScale: 1.51,
   minAutoScale: 1.35,
-  maxAutoScale: 1.85,
-  unknownSourceScale: 1.6,
+  maxAutoScale: 1.51,
+  unknownSourceScale: 1.51,
 } as const;
 
 function clampSensitivity(sensitivity: number): number {
@@ -228,17 +225,12 @@ function mergeBoxes(a: Box | null, b: Box | null): Box | null {
   };
 }
 
-function merge(track: CursorTrack, candidates: Candidate[]): Candidate[] {
+function merge(candidates: Candidate[]): Candidate[] {
   const sorted = [...candidates].sort((a, b) => a.start - b.start);
   const out: Candidate[] = [];
   for (const c of sorted) {
     const last = out[out.length - 1];
-    if (
-      last &&
-      c.start - last.end <= DETECTION.mergeGapMs &&
-      diagDistance(track, c.focus.x, c.focus.y, last.focus.x, last.focus.y) <=
-        DETECTION.mergeDistance
-    ) {
+    if (last && c.start - last.end <= DETECTION.mergeGapMs) {
       last.end = Math.max(last.end, c.end);
       if (c.trigger === "click") last.trigger = "click";
       last.box = mergeBoxes(last.box, c.box);
@@ -308,14 +300,6 @@ export function sharpAutoScale(sourceHeight: number): number {
   );
 }
 
-function clickScale(box: Box, sharpScale: number): number {
-  const span = Math.max(box.maxX - box.minX, box.maxY - box.minY);
-  return Math.max(
-    ZOOM_LIMITS.minScale,
-    Math.min(sharpScale, 1 / (span + DETECTION.clusterPadding)),
-  );
-}
-
 export function detectZoomSegments(
   track: CursorTrack,
   durationSeconds: number,
@@ -361,10 +345,7 @@ export function detectZoomSegments(
   }
 
   const sharpScale = sharpAutoScale(sourceHeight);
-  const merged = merge(
-    track,
-    candidates.map((c) => withMinDuration(c, durationMs)),
-  );
+  const merged = merge(candidates.map((c) => withMinDuration(c, durationMs)));
   return resolveOverlaps(merged).map((c) => {
     const base = {
       id: `auto-${Math.round(c.start)}`,
@@ -382,11 +363,10 @@ export function detectZoomSegments(
         anchor: null,
       };
     }
-    const diag = diagDistance(track, c.box.minX, c.box.minY, c.box.maxX, c.box.maxY);
     return {
       ...base,
-      scale: clickScale(c.box, sharpScale),
-      mode: diag <= DETECTION.tightClusterDiag ? ("fixed" as const) : ("follow" as const),
+      scale: sharpScale,
+      mode: "follow" as const,
       anchor: { x: c.box.x, y: c.box.y },
     };
   });
