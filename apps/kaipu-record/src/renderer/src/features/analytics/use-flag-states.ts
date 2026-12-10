@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FLAG_DEFAULTS, FLAG_NAMES, type FlagName } from "@shared/analytics";
+import { FLAG_NAMES, flagDefault, type FlagName } from "@shared/analytics";
 import {
   currentFlagOverrides,
   flagState,
@@ -14,7 +14,11 @@ export interface FlagRow {
 }
 
 function readRows(): FlagRow[] {
-  return FLAG_NAMES.map((name) => ({ name, ...flagState(name, FLAG_DEFAULTS[name]) }));
+  const platform = window.electronAPI?.platform;
+  return FLAG_NAMES.map((name) => ({
+    name,
+    ...flagState(name, flagDefault(name, platform), platform),
+  }));
 }
 
 /** Every flag with its effective value and source; re-renders when an override or PostHog changes. */

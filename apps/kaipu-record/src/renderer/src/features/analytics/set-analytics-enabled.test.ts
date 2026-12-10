@@ -70,9 +70,9 @@ describe("setAnalyticsEnabled", () => {
     it("still reads remote flags", async () => {
       const client = await loadClient();
       client.setAnalyticsEnabled(false, "device-1");
-      posthog.isFeatureEnabled.mockReturnValue(false);
+      posthog.isFeatureEnabled.mockReturnValue(true);
 
-      expect(client.isFlagEnabled("image-canvas", true)).toBe(false);
+      expect(client.isFlagEnabled("image-canvas", false)).toBe(true);
     });
 
     it("notifies a listener that subscribed before PostHog started", async () => {

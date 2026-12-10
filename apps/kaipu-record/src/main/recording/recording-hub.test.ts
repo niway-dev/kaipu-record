@@ -1027,7 +1027,7 @@ describe("recording hub — a Dock dropped by a floating panel comes back", () =
         screenshotAvailable: process.platform === "darwin",
       });
     } finally {
-      setReportedCaptureWhileRecording(false);
+      setReportedCaptureWhileRecording(null);
     }
   });
 

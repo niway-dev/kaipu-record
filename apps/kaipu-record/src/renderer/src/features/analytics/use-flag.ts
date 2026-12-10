@@ -1,17 +1,20 @@
 import { useEffect, useState } from "react";
-import { FLAG_DEFAULTS, type FlagName } from "@shared/analytics";
+import { flagDefault, type FlagName } from "@shared/analytics";
 import { isFlagEnabled, onFlagsChanged } from "./analytics-client";
 
 /**
- * Read a PostHog feature flag reactively. Returns the flag's documented default
- * (`FLAG_DEFAULTS`) until the SDK resolves — so behavior is deterministic offline
+ * Read a PostHog feature flag reactively. Returns the flag's documented default on this
+ * platform (`flagDefault`) until the SDK resolves — so behavior is deterministic offline
  * and re-renders once flags load or change.
  */
 export function useFlag(name: FlagName): boolean {
-  const [value, setValue] = useState<boolean>(() => isFlagEnabled(name, FLAG_DEFAULTS[name]));
+  const platform = window.electronAPI?.platform;
+  const [value, setValue] = useState<boolean>(() =>
+    isFlagEnabled(name, flagDefault(name, platform)),
+  );
   useEffect(() => {
-    setValue(isFlagEnabled(name, FLAG_DEFAULTS[name]));
-    return onFlagsChanged(() => setValue(isFlagEnabled(name, FLAG_DEFAULTS[name])));
-  }, [name]);
+    setValue(isFlagEnabled(name, flagDefault(name, platform)));
+    return onFlagsChanged(() => setValue(isFlagEnabled(name, flagDefault(name, platform))));
+  }, [name, platform]);
   return value;
 }

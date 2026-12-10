@@ -63,7 +63,19 @@ Ventana principal          Ventanas secundarias
 
 posthog-js (≥ 1.261.8) returns `undefined` for a **disabled** or missing flag, so the code
 default applies, and `false` for an enabled flag the user does not match. A PostHog value
-otherwise wins over the default.
+wins over the default only when the running OS's default is `false`.
+
+Defaults are per platform. `FLAG_PLATFORM_DEFAULTS` in `src/shared/analytics.ts` maps each flag to
+a boolean, or to `{ default, darwin?, win32?, linux? }`. `flagDefault(name, platform)` returns the
+value for the running OS and falls back to `default` for an unlisted or unknown platform.
+`isReleaseFlag(name, platform)` is true when that default is `false`, and `releaseFlagsFor(platform)`
+lists those flags. This lets a feature graduate on macOS while Windows and Linux keep it behind
+the same flag. A flag whose default is `true` on the running OS returns source `default` without
+consulting PostHog, so a `false` PostHog value (an "owner devices only" flag answering `false`
+for everyone else) can never turn a graduated platform default off. A pin from the Developer page
+still wins, and Admin mode elevates only the flags whose default is `false` on the running OS.
+The resolution order is: pin, then the default when it is `true`, then Admin mode, then PostHog,
+then the default.
 
 ### Admin mode: how the owner tests unreleased features
 
@@ -72,7 +84,7 @@ the owner's device ids. Those conditions stay in PostHog until the owner has run
 Admin mode on both installs; the "In PostHog" column above shows them as they are today. An **admin account**
 (the server marks it with the admin permission; see the
 [Admin mode ADR](/architecture/decisions/0067-an-admin-account-switches-the-desktop-between-user-and-admin-mode/))
-turns every release flag on for its own copy of the app:
+turns every release flag (a flag whose default is `false` on the running OS) on for its own copy of the app:
 
 1. Sign in with the admin account. Settings → App shows an **Admin mode** switch; other accounts
    never see it.
@@ -93,17 +105,18 @@ source of a flag it turned on.
 
 A release flag still exists in PostHog only to ship a feature **without a release**: **roll the
 flag out to 100%**. Builds that predate the flag never read it, so they are unaffected. Once the
-feature is validated, flip the default to `true` in `src/shared/analytics.ts` (or remove the flag)
-and delete it from PostHog. New release flags do not need an owner-devices condition: Admin mode turns them on for the owner.
+feature is validated, flip the default to `true` in `src/shared/analytics.ts`, for one OS through
+its `darwin`, `win32` or `linux` entry or for all of them (or remove the flag).
+A flag whose default is `true` on the running OS never consults PostHog. Delete the PostHog flag
+only after every OS has graduated: until then it still drives the remaining OSes. New release flags do not need an owner-devices condition: Admin mode turns them on for the owner.
 
 ### Native cursor: no remote kill switch
 
 `native-cursor-capture` was validated in production and its PostHog flag was deleted on
 2026-11-12, so every build uses its own default: `true` from the release that turned it on,
-`false` in 0.16.0 and earlier. To get a kill switch back, recreate the flag **disabled**, then
-enable it with a 0% rollout: every build reads `false` and the next take uses Chromium capture.
-Never set it to 100%: 0.16.0 and earlier ship no helper, so they would stay on Chromium and show
-a developer toast on every take.
+`false` in 0.16.0 and earlier. A default of `true` on the running OS never consults PostHog, so
+recreating the flag disabled or at 0% does nothing: there is no remote kill switch. To turn native
+cursor capture off you ship a build that changes the default, or pin the flag locally in a dev build.
 
 ### Switching flags in a dev build
 

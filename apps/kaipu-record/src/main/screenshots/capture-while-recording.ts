@@ -1,4 +1,6 @@
+import { launchAdminMode } from "../admin-mode";
 import { activeFlagOverrides } from "../flag-overrides";
+import { flagDefault, isReleaseFlag } from "@shared/analytics";
 
 /**
  * Whether a screenshot may be taken during a take (the `capture-while-recording` flag,
@@ -7,19 +9,25 @@ import { activeFlagOverrides } from "../flag-overrides";
  *
  * Main has no PostHog client, so the renderer reports the resolved flag (`screenshot:capture-while-
  * recording-flag`); a local `KAIPU_FLAG_OVERRIDES` pin wins over it (unpackaged builds only).
+ * Until the renderer reports (`null`), the platform default and Admin mode decide.
  */
-let reported = false;
+let reported: boolean | null = null;
 
-export function setReportedCaptureWhileRecording(value: boolean): void {
+export function setReportedCaptureWhileRecording(value: boolean | null): void {
   reported = value;
 }
 
 export function resolveCaptureWhileRecording(input: {
   platform: NodeJS.Platform;
   override: boolean | undefined;
-  reported: boolean;
+  reported: boolean | null;
+  adminMode?: boolean;
 }): boolean {
-  return input.platform === "darwin" && (input.override ?? input.reported);
+  const fallback =
+    input.adminMode && isReleaseFlag("capture-while-recording", input.platform)
+      ? true
+      : flagDefault("capture-while-recording", input.platform);
+  return input.platform === "darwin" && (input.override ?? input.reported ?? fallback);
 }
 
 export function captureWhileRecordingEnabled(
@@ -29,5 +37,6 @@ export function captureWhileRecordingEnabled(
     platform,
     override: activeFlagOverrides()["capture-while-recording"],
     reported,
+    adminMode: launchAdminMode(),
   });
 }

@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PRODUCT,
   DEFAULT_SURFACE,
-  FLAG_DEFAULTS,
   FLAG_NAMES,
-  RELEASE_FLAGS,
+  FLAG_PLATFORM_DEFAULTS,
+  flagDefault,
+  isReleaseFlag,
+  releaseFlagsFor,
   EDITOR_OPENED_EVENT,
   EDITOR_SPEED_CHANGED_EVENT,
   SCREENSHOT_CAPTURED_EVENT,
@@ -21,14 +23,14 @@ import {
 describe("flag model", () => {
   it("defaults every known flag to a safe value", () => {
     for (const name of FLAG_NAMES) {
-      expect(typeof FLAG_DEFAULTS[name]).toBe("boolean");
+      expect(typeof flagDefault(name)).toBe("boolean");
     }
-    expect(FLAG_DEFAULTS["native-cursor-capture"]).toBe(true);
-    expect(FLAG_DEFAULTS["image-canvas"]).toBe(false);
-    expect(FLAG_DEFAULTS["image-inspect"]).toBe(false);
-    expect(FLAG_DEFAULTS["image-text"]).toBe(false);
-    expect(FLAG_DEFAULTS["timeline-levels"]).toBe(false);
-    expect(FLAG_DEFAULTS["zoom-filmstrip"]).toBe(false);
+    expect(flagDefault("native-cursor-capture")).toBe(true);
+    expect(flagDefault("image-canvas")).toBe(false);
+    expect(flagDefault("image-inspect")).toBe(false);
+    expect(flagDefault("image-text")).toBe(false);
+    expect(flagDefault("timeline-levels")).toBe(false);
+    expect(flagDefault("zoom-filmstrip")).toBe(false);
     // `transcription` shipped: it is no longer a flag.
     expect(FLAG_NAMES as readonly string[]).not.toContain("transcription");
   });
@@ -305,24 +307,79 @@ describe("scrubEventProperties", () => {
   });
 });
 
-describe("RELEASE_FLAGS", () => {
-  it("is exactly the flags whose code default is false", () => {
-    expect([...RELEASE_FLAGS].sort()).toEqual(
-      [...FLAG_NAMES].filter((name) => FLAG_DEFAULTS[name] === false).sort(),
-    );
+const PLATFORMS = ["darwin", "win32", "linux", "freebsd", undefined] as const;
+
+describe("flagDefault", () => {
+  it("resolves per-platform overrides and falls back to default", () => {
+    // Today every release flag is { default: false }; only the shipped flag is true.
+    for (const name of FLAG_NAMES) {
+      for (const platform of PLATFORMS) {
+        expect(flagDefault(name, platform)).toBe(name === "native-cursor-capture");
+      }
+    }
+
+    // Synthetic entries: a per-platform override wins on its own OS only, in both directions.
+    const original = FLAG_PLATFORM_DEFAULTS["image-canvas"];
+    const originalInspect = FLAG_PLATFORM_DEFAULTS["image-inspect"];
+    try {
+      FLAG_PLATFORM_DEFAULTS["image-canvas"] = { default: false, darwin: true, linux: true };
+      expect(flagDefault("image-canvas", "darwin")).toBe(true);
+      expect(flagDefault("image-canvas", "linux")).toBe(true);
+      expect(flagDefault("image-canvas", "win32")).toBe(false);
+      expect(flagDefault("image-canvas", "freebsd")).toBe(false);
+      expect(flagDefault("image-canvas", undefined)).toBe(false);
+      expect(isReleaseFlag("image-canvas", "darwin")).toBe(false);
+      expect(isReleaseFlag("image-canvas", "linux")).toBe(false);
+      expect(isReleaseFlag("image-canvas", "win32")).toBe(true);
+      expect(releaseFlagsFor("darwin")).not.toContain("image-canvas");
+      expect(releaseFlagsFor("win32")).toContain("image-canvas");
+
+      FLAG_PLATFORM_DEFAULTS["image-inspect"] = { default: true, win32: false };
+      expect(flagDefault("image-inspect", "win32")).toBe(false);
+      expect(flagDefault("image-inspect", "darwin")).toBe(true);
+      expect(flagDefault("image-inspect", "linux")).toBe(true);
+      expect(flagDefault("image-inspect", undefined)).toBe(true);
+      expect(isReleaseFlag("image-inspect", "win32")).toBe(true);
+      expect(isReleaseFlag("image-inspect", "linux")).toBe(false);
+    } finally {
+      FLAG_PLATFORM_DEFAULTS["image-canvas"] = original;
+      FLAG_PLATFORM_DEFAULTS["image-inspect"] = originalInspect;
+    }
+  });
+});
+
+describe("isReleaseFlag and releaseFlagsFor", () => {
+  it("pins today's release list on every platform, and leaves a shipped flag out", () => {
+    const releaseList = [
+      "capture-while-recording",
+      "image-canvas",
+      "image-inspect",
+      "image-text",
+      "timeline-levels",
+      "zoom-filmstrip",
+    ].sort();
+    for (const platform of PLATFORMS) {
+      expect([...releaseFlagsFor(platform)].sort()).toEqual(releaseList);
+      expect(isReleaseFlag("native-cursor-capture", platform)).toBe(false);
+    }
   });
 
-  it("pins today's list, and leaves a shipped (default true) flag out", () => {
-    expect([...RELEASE_FLAGS].sort()).toEqual(
-      [
-        "capture-while-recording",
-        "image-canvas",
-        "image-inspect",
-        "image-text",
-        "timeline-levels",
-        "zoom-filmstrip",
-      ].sort(),
-    );
-    expect(RELEASE_FLAGS).not.toContain("native-cursor-capture");
+  it("is exactly the flags whose default is false on that platform", () => {
+    for (const platform of PLATFORMS) {
+      expect([...releaseFlagsFor(platform)].sort()).toEqual(
+        FLAG_NAMES.filter((name) => flagDefault(name, platform) === false).sort(),
+      );
+    }
+  });
+});
+
+describe("FLAG_PLATFORM_DEFAULTS", () => {
+  it("keeps the shipped flag at true and every release flag at { default: false }", () => {
+    expect(FLAG_PLATFORM_DEFAULTS["native-cursor-capture"]).toBe(true);
+    for (const name of FLAG_NAMES) {
+      if (name !== "native-cursor-capture") {
+        expect(FLAG_PLATFORM_DEFAULTS[name]).toEqual({ default: false });
+      }
+    }
   });
 });

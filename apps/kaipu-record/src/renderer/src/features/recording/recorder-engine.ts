@@ -1,7 +1,7 @@
 import { attachNativeEncodedVideo } from "./native-encoded-video";
 import { measureClockOffset } from "./clock-sync";
 import type { NativeCaptureBridge } from "@shared/native-capture";
-import { FLAG_DEFAULTS } from "@shared/analytics";
+import { flagDefault } from "@shared/analytics";
 import { isFlagEnabled } from "@renderer/features/analytics/analytics-client";
 import {
   MediaStreamAudioTrackSource,
@@ -439,7 +439,7 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
   if (bridge) {
     const flag = "native-cursor-capture";
     const capability = await bridge
-      .capability(isFlagEnabled(flag, FLAG_DEFAULTS[flag]))
+      .capability(isFlagEnabled(flag, flagDefault(flag, window.electronAPI?.platform)))
       .catch(() => ({
         transportAvailable: false,
         reason: "Native capability unavailable",

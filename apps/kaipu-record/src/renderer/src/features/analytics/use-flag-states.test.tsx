@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { FLAG_DEFAULTS, FLAG_NAMES } from "@shared/analytics";
+import { FLAG_NAMES, flagDefault } from "@shared/analytics";
 
 describe("useFlagRows", () => {
   it("lists every flag with its source, and follows a live override", async () => {
@@ -19,17 +19,19 @@ describe("useFlagRows", () => {
 
       expect(rows.result.current.map((row) => row.name)).toEqual([...FLAG_NAMES]);
       expect(rows.result.current.every((row) => row.source === "default")).toBe(true);
+      const platform = window.electronAPI?.platform;
+      const canvasDefault = flagDefault("image-canvas", platform);
       expect(rows.result.current.find((row) => row.name === "image-canvas")?.value).toBe(
-        FLAG_DEFAULTS["image-canvas"],
+        canvasDefault,
       );
       expect(any.result.current).toBe(false);
 
-      act(() => push({ "image-canvas": !FLAG_DEFAULTS["image-canvas"] }));
+      act(() => push({ "image-canvas": !canvasDefault }));
 
       const pinned = rows.result.current.find((row) => row.name === "image-canvas");
       expect(pinned).toEqual({
         name: "image-canvas",
-        value: !FLAG_DEFAULTS["image-canvas"],
+        value: !canvasDefault,
         source: "override",
       });
       expect(any.result.current).toBe(true);
