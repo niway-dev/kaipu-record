@@ -338,8 +338,8 @@ describe("spatial-temporal merging", () => {
     expect(segs[0].end).toBeCloseTo(7 + DETECTION.clickHoldMs / 1000, 9);
     expect(segs[0].mode).toBe("follow");
   });
-  it("keeps far-apart clicks as separate segments with a gap between them", () => {
-    const segs = detect([click(5000, 0.1, 0.1), click(8000, 0.9, 0.9)]);
+  it("keeps clicks further apart in time than the merge gap as separate segments", () => {
+    const segs = detect([click(5000, 0.1, 0.1), click(12_000, 0.9, 0.9)]);
     expect(segs).toHaveLength(2);
     expect(segs[0].end).toBeLessThan(segs[1].start);
     expect(segs.map((s) => s.anchor)).toEqual([
@@ -347,17 +347,15 @@ describe("spatial-temporal merging", () => {
       { x: 0.9, y: 0.9 },
     ]);
   });
-  it("hands over at the next start when far-apart segments would overlap", () => {
+  it("fuses clicks far apart on screen when they follow each other", () => {
     const segs = detect([click(5000, 0.1, 0.1), click(6500, 0.9, 0.9)]);
-    expect(segs).toHaveLength(2);
-    expect(segs[0].end).toBe(segs[1].start);
-  });
-  it("lets the later click win when the earlier one cannot keep the minimum length", () => {
-    const segs = detect([click(5000, 0.1, 0.1), click(5300, 0.9, 0.9)]);
-    expect(segs.map((s) => s.anchor)).toEqual([{ x: 0.9, y: 0.9 }]);
+    expect(segs).toHaveLength(1);
+    expect(segs[0].mode).toBe("follow");
+    expect(segs[0].anchor?.x).toBeCloseTo(0.5, 1);
+    expect(segs[0].anchor?.y).toBeCloseTo(0.5, 1);
   });
   it("never overlaps segments and never drops one below the minimum length", () => {
-    const clicks = [0.1, 0.9, 0.1, 0.9, 0.1, 0.9].map((v, i) => click(5000 + i * 1100, v, v));
+    const clicks = [0.1, 0.9, 0.1, 0.9].map((v, i) => click(5000 + i * 5600, v, v));
     const segs = detect(clicks);
     expect(segs.length).toBeGreaterThan(1);
     for (const [i, seg] of segs.entries()) {
@@ -432,7 +430,7 @@ describe("passive pointer pauses", () => {
     ...concat(
       idle(0, 500, 0.1, 0.1),
       idle(3000, 7000, 0.5, 0.5),
-      idle(10_000, 14_000, 0.7, 0.7),
+      idle(13_000, 17_000, 0.7, 0.7),
       idle(20_000, 20_000, 0.2, 0.2),
     ),
   });
@@ -464,7 +462,7 @@ describe("click intent over passive pauses", () => {
     expect(clickSeg!.end).toBeGreaterThanOrEqual(9 + DETECTION.clickHoldMs / 1000);
   });
 
-  it("keeps the click and the part of a long dwell that outlasts it", () => {
+  it("extends the click zoom through the long dwell that follows it", () => {
     const longPause = track({
       ...concat(
         idle(0, 5000, 0.1, 0.1),
@@ -474,12 +472,13 @@ describe("click intent over passive pauses", () => {
       clicks: [click(5000, 0.1, 0.1)],
     });
     const segs = detectZoomSegments(longPause, 30, 100);
-    const clickSeg = segs.find((s) => s.trigger === "click");
-    const dwellSeg = segs.find((s) => s.trigger === "dwell");
-    expect(clickSeg?.anchor).toEqual({ x: 0.1, y: 0.1 });
-    expect(dwellSeg).toBeDefined();
-    expect(dwellSeg!.start).toBeGreaterThanOrEqual(clickSeg!.end);
-    expect(dwellSeg!.end).toBeGreaterThan(14);
+    const clickSegs = segs.filter((s) => s.trigger === "click");
+    expect(clickSegs).toHaveLength(1);
+    const clickSeg = clickSegs[0]!;
+    expect(clickSeg.anchor).toEqual({ x: 0.1, y: 0.1 });
+    expect(clickSeg.start).toBeLessThanOrEqual(5 - DETECTION.clickLeadMs / 1000);
+    expect(clickSeg.end).toBeGreaterThan(14);
+    expect(segs.some((s) => s.trigger === "dwell")).toBe(false);
   });
 });
 

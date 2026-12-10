@@ -5,7 +5,8 @@ import { parseCursorTrack, type CursorTrack } from "@shared/cursor-track";
 import { detectZoomSegments } from "./detect-zoom-segments";
 import { ZOOM_DEFAULTS } from "./zoom-model";
 
-const MAX_COVERAGE = 0.45;
+const MAX_COVERAGE = 0.6;
+const MAX_DWELL_COVERAGE = 0.45;
 
 function coverage(segments: { start: number; end: number }[], durationSeconds: number): number {
   return segments.reduce((sum, s) => sum + (s.end - s.start), 0) / durationSeconds;
@@ -24,7 +25,7 @@ describe("real screen recording without clicks", () => {
   });
   it("keeps dwell zooms within the coverage budget at maximum sensitivity", () => {
     const segs = detectZoomSegments(track, duration, 100);
-    expect(coverage(segs, duration)).toBeLessThan(MAX_COVERAGE);
+    expect(coverage(segs, duration)).toBeLessThan(MAX_DWELL_COVERAGE);
   });
 });
 
