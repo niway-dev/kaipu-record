@@ -24,6 +24,46 @@ describe("resolveCaptureWhileRecording", () => {
       resolveCaptureWhileRecording({ platform: "darwin", override: true, reported: false }),
     ).toBe(true);
   });
+  it("uses platform default and admin mode before renderer reports", () => {
+    // `reported: null` is the state before the renderer has reported anything.
+    expect(
+      resolveCaptureWhileRecording({ platform: "darwin", override: undefined, reported: null }),
+    ).toBe(false);
+    expect(
+      resolveCaptureWhileRecording({
+        platform: "darwin",
+        override: undefined,
+        reported: null,
+        adminMode: true,
+      }),
+    ).toBe(true);
+    // Admin mode never opens the feature outside macOS.
+    expect(
+      resolveCaptureWhileRecording({
+        platform: "win32",
+        override: undefined,
+        reported: null,
+        adminMode: true,
+      }),
+    ).toBe(false);
+    // A reported value wins over admin mode, and an override wins over both.
+    expect(
+      resolveCaptureWhileRecording({
+        platform: "darwin",
+        override: undefined,
+        reported: false,
+        adminMode: true,
+      }),
+    ).toBe(false);
+    expect(
+      resolveCaptureWhileRecording({
+        platform: "darwin",
+        override: false,
+        reported: null,
+        adminMode: true,
+      }),
+    ).toBe(false);
+  });
   it("is never on outside macOS", () => {
     for (const platform of ["win32", "linux"] as const) {
       expect(resolveCaptureWhileRecording({ platform, override: true, reported: true })).toBe(
@@ -44,7 +84,7 @@ describe("Admin mode and the platform check (ADR 0067)", () => {
       expect(captureWhileRecordingEnabled("win32")).toBe(false);
       expect(captureWhileRecordingEnabled("linux")).toBe(false);
     } finally {
-      setReportedCaptureWhileRecording(false);
+      setReportedCaptureWhileRecording(null);
     }
   });
 });
