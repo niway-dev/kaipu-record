@@ -1,5 +1,7 @@
 import { app } from "electron";
 import type { TextRecognizer } from "@kaipu/domain/schemas";
+import { flagDefault, isReleaseFlag } from "@shared/analytics";
+import { launchAdminMode } from "../admin-mode";
 import { activeFlagOverrides } from "../flag-overrides";
 import { createTextRecognizer, textRecognitionHelperPath } from "./text-recognition";
 import { parseTextRecognitionOverride } from "./text-recognition/dev-override";
@@ -42,28 +44,59 @@ export function getTextRecognitionService(): TextRecognitionService {
   return service;
 }
 
+/** The renderer's last report; `null` until it reports. Kept so clearing an override restores it. */
+let lastReported: boolean | null = null;
+
 /**
- * Starts the background warm-up (call after `app.whenReady`). A local `KAIPU_FLAG_OVERRIDES`
- * pin for `image-text` decides straight away; otherwise it waits for the renderer's report.
+ * The effective `image-text` state: a local override, else the renderer's report, else the
+ * platform default (Admin mode elevates it where the flag is still a release flag).
+ */
+export function resolveImageTextEnabled(input: {
+  platform: NodeJS.Platform;
+  override: boolean | undefined;
+  reported: boolean | null;
+  adminMode?: boolean;
+}): boolean {
+  const fallback =
+    input.adminMode && isReleaseFlag("image-text", input.platform)
+      ? true
+      : flagDefault("image-text", input.platform);
+  return input.override ?? input.reported ?? fallback;
+}
+
+function effectiveImageText(override: boolean | undefined): boolean {
+  return resolveImageTextEnabled({
+    platform: process.platform,
+    override,
+    reported: lastReported,
+    adminMode: launchAdminMode(),
+  });
+}
+
+/**
+ * Starts the background warm-up (call after `app.whenReady`). It starts from the local
+ * `KAIPU_FLAG_OVERRIDES` pin, else the platform default (and Admin mode), until the renderer
+ * reports.
  */
 export function startTextRecognitionWarmUp(): void {
   const { warmUp } = getTextRecognitionService();
   warmUp.start();
-  const override = activeFlagOverrides()["image-text"];
-  if (override !== undefined) warmUp.setEnabled(override);
+  warmUp.setEnabled(effectiveImageText(activeFlagOverrides()["image-text"]));
 }
 
 /** The renderer's resolved `image-text` flag; a local override wins over it. */
 export function reportImageTextFlag(enabled: boolean): void {
-  if (activeFlagOverrides()["image-text"] !== undefined) return;
-  getTextRecognitionService().warmUp.setEnabled(enabled);
+  lastReported = enabled;
+  getTextRecognitionService().warmUp.setEnabled(
+    effectiveImageText(activeFlagOverrides()["image-text"]),
+  );
 }
 
 /**
  * The Developer page pinned `image-text` (`true`/`false`) or cleared it (`undefined`). Pinning
  * `true` starts the warm-up if it has not run yet; `false` only stops a later start (a warm-up
- * that began keeps going). A cleared pin leaves it to the renderer's next report.
+ * that began keeps going). A cleared pin restores the renderer's last report, or the default.
  */
 export function applyImageTextOverride(override: boolean | undefined): void {
-  if (override !== undefined) getTextRecognitionService().warmUp.setEnabled(override);
+  getTextRecognitionService().warmUp.setEnabled(effectiveImageText(override));
 }
