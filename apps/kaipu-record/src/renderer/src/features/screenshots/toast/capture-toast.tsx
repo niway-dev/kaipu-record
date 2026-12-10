@@ -89,18 +89,25 @@ export function CaptureToast({
         onPointerLeave={() => api.hover(false)}
       >
         <div className={styles.shot} style={{ height: imageHeight }}>
-          <button
-            type="button"
-            className={styles.image}
-            aria-label={t("toast.editImage")}
-            onClick={() => api.action("edit")}
-          >
-            <img src={payload.thumbnail} alt="" draggable={false} />
-            <span className={styles.edit} aria-hidden>
-              <PenLine size={14} strokeWidth={2.2} />
-              {t("toast.edit")}
-            </span>
-          </button>
+          {taken ? (
+            // A take's card sits over the recording: nothing on it opens the editor.
+            <div className={styles.image}>
+              <img src={payload.thumbnail} alt="" draggable={false} />
+            </div>
+          ) : (
+            <button
+              type="button"
+              className={styles.image}
+              aria-label={t("toast.editImage")}
+              onClick={() => api.action("edit")}
+            >
+              <img src={payload.thumbnail} alt="" draggable={false} />
+              <span className={styles.edit} aria-hidden>
+                <PenLine size={14} strokeWidth={2.2} />
+                {t("toast.edit")}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             className={styles.close}
@@ -116,7 +123,13 @@ export function CaptureToast({
             </p>
           )}
           <div className={styles.pills}>
-            {payload.saved ? (
+            {payload.saved && taken ? (
+              // Reveal would open Finder onto the recorded screen: a state, not a button.
+              <span className={styles.pill} data-static="true">
+                <Check className={styles.ok} data-rest="" size={12} strokeWidth={3} aria-hidden />
+                {t("toast.saved")}
+              </span>
+            ) : payload.saved ? (
               <button
                 type="button"
                 className={styles.pill}

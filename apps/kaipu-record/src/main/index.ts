@@ -853,6 +853,7 @@ const captureWindowHooks = createCaptureWindowHooks({
  * comes back already on the item — the same hand-off as the capture hotkey.
  */
 function openSavedScreenshot(target: "editor" | "library", id: string): void {
+  if (hub?.isActive() || hub?.isPending()) return;
   void vaultActivity
     .run("library", () => currentVault().describe(id))
     .then((item) => {
@@ -860,6 +861,8 @@ function openSavedScreenshot(target: "editor" | "library", id: string): void {
         console.warn(`[screenshot] toast: ${id} is no longer in the vault`);
         return;
       }
+      // The lookup is async: a take may have started while it ran.
+      if (hub?.isActive() || hub?.isPending()) return;
       if (!mainWindow || mainWindow.isDestroyed()) createWindow(false);
       sendToRenderer(IPC_CHANNELS.screenshotOpenSaved, { target, assetId: item.assetId });
     })
@@ -886,6 +889,7 @@ function copyPngToClipboard(png: Buffer): void {
 
 /** Annotate on a copy-only toast: hand the kept bytes to the editor (it reveals the window). */
 function openQuietCapture(capture: QuietCapture): void {
+  if (hub?.isActive() || hub?.isPending()) return;
   if (!mainWindow || mainWindow.isDestroyed()) createWindow(false);
   const { png, width, height, mode } = capture;
   sendToRenderer(IPC_CHANNELS.screenshotOpenQuietCapture, {
@@ -1189,6 +1193,7 @@ app.whenReady().then(async () => {
     revealSaved: revealSavedScreenshot,
     readSaved: readSavedScreenshot,
     copyBytes: copyPngToClipboard,
+    isRecordingActive: () => (hub?.isActive() || hub?.isPending()) ?? false,
   });
   captureToast = toast;
   registerWorkspaceHandlers({

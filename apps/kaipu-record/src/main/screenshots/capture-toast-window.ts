@@ -33,7 +33,7 @@ export type CaptureToastShowRequest = CaptureToastPayload & { displayId: number 
 /** The slice of `BrowserWindow` the toast uses, so tests can pass a fake. */
 export interface ToastWindow {
   readonly webContents: { send(channel: string, payload: unknown): void };
-  setAlwaysOnTop(flag: boolean, level: "floating"): void;
+  setAlwaysOnTop(flag: boolean, level: "floating" | "screen-saver"): void;
   setContentProtection(enable: boolean): void;
   setVisibleOnAllWorkspaces(
     visible: boolean,
@@ -61,6 +61,11 @@ export interface CaptureToastDeps {
   setTimer(callback: () => void, ms: number): unknown;
   clearTimer(handle: unknown): void;
   platform: NodeJS.Platform;
+  /**
+   * A recording is running or counting down. While it is, Edit and Reveal do nothing: they
+   * would bring the unprotected main window or Finder onto the recorded screen.
+   */
+  isRecordingActive?: () => boolean;
   /** Hand the copy-only capture's bytes to one consumer (`takeLastQuietCapture`). */
   takeQuietCapture(): QuietCapture | null;
   /** Read the kept bytes without freeing them, with their capture sequence (`peekLastQuietCapture`). */
@@ -226,6 +231,7 @@ export class CaptureToastWindow {
   private act(action: CaptureToastAction): void {
     const payload = this.payload;
     if (!payload) return;
+    if ((action === "edit" || action === "reveal") && this.deps.isRecordingActive?.()) return;
     switch (action) {
       case "dismiss":
         this.dismiss();
@@ -384,6 +390,14 @@ export class CaptureToastWindow {
     const window = this.window;
     if (!window || window.isDestroyed() || !this.rendererReady || !this.payload) return;
     if (this.bounds) window.setBounds(this.bounds);
+    // A take's card must sit above the recording shade (`screen-saver`, relative -1); any
+    // other card stays `floating`. The window is reused, so the level follows each shot.
+    if (this.deps.platform === "darwin") {
+      window.setAlwaysOnTop(
+        true,
+        this.payload.presentation === "taken" ? "screen-saver" : "floating",
+      );
+    }
     this.send(this.payload);
     this.setSpaceBehavior(true);
     window.showInactive();
@@ -456,6 +470,7 @@ export type CaptureToastAppDeps = Pick<
   | "revealSaved"
   | "readSaved"
   | "copyBytes"
+  | "isRecordingActive"
 >;
 
 /**

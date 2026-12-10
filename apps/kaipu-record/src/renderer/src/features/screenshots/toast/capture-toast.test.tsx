@@ -88,6 +88,34 @@ describe("CaptureToast (the capture preview card)", () => {
     expect(screen.queryByText("Screenshot taken")).toBeNull();
   });
 
+  it("does not emit edit or reveal actions when presentation is taken", () => {
+    const { api, container } = renderCard({ ...SAVED, presentation: "taken" });
+    expect(screen.queryByRole("button", { name: "Edit this screenshot" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /show the file in/ })).toBeNull();
+
+    const image = container.querySelector("img")!;
+    fireEvent.click(image);
+    fireEvent.click(screen.getByText("Saved"));
+    expect(api.action).not.toHaveBeenCalled();
+
+    // No hover affordance is rendered: no "Edit" label, no folder icon on the Saved pill.
+    expect(screen.queryByText("Edit")).toBeNull();
+    expect(container.querySelector("svg[data-hover]")).toBeNull();
+    expect(container.querySelector('[data-static="true"]')?.textContent).toBe("Saved");
+
+    // Copy and Dismiss stay interactive.
+    fireEvent.click(button("Copied · copy again"));
+    expect(api.action).toHaveBeenLastCalledWith("copy");
+    fireEvent.click(button("Dismiss"));
+    expect(api.action).toHaveBeenLastCalledWith("dismiss");
+  });
+
+  it("a taken card with nothing saved keeps its Save pill interactive", () => {
+    const { api } = renderCard({ ...SAVED, saved: null, copied: false, presentation: "taken" });
+    fireEvent.click(button("Not saved · save to Personal"));
+    expect(api.action).toHaveBeenLastCalledWith("save");
+  });
+
   it("saved and copied: both states, the paste hint, the size, mode and workspace", () => {
     renderCard(SAVED);
     expect(button("Saved · show the file in Finder")).toHaveTextContent("Saved");

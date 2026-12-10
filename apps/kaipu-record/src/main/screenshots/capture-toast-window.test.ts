@@ -115,6 +115,7 @@ function setup(
     kept?: QuietCapture | null;
     save?: () => Promise<{ id: string }>;
     readSaved?: (id: string) => Promise<Buffer>;
+    platform?: NodeJS.Platform;
   } = {},
 ) {
   const windows: FakeWindow[] = [];
@@ -124,6 +125,7 @@ function setup(
   // The `last-quiet-capture` store: the kept bytes and the capture sequence they belong to.
   let kept: QuietCapture | null = options.kept === undefined ? SHOT : options.kept;
   let sequence = 1;
+  let recordingActive = false;
   const deps = {
     createWindow: vi.fn((opts: Record<string, unknown>) => {
       createOptions.push(opts);
@@ -139,7 +141,8 @@ function setup(
     },
     setTimer: timers.set,
     clearTimer: timers.clear,
-    platform: "darwin" as NodeJS.Platform,
+    platform: options.platform ?? ("darwin" as NodeJS.Platform),
+    isRecordingActive: vi.fn(() => recordingActive),
     takeQuietCapture: vi.fn(() => {
       const taken = kept;
       kept = null;
@@ -172,6 +175,9 @@ function setup(
     kept = next;
   };
   const keptNow = (): QuietCapture | null => kept;
+  const setRecordingActive = (active: boolean): void => {
+    recordingActive = active;
+  };
   const hover = (paused: boolean): void =>
     ipc.emit(CHANNEL.hover, windows[0]!.webContents, { paused });
   /** The timer messages the card's bar received. */
@@ -191,6 +197,7 @@ function setup(
     shown,
     newCapture,
     keptNow,
+    setRecordingActive,
     hover,
     timerMessages,
   };
@@ -517,6 +524,67 @@ describe("CaptureToastWindow", () => {
       act("edit");
       expect(deps.openQuietCapture).not.toHaveBeenCalled();
       expect(deps.openSaved).toHaveBeenCalledWith("editor", "screenshot-new");
+    });
+  });
+
+  describe("during a recording", () => {
+    const TAKEN: CaptureToastPayload = { ...SAVED, presentation: "taken" };
+
+    it("blocks edit and raises level to screen-saver during taken presentation", () => {
+      const { toast, deps, ready, act, windows, setRecordingActive } = setup();
+      setRecordingActive(true);
+      toast.show({ ...TAKEN, displayId: 1 });
+      ready();
+      expect(windows[0]!.setAlwaysOnTop).toHaveBeenLastCalledWith(true, "screen-saver");
+      act("edit");
+      act("reveal");
+      expect(deps.openSaved).not.toHaveBeenCalled();
+      expect(deps.openQuietCapture).not.toHaveBeenCalled();
+      expect(deps.revealSaved).not.toHaveBeenCalled();
+      expect(windows[0]!.hide).not.toHaveBeenCalled();
+    });
+
+    it("blocks edit on a copy-only take without consuming the kept bytes", () => {
+      const { toast, deps, ready, act, setRecordingActive, keptNow } = setup();
+      setRecordingActive(true);
+      toast.show({ ...COPIED, presentation: "taken", displayId: 1 });
+      ready();
+      act("edit");
+      expect(deps.takeQuietCapture).not.toHaveBeenCalled();
+      expect(deps.openQuietCapture).not.toHaveBeenCalled();
+      expect(keptNow()).toBe(SHOT);
+    });
+
+    it("opens and reveals again once the recording is over", () => {
+      const { toast, deps, ready, act, setRecordingActive } = setup();
+      setRecordingActive(true);
+      toast.show({ ...TAKEN, displayId: 1 });
+      ready();
+      act("edit");
+      setRecordingActive(false);
+      act("reveal");
+      act("edit");
+      expect(deps.revealSaved).toHaveBeenCalledWith("screenshot-1");
+      expect(deps.openSaved).toHaveBeenCalledWith("editor", "screenshot-1");
+    });
+
+    it("keeps a plain card at floating, and the level follows each shot on the reused window", () => {
+      const { toast, ready, windows } = setup();
+      toast.show({ ...SAVED, displayId: 1 });
+      ready();
+      expect(windows[0]!.setAlwaysOnTop).toHaveBeenLastCalledWith(true, "floating");
+      toast.show({ ...TAKEN, displayId: 1 });
+      expect(windows[0]!.setAlwaysOnTop).toHaveBeenLastCalledWith(true, "screen-saver");
+      toast.show({ ...SAVED, displayId: 1 });
+      expect(windows[0]!.setAlwaysOnTop).toHaveBeenLastCalledWith(true, "floating");
+    });
+
+    it("does not change the level off macOS", () => {
+      const { toast, ready, windows } = setup({ platform: "win32" });
+      toast.show({ ...TAKEN, displayId: 1 });
+      ready();
+      expect(windows[0]!.setAlwaysOnTop).toHaveBeenCalledTimes(1);
+      expect(windows[0]!.setAlwaysOnTop).toHaveBeenCalledWith(true, "floating");
     });
   });
 
