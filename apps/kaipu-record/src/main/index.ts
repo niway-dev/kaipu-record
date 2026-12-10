@@ -693,12 +693,12 @@ function bringAppToFront(): void {
 }
 
 /**
- * A capture may run over the take in progress: the flag is on and the take is recording or
- * paused. A countdown (`pending`) or "Saving…" (`finalizing`) is refused, so `⌘⇧1` there
- * notifies and never hides the main window.
+ * A capture may run over the take in progress: the flag is on and the recorder is recording
+ * or paused. The countdown, "Starting…" and "Saving…" are refused, so `⌘⇧1` there notifies
+ * and never reaches the renderer.
  */
 const allowDuringTake = (): boolean =>
-  captureWhileRecordingEnabled() && hub?.isActive() === true && !hub?.isFinalizing();
+  captureWhileRecordingEnabled() && hub?.canCaptureNow() === true;
 
 /**
  * Triggered by the global `⌘⇧1` hotkey. Just broadcasts `screenshot:hotkey` so the
@@ -880,6 +880,8 @@ function openSavedScreenshot(target: "editor" | "library", id: string): void {
 /** The preview card's Saved: show the item's file in Finder / Explorer. */
 async function revealSavedScreenshot(id: string): Promise<void> {
   const path = await vaultActivity.run("library", () => currentVault().filePath(id));
+  // The lookup is async: a take may have started while it ran, and Finder would open on it.
+  if (hub?.isActive() || hub?.isPending()) return;
   shell.showItemInFolder(path);
 }
 

@@ -24,7 +24,8 @@ export function useScreenshotCapture(): {
       // would put the app back on screen inside the still-running recording.
       // Behind `capture-while-recording`, on macOS only, a running or paused take may be
       // captured over: main saves it quietly and the window stays hidden. The countdown, the
-      // starting phase and finalizing are still refused (the take's file is being written).
+      // starting phase and finalizing are still refused (finalizing: the take's file is being
+      // written).
       const status = getRecorderSnapshot().status;
       if (status !== "idle" && !(duringTake && (status === "recording" || status === "paused"))) {
         showToast({ message: t("captureWhileRecording") });

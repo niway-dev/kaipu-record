@@ -331,6 +331,8 @@ export class CaptureToastWindow {
       // bytes, if they are still this capture's (a capture that started since owns the store).
       if (generation !== this.generation || this.annotateAfterSave !== generation) return;
       if (this.deps.peekQuietCapture()?.sequence !== kept.sequence) return;
+      // The editor will not open over a take: leave the bytes for Save to retry.
+      if (this.deps.isRecordingActive?.()) return;
       const capture = this.deps.takeQuietCapture();
       if (capture) this.deps.openQuietCapture(capture);
       this.dismiss();

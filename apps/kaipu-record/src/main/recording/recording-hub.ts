@@ -78,6 +78,12 @@ export interface RecordingHubHandle {
   screenshotTarget(): Promise<RecordingCaptureTarget | null>;
   /** True while an active take is saving its file ("Saving…"): the bar is closing. */
   isFinalizing(): boolean;
+  /**
+   * True once the recorder reports `recording` or `paused` and until it saves: a capture may
+   * run over the take. False while it is still acquiring ("Starting…"), though the take is
+   * already active and the main window hidden.
+   */
+  canCaptureNow(): boolean;
   /** True while a take is pending (countdown or acquiring): not active yet, but busy. */
   isPending(): boolean;
   /** A writer session is open: a take or an editor export is writing into the workspace. */
@@ -1077,8 +1083,12 @@ export function registerRecordingHub(
   let lastTakeDisplayId: number | null = null;
   let takeSourceId: string | null = null;
   let takeArea: RecordingArea | null = null;
+  // Set by the first `recording` or `paused` tick of a take: `recordingStart` precedes the
+  // engine, so an active take can still be "Starting…".
+  let recorderRunning = false;
   ipcMain.on(IPC_CHANNELS.recordingStart, (e, info: RecordingStartInfo) => {
     activity = startedActivity();
+    recorderRunning = false;
     const senderId = (e as { sender?: { id?: unknown } } | undefined)?.sender?.id;
     activityOwner = typeof senderId === "number" ? senderId : null;
     const take = ++takeCount;
@@ -1175,6 +1185,7 @@ export function registerRecordingHub(
   });
   const applyStopWindowState = (): void => {
     activity = stoppedActivity(activity);
+    recorderRunning = false;
     releaseParkedBubble();
     bar.hide();
     shade.hide();
@@ -1232,6 +1243,9 @@ export function registerRecordingHub(
   ipcMain.handle(IPC_CHANNELS.micLevelsGetListening, () => micLevels.listening());
   ipcMain.on(IPC_CHANNELS.recordingReportTick, (_e, tick: RecordingTick) => {
     bar.sendTick({ ...tick, screenshotAvailable: captureWhileRecordingEnabled() });
+    if (activity.active && (tick.status === "recording" || tick.status === "paused")) {
+      recorderRunning = true;
+    }
     const next = applyTick(activity, tick);
     activity = next.activity;
     if (next.changed) broadcastActivity();
@@ -1244,6 +1258,7 @@ export function registerRecordingHub(
   return {
     isActive: () => activity.active,
     isFinalizing: () => activity.active && activity.status === "saving",
+    canCaptureNow: () => activity.active && recorderRunning && activity.status !== "saving",
     currentArea: () => settings.area,
     screenshotTarget: async () => {
       const sourceId = activity.active ? takeSourceId : settings.selectedSource?.id;
@@ -1285,7 +1300,6 @@ export function registerRecordingHub(
       // screen, and its renderer could stall the webcam file of one that records it apart.
       // Nothing is hidden, so nothing is marked for restoring either.
       if (activity.active || pending) return;
-      // The capture holds the bubble, so a stop meanwhile does not show it over the shot.
       cameraBubbleHiddenForCapture = true;
       cameraBubble.hide();
     },

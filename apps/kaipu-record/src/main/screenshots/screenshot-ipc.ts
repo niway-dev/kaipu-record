@@ -276,8 +276,9 @@ export function registerScreenshotHandlers(
       // The folder's settings file is read again as the capture starts, so one a sync changed
       // since is not applied unasked (ADR 0034, decision 8). Never throws, never waits long.
       await refreshActiveWorkspaceSettings().catch(() => {});
-      // A take is on and screenshots over it are not allowed (flag off, or not macOS): the
-      // panel's button reaches here without passing the shortcut's refusal.
+      // A take is on and a capture over it is not allowed (flag off, not macOS, or the take is
+      // in its countdown, "Starting…" or "Saving…"): the panel's button reaches here without
+      // passing the shortcut's refusal.
       if (takeInProgress() && !allowDuringTake()) {
         return { kind: "cancelled" } as const;
       }

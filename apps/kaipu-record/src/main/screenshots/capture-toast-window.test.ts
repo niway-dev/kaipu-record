@@ -826,6 +826,30 @@ describe("CaptureToastWindow", () => {
       error.mockRestore();
     });
 
+    it("a Save that fails once a recording started keeps the bytes and the toast", async () => {
+      let fail: (error: Error) => void = () => {};
+      const { toast, deps, windows, ready, act, keptNow, setRecordingActive } = setup({
+        save: () => new Promise((_resolve, reject) => (fail = reject)),
+      });
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      toast.show({ ...COPIED, displayId: 1 });
+      ready();
+      act("save");
+      act("edit");
+      // The editor cannot open over a take: the unsaved bytes must stay for a retry.
+      setRecordingActive(true);
+
+      fail(new Error("disk full"));
+      await vi.waitFor(() => expect(error).toHaveBeenCalled());
+      await Promise.resolve();
+
+      expect(deps.takeQuietCapture).not.toHaveBeenCalled();
+      expect(deps.openQuietCapture).not.toHaveBeenCalled();
+      expect(keptNow()).toBe(SHOT);
+      expect(windows[0]!.hide).not.toHaveBeenCalled();
+      error.mockRestore();
+    });
+
     it("a Save that finishes after a new capture started never frees that capture's bytes", async () => {
       let finish: (value: { id: string }) => void = () => {};
       const { toast, ready, act, newCapture, keptNow } = setup({

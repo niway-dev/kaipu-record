@@ -1919,6 +1919,42 @@ describe("recording hub — choosing an area or a display on the overlay", () =>
     expect(handle.isFinalizing()).toBe(false);
   });
 
+  it("canCaptureNow is false until the recorder reports recording, and again once it saves", async () => {
+    const { handle } = await hub();
+    const tick = (status: string) =>
+      mockState.ipcOn.get(IPC_CHANNELS.recordingReportTick)!(
+        {},
+        { elapsedSeconds: 1, levels: [0, 0, 0, 0, 0], status },
+      );
+
+    // Idle: nothing to capture over.
+    expect(handle.canCaptureNow()).toBe(false);
+
+    // `recordingStart` makes the take active while the recorder is still acquiring
+    // ("Starting…" on the bar): main already hid the window, so a capture is refused here.
+    mockState.ipcOn.get(IPC_CHANNELS.recordingStart)!(
+      {},
+      { sourceId: "screen:1:0", sourceName: "Screen" },
+    );
+    expect(handle.isActive()).toBe(true);
+    expect(handle.canCaptureNow()).toBe(false);
+
+    tick("recording");
+    expect(handle.canCaptureNow()).toBe(true);
+    tick("paused");
+    expect(handle.canCaptureNow()).toBe(true);
+    tick("saving");
+    expect(handle.canCaptureNow()).toBe(false);
+
+    // A new take starts from "Starting…" again, not from the last one's running state.
+    mockState.ipcOn.get(IPC_CHANNELS.recordingStop)!({});
+    mockState.ipcOn.get(IPC_CHANNELS.recordingStart)!(
+      {},
+      { sourceId: "screen:1:0", sourceName: "Screen" },
+    );
+    expect(handle.canCaptureNow()).toBe(false);
+  });
+
   it("a screenshot during the countdown or a take never marks the bubble hidden for capture", async () => {
     const { handle } = await hub();
     mockState.ipcOn.get(IPC_CHANNELS.recordingSettingsUpdate)!({}, { isCameraEnabled: true });

@@ -83,7 +83,7 @@ describe("registerScreenshotHandlers during a take", () => {
     state.handleCapture.mockClear();
   });
 
-  it("refuses the panel's capture while the host disallows it (countdown or Saving…)", async () => {
+  it("refuses the panel's capture while the host disallows it (countdown, Starting… or Saving…)", async () => {
     await register({ inTake: true, allow: () => false });
     expect(await capture()).toEqual({ kind: "cancelled" });
     expect(state.handleCapture).not.toHaveBeenCalled();
