@@ -30,3 +30,10 @@ export function exportRatesOf(
     packetCapFps: opts.motion ? animationCap : preset.maxFps,
   };
 }
+
+export function motionBlurOptionOf(
+  planMotionBlur: boolean | undefined,
+  fillFps: number,
+): { fps: number } | null {
+  return planMotionBlur ? { fps: fillFps } : null;
+}

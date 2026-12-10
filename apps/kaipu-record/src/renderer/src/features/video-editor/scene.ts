@@ -179,6 +179,7 @@ export interface VideoScene {
    * saved before this field: it opens unchanged.
    */
   sources?: SceneSource[];
+  motionBlur?: boolean;
 }
 
 export function newId(): string {
@@ -210,6 +211,7 @@ export function initialScene(
     mutedRanges: [],
     webcam: seedWebcamScene(webcam, durationSeconds),
     background: { ...DEFAULT_BACKGROUND },
+    motionBlur: true,
   };
 }
 

@@ -81,7 +81,7 @@ import { exportClipFrames } from "./export-clip-frames";
 import { exportCanvasSinkOptions } from "./canvas-sink-options";
 import { createOutputComposer } from "./compose-output-frame";
 import { floatingLiveAt } from "./floating-frame";
-import { exportRatesOf, motionLiveOf } from "./export-motion";
+import { exportRatesOf, motionBlurOptionOf, motionLiveOf } from "./export-motion";
 import {
   audioEncodingCandidates,
   packetCountsFor,
@@ -360,6 +360,7 @@ async function runExportWithInput(
     },
     // ADR 0051: the preset's background around the picture, drawn last; `none` draws nothing.
     background: plan.background,
+    motionBlur: motionBlurOptionOf(plan.motionBlur, fillFps),
     framing: view
       ? {
           view,

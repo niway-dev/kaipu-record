@@ -329,6 +329,20 @@ describe("editFingerprint — zoom compose revision", () => {
   it("leaves a scene without zooms hashed exactly as before", () => {
     expect(editFingerprint(initialScene(10))).not.toContain(ZOOM_COMPOSE_REVISION);
   });
+
+  it("tells a zoomed scene with motion blur from the same scene without it", () => {
+    const scene: VideoScene = { ...initialScene(10), zoomSegments: [zoom] };
+    expect(editFingerprint({ ...scene, motionBlur: true })).not.toBe(
+      editFingerprint({ ...scene, motionBlur: false }),
+    );
+  });
+
+  it("does not let motion blur change a scene without zooms, which it cannot draw on", () => {
+    const scene = initialScene(10);
+    expect(editFingerprint({ ...scene, motionBlur: true })).toBe(
+      editFingerprint({ ...scene, motionBlur: false }),
+    );
+  });
 });
 
 describe("findReusableExports", () => {

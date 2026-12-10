@@ -26,6 +26,10 @@ describe("initialScene — v2 fields", () => {
     expect(scene.redactions).toEqual([]);
     expect(scene.zoomSensitivity).toBe(ZOOM_DEFAULTS.sensitivity);
   });
+
+  it("starts with velocity motion blur on", () => {
+    expect(initialScene(10).motionBlur).toBe(true);
+  });
 });
 
 const WEBCAM: WebcamTrackMeta = {

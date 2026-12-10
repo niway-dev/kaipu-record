@@ -7,7 +7,10 @@ import {
   clampAnchor,
   cropRect,
   isCameraMovingAt,
+  MOTION_BLUR,
+  motionBlurSamples,
   springStep,
+  type CameraPath,
 } from "./camera-path";
 import { motionRamps, type ZoomSegment } from "./zoom-model";
 
@@ -434,6 +437,79 @@ describe("camera velocity", () => {
     expect(isCameraMovingAt(path, 3.5)).toBe(false);
     expect(isCameraMovingAt(path, s.start + rampIn / 2)).toBe(true);
     expect(isCameraMovingAt(path, s.end - 0.2)).toBe(true);
+  });
+});
+
+describe("motionBlurSamples", () => {
+  const W = 1920;
+  const H = 1080;
+  const OUT_FPS = 60;
+  const shutter = (MOTION_BLUR.shutterAngle / (360 * OUT_FPS)) * MOTION_BLUR.intensity;
+  const STEPS = 180;
+  const T = 1.5;
+
+  function linearPath(rates: { vx?: number; vLogScale?: number }): CameraPath {
+    const { vx = 0, vLogScale = 0 } = rates;
+    const at = (f: (i: number) => number) => Float32Array.from({ length: STEPS }, (_, i) => f(i));
+    return {
+      fps: OUT_FPS,
+      cx: at((i) => 0.25 + (vx * i) / OUT_FPS),
+      cy: at(() => 0.5),
+      scale: at((i) => Math.exp((vLogScale * i) / OUT_FPS)),
+    };
+  }
+  const panning = (px: number) => linearPath({ vx: px / (W * shutter) });
+  const zooming = (px: number) =>
+    linearPath({ vLogScale: px / ((Math.hypot(W, H) / 2) * shutter) });
+  const taps = (path: CameraPath) => motionBlurSamples(path, T, W, H, OUT_FPS).length;
+
+  it("is the camera at t alone at rest, however long the path", () => {
+    const s = seg({ start: 1, end: 6, scale: 4, mode: "fixed", anchor: { x: 0.8, y: 0.5 } });
+    const path = buildCameraPath([s], null, 8);
+    for (const t of [0.5, 3.5]) {
+      expect(motionBlurSamples(path, t, W, H, OUT_FPS)).toEqual([cameraAt(path, t)]);
+    }
+  });
+
+  it("stays a single sample just under the deadband and blurs just over it", () => {
+    expect(taps(panning(MOTION_BLUR.deadbandPx * 0.95))).toBe(1);
+    expect(taps(panning(MOTION_BLUR.deadbandPx * 1.05))).toBe(3);
+  });
+
+  it("takes more taps as the travel in the shutter grows", () => {
+    expect(taps(panning(2))).toBe(3);
+    expect(taps(panning(6))).toBe(5);
+    expect(taps(panning(15))).toBe(7);
+    expect(taps(panning(500))).toBe(7);
+  });
+
+  it("measures a pure zoom by the corner's travel", () => {
+    expect(taps(zooming(MOTION_BLUR.deadbandPx * 0.95))).toBe(1);
+    expect(taps(zooming(2))).toBe(3);
+    expect(taps(zooming(15))).toBe(7);
+  });
+
+  it("spreads the taps evenly and symmetrically across the shutter", () => {
+    const samples = motionBlurSamples(panning(15), T, W, H, OUT_FPS);
+    const centre = cameraAt(panning(15), T);
+    expect(samples[3]).toEqual(centre);
+    const gaps = samples.slice(1).map((s, i) => s.cx - samples[i].cx);
+    for (const gap of gaps) expect(gap).toBeCloseTo(gaps[0], 5);
+    expect((samples[0].cx + samples[6].cx) / 2).toBeCloseTo(centre.cx, 5);
+    expect((samples[6].cx - samples[0].cx) * W).toBeCloseTo(15, 1);
+  });
+
+  it("clamps the travel across the shutter so a jump never washes the frame out", () => {
+    const samples = motionBlurSamples(panning(500), T, W, H, OUT_FPS);
+    const span = samples[samples.length - 1].cx - samples[0].cx;
+    expect(span * W).toBeCloseTo(MOTION_BLUR.maxPx, 1);
+  });
+
+  it("doubles the shutter window when the output rate halves", () => {
+    const path = panning(6);
+    const slower = motionBlurSamples(path, T, W, H, OUT_FPS / 2);
+    const span = (s: ReturnType<typeof motionBlurSamples>) => s[s.length - 1].cx - s[0].cx;
+    expect(span(slower)).toBeCloseTo(span(motionBlurSamples(path, T, W, H, OUT_FPS)) * 2, 4);
   });
 });
 

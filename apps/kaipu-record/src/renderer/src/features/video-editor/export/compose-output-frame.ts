@@ -42,7 +42,7 @@ import type { OverlayWindow } from "./export-plan";
 import { floatingFrame, type FloatingMediaPlan } from "./floating-frame";
 import type { Redaction } from "../privacy/redaction";
 import type { WebcamScene } from "../webcam/webcam-model";
-import { cameraAt } from "../zoom/camera-path";
+import { cameraAt, motionBlurSamples } from "../zoom/camera-path";
 import {
   drawWebcamLayer,
   planWebcamDraw,
@@ -51,6 +51,7 @@ import {
 } from "./compose-webcam";
 import {
   applyRedactions,
+  cropRectPx,
   framingRect,
   planClipFrame,
   type Ctx2D,
@@ -94,6 +95,7 @@ export interface OutputComposerOptions {
     plan: FloatingMediaPlan | null | undefined;
     bitmaps: Map<string, ImageBitmap>;
   } | null;
+  motionBlur?: { fps: number } | null;
 }
 
 export interface OutputFraming {
@@ -406,8 +408,22 @@ export function createOutputComposer(opts: OutputComposerOptions): OutputCompose
       // A zoom crop upscales: high-quality resampling, as the fixed-canvas framer does.
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
-      const { sx, sy, sw, sh } = frame.crop;
-      ctx.drawImage(work, sx, sy, sw, sh, 0, 0, width, height);
+      const samples =
+        opts.motionBlur && camera
+          ? motionBlurSamples(camera, cameraTs, width, height, opts.motionBlur.fps)
+          : null;
+      if (samples && samples.length > 1) {
+        ctx.save();
+        samples.forEach((cam, k) => {
+          const { sx, sy, sw, sh } = cropRectPx(cam, width, height);
+          ctx.globalAlpha = 1 / (k + 1);
+          ctx.drawImage(work!, sx, sy, sw, sh, 0, 0, width, height);
+        });
+        ctx.restore();
+      } else {
+        const { sx, sy, sw, sh } = frame.crop;
+        ctx.drawImage(work, sx, sy, sw, sh, 0, 0, width, height);
+      }
     } else {
       ctx.drawImage(work, 0, 0);
     }

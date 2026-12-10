@@ -69,7 +69,7 @@ export const WEBCAM_COMPOSE_REVISION = "wc3";
 export const BACKGROUND_COMPOSE_REVISION = "bg1";
 
 /** Bump policy: plans/zoom-v3/01-coupled-camera-kinematics. */
-export const ZOOM_COMPOSE_REVISION = "zoom4-cadence";
+export const ZOOM_COMPOSE_REVISION = "zoom5-motion-blur";
 
 /**
  * The editor's fingerprint: the scene as the export burns it in. Hashed in its saved form
@@ -86,7 +86,8 @@ export function editFingerprint(scene: VideoScene, editableCursor = false): stri
   // where on the axis and how long. The scene-local id, the title and the capture size are not,
   // so renaming a recording never invalidates an export; a scene without joins hashes as before.
   const zoomed = scene.zoomSegments.length > 0;
-  const { background, sources, ...saved } = parseSession(serializeSession(scene))?.scene ?? scene;
+  const { background, sources, motionBlur, ...saved } =
+    parseSession(serializeSession(scene))?.scene ?? scene;
   const joined = sources?.length
     ? sources.map(({ assetId, offset, durationSeconds }) => ({ assetId, offset, durationSeconds }))
     : null;
@@ -102,6 +103,7 @@ export function editFingerprint(scene: VideoScene, editableCursor = false): stri
           ...body,
           ...(drawn ? { background: drawn } : {}),
           ...(joined ? { joined } : {}),
+          ...(zoomed && motionBlur ? { motionBlur } : {}),
         }),
       ),
     ]

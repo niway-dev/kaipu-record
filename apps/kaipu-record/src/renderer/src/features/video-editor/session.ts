@@ -230,6 +230,7 @@ export function parseSession(json: string, primaryDurationSeconds = 0): VideoEdi
       // floating images has no key, so it opens exactly as it did.
       ...(media ? { media } : {}),
       ...(sources ? { sources } : {}),
+      ...(sceneRaw["motionBlur"] === true ? { motionBlur: true } : {}),
     },
     hasZoomData,
   };

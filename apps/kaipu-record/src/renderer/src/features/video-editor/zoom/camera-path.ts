@@ -584,3 +584,38 @@ export function isCameraMovingAt(path: CameraPath, t: number): boolean {
     Math.abs(v.vLogScale) > MOTION_EPSILON
   );
 }
+
+export const MOTION_BLUR = {
+  shutterAngle: 180,
+  intensity: 0.65,
+  deadbandPx: 1.25,
+  maxPx: 24,
+} as const;
+
+function tapsFor(travelPx: number): number {
+  if (travelPx < MOTION_BLUR.deadbandPx) return 1;
+  if (travelPx < 4) return 3;
+  return travelPx < 10 ? 5 : 7;
+}
+
+export function motionBlurSamples(
+  path: CameraPath,
+  t: number,
+  width: number,
+  height: number,
+  fps: number,
+): CameraState[] {
+  const v = cameraVelocityAt(path, t);
+  const scale = cameraAt(path, t).scale;
+  const shutter = (MOTION_BLUR.shutterAngle / (360 * fps)) * MOTION_BLUR.intensity;
+  const travelPx = Math.max(
+    Math.hypot(v.vx * scale * width, v.vy * scale * height) * shutter,
+    Math.abs(v.vLogScale) * (Math.hypot(width, height) / 2) * shutter,
+  );
+  const taps = tapsFor(travelPx);
+  if (taps === 1) return [cameraAt(path, t)];
+  const window = shutter * Math.min(1, MOTION_BLUR.maxPx / travelPx);
+  return Array.from({ length: taps }, (_, k) =>
+    cameraAt(path, t + (k / (taps - 1) - 0.5) * window),
+  );
+}

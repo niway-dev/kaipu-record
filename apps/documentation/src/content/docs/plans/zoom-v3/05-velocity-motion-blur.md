@@ -7,7 +7,7 @@ sidebar:
 
 # Issue 05 — Velocity-Proportional Optical Motion Blur
 
-> **Status: 🔵 Proposed** · **Priority: P1** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/), [03](/plans/zoom-v3/03-vfr-animation-frame-synthesis/) · **Blocks:** None
+> **Status: 🟢 Ready to validate (prod review pending)** · **Priority: P1** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/), [03](/plans/zoom-v3/03-vfr-animation-frame-synthesis/) · **Blocks:** None
 
 ## Problem & Evidence
 
@@ -105,6 +105,12 @@ Canvas2D path as an automatic fallback when WebGL2 is unavailable.
 - Bump `ZOOM_COMPOSE_REVISION` in `export-reuse.ts` whenever motion blur is enabled so cached
   exports without blur are never reused.
 
+Not built in this PR:
+
+- The optional preview motion blur.
+- The optional WebGL2 shader path.
+- A Zoom-panel toggle for `motionBlur`.
+
 ## Files to Change
 
 | File                                                                                           | Responsibility                                                                                                                                         |
@@ -123,7 +129,7 @@ Canvas2D path as an automatic fallback when WebGL2 is unavailable.
   `N = 7`. Cap `N = 5` at 4K if Canvas2D exceeds budget, or promote the WebGL2 shader path.
 - **GIF exports:** GIF has a 256-color palette and low frame rate (10–15 fps); motion blur introduces
   extra intermediate gray levels that inflate GIF palette noise and file size. **Disable motion blur
-  in `gif-worker.ts`** (pass `motionBlur: false` to `createOutputComposer`).
+  in `gif-worker.ts`** (pass `motionBlur: null` to `createOutputComposer`).
 - **Still frame capture (`still` mode in `gif-worker.ts`):** Always disable motion blur for still
   PNG captures so exported screenshots are 100 % crisp even mid-transition.
 - **Cursor layer sharpness:** The vector cursor (`drawCursor`) is drawn _after_ the crop; optionally
@@ -139,7 +145,7 @@ Canvas2D path as an automatic fallback when WebGL2 is unavailable.
    producing an exact `1/N` equal-weight composite with no brightness drift and no alpha leak.
 3. **Redaction safety:** Blurring across a frame with an active redaction samples only from `work`
    (already redacted), never from the raw decoded frame.
-4. **No GIF/still regression:** `gif-worker.ts` passes `motionBlur: false`.
+4. **No GIF/still regression:** `gif-worker.ts` passes `motionBlur: null`.
 5. **No preview pop:** Scrubbing or playing across `scale = 1.001` shows zero 1-frame subpixel
    sharpness flicker on text.
 

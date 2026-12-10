@@ -208,6 +208,22 @@ describe("the background in the plan (NIW2-668)", () => {
   });
 });
 
+describe("motion blur in the plan", () => {
+  const scene = { ...initialScene(10), items: [clip("a", 0, 10)] };
+
+  it("is on when the scene has it on, and absent otherwise", () => {
+    expect(buildExportPlan({ ...scene, motionBlur: true }).motionBlur).toBe(true);
+    expect(buildExportPlan({ ...scene, motionBlur: false })).not.toHaveProperty("motionBlur");
+    const { motionBlur: _motionBlur, ...legacy } = scene;
+    expect(buildExportPlan(legacy)).not.toHaveProperty("motionBlur");
+  });
+
+  it("keeps it through a range slice", () => {
+    const plan = buildExportPlan({ ...scene, motionBlur: true });
+    expect(sliceExportPlan(plan, 2, 4).motionBlur).toBe(true);
+  });
+});
+
 describe("buildExportPlan with two recordings", () => {
   // Opened [0, 100]; joined B at [3600, 3640]; the sequence goes a1 -> B -> a2.
   const twoRecordings = {

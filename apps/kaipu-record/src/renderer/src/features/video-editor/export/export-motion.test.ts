@@ -3,7 +3,7 @@ import { buildCameraPath } from "../zoom/camera-path";
 import { motionRamps, type ZoomSegment } from "../zoom/zoom-model";
 import { DEFAULT_CURSOR, overlayLayerData } from "../cursor/cursor-model";
 import { track } from "../cursor/cursor-test-fixtures";
-import { ANIMATION_FPS, exportRatesOf, motionLiveOf } from "./export-motion";
+import { ANIMATION_FPS, exportRatesOf, motionBlurOptionOf, motionLiveOf } from "./export-motion";
 
 const zoom: ZoomSegment = {
   id: "z",
@@ -73,5 +73,17 @@ describe("exportRatesOf", () => {
       packetCapFps: null,
     });
     expect(exportRatesOf(uncapped, { motion: false }).packetCapFps).toBeNull();
+  });
+});
+
+describe("motionBlurOptionOf", () => {
+  it("shutters at the fill rate when the plan has motion blur on", () => {
+    expect(motionBlurOptionOf(true, 60)).toEqual({ fps: 60 });
+    expect(motionBlurOptionOf(true, 30)).toEqual({ fps: 30 });
+  });
+
+  it("is null when the plan has it off or absent", () => {
+    expect(motionBlurOptionOf(false, 60)).toBeNull();
+    expect(motionBlurOptionOf(undefined, 60)).toBeNull();
   });
 });

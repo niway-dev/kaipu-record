@@ -7,5 +7,5 @@ import { type CameraState, cropRect } from "./camera-path";
 
 export function cameraTransform(cam: CameraState): string {
   const r = cropRect(cam);
-  return `scale(${cam.scale}) translate(${-r.x * 100}%, ${-r.y * 100}%)`;
+  return `scale(${cam.scale}) translate3d(${-r.x * 100}%, ${-r.y * 100}%, 0)`;
 }
