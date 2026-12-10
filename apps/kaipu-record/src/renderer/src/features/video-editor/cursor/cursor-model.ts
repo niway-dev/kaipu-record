@@ -9,12 +9,11 @@ import { canOverlayRecordedCursor, type CursorPixelProvenance } from "@shared/na
 import type { CameraState } from "../zoom/camera-path";
 import { cropRect } from "../zoom/camera-path";
 import type { Redaction } from "../privacy/redaction";
+import { smoothCursorTrack } from "./smooth-cursor-track";
 
 export interface CursorSettings {
   visible: boolean;
   style: "arrow" | "dot" | "spotlight";
-  /** Size in pixels on a 1080-high output; independent of camera magnification.
-   * The inspector moves it on a logarithmic scale (`cursorSizeToSlider`). */
   size: number;
   smoothing: number;
   clickEffect: "none" | "circle" | "ripple";
@@ -26,7 +25,7 @@ export const CURSOR_SIZE_MAX = 240;
 export const DEFAULT_CURSOR: Readonly<CursorSettings> = Object.freeze({
   visible: true,
   style: "arrow",
-  size: 56,
+  size: 38,
   smoothing: 50,
   clickEffect: "ripple",
   clickBounce: true,
@@ -80,10 +79,31 @@ export function overlayLayerData(
 ): CursorLayerData | null {
   return track?.t.length ? { track, settings } : null;
 }
+export function cameraSmoothing(cursor: CursorLayerData | null): number {
+  return cursor?.settings.visible ? cursor.settings.smoothing : DEFAULT_CURSOR.smoothing;
+}
 const CLICK_EFFECT_MS = 500;
-const CLICK_BOUNCE_MS = 240;
+const PRESS_MS = 55;
+const RECOVER_MS = 185;
+const CLICK_BOUNCE_MS = PRESS_MS + RECOVER_MS;
+const PRESS_DEPTH = 0.16;
+const BACK_OVERSHOOT = 1.70158;
+const TILT_LIMIT = (12 * Math.PI) / 180;
+const TILT_PER_WIDTH_PER_SECOND = (6 * Math.PI) / 180;
+const TILT_WINDOW_MS = 60;
+const SIZE_GAIN_PER_SCALE = 0.12;
+const SIZE_GAIN_CAP = 1.25;
+
+function pressScale(age: number): number {
+  if (age >= CLICK_BOUNCE_MS) return 1;
+  if (age < PRESS_MS) return 1 - PRESS_DEPTH * (1 - (1 - age / PRESS_MS) ** 3);
+  const u = (age - PRESS_MS) / RECOVER_MS - 1;
+  const recovery = 1 + (BACK_OVERSHOOT + 1) * u ** 3 + BACK_OVERSHOOT * u ** 2;
+  return 1 - PRESS_DEPTH + PRESS_DEPTH * recovery;
+}
 const POINTER_STEP_MS = 1000 / 60;
 const POINTER_MOVE_EPSILON = 0.01 / 2560;
+const TILT_VISIBLE_EPSILON = (0.1 * Math.PI) / 180;
 
 export interface CursorFrame {
   x: number;
@@ -91,34 +111,12 @@ export interface CursorFrame {
   size: number;
   style: CursorSettings["style"];
   bounce: number;
+  tilt: number;
   click: null | { x: number; y: number; progress: number; effect: "circle" | "ripple" };
 }
-/** Precompute a zero-lag smoothing filter and last movement times ONCE per settings/track.
- * Sampling never depends on playback history, seek direction, frame rate or cut order. */
 export function prepareCursor(track: CursorTrack, settings: CursorSettings) {
-  const x = track.x.slice(),
-    y = track.y.slice(),
-    moved = track.t.slice();
-  const tau = settings.smoothing * 2;
+  const moved = track.t.slice();
   const n = track.t.length;
-  const discontinuity = (i: number, j: number): boolean =>
-    !isOnDisplay({ x: track.x[i], y: track.y[i] }) ||
-    !isOnDisplay({ x: track.x[j], y: track.y[j] });
-  const gain = (i: number, j: number): number =>
-    tau > 0 && !discontinuity(i, j) ? 1 - Math.exp(-Math.abs(track.t[i] - track.t[j]) / tau) : 1;
-  // A forward pass alone trails the real pointer by about tau, so a click ring would
-  // appear before the cursor reaches it. The whole track is known, so a backward pass
-  // cancels that lag (forward-backward filtering is zero-phase).
-  for (let i = 1; i < n; i++) {
-    const k = gain(i, i - 1);
-    x[i] = x[i - 1] + (x[i] - x[i - 1]) * k;
-    y[i] = y[i - 1] + (y[i] - y[i - 1]) * k;
-  }
-  for (let i = n - 2; i >= 0; i--) {
-    const k = gain(i, i + 1);
-    x[i] = x[i + 1] + (x[i] - x[i + 1]) * k;
-    y[i] = y[i + 1] + (y[i] - y[i + 1]) * k;
-  }
   let movementAnchor = 0;
   for (let i = 1; i < n; i++) {
     if (
@@ -128,9 +126,16 @@ export function prepareCursor(track: CursorTrack, settings: CursorSettings) {
       moved[i] = moved[i - 1];
     else movementAnchor = i;
   }
-  const filtered = { ...track, x, y };
+  const filtered = smoothCursorTrack(track, settings.smoothing);
   const clicks = track.clicksAvailable ? track.clicks : [];
   const clickTimes = clicks.map((c) => c.t);
+  const tiltAt = (t: number, cropWidth: number): number => {
+    const before = sampleCursor(filtered, t - TILT_WINDOW_MS / 2);
+    const after = sampleCursor(filtered, t + TILT_WINDOW_MS / 2);
+    if (!before || !after || !isOnDisplay(before) || !isOnDisplay(after)) return 0;
+    const widthsPerSecond = (after.x - before.x) / cropWidth / (TILT_WINDOW_MS / 1000);
+    return Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, widthsPerSecond * TILT_PER_WIDTH_PER_SECOND));
+  };
   const frameAt = (
     sourceSeconds: number,
     camera: CameraState,
@@ -150,8 +155,10 @@ export function prepareCursor(track: CursorTrack, settings: CursorSettings) {
       p = sampleCursor(filtered, t);
     if (!raw || !p || !isOnDisplay(raw) || !isOnDisplay(p)) return null;
     const i = lastIndexAtOrBefore(track.t, t);
+    const covered = (ms: number): boolean =>
+      redactions.some((r) => ms / 1000 >= r.start && ms / 1000 <= r.end);
     const ci = lastIndexAtOrBefore(clickTimes, t);
-    const click = ci >= 0 ? clicks[ci] : null;
+    const click = ci >= 0 && !covered(clicks[ci].t) ? clicks[ci] : null;
     const age = click ? t - click.t : Infinity;
     if (settings.idleHide && t - Math.max(moved[Math.max(0, i)], click?.t ?? -Infinity) >= 1500)
       return null;
@@ -166,14 +173,13 @@ export function prepareCursor(track: CursorTrack, settings: CursorSettings) {
     // instant. Neither pointer motion nor click locations can disclose hidden content.
     if (redactions.some((r) => sourceSeconds >= r.start && sourceSeconds <= r.end)) return null;
     const effect = settings.clickEffect;
+    const magnification = Math.min(SIZE_GAIN_CAP, 1 + SIZE_GAIN_PER_SCALE * (camera.scale - 1));
     return {
       ...at,
-      size: (settings.size * height) / 1080,
+      size: (settings.size * height * Math.max(1, magnification)) / 1080,
       style: settings.style,
-      bounce:
-        settings.clickBounce && age < CLICK_BOUNCE_MS
-          ? 1 - 0.15 * Math.sin((age / CLICK_BOUNCE_MS) * Math.PI)
-          : 1,
+      bounce: settings.clickBounce ? pressScale(age) : 1,
+      tilt: settings.style === "arrow" ? tiltAt(t, crop.w) : 0,
       click:
         click && age < CLICK_EFFECT_MS && effect !== "none" && isOnDisplay(click)
           ? { ...project(click), progress: age / CLICK_EFFECT_MS, effect }
@@ -197,6 +203,7 @@ export function prepareCursor(track: CursorTrack, settings: CursorSettings) {
     if (settings.clickEffect !== "none" && age < CLICK_EFFECT_MS && isOnDisplay(click!))
       return true;
     if (settings.clickBounce && age < CLICK_BOUNCE_MS) return true;
+    if (settings.style === "arrow" && Math.abs(tiltAt(t, 1)) > TILT_VISIBLE_EPSILON) return true;
     const before = sampleCursor(filtered, t - POINTER_STEP_MS);
     return (
       !!before &&
@@ -246,6 +253,7 @@ export function drawCursor(
   ctx.shadowBlur = Math.max(1, frame.size * 0.12);
   ctx.shadowOffsetY = Math.max(1, frame.size * 0.04);
   ctx.translate(frame.x, frame.y);
+  ctx.rotate(frame.tilt);
   ctx.scale(frame.size * frame.bounce, frame.size * frame.bounce);
   ctx.lineJoin = "round";
   ctx.beginPath();

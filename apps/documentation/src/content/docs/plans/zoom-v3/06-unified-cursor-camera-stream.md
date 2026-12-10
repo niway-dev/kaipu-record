@@ -7,7 +7,7 @@ sidebar:
 
 # Issue 06 — Unified Cursor-Camera Stream & Click Pinning
 
-> **Status: 🔵 Proposed** · **Priority: P1** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/), [02](/plans/zoom-v3/02-smart-auto-zoom-detection/) · **Blocks:** None
+> **Status: 🟢 Ready to validate (prod review pending)** · **Priority: P1** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/), [02](/plans/zoom-v3/02-smart-auto-zoom-detection/) · **Blocks:** None
 
 ## Problem & Evidence
 
@@ -84,7 +84,18 @@ Extract cursor path smoothing out of `prepareCursor` into a pure shared helper
     `55 ms`, spring recovery to `1.0` over `185 ms`), matching Screen Studio's tactile click feel.
   - Add subtle horizontal velocity tilt (`clamp(vx * tiltGain, -12°, +12°)`) smoothly damped so
     the arrow leans gently in the direction of motion (disabled for `dot` and `spotlight` styles).
-- Bump `CURSOR_COMPOSE_REVISION` (`"cursor3"` → `"cursor4"`) in `export-reuse.ts`.
+- Bump `CURSOR_COMPOSE_REVISION` (`"cursor4"` → `"cursor5"`) and `ZOOM_COMPOSE_REVISION` (now `"zoom6-smoothed-follow"`) in
+  `export-reuse.ts`.
+
+### As shipped
+
+- Default arrow size `56` → `38`; size grows with magnification as `1 + 0.12 * (scale - 1)`, capped at `1.25×`.
+- Press animation `1` → `0.84` in `55 ms`, then a spring back to `1`.
+- Arrow velocity tilt, clamped to `12°`; not applied to `dot` or `spotlight`.
+- A click inside a redaction no longer draws its ripple after the redaction ends.
+- `tau = smoothing * 2 ms` (kept); the spec's `1.6` contradicted its own text.
+- A tilt below `0.1°` is not visible, so it does not count as motion when the export picks its fill rate.
+- `prepareCursor` precomputes the smoothed track once; sampling never depends on playback history, seek direction, frame rate or cut order.
 
 ## Files to Change
 
@@ -92,8 +103,9 @@ Extract cursor path smoothing out of `prepareCursor` into a pure shared helper
 | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/kaipu-record/src/renderer/src/features/video-editor/cursor/smooth-cursor-track.ts` | New pure module: zero-phase filter + Gaussian click-pinning                                                                         |
 | `apps/kaipu-record/src/renderer/src/features/video-editor/cursor/cursor-model.ts`        | Use `smoothCursorTrack`, refine default size (`38`), tactile press curve, subtle velocity tilt                                      |
-| `apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.ts`           | Consume smoothed cursor samples in `follow` mode                                                                                    |
-| `apps/kaipu-record/src/renderer/src/features/video-editor/export/export-reuse.ts`        | Bump `CURSOR_COMPOSE_REVISION` to `"cursor4"`                                                                                       |
+| `apps/kaipu-record/src/renderer/src/features/video-editor/zoom/use-camera-path.ts`       | Smooth the recorded track before `buildCameraBuild`, so `follow` mode pans on the smoothed samples                                  |
+| `apps/kaipu-record/src/renderer/src/pages/video-editor/video-editor-page.tsx`            | Pass `cameraSmoothing(cursorData)` to `useCameraPath`                                                                               |
+| `apps/kaipu-record/src/renderer/src/features/video-editor/export/export-reuse.ts`        | Bump `CURSOR_COMPOSE_REVISION` to `"cursor5"`                                                                                       |
 | `apps/kaipu-record/src/renderer/src/features/video-editor/cursor/cursor-model.test.ts`   | Verify click-pinning (`0 px` delta between arrow tip and click ripple at `t = click.t`), privacy redaction suppression, tilt bounds |
 
 ## Edge Cases & Risks
