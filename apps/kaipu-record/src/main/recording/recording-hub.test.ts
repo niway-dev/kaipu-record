@@ -1927,11 +1927,8 @@ describe("recording hub — choosing an area or a display on the overlay", () =>
         { elapsedSeconds: 1, levels: [0, 0, 0, 0, 0], status },
       );
 
-    // Idle: nothing to capture over.
     expect(handle.canCaptureNow()).toBe(false);
 
-    // `recordingStart` makes the take active while the recorder is still acquiring
-    // ("Starting…" on the bar): main already hid the window, so a capture is refused here.
     mockState.ipcOn.get(IPC_CHANNELS.recordingStart)!(
       {},
       { sourceId: "screen:1:0", sourceName: "Screen" },
@@ -1946,7 +1943,6 @@ describe("recording hub — choosing an area or a display on the overlay", () =>
     tick("saving");
     expect(handle.canCaptureNow()).toBe(false);
 
-    // A new take starts from "Starting…" again, not from the last one's running state.
     mockState.ipcOn.get(IPC_CHANNELS.recordingStop)!({});
     mockState.ipcOn.get(IPC_CHANNELS.recordingStart)!(
       {},

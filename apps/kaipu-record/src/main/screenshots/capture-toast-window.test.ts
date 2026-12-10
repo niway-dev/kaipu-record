@@ -836,7 +836,6 @@ describe("CaptureToastWindow", () => {
       ready();
       act("save");
       act("edit");
-      // The editor cannot open over a take: the unsaved bytes must stay for a retry.
       setRecordingActive(true);
 
       fail(new Error("disk full"));
