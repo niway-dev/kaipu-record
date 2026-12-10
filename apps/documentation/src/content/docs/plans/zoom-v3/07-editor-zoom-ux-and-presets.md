@@ -92,7 +92,7 @@ In `zoom-lane.tsx`:
 In `detection-panel.tsx`:
 
 - Add a clean secondary action **"Clear zooms" (`Quitar zooms`)** (enabled whenever
-  `visibleZooms.length > 0`) that commits a single undoable scene action removing all zooms (so
+  the scene has any zoom, including zooms inside cut-away footage: `totalZooms > 0`) that commits a single undoable scene action removing all zooms (so
   `⌘Z` restores everything instantly if clicked by mistake!).
 - Keep **Sensitivity** (`0–100`, where `0` = off, `50` = default clicks) and **Re-analyse**.
 

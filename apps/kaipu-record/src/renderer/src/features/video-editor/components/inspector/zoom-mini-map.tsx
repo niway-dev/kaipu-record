@@ -14,7 +14,6 @@ export function ZoomMiniMap({
   onEnd,
 }: {
   scale: number;
-  /** Where the zoom window sits, normalized and already clamped into the frame. */
   center: Point;
   onBegin(): void;
   onMove(center: Point): void;
