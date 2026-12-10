@@ -76,6 +76,8 @@ export interface RecordingHubHandle {
   /** The area chosen in settings (main's own copy), or null. */
   currentArea(): RecordingArea | null;
   screenshotTarget(): Promise<RecordingCaptureTarget | null>;
+  /** True while an active take is saving its file ("Saving…"): the bar is closing. */
+  isFinalizing(): boolean;
   /** True while a take is pending (countdown or acquiring): not active yet, but busy. */
   isPending(): boolean;
   /** A writer session is open: a take or an editor export is writing into the workspace. */
@@ -1241,6 +1243,7 @@ export function registerRecordingHub(
 
   return {
     isActive: () => activity.active,
+    isFinalizing: () => activity.active && activity.status === "saving",
     currentArea: () => settings.area,
     screenshotTarget: async () => {
       const sourceId = activity.active ? takeSourceId : settings.selectedSource?.id;
@@ -1248,7 +1251,10 @@ export function registerRecordingHub(
       if (!sourceId) return null;
       if (sourceId.startsWith("window:")) {
         const windowId = sourceId.split(":")[1];
-        const display = screen.getAllDisplays()[0];
+        // A window can sit on any display; the toast goes where the user is looking.
+        const display =
+          screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) ??
+          screen.getAllDisplays()[0];
         return windowId && display ? { displayId: display.id, rect: null, windowId } : null;
       }
       const displayId = await displayIdForSource(screenSources, sourceId);
@@ -1274,12 +1280,13 @@ export function registerRecordingHub(
     },
     hideCameraBubbleForCapture: () => {
       if (!cameraBubble.isVisible()) return;
-      // The capture holds the bubble either way, so a stop meanwhile does not show it over
-      // the screenshot. During a take (`capture-while-recording`) it stays on screen: the
-      // recording comes first. Hidden, it would drop out of a take that records it on screen,
-      // and its renderer could stall the webcam file of one that records it apart.
+      // During a take (`capture-while-recording`) or its countdown the bubble stays on screen:
+      // the recording comes first. Hidden, it would drop out of a take that records it on
+      // screen, and its renderer could stall the webcam file of one that records it apart.
+      // Nothing is hidden, so nothing is marked for restoring either.
+      if (activity.active || pending) return;
+      // The capture holds the bubble, so a stop meanwhile does not show it over the shot.
       cameraBubbleHiddenForCapture = true;
-      if (activity.active) return;
       cameraBubble.hide();
     },
     restoreCameraBubbleAfterCapture: () => {

@@ -693,6 +693,14 @@ function bringAppToFront(): void {
 }
 
 /**
+ * A capture may run over the take in progress: the flag is on and the take is recording or
+ * paused. A countdown (`pending`) or "Saving…" (`finalizing`) is refused, so `⌘⇧1` there
+ * notifies and never hides the main window.
+ */
+const allowDuringTake = (): boolean =>
+  captureWhileRecordingEnabled() && hub?.isActive() === true && !hub?.isFinalizing();
+
+/**
  * Triggered by the global `⌘⇧1` hotkey. Just broadcasts `screenshot:hotkey` so the
  * AppShell runs `useScreenshotCapture().capture()`. It deliberately does NOT bring
  * the window forward: the native `screencapture` region selector floats above
@@ -703,7 +711,7 @@ function bringAppToFront(): void {
 function triggerCaptureScreenshot(request: CaptureRequestPayload): void {
   routeCaptureRequest({
     isRecordingActive: () => (hub?.isActive() || hub?.isPending()) ?? false,
-    allowDuringTake: () => captureWhileRecordingEnabled(),
+    allowDuringTake,
     notifyBusy: () => {
       // The main window is hidden during a take, so the renderer cannot show its
       // "finish the recording first" toast — use a system notification.
@@ -1226,6 +1234,7 @@ app.whenReady().then(async () => {
     () => (hub?.isActive() || hub?.isPending()) ?? false,
     async () => (await hub?.screenshotTarget()) ?? null,
     () => showMainWindowAt(`${ROUTES.settings}/recording`),
+    allowDuringTake,
   );
   // Pays Vision's first-use compile in the background, once the renderer reports `image-text`.
   startTextRecognitionWarmUp();

@@ -98,7 +98,12 @@ vi.mock("electron", () => ({
   },
   BrowserWindow: { getAllWindows: () => [] },
   screen: {
-    getCursorScreenPoint: () => ({ x: 0, y: 0 }),
+    getCursorScreenPoint: vi.fn(() => ({ x: 0, y: 0 })),
+    getDisplayNearestPoint: vi.fn(
+      (pt: { x: number; y: number }) =>
+        mockState.displays.find((d) => pt.x >= d.bounds.x && pt.x < d.bounds.x + d.bounds.width) ??
+        mockState.displays[0],
+    ),
     getAllDisplays: () => mockState.displays,
     on: (event: string, fn: () => void) => {
       mockState.screenOn.set(event, fn);
@@ -1840,7 +1845,7 @@ describe("recording hub — choosing an area or a display on the overlay", () =>
     expect(settings().area).toBeNull();
   });
 
-  it("stop moves and shows the bubble only after an area take, never over a screenshot", async () => {
+  it("stop moves and shows the bubble only after an area take, and a capture during the take does not hold it back", async () => {
     const { handle } = await hub();
     const start = mockState.ipcOn.get(IPC_CHANNELS.recordingStart)!;
     const stop = mockState.ipcOn.get(IPC_CHANNELS.recordingStop)!;
@@ -1858,7 +1863,8 @@ describe("recording hub — choosing an area or a display on the overlay", () =>
     handle.hideCameraBubbleForCapture();
     stop({});
     expect(mockState.bubble.anchorTo).toHaveBeenLastCalledWith(null);
-    expect(mockState.bubble.show).not.toHaveBeenCalled();
+    // A capture during the take left nothing hidden, so nothing holds the bubble back.
+    expect(mockState.bubble.show).toHaveBeenCalledOnce();
   });
 
   it("a screenshot during a take never hides the camera bubble", async () => {
@@ -1873,6 +1879,70 @@ describe("recording hub — choosing an area or a display on the overlay", () =>
 
     handle.hideCameraBubbleForCapture();
     expect(mockState.bubble.hide).not.toHaveBeenCalled();
+  });
+
+  it("isFinalizing tracks saving status and screenshotTarget uses cursor display for windows", async () => {
+    const { screen } = await import("electron");
+    mockState.displays = [
+      { id: 1, bounds: { x: 0, y: 0, width: 1512, height: 982 } },
+      { id: 2, bounds: { x: 1512, y: 0, width: 1512, height: 982 } },
+    ];
+    const { handle } = await hub();
+    const tick = (status: string) =>
+      mockState.ipcOn.get(IPC_CHANNELS.recordingReportTick)!(
+        {},
+        { elapsedSeconds: 1, levels: [0, 0, 0, 0, 0], status },
+      );
+
+    // Idle: not finalizing, and a saving tick is ignored while inactive.
+    expect(handle.isFinalizing()).toBe(false);
+    tick("saving");
+    expect(handle.isFinalizing()).toBe(false);
+
+    mockState.ipcOn.get(IPC_CHANNELS.recordingStart)!(
+      {},
+      { sourceId: "window:42:0", sourceName: "A window" },
+    );
+    expect(handle.isFinalizing()).toBe(false);
+    tick("paused");
+    expect(handle.isFinalizing()).toBe(false);
+    tick("saving");
+    expect(handle.isFinalizing()).toBe(true);
+
+    // A window take lands its toast on the display under the pointer, not display 0.
+    vi.mocked(screen.getCursorScreenPoint).mockReturnValue({ x: 2000, y: 100 });
+    expect(await handle.screenshotTarget()).toEqual({ displayId: 2, rect: null, windowId: "42" });
+    expect(screen.getDisplayNearestPoint).toHaveBeenCalledWith({ x: 2000, y: 100 });
+
+    mockState.ipcOn.get(IPC_CHANNELS.recordingStop)!({});
+    expect(handle.isFinalizing()).toBe(false);
+  });
+
+  it("a screenshot during the countdown or a take never marks the bubble hidden for capture", async () => {
+    const { handle } = await hub();
+    mockState.ipcOn.get(IPC_CHANNELS.recordingSettingsUpdate)!({}, { isCameraEnabled: true });
+    mockState.bubble.isVisible.mockReturnValue(true);
+    mockState.bubble.show.mockClear();
+    mockState.bubble.hide.mockClear();
+
+    // Countdown (pending): the bubble stays put and nothing is restored afterwards.
+    mockState.ipcOn.get(IPC_CHANNELS.recordingRecorderPhase)!({}, { phase: "counting", value: 3 });
+    expect(handle.isPending()).toBe(true);
+    handle.hideCameraBubbleForCapture();
+    handle.restoreCameraBubbleAfterCapture();
+    expect(mockState.bubble.hide).not.toHaveBeenCalled();
+    expect(mockState.bubble.show).not.toHaveBeenCalled();
+
+    // Active take: same, so a stop afterwards does not show a flag left set by the capture.
+    mockState.ipcOn.get(IPC_CHANNELS.recordingStart)!(
+      {},
+      { sourceId: "screen:1:0", sourceName: "Screen 1" },
+    );
+    handle.hideCameraBubbleForCapture();
+    mockState.ipcOn.get(IPC_CHANNELS.recordingStop)!({});
+    handle.restoreCameraBubbleAfterCapture();
+    expect(mockState.bubble.hide).not.toHaveBeenCalled();
+    expect(mockState.bubble.show).not.toHaveBeenCalled();
   });
 
   it("a forced reset releases the writer's open takes, so no file handle outlives the renderer", async () => {
