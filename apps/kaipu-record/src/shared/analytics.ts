@@ -22,43 +22,68 @@ export const FLAG_NAMES = [
 export type FlagName = (typeof FLAG_NAMES)[number];
 
 /**
- * Value used when a flag is unresolved (offline, still loading, or the SDK is
- * disabled because the key is absent). Unresolved flags fall back to these
- * values, so behavior is deterministic offline, and experiments stay off.
+ * The code default of a flag, per OS. A boolean applies on every platform. An object sets
+ * `default` and may override it for `darwin`, `win32` or `linux`; any other platform (or none)
+ * uses `default`. Unresolved flags (offline, still loading, or the SDK disabled because the key
+ * is absent) fall back to these values, so behavior is deterministic offline.
  */
-export const FLAG_DEFAULTS: Record<FlagName, boolean> = {
+export type FlagPlatformDefault =
+  | boolean
+  | {
+      readonly default: boolean;
+      readonly darwin?: boolean;
+      readonly win32?: boolean;
+      readonly linux?: boolean;
+    };
+
+export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   // Cursor-free macOS capture with an editable cursor, on for Screen, Frame and Window
   // with the webcam and audio. Its PostHog flag was deleted on 2026-11-12, so this default
   // always applies: there is no remote kill switch. To get one back, recreate the flag
   // disabled, then enable it at 0% (see desktop/analytics-and-flags).
   "native-cursor-capture": true,
   // Screenshots during a take (macOS only): off until it is validated in the real app.
-  "capture-while-recording": false,
+  "capture-while-recording": { default: false },
   // Image editor canvas (NIW2-698): off until owner QA.
-  "image-canvas": false,
+  "image-canvas": { default: false },
   // Image editor Inspect mode (NIW2-699): off until owner QA.
-  "image-inspect": false,
+  "image-inspect": { default: false },
   // Text recognition in the image editor, macOS only for now (NIW2-705): off until owner QA.
-  "image-text": false,
+  "image-text": { default: false },
   // Clips levels (NIW2-770). With the flag off nothing adds media (NIW2-772), so 0.19.0 does not
   // ship the 3 s slide; with it on, Add from Library sends a recording or a screenshot into the
   // sequence or over it (NIW2-771, NIW2-829). A scene that already has floating items still shows
   // and exports them with the flag off.
-  "timeline-levels": false,
+  "timeline-levels": { default: false },
   // Zoom-aware filmstrip (NIW2-844, ADR 0064): the Clips and Webcam tiles decode a frame of their
   // own time when the timeline is zoomed in. Off until the budgets are proven on the 54-minute
   // take (spec decision 11); with it off the filmstrip is the 24 frames per file it always was.
-  "zoom-filmstrip": false,
+  "zoom-filmstrip": { default: false },
 };
 
+/** The code default of `name` on `platform` (a `process.platform`-style string, or none). */
+export function flagDefault(name: FlagName, platform?: string): boolean {
+  const entry = FLAG_PLATFORM_DEFAULTS[name];
+  if (typeof entry === "boolean") return entry;
+  if (platform === "darwin" && entry.darwin !== undefined) return entry.darwin;
+  if (platform === "win32" && entry.win32 !== undefined) return entry.win32;
+  if (platform === "linux" && entry.linux !== undefined) return entry.linux;
+  return entry.default;
+}
+
 /**
- * The release flags: every flag whose code default is `false`, derived from `FLAG_DEFAULTS` (no
- * hand list, so a new unreleased flag is covered the day it is added). Admin mode (ADR 0067)
- * forces exactly these on. A flag that defaults to `true` has shipped and is never touched.
+ * A release flag is one whose code default is `false` on `platform`. Admin mode (ADR 0067)
+ * forces exactly these on. A flag whose default is `true` on that OS has shipped there and is
+ * never touched.
  */
-export const RELEASE_FLAGS: readonly FlagName[] = FLAG_NAMES.filter(
-  (name) => FLAG_DEFAULTS[name] === false,
-);
+export function isReleaseFlag(name: FlagName, platform?: string): boolean {
+  return !flagDefault(name, platform);
+}
+
+/** Every release flag on `platform`, derived from `FLAG_PLATFORM_DEFAULTS` (no hand list). */
+export function releaseFlagsFor(platform?: string): readonly FlagName[] {
+  return FLAG_NAMES.filter((name) => isReleaseFlag(name, platform));
+}
 
 /** Identity super-properties attached to every event/error for multi-surface filtering. */
 export const DEFAULT_PRODUCT = "kaipu-recorder";
