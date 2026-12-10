@@ -43,13 +43,11 @@ export const DETECTION = {
   clickEndIgnoreMs: 1200,
   dragWindowMs: 350,
   dragDistance: 0.12,
-  tightClusterDiag: 0.08,
-  clusterPadding: 0.18,
-  clickScale: 2,
-  dwellScale: 1.6,
+  clickScale: 1.51,
+  dwellScale: 1.51,
   minAutoScale: 1.35,
-  maxAutoScale: 1.85,
-  unknownSourceScale: 1.6,
+  maxAutoScale: 1.51,
+  unknownSourceScale: 1.51,
 } as const;
 
 function clampSensitivity(sensitivity: number): number {
@@ -308,14 +306,6 @@ export function sharpAutoScale(sourceHeight: number): number {
   );
 }
 
-function clickScale(box: Box, sharpScale: number): number {
-  const span = Math.max(box.maxX - box.minX, box.maxY - box.minY);
-  return Math.max(
-    ZOOM_LIMITS.minScale,
-    Math.min(sharpScale, 1 / (span + DETECTION.clusterPadding)),
-  );
-}
-
 export function detectZoomSegments(
   track: CursorTrack,
   durationSeconds: number,
@@ -382,11 +372,10 @@ export function detectZoomSegments(
         anchor: null,
       };
     }
-    const diag = diagDistance(track, c.box.minX, c.box.minY, c.box.maxX, c.box.maxY);
     return {
       ...base,
-      scale: clickScale(c.box, sharpScale),
-      mode: diag <= DETECTION.tightClusterDiag ? ("fixed" as const) : ("follow" as const),
+      scale: sharpScale,
+      mode: "follow" as const,
       anchor: { x: c.box.x, y: c.box.y },
     };
   });

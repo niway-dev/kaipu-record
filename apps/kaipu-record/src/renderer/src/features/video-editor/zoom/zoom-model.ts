@@ -54,7 +54,7 @@ export const ZOOM_DEFAULTS = {
 } as const;
 
 /** Below this many source pixels of window height, zoomed UI text looks soft. */
-export const SHARP_WINDOW_MIN_HEIGHT = 720;
+export const SHARP_WINDOW_MIN_HEIGHT = 690;
 
 /** True when a zoom of `scale` on a `sourceHeight` px recording upsamples visibly. */
 export function isSoftZoom(sourceHeight: number, scale: number): boolean {
