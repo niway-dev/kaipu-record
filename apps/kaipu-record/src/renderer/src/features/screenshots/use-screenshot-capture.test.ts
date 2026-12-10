@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import type { CaptureResult } from "@shared/types/screenshot-capture";
 
@@ -41,6 +41,9 @@ describe("useScreenshotCapture", () => {
     recorderStatus = "idle";
     captureWhileRecordingFlag = false;
   });
+  afterEach(() => {
+    window.electronAPI = { ...window.electronAPI, platform: "darwin" } as typeof window.electronAPI;
+  });
 
   describe("while the recorder is busy", () => {
     const modes = ["frame", "window", "screen"] as const;
@@ -70,7 +73,7 @@ describe("useScreenshotCapture", () => {
       mode: "frame",
       policy: null,
     };
-    it.each(["counting", "starting", "recording", "paused"])(
+    it.each(["recording", "paused"])(
       "%s: captures, no toast, window stays hidden",
       async (status) => {
         captureWhileRecordingFlag = true;
@@ -84,15 +87,31 @@ describe("useScreenshotCapture", () => {
         expect(api.revealAfterCapture).not.toHaveBeenCalled();
       },
     );
-    it("finalizing is still refused", async () => {
-      captureWhileRecordingFlag = true;
-      recorderStatus = "finalizing";
-      const api = stubApi(quiet);
-      const { result } = renderHook(() => useScreenshotCapture());
-      await act(() => result.current.capture("frame"));
-      expect(showToast).toHaveBeenCalledWith({ message: "captureWhileRecording" });
-      expect(api.captureScreenshot).not.toHaveBeenCalled();
-    });
+    it.each(["counting", "starting", "finalizing"])(
+      "refuses a %s take with toast on darwin even when flag is true",
+      async (status) => {
+        captureWhileRecordingFlag = true;
+        recorderStatus = status;
+        const api = stubApi(quiet);
+        const { result } = renderHook(() => useScreenshotCapture());
+        await act(() => result.current.capture("frame"));
+        expect(showToast).toHaveBeenCalledWith({ message: "captureWhileRecording" });
+        expect(api.captureScreenshot).not.toHaveBeenCalled();
+      },
+    );
+    it.each(["win32", "linux"] as const)(
+      "refuses captures on %s with toast even when flag is true",
+      async (platform) => {
+        captureWhileRecordingFlag = true;
+        recorderStatus = "recording";
+        const api = stubApi(quiet);
+        window.electronAPI = { ...window.electronAPI, platform } as typeof window.electronAPI;
+        const { result } = renderHook(() => useScreenshotCapture());
+        await act(() => result.current.capture("frame"));
+        expect(showToast).toHaveBeenCalledWith({ message: "captureWhileRecording" });
+        expect(api.captureScreenshot).not.toHaveBeenCalled();
+      },
+    );
   });
 
   it("opens the saved shot in the editor and reveals the app, defaulting to frame", async () => {

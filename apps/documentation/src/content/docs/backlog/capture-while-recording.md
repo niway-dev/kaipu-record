@@ -6,12 +6,13 @@ description: Take a screenshot during a take, behind the capture-while-recording
 # Screenshots while recording (macOS)
 
 > **Status: 🟢 Ready to validate (prod review pending).** Behind the `capture-while-recording` flag,
-> default off, macOS only. Ticket: NIW2-688.
+> default on for macOS and off on Windows and Linux (`FLAG_PLATFORM_DEFAULTS`). Ticket: NIW2-688.
 
 ## Behaviour
 
-With the flag on, a capture shortcut during a take (active or in its countdown) captures the
-recording destination directly, without opening the selection overlay.
+With the flag on, a capture shortcut during an active or paused take captures the recording
+destination directly, without opening the selection overlay. During the countdown and while the
+take is finalizing (`Saving…`), the shortcut is refused and shows the busy notice instead.
 
 - Area takes capture the whole recorded rectangle; screen takes capture their display.
 - Window takes capture the recorded window by its OS id. An unavailable target cancels the shot
@@ -25,7 +26,8 @@ recording destination directly, without opening the selection overlay.
   protected, shows a "Screenshot taken" notice (`presentation: "taken"`).
 - A shot that could not be saved stays in the toast, whose Save retries; the editor never opens.
 
-Flag off, or not macOS: identical to before.
+Flag off, or not macOS: identical to before. On macOS the flag is on, and only a Developer-page pin turns it off (a
+PostHog `false` cannot override a `true` platform default).
 
 ## How the flag reaches main
 

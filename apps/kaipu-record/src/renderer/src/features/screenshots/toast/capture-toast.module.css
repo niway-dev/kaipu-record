@@ -95,8 +95,13 @@
   transition: opacity 150ms ease;
 }
 
-.card:hover .image::after {
+.card:hover:not([data-taken]) .image::after {
   opacity: 1;
+}
+
+/* A take's card has no Edit: the image is only a picture. */
+.card[data-taken] .image {
+  cursor: default;
 }
 
 .edit {
@@ -216,6 +221,23 @@
 
 .card:hover .pill [data-rest] {
   display: none;
+}
+
+/* A take's Saved is a state that never turns into the Finder button. */
+.pill[data-static="true"] {
+  cursor: default;
+}
+
+.card:hover .pill[data-static="true"] {
+  height: 22px;
+  padding: 0 8px;
+  background: rgba(19, 19, 21, 0.86);
+  border-color: rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+}
+
+.card:hover .pill[data-static="true"] [data-rest] {
+  display: inline;
 }
 
 .card:hover .pill [data-hover] {

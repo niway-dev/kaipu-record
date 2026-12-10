@@ -42,8 +42,9 @@ export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   // `true` on the running OS never consults PostHog, so there is no remote kill switch: turning
   // it off needs a new build (or a local dev override). See desktop/analytics-and-flags.
   "native-cursor-capture": true,
-  // Screenshots during a take (macOS only): off until it is validated in the real app.
-  "capture-while-recording": { default: false },
+  // Screenshots during a take (macOS only): on by default on macOS, off elsewhere until it is
+  // validated there.
+  "capture-while-recording": { default: false, darwin: true },
   // Image editor canvas (NIW2-698): off until owner QA.
   "image-canvas": { default: false },
   // Image editor Inspect mode (NIW2-699): off until owner QA.

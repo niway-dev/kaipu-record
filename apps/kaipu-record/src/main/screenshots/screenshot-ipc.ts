@@ -132,6 +132,11 @@ export function prewarmCaptureOverlay(busy: () => boolean): void {
 }
 /** Whether a take is active or pending (`capture-while-recording`); main wires the hub in. */
 let takeInProgress: () => boolean = () => false;
+/**
+ * Whether a capture may run over the take that is in progress. The host narrows it to a take
+ * that is recording or paused: a countdown or "Saving…" is refused, like the shortcut does.
+ */
+let allowDuringTake: () => boolean = captureWhileRecordingEnabled;
 
 /**
  * The overlay windows, created on first use: `BrowserWindow` and `screen` need a ready
@@ -182,7 +187,7 @@ export function disposeCaptureOverlay(): void {
  * no take, so today's behaviour is untouched.
  */
 function duringTakeCapture(): boolean {
-  return takeInProgress() && captureWhileRecordingEnabled();
+  return takeInProgress() && allowDuringTake();
 }
 
 /** What the rest of main needs from the screenshot backend once it is registered. */
@@ -205,8 +210,11 @@ export function registerScreenshotHandlers(
   recordingTarget?: () => Promise<RecordingCaptureTarget | null>,
   /** The overlay's "More settings": show the main window on the Record settings page. */
   openRecordSettings?: () => void,
+  /** Whether a capture may run over the take in progress (defaults to the flag alone). */
+  canCaptureDuringTake: () => boolean = captureWhileRecordingEnabled,
 ): ScreenshotHandlers {
   if (isTakeInProgress) takeInProgress = isTakeInProgress;
+  allowDuringTake = canCaptureDuringTake;
   if (openRecordSettings) showRecordSettings = openRecordSettings;
   const provider = createScreenshotProvider(process.platform);
   const toastSeam = deferToastUntilAfterCapture(
@@ -268,9 +276,10 @@ export function registerScreenshotHandlers(
       // The folder's settings file is read again as the capture starts, so one a sync changed
       // since is not applied unasked (ADR 0034, decision 8). Never throws, never waits long.
       await refreshActiveWorkspaceSettings().catch(() => {});
-      // A take is on and screenshots over it are not allowed (flag off, or not macOS): the
-      // panel's button reaches here without passing the shortcut's refusal.
-      if (takeInProgress() && !captureWhileRecordingEnabled()) {
+      // A take is on and a capture over it is not allowed (flag off, not macOS, or the take is
+      // in its countdown, "Starting…" or "Saving…"): the panel's button reaches here without
+      // passing the shortcut's refusal.
+      if (takeInProgress() && !allowDuringTake()) {
         return { kind: "cancelled" } as const;
       }
       return handleCapture(request);

@@ -14,18 +14,20 @@ export function useScreenshotCapture(): {
 } {
   const { openCapture, openScreenshot } = useOpenInEditor();
   const t = useTranslations("screenshots");
-  const duringTake = useFlag("capture-while-recording");
+  const captureDuringTakeFlag = useFlag("capture-while-recording");
+  const duringTake = window.electronAPI.platform === "darwin" && captureDuringTakeFlag;
   const capture = useCallback(
     async (mode: CaptureMode = "frame", intent: CaptureIntent = "capture") => {
       // A recording — including its countdown/starting phase — must never be
       // interrupted by a screenshot: it would race the native region selector
       // against the recording start, and bringing the window forward afterward
       // would put the app back on screen inside the still-running recording.
-      // Behind `capture-while-recording` (macOS; main enforces the platform) a take may be
-      // captured over: main saves it quietly and the window stays hidden. Finalizing is still
-      // refused, since the take's file is being written.
+      // Behind `capture-while-recording`, on macOS only, a running or paused take may be
+      // captured over: main saves it quietly and the window stays hidden. The countdown, the
+      // starting phase and finalizing are still refused (finalizing: the take's file is being
+      // written).
       const status = getRecorderSnapshot().status;
-      if (status !== "idle" && !(duringTake && status !== "finalizing")) {
+      if (status !== "idle" && !(duringTake && (status === "recording" || status === "paused"))) {
         showToast({ message: t("captureWhileRecording") });
         return;
       }

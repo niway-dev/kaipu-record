@@ -693,6 +693,14 @@ function bringAppToFront(): void {
 }
 
 /**
+ * A capture may run over the take in progress: the flag is on and the recorder is recording
+ * or paused. The countdown, "Starting…" and "Saving…" are refused, so `⌘⇧1` there notifies
+ * and never reaches the renderer.
+ */
+const allowDuringTake = (): boolean =>
+  captureWhileRecordingEnabled() && hub?.canCaptureNow() === true;
+
+/**
  * Triggered by the global `⌘⇧1` hotkey. Just broadcasts `screenshot:hotkey` so the
  * AppShell runs `useScreenshotCapture().capture()`. It deliberately does NOT bring
  * the window forward: the native `screencapture` region selector floats above
@@ -703,7 +711,7 @@ function bringAppToFront(): void {
 function triggerCaptureScreenshot(request: CaptureRequestPayload): void {
   routeCaptureRequest({
     isRecordingActive: () => (hub?.isActive() || hub?.isPending()) ?? false,
-    allowDuringTake: () => captureWhileRecordingEnabled(),
+    allowDuringTake,
     notifyBusy: () => {
       // The main window is hidden during a take, so the renderer cannot show its
       // "finish the recording first" toast — use a system notification.
@@ -853,6 +861,7 @@ const captureWindowHooks = createCaptureWindowHooks({
  * comes back already on the item — the same hand-off as the capture hotkey.
  */
 function openSavedScreenshot(target: "editor" | "library", id: string): void {
+  if (hub?.isActive() || hub?.isPending()) return;
   void vaultActivity
     .run("library", () => currentVault().describe(id))
     .then((item) => {
@@ -860,6 +869,8 @@ function openSavedScreenshot(target: "editor" | "library", id: string): void {
         console.warn(`[screenshot] toast: ${id} is no longer in the vault`);
         return;
       }
+      // The lookup is async: a take may have started while it ran.
+      if (hub?.isActive() || hub?.isPending()) return;
       if (!mainWindow || mainWindow.isDestroyed()) createWindow(false);
       sendToRenderer(IPC_CHANNELS.screenshotOpenSaved, { target, assetId: item.assetId });
     })
@@ -869,6 +880,8 @@ function openSavedScreenshot(target: "editor" | "library", id: string): void {
 /** The preview card's Saved: show the item's file in Finder / Explorer. */
 async function revealSavedScreenshot(id: string): Promise<void> {
   const path = await vaultActivity.run("library", () => currentVault().filePath(id));
+  // The lookup is async: a take may have started while it ran, and Finder would open on it.
+  if (hub?.isActive() || hub?.isPending()) return;
   shell.showItemInFolder(path);
 }
 
@@ -886,6 +899,7 @@ function copyPngToClipboard(png: Buffer): void {
 
 /** Annotate on a copy-only toast: hand the kept bytes to the editor (it reveals the window). */
 function openQuietCapture(capture: QuietCapture): void {
+  if (hub?.isActive() || hub?.isPending()) return;
   if (!mainWindow || mainWindow.isDestroyed()) createWindow(false);
   const { png, width, height, mode } = capture;
   sendToRenderer(IPC_CHANNELS.screenshotOpenQuietCapture, {
@@ -1189,6 +1203,7 @@ app.whenReady().then(async () => {
     revealSaved: revealSavedScreenshot,
     readSaved: readSavedScreenshot,
     copyBytes: copyPngToClipboard,
+    isRecordingActive: () => (hub?.isActive() || hub?.isPending()) ?? false,
   });
   captureToast = toast;
   registerWorkspaceHandlers({
@@ -1221,6 +1236,7 @@ app.whenReady().then(async () => {
     () => (hub?.isActive() || hub?.isPending()) ?? false,
     async () => (await hub?.screenshotTarget()) ?? null,
     () => showMainWindowAt(`${ROUTES.settings}/recording`),
+    allowDuringTake,
   );
   // Pays Vision's first-use compile in the background, once the renderer reports `image-text`.
   startTextRecognitionWarmUp();
