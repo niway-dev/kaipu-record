@@ -3782,3 +3782,40 @@ describe("VideoEditorPage — one right-column panel at a time (NIW2-818)", () =
     expect(footer.querySelectorAll(BLOCK_BUTTONS)).toHaveLength(before);
   });
 });
+
+describe("VideoEditorPage — auto zoom scale follows the recorded height", () => {
+  const TRACK = JSON.stringify({
+    version: 1,
+    display: { id: "1", width: 1000, height: 600, scaleFactor: 2 },
+    anchor: "exact",
+    clicksAvailable: true,
+    t: [0, 30_000],
+    x: [0.5, 0.5],
+    y: [0.5, 0.5],
+    clicks: [{ t: 10_000, x: 0.5, y: 0.5, button: 0 }],
+  });
+  const original = window.electronAPI.loadCursorTrack;
+  beforeEach(() => {
+    window.electronAPI.loadCursorTrack = vi.fn(async () => TRACK);
+  });
+  afterEach(() => {
+    window.electronAPI.loadCursorTrack = original;
+  });
+
+  async function openedZoomScale(captureHeight: number): Promise<string> {
+    renderEditor({
+      ...SOURCE,
+      capture: { mode: "window", width: 1000, height: captureHeight, ratio: null },
+    } as VideoEditorSource);
+    const footer = await waitForEditorLoaded();
+    fireEvent.click(footer.querySelector("[data-zoom-id]")!);
+    return (await screen.findByRole("slider", { name: "Level" })).getAttribute("aria-valuetext")!;
+  }
+
+  it("sizes the opened recording's zooms to the captured file, not the display", async () => {
+    const window720 = await openedZoomScale(720);
+    cleanup();
+    const window1200 = await openedZoomScale(1200);
+    expect(window720).not.toBe(window1200);
+  });
+});

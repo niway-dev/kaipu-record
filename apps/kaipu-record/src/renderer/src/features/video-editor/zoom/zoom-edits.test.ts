@@ -10,7 +10,7 @@ import {
   removeZoom,
   updateZoom,
 } from "./zoom-edits";
-import { detectZoomSegments, replaceAutoSegments } from "./detect-zoom-segments";
+import { DETECTION, detectZoomSegments, replaceAutoSegments } from "./detect-zoom-segments";
 import type { ZoomSegment } from "./zoom-model";
 
 const AUTO: ZoomSegment = {
@@ -71,7 +71,7 @@ describe("zoom edits", () => {
     const next = applySensitivity(edited, TRACK, 20, 60);
     expect(next.zoomSensitivity).toBe(60);
     expect(next.zoomSegments.map((s) => s.origin)).toEqual(["manual", "auto"]);
-    expect(next.zoomSegments[1].start).toBeCloseTo(9.6, 6);
+    expect(next.zoomSegments[1].start).toBeCloseTo(10 - DETECTION.clickLeadMs / 1000, 6);
   });
   it("applySensitivity returns the same scene when nothing changes", () => {
     const analysed = applySensitivity(withZoom, TRACK, 20, 55);

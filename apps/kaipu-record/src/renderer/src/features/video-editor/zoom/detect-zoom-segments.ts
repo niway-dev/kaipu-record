@@ -1,28 +1,27 @@
 /**
  * Offline zoom detection: cursor track → proposed zoom segments. Pure and
- * deterministic (same track + duration + sensitivity → same segments, same ids).
+ * deterministic (same track + duration + sensitivity + source height → same segments, same ids).
  *
  * Signals (never raw movement — a pointer crossing the screen is not intent):
  *   - click clusters: clicks close in time AND space; score = clicks in the cluster
- *   - dwells: the pointer stays within a small radius for long enough
- * Sensitivity (0–100) only moves thresholds: low keeps strong click clusters only,
- * high also accepts single clicks and shorter dwells.
- *
- * "Hysteresis" from the design spec is realized here as asymmetric edges: a segment
- * needs a qualifying event to open, but only closes after `*HoldMs` of quiet, and
- * segments closer than `mergeGapMs` fuse — so the zoom never flickers out and back.
+ *   - dwells: the pointer stays within a small radius for long enough (high sensitivity only)
  */
-import { type CursorTrack, isOnDisplay } from "@shared/cursor-track";
-import { ZOOM_DEFAULTS, ZOOM_LIMITS, type ZoomSegment } from "./zoom-model";
+import { type CursorClick, type CursorTrack, isOnDisplay } from "@shared/cursor-track";
+import {
+  SHARP_WINDOW_MIN_HEIGHT,
+  ZOOM_DEFAULTS,
+  ZOOM_LIMITS,
+  type ZoomSegment,
+} from "./zoom-model";
 
 export const DETECTION = {
   /** Dwell radius, as a fraction of the display diagonal. */
   dwellRadius: 0.015,
   /** Below this sensitivity dwells never open a zoom. */
-  dwellSensitivityFloor: 40,
+  dwellSensitivityFloor: 80,
   /** Minimum dwell (ms) at the floor and at sensitivity 100 (linear in between). */
   dwellMinMsAtFloor: 2500,
-  dwellMinMsAtMax: 900,
+  dwellMinMsAtMax: 1200,
   /** Dwells shown on the Activity track (evidence), independent of sensitivity. */
   activityDwellMinMs: 600,
   /** Dwell length that draws a full-height Activity bar (strength 1). */
@@ -31,19 +30,28 @@ export const DETECTION = {
   edgeIgnoreMs: 1000,
   /** A dwell longer than this still zooms, but only for this long (+ hold). */
   dwellMaxZoomMs: 8000,
-  clusterGapMs: 1500,
+  clusterGapMs: 2200,
   /** Cluster radius, as a fraction of the display diagonal. */
-  clusterRadius: 0.12,
-  clickLeadMs: 400,
-  clickHoldMs: 2000,
+  clusterRadius: 0.16,
+  clickLeadMs: 600,
+  clickHoldMs: 1400,
   dwellLeadMs: 300,
   dwellHoldMs: 800,
-  mergeGapMs: 1200,
+  mergeGapMs: 900,
+  mergeDistance: 0.24,
+  clickStartIgnoreMs: 800,
+  clickEndIgnoreMs: 1200,
+  dragWindowMs: 350,
+  dragDistance: 0.12,
+  tightClusterDiag: 0.08,
+  clusterPadding: 0.18,
   clickScale: 2,
   dwellScale: 1.6,
+  minAutoScale: 1.35,
+  maxAutoScale: 1.85,
+  unknownSourceScale: 1.6,
 } as const;
 
-/** Sensitivity is a raw UI number; a stray value must not silently disable detection. */
 function clampSensitivity(sensitivity: number): number {
   return Math.min(100, Math.max(0, sensitivity));
 }
@@ -51,7 +59,7 @@ function clampSensitivity(sensitivity: number): number {
 /** Minimum clicks a cluster needs to open a zoom at this sensitivity. */
 export function minClusterScore(sensitivity: number): number {
   const s = clampSensitivity(sensitivity);
-  if (s < 25) return 3;
+  if (s < 30) return 3;
   if (s < 50) return 2;
   return 1;
 }
@@ -79,6 +87,10 @@ export interface ClickCluster {
   end: number;
   x: number;
   y: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
   count: number;
 }
 
@@ -129,10 +141,13 @@ export function findDwells(
 }
 
 /** Groups on-display clicks that are close in time (to the previous click) and space (to the centroid). */
-export function clusterClicks(track: CursorTrack): ClickCluster[] {
+export function clusterClicks(
+  track: CursorTrack,
+  clicks: readonly CursorClick[] = track.clicks,
+): ClickCluster[] {
   const out: ClickCluster[] = [];
   let cur: ClickCluster | null = null;
-  for (const c of track.clicks) {
+  for (const c of clicks) {
     if (!isOnDisplay(c)) continue;
     if (
       cur &&
@@ -145,21 +160,47 @@ export function clusterClicks(track: CursorTrack): ClickCluster[] {
         end: c.t,
         x: cur.x + (c.x - cur.x) / count,
         y: cur.y + (c.y - cur.y) / count,
+        minX: Math.min(cur.minX, c.x),
+        maxX: Math.max(cur.maxX, c.x),
+        minY: Math.min(cur.minY, c.y),
+        maxY: Math.max(cur.maxY, c.y),
         count,
       };
       out[out.length - 1] = cur;
     } else {
-      cur = { start: c.t, end: c.t, x: c.x, y: c.y, count: 1 };
+      cur = {
+        start: c.t,
+        end: c.t,
+        x: c.x,
+        y: c.y,
+        minX: c.x,
+        maxX: c.x,
+        minY: c.y,
+        maxY: c.y,
+        count: 1,
+      };
       out.push(cur);
     }
   }
   return out;
 }
 
+interface Box {
+  x: number;
+  y: number;
+  count: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
 interface Candidate {
   start: number;
   end: number;
   trigger: "click" | "dwell";
+  focus: { x: number; y: number };
+  box: Box | null;
 }
 
 function withMinDuration(c: Candidate, durationMs: number): Candidate {
@@ -173,14 +214,35 @@ function withMinDuration(c: Candidate, durationMs: number): Candidate {
   return { ...c, start, end };
 }
 
-function merge(candidates: Candidate[]): Candidate[] {
+function mergeBoxes(a: Box | null, b: Box | null): Box | null {
+  if (!a || !b) return a ?? b;
+  const count = a.count + b.count;
+  return {
+    x: (a.x * a.count + b.x * b.count) / count,
+    y: (a.y * a.count + b.y * b.count) / count,
+    count,
+    minX: Math.min(a.minX, b.minX),
+    maxX: Math.max(a.maxX, b.maxX),
+    minY: Math.min(a.minY, b.minY),
+    maxY: Math.max(a.maxY, b.maxY),
+  };
+}
+
+function merge(track: CursorTrack, candidates: Candidate[]): Candidate[] {
   const sorted = [...candidates].sort((a, b) => a.start - b.start);
   const out: Candidate[] = [];
   for (const c of sorted) {
     const last = out[out.length - 1];
-    if (last && c.start - last.end <= DETECTION.mergeGapMs) {
+    if (
+      last &&
+      c.start - last.end <= DETECTION.mergeGapMs &&
+      diagDistance(track, c.focus.x, c.focus.y, last.focus.x, last.focus.y) <=
+        DETECTION.mergeDistance
+    ) {
       last.end = Math.max(last.end, c.end);
       if (c.trigger === "click") last.trigger = "click";
+      last.box = mergeBoxes(last.box, c.box);
+      last.focus = last.box ? { x: last.box.x, y: last.box.y } : c.focus;
     } else {
       out.push({ ...c });
     }
@@ -188,24 +250,97 @@ function merge(candidates: Candidate[]): Candidate[] {
   return out;
 }
 
+function resolveOverlaps(candidates: Candidate[]): Candidate[] {
+  const minMs = ZOOM_LIMITS.minSeconds * 1000;
+  const out: Candidate[] = [];
+  next: for (const c of candidates) {
+    for (let last = out[out.length - 1]; last && last.end > c.start; last = out[out.length - 1]) {
+      if (c.trigger === "dwell" && last.trigger === "click" && c.start - last.start < minMs) {
+        if (c.end - last.end >= minMs) out.push({ ...c, start: last.end });
+        continue next;
+      }
+      if (c.start - last.start >= minMs) {
+        last.end = c.start;
+        break;
+      }
+      out.pop();
+    }
+    out.push(c);
+  }
+  return out;
+}
+
+function firstSampleAtOrAfter(t: readonly number[], time: number): number {
+  let lo = 0;
+  let hi = t.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (t[mid] < time) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function isDragClick(
+  track: CursorTrack,
+  cluster: ClickCluster,
+  clicks: readonly CursorClick[],
+): boolean {
+  if (cluster.count > 1) return false;
+  const until = cluster.start + DETECTION.dragWindowMs;
+  if (clicks.some((c) => c.t > cluster.start && c.t <= until)) return false;
+  for (let i = firstSampleAtOrAfter(track.t, cluster.start); i < track.t.length; i++) {
+    if (track.t[i] > until) break;
+    if (
+      diagDistance(track, cluster.x, cluster.y, track.x[i], track.y[i]) > DETECTION.dragDistance
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function sharpAutoScale(sourceHeight: number): number {
+  if (!(sourceHeight > 0)) return DETECTION.unknownSourceScale;
+  return Math.min(
+    DETECTION.maxAutoScale,
+    Math.max(DETECTION.minAutoScale, sourceHeight / SHARP_WINDOW_MIN_HEIGHT),
+  );
+}
+
+function clickScale(box: Box, sharpScale: number): number {
+  const span = Math.max(box.maxX - box.minX, box.maxY - box.minY);
+  return Math.max(
+    ZOOM_LIMITS.minScale,
+    Math.min(sharpScale, 1 / (span + DETECTION.clusterPadding)),
+  );
+}
+
 export function detectZoomSegments(
   track: CursorTrack,
   durationSeconds: number,
   sensitivity: number,
+  sourceHeight: number = track.display.height * track.display.scaleFactor,
 ): ZoomSegment[] {
   const durationMs = durationSeconds * 1000;
   if (durationMs < ZOOM_LIMITS.minSeconds * 1000) return [];
   const s = clampSensitivity(sensitivity);
+  if (s === 0) return [];
   const candidates: Candidate[] = [];
 
   if (track.clicksAvailable) {
     const minScore = minClusterScore(s);
-    for (const cluster of clusterClicks(track)) {
-      if (cluster.count < minScore) continue;
+    const clicks = track.clicks.filter(
+      (c) => c.t >= DETECTION.clickStartIgnoreMs && c.t <= durationMs - DETECTION.clickEndIgnoreMs,
+    );
+    for (const cluster of clusterClicks(track, clicks)) {
+      if (cluster.count < minScore || isDragClick(track, cluster, clicks)) continue;
       candidates.push({
         start: cluster.start - DETECTION.clickLeadMs,
         end: cluster.end + DETECTION.clickHoldMs,
         trigger: "click",
+        focus: { x: cluster.x, y: cluster.y },
+        box: cluster,
       });
     }
   }
@@ -219,21 +354,42 @@ export function detectZoomSegments(
         start: d.start - DETECTION.dwellLeadMs,
         end: Math.min(d.end, d.start + DETECTION.dwellMaxZoomMs) + DETECTION.dwellHoldMs,
         trigger: "dwell",
+        focus: { x: d.x, y: d.y },
+        box: null,
       });
     }
   }
 
-  return merge(candidates.map((c) => withMinDuration(c, durationMs))).map((c) => ({
-    id: `auto-${Math.round(c.start)}`,
-    start: c.start / 1000,
-    end: c.end / 1000,
-    scale: c.trigger === "click" ? DETECTION.clickScale : DETECTION.dwellScale,
-    mode: "follow",
-    anchor: null,
-    smoothing: ZOOM_DEFAULTS.smoothing,
-    origin: "auto",
-    trigger: c.trigger,
-  }));
+  const sharpScale = sharpAutoScale(sourceHeight);
+  const merged = merge(
+    track,
+    candidates.map((c) => withMinDuration(c, durationMs)),
+  );
+  return resolveOverlaps(merged).map((c) => {
+    const base = {
+      id: `auto-${Math.round(c.start)}`,
+      start: c.start / 1000,
+      end: c.end / 1000,
+      smoothing: ZOOM_DEFAULTS.smoothing,
+      origin: "auto" as const,
+      trigger: c.trigger,
+    };
+    if (!c.box) {
+      return {
+        ...base,
+        scale: Math.min(DETECTION.dwellScale, sharpScale),
+        mode: "follow" as const,
+        anchor: null,
+      };
+    }
+    const diag = diagDistance(track, c.box.minX, c.box.minY, c.box.maxX, c.box.maxY);
+    return {
+      ...base,
+      scale: clickScale(c.box, sharpScale),
+      mode: diag <= DETECTION.tightClusterDiag ? ("fixed" as const) : ("follow" as const),
+      anchor: { x: c.box.x, y: c.box.y },
+    };
+  });
 }
 
 /**

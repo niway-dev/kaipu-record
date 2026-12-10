@@ -32,6 +32,16 @@ const manual = (id: string, start: number, end: number): ZoomSegment => ({
 });
 
 describe("detectRecordingZooms", () => {
+  it("scales each recording's zooms to its own source height", () => {
+    const height = 1080;
+    const [seg] = detectRecordingZooms(
+      [{ offset: 0, duration: 20, track: TRACK_A, sourceHeight: height }],
+      SENSITIVITY,
+    );
+    expect(seg.scale).toBe(detectZoomSegments(TRACK_A, 20, SENSITIVITY, height)[0].scale);
+    expect(seg.scale).not.toBe(detectZoomSegments(TRACK_A, 20, SENSITIVITY)[0].scale);
+  });
+
   it("is the plain detector for one recording at offset 0", () => {
     expect(
       detectRecordingZooms([{ offset: 0, duration: 20, track: TRACK_A }], SENSITIVITY),

@@ -6,6 +6,7 @@ import { DEFAULT_BACKGROUND } from "./background";
 import { SESSION_BEFORE_WEBCAM } from "./session-before-webcam.fixture";
 import { easeValue } from "./webcam/easing";
 import { webcamSizePreset, webcamStateAt } from "./webcam/webcam-model";
+import { ZOOM_DEFAULTS } from "./zoom/zoom-model";
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -366,7 +367,7 @@ describe("parseSession — v2 fields", () => {
     expect(result.hasZoomData).toBe(false);
     expect(result.scene.zoomSegments).toEqual([]);
     expect(result.scene.redactions).toEqual([]);
-    expect(result.scene.zoomSensitivity).toBe(55);
+    expect(result.scene.zoomSensitivity).toBe(ZOOM_DEFAULTS.sensitivity);
   });
 
   it("clamps a too-weak blur intensity on load", () => {
