@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { TrackItem } from "../scene";
 import { toLayout } from "../timeline";
-import type { ZoomSegment } from "../zoom/zoom-model";
+import { motionRamps, type ZoomSegment } from "../zoom/zoom-model";
 import { ZoomLane } from "./zoom-lane";
 
 const items: TrackItem[] = [
@@ -254,5 +254,47 @@ describe("ZoomLane — Cursor activity marks (ADR 0050 decision 4)", () => {
     expect(layer?.getAttribute("aria-hidden")).toBe("true");
     // The blocks are still the lane's buttons.
     expect(container.querySelectorAll("[data-zoom-id]").length).toBeGreaterThan(0);
+  });
+});
+
+describe("ZoomLane — ramp shoulders", () => {
+  const rampWidth = (container: HTMLElement, edge: "in" | "out"): number =>
+    parseFloat(container.querySelector<HTMLElement>(`[data-ramp="${edge}"]`)?.style.width ?? "");
+
+  const renderLane = (segment: ZoomSegment) =>
+    render(
+      <ZoomLane
+        layout={layout}
+        segments={[segment]}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onEdgeDrag={vi.fn()}
+      />,
+    );
+
+  it("sizes each shoulder as the ramp's share of the block", () => {
+    const segment = zoom({ start: 0, end: 4, preset: "smooth" });
+    const { container } = renderLane(segment);
+    const { rampIn, rampOut } = motionRamps(segment);
+    expect(rampWidth(container, "in")).toBeCloseTo((rampIn / 4) * 100);
+    expect(rampWidth(container, "out")).toBeCloseTo((rampOut / 4) * 100);
+  });
+
+  it("changing the preset changes the shoulders", () => {
+    const base = zoom({ start: 0, end: 4 });
+    const quick = renderLane({ ...base, preset: "quick" });
+    const quickIn = rampWidth(quick.container, "in");
+    quick.unmount();
+    const cinematic = renderLane({ ...base, preset: "cinematic" });
+    expect(rampWidth(cinematic.container, "in")).not.toBe(quickIn);
+  });
+
+  it("a zoom split by a cut keeps the ramp-in on its first piece and the ramp-out on its last", () => {
+    const { container } = renderLane(zoom({ start: 3, end: 12 }));
+    const [first, last] = container.querySelectorAll('[data-zoom-id="z"]');
+    expect(first.querySelector('[data-ramp="in"]')).not.toBeNull();
+    expect(first.querySelector('[data-ramp="out"]')).toBeNull();
+    expect(last.querySelector('[data-ramp="in"]')).toBeNull();
+    expect(last.querySelector('[data-ramp="out"]')).not.toBeNull();
   });
 });

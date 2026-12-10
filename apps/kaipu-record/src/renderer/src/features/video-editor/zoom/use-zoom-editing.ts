@@ -24,6 +24,7 @@ import type { VideoSceneController } from "../use-video-scene";
 import {
   addManualZoom,
   applySensitivityToRecordings,
+  clearAllZooms,
   dragZoomEdge,
   lockZoomAt,
   removeZoom,
@@ -39,10 +40,13 @@ export type AddZoomResult =
 export interface ZoomEditing {
   /** Segments with at least one visible piece — what the lane, counts and inspector use. */
   visibleZooms: ZoomSegment[];
+  /** Every zoom in the scene, including those inside cut-away footage. */
+  totalZooms: number;
   /** Fraction (0–1) of the TIMELINE covered by visible zoom pieces, for the Detection summary. */
   coverage: number;
   addAtPlayhead(timelineTime: number): AddZoomResult;
   remove(id: string): void;
+  clearAll(): void;
   commitPatch(id: string, patch: ZoomPatch): void;
   begin(): void;
   livePatch(id: string, patch: ZoomPatch): void;
@@ -146,6 +150,11 @@ export function useZoomEditing({
     },
     [controller],
   );
+
+  const clearAll = useCallback(() => {
+    if (controller.interacting) return;
+    controller.commit(clearAllZooms(controller.scene));
+  }, [controller]);
 
   const commitPatch = useCallback(
     (id: string, patch: ZoomPatch) => {
@@ -264,9 +273,11 @@ export function useZoomEditing({
 
   return {
     visibleZooms,
+    totalZooms: scene.zoomSegments.length,
     coverage,
     addAtPlayhead,
     remove,
+    clearAll,
     commitPatch,
     begin: controller.beginInteract,
     livePatch,

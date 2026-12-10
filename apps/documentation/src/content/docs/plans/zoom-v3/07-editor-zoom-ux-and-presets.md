@@ -7,7 +7,7 @@ sidebar:
 
 # Issue 07 — Editor Zoom UX, Live Preview & Motion Presets
 
-> **Status: 🔵 Proposed** · **Priority: P2** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/), [02](/plans/zoom-v3/02-smart-auto-zoom-detection/) · **Blocks:** None
+> **Status: 🟢 Ready to validate (prod review pending)** · **Priority: P2** · **Depends on:** [01](/plans/zoom-v3/01-coupled-camera-kinematics/), [02](/plans/zoom-v3/02-smart-auto-zoom-detection/) · **Blocks:** None
 
 ## Problem & Evidence
 
@@ -92,7 +92,7 @@ In `zoom-lane.tsx`:
 In `detection-panel.tsx`:
 
 - Add a clean secondary action **"Clear zooms" (`Quitar zooms`)** (enabled whenever
-  `visibleZooms.length > 0`) that commits a single undoable scene action removing all zooms (so
+  the scene has any zoom, including zooms inside cut-away footage: `totalZooms > 0`) that commits a single undoable scene action removing all zooms (so
   `⌘Z` restores everything instantly if clicked by mistake!).
 - Keep **Sensitivity** (`0–100`, where `0` = off, `50` = default clicks) and **Re-analyse**.
 

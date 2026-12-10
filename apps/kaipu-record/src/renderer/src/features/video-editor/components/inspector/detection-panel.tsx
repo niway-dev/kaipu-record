@@ -4,10 +4,11 @@
  * why there is nothing to detect instead of showing dead controls.
  */
 import { useEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Trash2 } from "lucide-react";
 import { useTranslations } from "@kaipu/i18n";
 import type { ZoomEditing } from "../../zoom/use-zoom-editing";
 import { HistorySlider } from "../history-slider";
+import { uiArea } from "@renderer/lib/ui-area";
 import styles from "./inspector.module.css";
 
 /** Minimum gap between two summary previews while the Sensitivity pointer is down. */
@@ -66,9 +67,24 @@ export function DetectionPanel({
     if (value !== null) zooms.sensitivityCommit(value);
   };
   useEffect(() => clearTrailing, []);
+  const clearButton = (
+    <button
+      type="button"
+      className={styles.secondaryButton}
+      disabled={zooms.totalZooms === 0}
+      onClick={zooms.clearAll}
+    >
+      <Trash2 size={14} />
+      {t("clearZooms")}
+    </button>
+  );
   const shown = preview ?? { count: zooms.visibleZooms.length, coverage: zooms.coverage };
   return (
-    <section className={styles.panel} aria-label={t("detectionTitle")}>
+    <section
+      {...uiArea("editorVideo.detectionPanel")}
+      className={styles.panel}
+      aria-label={t("detectionTitle")}
+    >
       <h2 className={styles.title}>{t("detectionTitle")}</h2>
       {zooms.canDetect ? (
         <>
@@ -95,10 +111,14 @@ export function DetectionPanel({
             <RefreshCw size={14} />
             {t("reanalyse")}
           </button>
+          {clearButton}
           {!clicksAvailable && <p className={styles.hint}>{t("clicksUnavailableHint")}</p>}
         </>
       ) : (
-        <p className={styles.text}>{t("detectionNoTrack")}</p>
+        <>
+          <p className={styles.text}>{t("detectionNoTrack")}</p>
+          {clearButton}
+        </>
       )}
       <p className={styles.note}>{t("exportSafetyNote")}</p>
     </section>

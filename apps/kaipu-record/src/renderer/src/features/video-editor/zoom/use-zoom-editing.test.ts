@@ -48,6 +48,29 @@ describe("useZoomEditing", () => {
     expect(result.current.controller.scene.zoomSegments).toEqual([]);
   });
 
+  it("clearing the zooms is one undo step that brings every zoom back", () => {
+    const { result } = setup();
+    act(() => {
+      result.current.zooms.addAtPlayhead(2);
+    });
+    act(() => {
+      result.current.zooms.addAtPlayhead(8);
+    });
+    const before = result.current.controller.scene.zoomSegments;
+    expect(before).toHaveLength(2);
+    act(() => result.current.zooms.clearAll());
+    expect(result.current.controller.scene.zoomSegments).toEqual([]);
+    expect(result.current.zooms.visibleZooms).toEqual([]);
+    act(() => result.current.controller.undo());
+    expect(result.current.controller.scene.zoomSegments).toEqual(before);
+  });
+
+  it("clearing when there are no zooms adds no history entry", () => {
+    const { result } = setup();
+    act(() => result.current.zooms.clearAll());
+    expect(result.current.controller.canUndo).toBe(false);
+  });
+
   it("a sensitivity preview leaves the scene alone and the release is one undo step", () => {
     const { result } = setup();
     const before = result.current.controller.scene;

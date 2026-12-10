@@ -276,7 +276,9 @@ export const UI_MAP = {
     route: ROUTES.editorVideo,
     areas: {
       page: { states: ["loaded"] },
-      preview: { states: ["frame", "zoomSelected", "overlaySelected", "differentAspect"] },
+      preview: {
+        states: ["frame", "zoomSelected", "framingBox", "overlaySelected", "differentAspect"],
+      },
       cursor: { states: ["visible"], gatedBy: [{ flag: "native-cursor-capture" }] },
       cursorInspector: { states: ["open"], gatedBy: [{ flag: "native-cursor-capture" }] },
       // The Captures panel (NIW2-764): this video's frame captures, in the right column in
@@ -392,6 +394,8 @@ export const UI_MAP = {
         states: ["needsModel", "ready", "running", "done"],
       },
       transcribeModelDialog: { states: ["open"] },
+      zoomInspector: { states: ["liveZoomed", "framing"] },
+      detectionPanel: { states: ["withZooms"] },
       // webcamBlock: a camera part or hidden range selected; `webcam` is the bubble selected
       // (the Camera panel opens on it, see `webcamPanel`).
       inspector: {

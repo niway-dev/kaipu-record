@@ -249,8 +249,38 @@ export const editorVideo = catalog(
         loaded,
         { click: { area: "editorVideo.zoomLane", part: { role: "button", name: "Zoom 1" } } },
       ],
-      demonstrates: ["editorVideo.preview:zoomSelected", "editorVideo.inspector:zoom"],
-      ready: { area: "editorVideo.inspector" },
+      how: "Open “Team notes” and select Zoom 1: the stage keeps showing the zoomed picture, and the panel has Level with its chips, the Quick / Smooth / Cinematic motion presets and the framing mini-map.",
+      demonstrates: [
+        "editorVideo.preview:zoomSelected",
+        "editorVideo.inspector:zoom",
+        "editorVideo.zoomInspector:liveZoomed",
+      ],
+      ready: { area: "editorVideo.zoomInspector" },
+    },
+    "zoom-framing": {
+      profile: "default",
+      how: "Open “Team notes”, select Zoom 1 and press Adjust framing: the stage shows the full frame with the dashed camera box, and the button stays pressed.",
+      steps: [
+        open(ASSETS.teamNotes),
+        audioWaveformDrawn,
+        loaded,
+        { click: { area: "editorVideo.zoomLane", part: { role: "button", name: "Zoom 1" } } },
+        {
+          click: {
+            area: "editorVideo.zoomInspector",
+            part: { role: "button", name: "Adjust framing" },
+          },
+        },
+      ],
+      demonstrates: ["editorVideo.preview:framingBox", "editorVideo.zoomInspector:framing"],
+      ready: { area: "editorVideo.zoomInspector" },
+    },
+    "detection-with-zooms": {
+      profile: "default",
+      how: "Open “Team notes” with nothing selected: the Detection panel shows Sensitivity, Re-analyse and Clear zooms, enabled because the recording has a zoom.",
+      steps: [open(ASSETS.teamNotes), audioWaveformDrawn, loaded],
+      demonstrates: ["editorVideo.detectionPanel:withZooms"],
+      ready: { area: "editorVideo.detectionPanel" },
     },
     // The seeded recordings carry a speech-like stereo track (fixtures/make-fixtures.ts), so
     // the lane shows tall bars, quiet stubs and the pauses between phrases (`overview` shows
