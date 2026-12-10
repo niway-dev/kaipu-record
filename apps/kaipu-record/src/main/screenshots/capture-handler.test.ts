@@ -1126,6 +1126,35 @@ describe("createCaptureHandler — a screenshot during a take (NIW2-688)", () =>
     expect(rememberMode).not.toHaveBeenCalled();
   });
 
+  it("runs beforeCapture once before capture on burst during-take shots", async () => {
+    takeNow = true;
+    const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const log: string[] = [];
+    let releaseSave!: () => void;
+    const capture = vi.fn<ScreenshotCaptureProvider["capture"]>(async () => {
+      log.push("capture");
+      return shot();
+    });
+    const { handler, windows, saveToVault } = setup(capture);
+    saveToVault.mockImplementationOnce(
+      () => new Promise((resolve) => (releaseSave = () => resolve({ id: "s", assetId: "a" }))),
+    );
+    windows.beforeCapture.mockImplementation(() => void log.push("before"));
+
+    const first = handler({ mode: "frame" });
+    await vi.waitFor(() => expect(saveToVault).toHaveBeenCalledOnce());
+    // A second press while the first shot is still saving.
+    const second = handler({ mode: "frame" });
+    await tick();
+    releaseSave();
+    await first;
+    await second;
+
+    // Each capture hides before its own screencapture runs, and only once.
+    expect(log).toEqual(["before", "capture", "before", "capture"]);
+    expect(windows.beforeCapture).toHaveBeenCalledTimes(2);
+  });
+
   it("cancels instead of falling back to the selector when the take target is unavailable", async () => {
     takeNow = true;
     const capture = vi.fn(shot);

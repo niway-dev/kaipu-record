@@ -265,6 +265,10 @@ export function createCaptureHandler(
       }
       const recordingTarget = duringTake ? await deps.recordingTarget?.() : undefined;
       if (recordingTarget) pickedDisplayId = recordingTarget.displayId;
+      // A take shot opens no overlay, so nothing would call `overlay.hideAll()` and the
+      // deferred `beforeCapture` would run after `screencapture`. Run it now, behind the
+      // previous capture; `hide` is memoized, so the later call below is a no-op.
+      if (after && recordingTarget) await hide();
       // Never open a selector over a take, even if its source can no longer be resolved.
       try {
         result =
