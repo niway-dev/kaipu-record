@@ -322,7 +322,6 @@ describe("flagDefault", () => {
     const original = FLAG_PLATFORM_DEFAULTS["image-canvas"];
     const originalInspect = FLAG_PLATFORM_DEFAULTS["image-inspect"];
     try {
-      // Off by default, on for darwin and linux, no entry for win32.
       FLAG_PLATFORM_DEFAULTS["image-canvas"] = { default: false, darwin: true, linux: true };
       expect(flagDefault("image-canvas", "darwin")).toBe(true);
       expect(flagDefault("image-canvas", "linux")).toBe(true);
@@ -335,7 +334,6 @@ describe("flagDefault", () => {
       expect(releaseFlagsFor("darwin")).not.toContain("image-canvas");
       expect(releaseFlagsFor("win32")).toContain("image-canvas");
 
-      // On by default, off only for win32.
       FLAG_PLATFORM_DEFAULTS["image-inspect"] = { default: true, win32: false };
       expect(flagDefault("image-inspect", "win32")).toBe(false);
       expect(flagDefault("image-inspect", "darwin")).toBe(true);
