@@ -78,19 +78,33 @@ describe("resolveImageTextEnabled", () => {
     expect(resolveImageTextEnabled({ ...base, platform: "darwin" })).toBe(true);
     expect(resolveImageTextEnabled({ ...base, platform: "linux" })).toBe(true);
     expect(resolveImageTextEnabled({ ...base, platform: "darwin", override: false })).toBe(false);
+
+    // Without Admin mode the plain platform default applies: on where graduated, off elsewhere.
+    const plain = { override: undefined, reported: null, adminMode: false } as const;
+    expect(resolveImageTextEnabled({ ...plain, platform: "darwin" })).toBe(true);
+    expect(resolveImageTextEnabled({ ...plain, platform: "linux" })).toBe(false);
   });
 });
 
 describe("image-text warm-up state", () => {
   it("restores reported or default state when override is cleared", async () => {
     const { service, overrides } = await load();
-    overrides.setActiveFlagOverrides({ "image-text": false });
 
-    // The renderer reports true while a dev override of false is active: the override wins now...
+    // The renderer reports the true value while nothing is pinned.
     service.reportImageTextFlag(true);
+    expect(setEnabled).toHaveBeenLastCalledWith(true);
+
+    // A pin of false wins now...
+    overrides.setActiveFlagOverrides({ "image-text": false });
+    service.applyImageTextOverride(false);
     expect(setEnabled).toHaveBeenLastCalledWith(false);
 
-    // ...but clearing it restores what the renderer reported.
+    // ...and the renderer echoes the pinned value back (useFlag returns the post-override value).
+    // That echo is not the true state and must not replace it.
+    service.reportImageTextFlag(false);
+    expect(setEnabled).toHaveBeenLastCalledWith(false);
+
+    // Clearing the pin restores what the renderer reported before it.
     overrides.setActiveFlagOverrides({});
     service.applyImageTextOverride(undefined);
     expect(setEnabled).toHaveBeenLastCalledWith(true);

@@ -38,9 +38,9 @@ export type FlagPlatformDefault =
 
 export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   // Cursor-free macOS capture with an editable cursor, on for Screen, Frame and Window
-  // with the webcam and audio. Its PostHog flag was deleted on 2026-11-12, so this default
-  // always applies: there is no remote kill switch. To get one back, recreate the flag
-  // disabled, then enable it at 0% (see desktop/analytics-and-flags).
+  // with the webcam and audio. Its PostHog flag was deleted on 2026-11-12, and a default of
+  // `true` on the running OS never consults PostHog, so there is no remote kill switch: turning
+  // it off needs a new build (or a local dev override). See desktop/analytics-and-flags.
   "native-cursor-capture": true,
   // Screenshots during a take (macOS only): off until it is validated in the real app.
   "capture-while-recording": { default: false },

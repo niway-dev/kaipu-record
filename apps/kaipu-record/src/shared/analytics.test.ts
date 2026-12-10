@@ -318,21 +318,34 @@ describe("flagDefault", () => {
       }
     }
 
-    // Synthetic entry: a per-platform override wins on its own OS only.
+    // Synthetic entries: a per-platform override wins on its own OS only, in both directions.
     const original = FLAG_PLATFORM_DEFAULTS["image-canvas"];
-    FLAG_PLATFORM_DEFAULTS["image-canvas"] = { default: false, darwin: true, win32: false };
+    const originalInspect = FLAG_PLATFORM_DEFAULTS["image-inspect"];
     try {
+      // Off by default, on for darwin and linux, no entry for win32.
+      FLAG_PLATFORM_DEFAULTS["image-canvas"] = { default: false, darwin: true, linux: true };
       expect(flagDefault("image-canvas", "darwin")).toBe(true);
+      expect(flagDefault("image-canvas", "linux")).toBe(true);
       expect(flagDefault("image-canvas", "win32")).toBe(false);
-      expect(flagDefault("image-canvas", "linux")).toBe(false);
       expect(flagDefault("image-canvas", "freebsd")).toBe(false);
       expect(flagDefault("image-canvas", undefined)).toBe(false);
       expect(isReleaseFlag("image-canvas", "darwin")).toBe(false);
+      expect(isReleaseFlag("image-canvas", "linux")).toBe(false);
       expect(isReleaseFlag("image-canvas", "win32")).toBe(true);
       expect(releaseFlagsFor("darwin")).not.toContain("image-canvas");
       expect(releaseFlagsFor("win32")).toContain("image-canvas");
+
+      // On by default, off only for win32.
+      FLAG_PLATFORM_DEFAULTS["image-inspect"] = { default: true, win32: false };
+      expect(flagDefault("image-inspect", "win32")).toBe(false);
+      expect(flagDefault("image-inspect", "darwin")).toBe(true);
+      expect(flagDefault("image-inspect", "linux")).toBe(true);
+      expect(flagDefault("image-inspect", undefined)).toBe(true);
+      expect(isReleaseFlag("image-inspect", "win32")).toBe(true);
+      expect(isReleaseFlag("image-inspect", "linux")).toBe(false);
     } finally {
       FLAG_PLATFORM_DEFAULTS["image-canvas"] = original;
+      FLAG_PLATFORM_DEFAULTS["image-inspect"] = originalInspect;
     }
   });
 });

@@ -84,9 +84,15 @@ export function startTextRecognitionWarmUp(): void {
   warmUp.setEnabled(effectiveImageText(activeFlagOverrides()["image-text"]));
 }
 
-/** The renderer's resolved `image-text` flag; a local override wins over it. */
+/**
+ * The renderer's resolved `image-text` flag; a local override wins over it. While a pin is
+ * active the renderer reports the pinned value back (`useFlag` returns the post-override
+ * value), so that echo is not recorded: clearing the pin must restore the real state.
+ */
 export function reportImageTextFlag(enabled: boolean): void {
-  lastReported = enabled;
+  if (activeFlagOverrides()["image-text"] === undefined) {
+    lastReported = enabled;
+  }
   getTextRecognitionService().warmUp.setEnabled(
     effectiveImageText(activeFlagOverrides()["image-text"]),
   );
