@@ -53,6 +53,7 @@ function measureNaturalSize(url: string): Promise<{ naturalWidth: number; natura
 
 export function createSlideAssetStore(): SlideAssetStore {
   const assets = new Map<string, SlideAsset>();
+  const restoreTickets = new Map<string, number>();
 
   return {
     get(assetId) {
@@ -84,6 +85,11 @@ export function createSlideAssetStore(): SlideAssetStore {
     },
 
     async restoreAsset(assetId, bytes, mimeType) {
+      // A restore that started later wins even when an earlier one finishes after it
+      // (StrictMode mounts the editor twice): the late one hands back its asset for the caller
+      // to revoke but never overwrites the newer entry.
+      const ticket = (restoreTickets.get(assetId) ?? 0) + 1;
+      restoreTickets.set(assetId, ticket);
       const url = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
       // Same leak guard as put() above — a restored asset can be just as corrupt.
       let naturalWidth: number;
@@ -95,7 +101,7 @@ export function createSlideAssetStore(): SlideAssetStore {
         throw error;
       }
       const asset: SlideAsset = { assetId, bytes, mimeType, url, naturalWidth, naturalHeight };
-      assets.set(assetId, asset);
+      if (restoreTickets.get(assetId) === ticket) assets.set(assetId, asset);
       return asset;
     },
 
@@ -114,6 +120,7 @@ export function createSlideAssetStore(): SlideAssetStore {
     dispose() {
       for (const asset of assets.values()) URL.revokeObjectURL(asset.url);
       assets.clear();
+      restoreTickets.clear();
     },
   };
 }

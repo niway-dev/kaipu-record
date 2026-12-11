@@ -45,6 +45,8 @@ interface OwnedBitmaps {
   created: ImageBitmap[];
   /** Set once the worker owns them: they are detached here and closing them is its business. */
   transferred: boolean;
+  /** Set once the run is over: a decode that finishes after that closes its own bitmap. */
+  settled: boolean;
 }
 
 /** Decodes a stored asset, recording the bitmap the moment it exists. */
@@ -53,6 +55,10 @@ async function decodeOwned(
   owned: OwnedBitmaps,
 ): Promise<ImageBitmap> {
   const bitmap = await createImageBitmap(new Blob([asset.bytes], { type: asset.mimeType }));
+  if (owned.settled) {
+    bitmap.close();
+    return bitmap;
+  }
   owned.created.push(bitmap);
   return bitmap;
 }
@@ -550,10 +556,11 @@ export async function startVideoExport(
   const launch = async (runTarget: ResolvedExportTarget): Promise<void> => {
     // A run that never hands its bitmaps to the worker (cancelled, a decode that fails halfway,
     // a session that cannot open) closes every one it made.
-    const owned: OwnedBitmaps = { created: [], transferred: false };
+    const owned: OwnedBitmaps = { created: [], transferred: false, settled: false };
     try {
       await launchRun(runTarget, owned);
     } finally {
+      owned.settled = true;
       if (!owned.transferred) for (const bitmap of owned.created) bitmap.close();
     }
   };

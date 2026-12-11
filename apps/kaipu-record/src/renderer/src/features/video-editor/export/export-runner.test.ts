@@ -360,6 +360,31 @@ describe("export runner (NIW2-218 background export)", () => {
         expect(workers).toHaveLength(0);
       });
 
+      it("closes a bitmap that finishes decoding after a sibling already failed the run", async () => {
+        const late = { close: vi.fn() };
+        let resolveLate: (bitmap: typeof late) => void = () => {};
+        let calls = 0;
+        vi.stubGlobal(
+          "createImageBitmap",
+          vi.fn(() => {
+            calls += 1;
+            if (calls === 1) return Promise.reject(new Error("corrupt png"));
+            return new Promise((resolve) => {
+              resolveLate = resolve;
+            });
+          }),
+        );
+        await startVideoExport(
+          args({ scene: twoImageScene, slideAssets: storeWith("one", "two") }),
+          t,
+        );
+        expect(getExportSnapshot().status).toBe("error");
+        resolveLate(late);
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(late.close).toHaveBeenCalledTimes(1);
+      });
+
       it("closes every bitmap when the export is cancelled while main opens the session", async () => {
         const bitmaps = [{ close: vi.fn() }, { close: vi.fn() }];
         let next = 0;
