@@ -554,18 +554,20 @@ function bakedBlurSvg(
 /**
  * The base's pixels redrawn under a redaction, in the annotation group's space (translated to
  * the world origin). A base at its natural place and size is the plain `<use>` it always was.
- * A resized base is drawn from its own corner. A CROPPED base is clipped to its visible rect
- * (with its radius), like an added image: the redraw must not paint the cropped-out pixels.
+ * A resized base is drawn from its own corner. A CROPPED or ROUNDED base is clipped to its
+ * visible rect (with its radius), like an added image: the redraw must not paint the
+ * cropped-out pixels, nor square off the rounded corners.
  */
 function baseUnderBlurSvg(a: BlurAnnotation, g: Geom, scene: Scene): string {
   const full = baseFullRect(scene);
   const at =
     full.x === 0 && full.y === 0 ? "" : ` x="${full.x * g.naturalW}" y="${full.y * g.naturalH}"`;
   const use = `<use href="#shot"${at}/>`;
-  if (!scene.baseCrop) return use;
+  const r = scene.baseRadius ?? g.radius;
+  // A square corner here would paint over the rounded corner of the base the redaction overlaps.
+  if (!scene.baseCrop && r <= 0) return use;
   const vis = baseVisibleRect(scene);
   const id = `bbase-${a.id}`;
-  const r = scene.baseRadius ?? g.radius;
   return (
     `<defs><clipPath id="${id}"><rect x="${vis.x * g.naturalW}" y="${vis.y * g.naturalH}" width="${vis.w * g.naturalW}" height="${vis.h * g.naturalH}" rx="${r}"/></clipPath></defs>` +
     `<g clip-path="url(#${id})">${use}</g>`

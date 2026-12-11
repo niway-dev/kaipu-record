@@ -867,6 +867,10 @@ function AnnotationLayerImpl({
   // px (the layer's size IS the displayed shot). `state` is absent only in test doubles.
   const radius = scene.beautify.state?.radius ?? 0;
   const shadow = scene.beautify.state?.shadow ?? 0;
+  // The base's own corner radius in the same display px: a redaction over a rounded corner
+  // clips to it, like the export, instead of painting a square corner over the beautify padding.
+  const baseDisplayRadius =
+    baseRadius !== undefined && naturalW > 0 ? (baseRadius * size.w) / naturalW : radius;
   // Every blur still to be baked, drafts included: each one previews on the images it
   // touches, as the save bakes it into them (see `bakeCanvasRedactions`).
   // Keyed on the blur draft only: any other draft changes on every pointer move, and a new
@@ -1003,6 +1007,7 @@ function AnnotationLayerImpl({
                 src={src}
                 canvasMode={canvasMode}
                 base={base}
+                baseRadius={baseDisplayRadius}
                 n={numbers.get(a.id)}
               />
               {canvasMode && a.kind === "blur" && (
@@ -1025,6 +1030,7 @@ function AnnotationLayerImpl({
               src={src}
               canvasMode={canvasMode}
               base={base}
+              baseRadius={baseDisplayRadius}
             />
             {canvasMode && draft.kind === "blur" && (
               <BlurOverImagesBelow blur={draft} below={shown} imageUrls={imageUrls} size={size} />
@@ -1395,6 +1401,7 @@ const Shape = React.memo(function Shape({
   src,
   canvasMode,
   base,
+  baseRadius,
   n,
 }: {
   a: Annotation;
@@ -1404,6 +1411,8 @@ const Shape = React.memo(function Shape({
   canvasMode: boolean;
   /** The base's crop and placement: a redaction previews against the WHOLE asset it sits on. */
   base: BaseFields;
+  /** The base's corner radius in layer px: a redaction over a rounded corner clips to it. */
+  baseRadius: number;
   /** The badge's number, for a `step` annotation (see `stepNumbers`). */
   n?: number;
 }): React.JSX.Element {
@@ -1481,7 +1490,16 @@ const Shape = React.memo(function Shape({
   }
 
   if (a.kind === "blur" && canvasMode) {
-    return <RedactionTile a={a} size={size} selected={selected} src={src} base={base} />;
+    return (
+      <RedactionTile
+        a={a}
+        size={size}
+        selected={selected}
+        src={src}
+        base={base}
+        baseRadius={baseRadius}
+      />
+    );
   }
 
   if (a.kind === "blur") {
@@ -1942,12 +1960,15 @@ function RedactionTile({
   selected,
   src,
   base,
+  baseRadius,
 }: {
   a: Extract<Annotation, { kind: "blur" }>;
   size: Size;
   selected: boolean;
   src: string;
   base: BaseFields;
+  /** The base's corner radius in layer px. */
+  baseRadius: number;
 }): React.JSX.Element | null {
   // In the WHOLE asset's local units, as `bakeCanvasRedactions` maps them (a resized base is
   // not the unit rect; a cropped-out part still previews the pixels the save bakes).
@@ -1967,8 +1988,8 @@ function RedactionTile({
   const by = a.y * size.h;
   // A cropped base shows only its window: a tile (or a locked blur's pixels) over a part that is
   // cropped out would float on nothing, so it is clipped to what the base shows (the export
-  // draws only that window).
-  const vis = base.baseCrop ? baseVisibleRect(base) : null;
+  // draws only that window). A rounded base is clipped to its corners the same way.
+  const vis = base.baseCrop || baseRadius > 0 ? baseVisibleRect(base) : null;
   const winClipId = `base-clip-${a.id}`;
   const inWindow = (content: React.ReactNode): React.ReactNode =>
     vis ? (
@@ -1979,6 +2000,7 @@ function RedactionTile({
             y={vis.y * size.h}
             width={vis.w * size.w}
             height={vis.h * size.h}
+            rx={baseRadius}
           />
         </clipPath>
         {content}
