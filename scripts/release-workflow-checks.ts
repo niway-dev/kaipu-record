@@ -11,8 +11,19 @@ const commandOf = (line: string): string | null => {
     .trim();
 };
 
-/** Text that may precede a command on the same line without making it an argument of another. */
 const COMMAND_PREFIX = /^\s*(?:(?:if|then|else|elif|do|while|until|!|exec|time)\s+)*$/;
+
+/** The quote still open at the end of `text` (`"` or `'`), or null. A `'` inside `"` is plain text. */
+const openQuote = (text: string): '"' | "'" | null => {
+  let open: '"' | "'" | null = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (c === "\\" && open !== "'") i++;
+    else if (c === '"' && open !== "'") open = open === '"' ? null : '"';
+    else if (c === "'" && open !== '"') open = open === "'" ? null : "'";
+  }
+  return open;
+};
 
 /**
  * True when a job body runs `bash <script>`. A step's `name:`, a comment, and printed text
@@ -32,8 +43,11 @@ export const runsScript = (body: string[], script: string): boolean => {
         ? before.slice(separator.index + separator[0].length)
         : before;
       const insideSubstitution = separator?.[0] === "$(";
-      const unclosedQuote = (before.match(/"/g) ?? []).length % 2 === 1;
-      if (COMMAND_PREFIX.test(sinceSeparator) && (insideSubstitution || !unclosedQuote))
+      const quote = openQuote(before);
+      if (
+        COMMAND_PREFIX.test(sinceSeparator) &&
+        (quote === null || (quote === '"' && insideSubstitution))
+      )
         return true;
     }
     return false;
@@ -51,8 +65,6 @@ export const comparesStamp = (body: string[]): boolean => {
     return command !== null && /\[\s+"\$BUILT_FOR"\s+!=\s+"\$EXPECTED"\s+\]/.test(command);
   });
   if (compare === -1) return false;
-  // Only the comparison's own block counts: stop at the first `fi`, so a later `exit 1` elsewhere
-  // in the job cannot stand in for a deleted one.
   const rest = body.slice(compare + 1);
   const end = rest.findIndex((line) => /^\s*fi\b/.test(line));
   return (end === -1 ? rest : rest.slice(0, end)).some((line) => /^\s*exit 1\b/.test(line));

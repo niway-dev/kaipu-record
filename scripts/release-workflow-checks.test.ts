@@ -32,6 +32,11 @@ describe("runsScript", () => {
     expect(runsScript([`          cd x; echo "a; bash ${REBUILD}"`], REBUILD)).toBe(false);
   });
 
+  test("ignores printed text in single quotes after a separator", () => {
+    expect(runsScript([`        run: echo 'cd x; bash ${REBUILD}'`], REBUILD)).toBe(false);
+    expect(runsScript([`          echo "it's"; bash ${REBUILD}`], REBUILD)).toBe(true);
+  });
+
   test("counts a script run after a separator or inside a substitution", () => {
     expect(runsScript([`        run: cd x && bash ${REBUILD}`], REBUILD)).toBe(true);
     expect(runsScript([`          if ! bash ${REBUILD}; then`], REBUILD)).toBe(true);
