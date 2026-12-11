@@ -6,7 +6,7 @@ import path from "node:path";
 /**
  * The host guard and argument parsing of `bun run ui-catalog`, kept pure and free of any
  * Playwright import so the guard decides before anything that can launch Electron loads
- * (spec failure 1, ADR 0044). There is deliberately no flag to bypass it.
+ * (spec failure 1, features/ui-state-catalog). There is deliberately no flag to bypass it.
  */
 
 export const RUNNERS_FILE = path.join(__dirname, "runners.json");

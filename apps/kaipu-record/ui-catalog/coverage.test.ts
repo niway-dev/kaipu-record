@@ -16,10 +16,10 @@ import { PROFILES } from "./profiles";
 import { flattenCatalog, type GateSide } from "./types";
 
 /**
- * The UI catalog's coverage check (ADR 0046). The map half: a new route, window kind or area
- * fails here with its name until `src/shared/ui-map.ts` and the renderer agree. The catalog
- * half: every map state has a catalog state that shows it, or a reason it cannot be shown,
- * and every gated area is shown on both sides of each gate.
+ * The UI catalog's coverage check (features/ui-state-catalog). The map half: a new route,
+ * window kind or area fails here with its name until `src/shared/ui-map.ts` and the renderer
+ * agree. The catalog half: every map state has a catalog state that shows it, or a reason it
+ * cannot be shown, and every gated area is shown on both sides of each gate.
  */
 
 const APP = resolve(__dirname, "..");

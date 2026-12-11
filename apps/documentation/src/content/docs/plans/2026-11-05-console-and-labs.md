@@ -48,7 +48,7 @@ reader is written against a fake until unit 2 exists.
 ### Unit 4 — Labs in Settings
 
 - `pages/settings/labs-settings.tsx`, route `/settings/labs`, sidebar entry only when signed in (`account: "signed-in"` gate), copy in `packages/i18n` (`settings.labs.*`), toggle per `labs` key whose availability is on; writes `features/opt-in` through the API.
-- `ui-map.ts`: `settingsLabs` with areas `page`, `experiment` (`off`, `on`, `unavailable`); catalog state per area (ADR 0046).
+- `ui-map.ts`: `settingsLabs` with areas `page`, `experiment` (`off`, `on`, `unavailable`); catalog state per area ([UI state catalog](/features/ui-state-catalog/)).
 - Before code: HTML mock of the page at the owner's window size, approved in chat (memory: mock before code).
 - Tests: hidden when signed out; a non-labs key never renders; toggle calls the endpoint and updates the map.
 

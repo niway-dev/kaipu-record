@@ -188,7 +188,7 @@ window is still captured, as `window-<id>`.
 For each captured window, main runs `webContents.executeJavaScript` to read `location.hash` (the main window's hash router) and
 `location.search` (auxiliary windows load with `?window=<kind>`), and
 the visible elements carrying the UI-map area attribute (`uiArea()`, see the
-[UI map ADR](/architecture/decisions/0046-a-typed-ui-map-declares-every-screen-area-and-state/)).
+[UI state catalog](/features/ui-state-catalog/)).
 Reading routes needs no new IPC channel (the flag report of decision 6 is the only new one).
 
 Order, so the images and the state describe the same moment: all `capturePage()` calls and the

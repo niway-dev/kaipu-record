@@ -109,7 +109,7 @@ Stage 1, [NIW2-771](https://linear.app/niway/issue/NIW2-771/video-editor-floatin
 - [ ] With the flag off, nothing in the editor creates a floating item, and a scene that already
       has them still shows and exports them.
 - [ ] `bun run typecheck`, the desktop unit suite and the UI catalog pass; the new areas and
-      states are in `ui-map.ts` and the catalog (ADR 0046).
+      states are in `ui-map.ts` and the catalog ([UI state catalog](/features/ui-state-catalog/)).
 
 Release flag, [NIW2-772](https://linear.app/niway/issue/NIW2-772/video-editor-hide-add-to-timeline-behind-the-release-flag-timeline):
 
