@@ -12,6 +12,7 @@ import {
   stat,
   statfs,
   unlink,
+  utimes,
 } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { nextTagColor, type TagColor } from "@kaipu/domain/constants";
@@ -399,6 +400,17 @@ async function moveLocked(request: MoveRequest, deps: MoverDeps): Promise<MoveOu
       console.error("move: could not refresh the moved item's caches", error),
     );
 
+    // The canvas document's age next to its image is data; a copy stamped both with the copy time.
+    await keepCanvasDocAge(
+      from.companionPaths(id),
+      to.companionPaths(newId),
+      journal,
+      newId,
+      to,
+    ).catch((error: unknown) =>
+      console.error("move: could not keep the canvas document's age", error),
+    );
+
     // ── 6. Committed: the source goes.
     journal.phase = "committed";
     await writeJournal(deps.journalDir, journal);
@@ -554,6 +566,31 @@ async function stampMovedMedia(
   if (journal.media.sha256 && now.size === journal.media.size) {
     await to.writeMeta(newId, { contentSha256: journal.media.sha256, ...stampFields(now) });
   }
+}
+
+/**
+ * A screenshot's canvas document is stale when its flat image is clearly newer (ADR 0053), so the
+ * gap between the two is what the freshness check reads. A copy gives both the copy time, a gap
+ * of however long the media copy and its hash took: a fresh document could then read as stale,
+ * or a stale one as fresh. The document gets the image's new time minus the gap it had.
+ * A link keeps both times, and the target already matches.
+ */
+async function keepCanvasDocAge(
+  fromPaths: CompanionPaths,
+  toPaths: CompanionPaths,
+  journal: MoveJournal,
+  newId: string,
+  to: LibraryVault,
+): Promise<void> {
+  const [sourceDoc, targetDoc, targetMedia] = await Promise.all([
+    statOrNull(fromPaths.canvasDoc),
+    statOrNull(toPaths.canvasDoc),
+    statOrNull(join(to.directory, `${newId}${journal.ext}`)),
+  ]);
+  if (!sourceDoc || !targetDoc || !targetMedia) return;
+  const wanted = targetMedia.mtimeMs - (journal.media.mtimeMs - sourceDoc.mtimeMs);
+  if (Math.abs(targetDoc.mtimeMs - wanted) < 1) return;
+  await utimes(toPaths.canvasDoc, new Date(wanted), new Date(wanted));
 }
 
 /**

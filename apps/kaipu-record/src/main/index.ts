@@ -199,12 +199,7 @@ let isQuitting = false;
 /** The renderer wrote its pending saves for the close (or quit) in flight, so the re-close
  *  that follows goes through instead of asking again. Cleared once that close ended. */
 let closeFlushed = false;
-/**
- * Holds a close or a quit for the renderer's save, once at a time, then goes on: a close closes
- * the window again (now flushed), a quit quits again. A quit that arrives while a close's flush
- * is in flight becomes the continuation, so the save is never raced by a second request and the
- * quit teardown runs once.
- */
+/** Holds a close or a quit for the renderer's save, once at a time, then goes on (ADR 0053). */
 function flushThenContinue(window: BrowserWindow, options: { quit: boolean }): void {
   closeFlush.begin(window, options, (outcome) => {
     if (outcome === "quit") {
@@ -529,8 +524,7 @@ function createWindow(showOnReady = true): void {
     const guardTookOver = recordingCloseGuard(event) || exportCloseGuard(event);
     // A guard that took over ends this close: its own re-close flushes again if it goes on.
     if (guardTookOver) closeFlushed = false;
-    // The editor's last edits (a crop being edited, an edit inside the autosave debounce) must
-    // reach the vault before the page goes: `beforeunload` cannot wait for them.
+    // The editor's last edits must reach the vault before the page goes (ADR 0053).
     const window = mainWindow;
     if (
       window &&
@@ -1190,9 +1184,7 @@ app.whenReady().then(async () => {
     () => mainWindow,
     (activity) => {
       setTrayRecording(activity.active);
-      // A card already on screen when a take (or its countdown) begins would keep buttons that
-      // do nothing: it goes away, the toast tells a `taken` card apart. `hub` is assigned by
-      // now (this runs on activity changes, after registration).
+      // A card already on screen when a take begins goes away (ADR 0042). `hub` is assigned by now.
       captureToast?.recordingChanged((hub?.isActive() || hub?.isPending()) ?? false);
     },
     setTrayCountdown,
@@ -1423,7 +1415,24 @@ app.whenReady().then(async () => {
   initAutoUpdater();
   ipcMain.handle(IPC_CHANNELS.updateGetStatus, () => getUpdateStatus());
   ipcMain.handle(IPC_CHANNELS.updateCheck, () => checkForUpdatesNow());
-  ipcMain.on(IPC_CHANNELS.updateInstall, () => installDownloadedUpdate());
+  ipcMain.on(IPC_CHANNELS.updateInstall, () => {
+    // `quitAndInstall` quits through `before-quit`: a quit held there and re-issued by
+    // `app.quit()` is not the updater's own quit, so the editor saves first and that quit then
+    // passes straight through.
+    void (async () => {
+      const window = mainWindow;
+      if (
+        window &&
+        !window.isDestroyed() &&
+        shouldFlushBeforeQuit({ flushed: closeFlushed, rendererReady })
+      ) {
+        await closeFlush.flush(window);
+        closeFlushed = true;
+      }
+      // Nothing quit (no update ready): the flag must not outlive this, or a later close skips its save.
+      if (!installDownloadedUpdate()) closeFlushed = false;
+    })();
+  });
 
   // macOS media permissions (onboarding + settings).
   registerPermissionHandlers();

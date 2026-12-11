@@ -84,8 +84,7 @@ ipcRenderer.on(
   },
 );
 
-// Close handshake: main holds a window close (or a quit) until this answers. Unlike a
-// switch it does not freeze the window: the person can still cancel a quit elsewhere.
+// Close handshake: main holds a window close (or a quit) until this answers (ADR 0053).
 let closeFlushHandler: (() => Promise<void>) | null = null;
 ipcRenderer.on(
   IPC_CHANNELS.windowCloseFlush,

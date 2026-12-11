@@ -37,6 +37,9 @@ the fix already answered twice, so it is written down to stop a third flip by ac
    brings the main window forward.
 4. A shot that **landed nowhere** (vault write and copy both failed) still opens the editor, which
    holds the bytes and can retry.
+5. A card already on screen when a recording or its countdown begins goes away, because Edit and
+   Reveal do nothing while one runs. A `taken` card belongs to the take and stays. It acts only on
+   the edge into recording: a copy confirmation shown during the take outlives a pause or resume.
 
 ## Alternatives rejected
 
