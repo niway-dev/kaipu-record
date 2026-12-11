@@ -91,7 +91,7 @@ describe("planWebcamDraw", () => {
     expect(plan.cornerRadius).toBe(0.25);
   });
 
-  describe("camera sections (ADR 0039)", () => {
+  describe("camera sections (features/webcam)", () => {
     const frame = { width: 1920, height: 1080 };
     const TARGET = { x: 0.88, y: 0.18 };
     // The default sits bottom-left; the block from 10 s moves the bubble to the top right.

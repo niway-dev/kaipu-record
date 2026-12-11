@@ -1,5 +1,6 @@
 /**
- * Which recording an export clip reads, and where in that file (ADR 0058). The plan keeps
+ * Which recording an export clip reads, and where in that file (features/video-editor-timeline).
+ * The plan keeps
  * every clip range in AXIS seconds; only the decoder wants local seconds, so the translation
  * lives here, next to the plan, and nowhere else on the export path.
  */

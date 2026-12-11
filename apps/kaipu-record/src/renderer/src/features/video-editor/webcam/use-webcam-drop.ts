@@ -112,7 +112,8 @@ export function useWebcamDrop({
   controller: VideoSceneController;
   edits: Pick<WebcamEditing, "commitLayout">;
   sourceDuration: number;
-  /** The scene's source axis: a new part stays inside the recording it is dropped in (ADR 0058). */
+  /** The scene's source axis: a new part stays inside the recording it is dropped in
+   * (features/video-editor-timeline). */
   axis: SourceAxis;
   frame: FrameSize;
   /** The camera path's scale at a source time: the bubble's size follows "shrink during zoom". */

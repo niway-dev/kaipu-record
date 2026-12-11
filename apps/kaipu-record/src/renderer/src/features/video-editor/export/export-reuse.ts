@@ -82,7 +82,8 @@ export function editFingerprint(scene: VideoScene, editableCursor = false): stri
   // did before the key existed and its old exports stay reusable. With one, the field is
   // hashed and the fingerprint carries the composer revision that first drew it, so an
   // export made before then (which has no frame around the picture) is never offered.
-  // Joined recordings (ADR 0058) are hashed by what the export reads: which Library recording,
+  // Joined recordings (features/video-editor-timeline) are hashed by what the export reads: which
+  // Library recording,
   // where on the axis and how long. The scene-local id, the title and the capture size are not,
   // so renaming a recording never invalidates an export; a scene without joins hashes as before.
   const zoomed = scene.zoomSegments.length > 0;

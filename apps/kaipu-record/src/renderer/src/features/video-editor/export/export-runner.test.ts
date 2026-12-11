@@ -439,7 +439,7 @@ describe("export runner (NIW2-218 background export)", () => {
     });
   });
 
-  describe("the webcam file (ADR 0038)", () => {
+  describe("the webcam file (features/webcam)", () => {
     const WEBCAM_SCENE: VideoScene = {
       ...SCENE,
       webcam: { layout: { ...WEBCAM_DEFAULTS }, segments: [] },

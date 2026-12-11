@@ -571,7 +571,7 @@ export interface KaipuElectronAPI {
    * partial is kept when its page goes away; "export" a background export's session, whose
    * partial is discarded then, and which is not a take (the camera bubble's protection follows
    * the live take alone). "webcam" opens the open recording take's second session, for its
-   * webcam file (ADR 0037). Required, so no caller is a take by omission.
+   * webcam file (features/webcam). Required, so no caller is a take by omission.
    */
   recordingCreate(
     sessionId: string,

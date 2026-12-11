@@ -1031,7 +1031,7 @@ describe("floating images (media)", () => {
   });
 });
 
-describe("joined recordings (session version 2, ADR 0058)", () => {
+describe("joined recordings (session version 2, features/video-editor-timeline)", () => {
   const SOURCE_B: SceneSource = {
     id: "src-b",
     assetId: "lib-b",

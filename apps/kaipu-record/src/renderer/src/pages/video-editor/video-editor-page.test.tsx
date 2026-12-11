@@ -236,7 +236,8 @@ async function waitForEditorLoaded(): Promise<HTMLElement> {
     expect(document.querySelector("footer")).not.toBeNull();
   });
   // A real browser reports the opened recording's decoded size with `loadedmetadata`, and the page
-  // keeps it as state (ADR 0058: never read off whichever element is on screen). jsdom decodes
+  // keeps it as state (features/video-editor-timeline: never read off whichever element is on
+  // screen). jsdom decodes
   // nothing, so report it the way the browser would: with the size the test stubbed (0 = unknown,
   // which the stage ignores).
   const opened = document.querySelector("video");
@@ -1398,7 +1399,7 @@ describe("VideoEditorPage — inspector column priority (annotation follow-ups)"
   // pattern already in this file, so it is skipped here too.
 });
 
-// The webcam layer (ADR 0038): everything it adds hangs off the sidecar's webcam track.
+// The webcam layer (features/webcam): everything it adds hangs off the sidecar's webcam track.
 // The loader (review W6): a saved session meets the sidecar, which alone decides whether the
 // recording has a webcam (`reconcileWebcam`).
 describe("VideoEditorPage — loading a session against the webcam sidecar", () => {
@@ -2163,7 +2164,7 @@ describe("VideoEditorPage — Tracks popover (NIW2-665)", () => {
     });
   });
 
-  describe("hiding every lane changes no scene handed to the export (ADR 0050 decision 1)", () => {
+  describe("hiding every lane changes no scene handed to the export (features/video-editor-timeline)", () => {
     const HIDEABLE = TRACK_KEYS.filter((key) => key !== "clips");
 
     /** Open the saved edit with these lanes hidden, seek into the zoom, and export. */
@@ -3023,7 +3024,8 @@ describe("VideoEditorPage — frame captures (NIW2-764)", () => {
   });
 
   it("captures over a joined clip and saves it linked to the joined recording, in its own seconds", async () => {
-    // ADR 0058: the opened recording is [0, 30]; "b" is joined at axis 3600 and the only clip
+    // features/video-editor-timeline: the opened recording is [0, 30]; "b" is joined at axis 3600
+    // and the only clip
     // on the timeline, so the playhead at 0 is 0 s into b's file (axis 3600).
     const joinedScene = {
       ...initialScene(30),

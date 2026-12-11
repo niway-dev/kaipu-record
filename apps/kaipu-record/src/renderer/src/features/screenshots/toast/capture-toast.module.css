@@ -1,5 +1,6 @@
 /*
- * The capture preview card (ADR 0042, mockup /mockups/capture-preview.html): the screenshot is
+ * The capture preview card (features/screenshot-capture-flow, mockup
+ * /mockups/capture-preview.html): the screenshot is
  * the card, in the StatusCard family of "Your video is ready". Like the capture overlay it
  * floats over arbitrary screen content, so it does not follow the app theme: the values are
  * the dark tokens. Geometry lives in `@shared/capture-preview-layout` (main sizes the window

@@ -1,11 +1,12 @@
 /**
- * The pure logic behind a zoom-aware filmstrip (ADR 0064): where frames are kept, which
+ * The pure logic behind a zoom-aware filmstrip (features/zoom-aware-filmstrip): where frames are
+ * kept, which
  * time slots still need one, and which stored frame a tile shows. No DOM, no decoding and
  * no mediabunny, so it runs in the renderer, in a worker and under test alike.
  *
  * Every time here is in the media file's OWN time (a frame's true timestamp), never in
  * timeline time: cuts, moves and joins therefore never invalidate a stored frame, and only
- * the media readers translate time (ADR 0058).
+ * the media readers translate time (features/video-editor-timeline).
  */
 
 /** A half-open stretch of a file's own time: `[start, end)`. */
@@ -24,7 +25,7 @@ export interface Frame<T> {
   data: T;
 }
 
-/** Thumbnail bytes held across all files (ADR 0064, decision 5). */
+/** Thumbnail bytes held across all files (features/zoom-aware-filmstrip). */
 export const FILMSTRIP_BYTE_BUDGET = 48 * 1024 * 1024;
 
 /** The finest slot: 0.25 s. Slot steps are this times a power of two. */

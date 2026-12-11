@@ -750,7 +750,7 @@ describe("createCaptureHandler", () => {
         action,
       }));
 
-    it("Capture saves one vault item and finishes quietly in the preview card (ADR 0042)", async () => {
+    it("Capture saves one vault item and finishes quietly in the preview card (features/screenshot-capture-flow)", async () => {
       const { handler, saveToVault, copyToClipboard, windows, onQuietCapture } = setup(
         shot("capture"),
       );

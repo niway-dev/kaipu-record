@@ -1,4 +1,5 @@
-/* The floating images' slot (ADR 0057): a sibling of the zoomed content layer, so the camera
+/* The floating images' slot (features/video-editor-timeline): a sibling of the zoomed content
+   layer, so the camera
    path's transform never reaches it, and below the webcam (z-index 3) and the chrome (4-5). The
    slot lets every pointer through; only an image and a handle take them. */
 .slot {

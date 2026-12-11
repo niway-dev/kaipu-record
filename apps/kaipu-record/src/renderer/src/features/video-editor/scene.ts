@@ -38,7 +38,8 @@ export type TrackItem = ClipItem | SlideItem;
 /**
  * What a floating item is tied to. A join or an insert shifts the recording, so a timeline
  * time would end up over another moment: the item follows the footage under its start
- * (ADR 0057). `resolveAnchor` in timeline.ts turns it back into a timeline time.
+ * (features/video-editor-timeline). `resolveAnchor` in timeline.ts turns it back into a timeline
+ * time.
  */
 export type MediaAnchor =
   | { kind: "source"; time: number } // seconds into the recording, inside a clip
@@ -122,7 +123,8 @@ export type VideoOverlay = BoxOverlay | ArrowOverlay | TextOverlay;
 
 export type { MutedRange } from "./audio-edits";
 
-/** A Library recording joined into the sequence after the opened one (ADR 0058). */
+/** A Library recording joined into the sequence after the opened one
+ * (features/video-editor-timeline). */
 export interface SceneSource {
   /** Scene-local id (`newId()`). */
   id: string;
@@ -157,7 +159,7 @@ export interface VideoScene {
   /** Source-anchored silenced spans; may overlap, and are never merged on input. */
   mutedRanges: MutedRange[];
   /**
-   * The webcam layer (ADR 0038): a global layout plus source-anchored hide/override
+   * The webcam layer (features/webcam): a global layout plus source-anchored hide/override
    * segments. `null` = this recording has no webcam track; the sidecar decides, never the
    * session (see `reconcileWebcam`).
    */
@@ -169,12 +171,14 @@ export interface VideoScene {
    */
   background?: VideoBackground;
   /**
-   * Floating images above the Clips sequence (ADR 0057). Absent = none, which is every scene
+   * Floating images above the Clips sequence (features/video-editor-timeline). Absent = none, which
+   * is every scene
    * saved before this field: it opens unchanged.
    */
   media?: ImageMediaItem[];
   /**
-   * Recordings joined after the opened one (ADR 0058), each on its own fixed range of the
+   * Recordings joined after the opened one (features/video-editor-timeline), each on its own fixed
+   * range of the
    * source axis (`source-axis.ts`). Absent = only the opened recording, which is every scene
    * saved before this field: it opens unchanged.
    */
@@ -227,7 +231,8 @@ export function backgroundOf(scene: Pick<VideoScene, "background">): VideoBackgr
  * from the recording, like a fresh scene. A saved layer on a recording that still has its
  * track is the user's edit and stays. Returns the same scene when nothing changes.
  * `durationSeconds` (the recording's) keeps a seeded gap inside it, as `initialScene` does.
- * `joinedHasWebcam`: a joined recording (ADR 0058) has a track, so the layer stays even though
+ * `joinedHasWebcam`: a joined recording (features/video-editor-timeline) has a track, so the layer
+ * stays even though
  * the opened recording has none; it is dropped only when neither has one.
  */
 export function reconcileWebcam(
@@ -241,7 +246,8 @@ export function reconcileWebcam(
 }
 
 /**
- * The webcam layer after joining a recording (ADR 0058). The layout stays one per scene: a
+ * The webcam layer after joining a recording (features/video-editor-timeline). The layout stays one
+ * per scene: a
  * scene that already has a layer keeps its shape and position, and only gains this recording's
  * hidden gaps, shifted into its range. A scene without a layer takes the joined recording's own
  * layout. Without a track on the joined recording the scene is unchanged.

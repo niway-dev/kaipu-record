@@ -46,9 +46,10 @@ export interface StillCaptureArgs {
   slideAssets: SlideAssetStore;
   cameraPath: CameraPath | null;
   cursor?: CursorLayerData | null;
-  /** The recording's webcam track, when it has one (ADR 0038). */
+  /** The recording's webcam track, when it has one (features/webcam). */
   webcamTrack?: ExportWebcamTrack | null;
-  /** The scene's joined recordings (ADR 0058), as for the MP4 export; `[]` without joins. */
+  /** The scene's joined recordings (features/video-editor-timeline), as for the MP4 export; `[]`
+   * without joins. */
   joined: ExportJoinedRecording[];
   /** The playhead, in edited-timeline seconds. */
   playhead: number;
@@ -137,7 +138,8 @@ function runStillWorker(
 /**
  * Still capture (NIW2-764): the frame at the playhead, composed by the GIF worker's "still"
  * mode through the export composer. One worker per capture, terminated when it answers or
- * on unmount. Only the recording under the playhead is fetched (ADR 0058), once per vault id
+ * on unmount. Only the recording under the playhead is fetched (features/video-editor-timeline),
+ * once per vault id
  * and reused by later captures; a joined one by its current id, never its asset id.
  */
 export function useStillCapture(): StillCaptureController {

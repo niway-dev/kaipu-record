@@ -58,7 +58,7 @@ export function findCaptureAt<
   );
 }
 
-/** The recording a frame came from, and where inside it (ADR 0058). */
+/** The recording a frame came from, and where inside it (features/video-editor-timeline). */
 export interface CaptureOrigin {
   /** The `SceneSource.id`; null = the opened recording. */
   sourceId: string | null;

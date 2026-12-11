@@ -39,7 +39,8 @@ export function isUsableProbe(probe: SourceProbe | null): probe is SourceProbe {
 
 /**
  * The scene a Prepare copy exports: one clip over the whole file and, for a take with a webcam
- * file, the face composed where the bubble sat during the take (ADR 0038): the layer is seeded
+ * file, the face composed where the bubble sat during the take (features/webcam): the layer is
+ * seeded
  * from the sidecar's recorded layout.
  */
 export function prepareScene(video: PreparableVideo, probe: SourceProbe): VideoScene {

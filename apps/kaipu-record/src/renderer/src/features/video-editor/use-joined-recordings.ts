@@ -5,7 +5,8 @@ import type { WebcamTrackMeta } from "@shared/webcam-track";
 import { loadCursorTrackBestEffort, readJoinedLibrary } from "./joined-library";
 import type { SceneSource } from "./scene";
 
-/** A recording joined into the sequence (ADR 0058), with the media data the editor reads. */
+/** A recording joined into the sequence (features/video-editor-timeline), with the media data the
+ * editor reads. */
 export interface JoinedRecording {
   source: SceneSource;
   /** `missing`: the asset is gone, cloud-only, or its hold was refused. The editor goes on. */

@@ -56,7 +56,8 @@ export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   // though a scene that already has floating items still shows and exports them. On by default on
   // macOS, off elsewhere until validated.
   "timeline-levels": { default: false, darwin: true },
-  // Zoom-aware filmstrip (NIW2-844, ADR 0064): the Clips and Webcam tiles decode a frame of their
+  // Zoom-aware filmstrip (NIW2-844, features/zoom-aware-filmstrip): the Clips and Webcam tiles
+  // decode a frame of their
   // own time when the timeline is zoomed in. On by default on macOS, off elsewhere until validated;
   // with it off the filmstrip is the 24 frames per file it always was.
   "zoom-filmstrip": { default: false, darwin: true },

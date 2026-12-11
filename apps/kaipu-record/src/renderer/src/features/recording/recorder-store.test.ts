@@ -1564,7 +1564,7 @@ describe("recorder-store live settings", () => {
     expect(engine.setMicrophoneEnabled).not.toHaveBeenCalled();
   });
 
-  describe("the webcam track (ADR 0037)", () => {
+  describe("the webcam track (features/webcam)", () => {
     const bubble = {
       shape: "circle" as const,
       cornerRadius: 0.18,

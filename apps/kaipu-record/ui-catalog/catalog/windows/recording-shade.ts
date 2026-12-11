@@ -2,7 +2,8 @@ import { catalog, type Step } from "../../types";
 import { nc } from "../not-capturable";
 
 /**
- * The overlay's own start. Its countdown runs on the widget (ADR 0056), so the shade shows no
+ * The overlay's own start. Its countdown runs on the widget (features/screenshot-capture-flow), so
+ * the shade shows no
  * countdown here, only the border once the take starts.
  */
 const fromOverlay = (mode: string): Step[] => [
@@ -45,7 +46,7 @@ export const recordingShade = catalog(
     notCapturable: {
       "recordingShade.countdown:area": nc(
         "needsSetup",
-        "no product path starts it today: the shade counts down only when main gets a record answer without `countdownDone`, and every overlay start now counts on the widget (ADR 0056) or has no countdown. Follow-up: remove the shade countdown and this area",
+        "no product path starts it today: the shade counts down only when main gets a record answer without `countdownDone`, and every overlay start now counts on the widget (features/screenshot-capture-flow) or has no countdown. Follow-up: remove the shade countdown and this area",
       ),
       "recordingShade.countdown:fullDisplay": nc(
         "needsSetup",

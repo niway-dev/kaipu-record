@@ -138,7 +138,8 @@ export class RecordingWriter {
    * take. Every session gets its own staging file, created exclusively, so a new session can
    * never truncate a partial another one left behind.
    *
-   * `kind` "webcam" opens the take's second session, for its webcam file (ADR 0037): beside the
+   * `kind` "webcam" opens the take's second session, for its webcam file (features/webcam): beside
+   * the
    * open screen session's part, as `webcamPartFor(<screen part>)`, bound to the same folder.
    */
   async create(

@@ -23,7 +23,8 @@ export const MUTE_LIMITS = {
 
 /**
  * Add a range starting at `sourceTime`, inside `bounds` (the range of the recording under the
- * playhead, ADR 0058). Returns null when the playhead sits too close to the end of that
+ * playhead, features/video-editor-timeline). Returns null when the playhead sits too close to the
+ * end of that
  * recording for even the minimum length to fit.
  */
 export function addMuteAt(

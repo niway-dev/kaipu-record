@@ -1,6 +1,7 @@
 /**
  * Cursor activity marks — the EVIDENCE for the zooms (UI spec § 6.2), drawn inside the Zooms lane
- * (ADR 0050 decision 4): a tall accent tick per click, a short muted bar per pointer pause
+ * (features/video-editor-timeline): a tall accent tick per click, a short muted bar per
+ * pointer pause
  * (height = how long it lasted). Read-only, behind the blocks, never takes a pointer event.
  * Marks are in SOURCE seconds and mapped through source-time.ts, so a cut hides the evidence of
  * deleted footage exactly like it hides the footage.

@@ -41,7 +41,7 @@ interface RecordingPlayerProps {
   id: string;
   poster?: string | null;
   /**
-   * The take's webcam track (ADR 0037), when its file exists: the face is drawn over the
+   * The take's webcam track (features/webcam), when its file exists: the face is drawn over the
    * screen where the bubble was while recording, and hidden while the camera was off, so the
    * original reads as what was captured. The files on disk stay as they are (ADR 0003).
    */

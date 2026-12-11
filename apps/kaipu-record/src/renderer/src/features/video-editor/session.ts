@@ -15,7 +15,7 @@
  * are dropped, not rejected. Older app builds ignore the new keys, so opening a v2
  * session in an old build is safe (it just shows no zooms).
  *
- * `webcam` (ADR 0038) is additive the same way: absent or null → no layer; a wrong type
+ * `webcam` (features/webcam) is additive the same way: absent or null → no layer; a wrong type
  * drops the layer (the session loads, the sidecar re-seeds it); numbers clamp; overlapping and
  * invalid segments are dropped individually. Whether the recording HAS a webcam is the sidecar's call, not
  * this file's: see `reconcileWebcam` in scene.ts.
@@ -24,7 +24,8 @@
  * unknown preset → none, numbers clamp to the screenshot editor's PADDING/RADIUS/SHADOW ranges.
  * Older builds ignore the key, so a session with a background opens there without one.
  *
- * `sources` (ADR 0058) is the one NOT additive: a scene that joined recordings is written as
+ * `sources` (features/video-editor-timeline) is the one NOT additive: a scene that joined
+ * recordings is written as
  * version 2, because an older build that ignored the key would play the joined clips' seconds
  * against the opened recording's file. Version 2 requires valid, non-overlapping sources and a
  * damaged table rejects the session (the clips are meaningless without it); a scene without
@@ -387,7 +388,8 @@ function validateSource(raw: unknown): SceneSource | null {
 }
 
 /**
- * The joined recordings of a version 2 session (ADR 0058), in the saved order. Null when the
+ * The joined recordings of a version 2 session (features/video-editor-timeline), in the saved
+ * order. Null when the
  * list is missing, empty or damaged, when two entries share an id, or when a range overlaps or
  * touches another one or the opened recording's `[0, primaryDurationSeconds]` (0 when the caller
  * does not know it): every joined clip's seconds are read through this table, so a repaired one
@@ -580,7 +582,7 @@ function validateWebcamLayout(raw: unknown, complete: boolean): Partial<WebcamLa
       "shadow",
     ];
     if (keys.some((key) => patch[key] === undefined)) return null;
-    // Sessions saved before the corner slider (ADR 0041) have none: today's 18 %.
+    // Sessions saved before the corner slider (features/webcam) have none: today's 18 %.
     patch.cornerRadius ??= WEBCAM_DEFAULTS.cornerRadius;
   }
   return clampWebcamPatch(patch);

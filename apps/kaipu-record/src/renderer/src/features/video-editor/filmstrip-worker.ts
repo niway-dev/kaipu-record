@@ -1,5 +1,6 @@
 /**
- * The filmstrip worker (ADR 0064, layer 2): decodes thumbnails for the slots the editor asks
+ * The filmstrip worker (features/zoom-aware-filmstrip, layer 2): decodes thumbnails for the slots
+ * the editor asks
  * for, off the main thread, one job at a time. It owns no policy of its own: the queue order,
  * the packet cap, the one open file, the idle close and the pacing are in `filmstrip-engine.ts`
  * and `filmstrip-plan.ts`, where they are tested; the container and decoder are bound in

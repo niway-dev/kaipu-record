@@ -76,7 +76,8 @@ describe("visibleCount", () => {
   });
 
   it("counts the rows the timeline draws: Cursor activity is not shown while Zooms is hidden, whatever its stored value", () => {
-    // ADR 0050 decision 5: n is visible rows. Zooms off takes its marks with it.
+    // features/video-editor-timeline: n is visible rows. Zooms off takes its marks with
+    // it.
     expect(visibleCount(withCursor, ["zooms"])).toEqual({ shown: 4, total: 6 });
     expect(visibleCount(withCursor, ["zooms", "activity"])).toEqual({ shown: 4, total: 6 });
     expect(visibleCount(withCursor, ["activity"])).toEqual({ shown: 5, total: 6 });

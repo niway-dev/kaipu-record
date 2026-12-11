@@ -186,7 +186,8 @@ describe("gif-worker wiring", () => {
   });
 });
 
-// ADR 0058: the opened recording is [0, 100] on the axis (clips 0-10 and 50-60), a joined
+// features/video-editor-timeline: the opened recording is [0, 100] on the axis (clips 0-10 and
+// 50-60), a joined
 // recording "b" starts at axis 3600 (clip 3600-3610). A frame decodes from ITS recording at
 // local seconds and is composed at axis seconds.
 describe("gif-worker over two recordings", () => {

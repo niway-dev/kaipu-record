@@ -13,7 +13,7 @@ const items: TrackItem[] = [
 const layout = toLayout(items);
 
 const WEBCAM_KEY = "kaipu-media://webcam/opened";
-// The camera started 2 s after the screen (ADR 0037): its own time is source time - 2.
+// The camera started 2 s after the screen (features/webcam): its own time is source time - 2.
 const COMPANION_OFFSET = 2;
 const legacy = [{ sourceTime: 3, url: "legacy-3.jpg" }];
 

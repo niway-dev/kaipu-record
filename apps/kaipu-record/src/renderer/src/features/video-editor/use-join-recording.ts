@@ -31,7 +31,8 @@ export type JoinRecordingResult = "joined" | "missing" | "busy";
 export type JoinTarget = number | ((scene: VideoScene) => number);
 
 /**
- * The join operation (ADR 0058) the UI will call: `joinRecordingAt(recording, t)` puts the
+ * The join operation (features/video-editor-timeline) the UI will call: `joinRecordingAt(recording,
+ * t)` puts the
  * recording into the Clips sequence at the clip boundary nearest timeline time `t`. The media it
  * needs, the cursor track and the webcam meta, is read FIRST, so the scene changes once, with the
  * zooms and the webcam already in it. The track is mapped into the frame's coordinates (the

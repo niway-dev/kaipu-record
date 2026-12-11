@@ -86,7 +86,7 @@ describe("dragRangeEdge", () => {
     expect(dragRangeEdge(ranges, "x", "start", -3, WHOLE, 1)).toEqual({ start: 0, end: 5 });
     expect(dragRangeEdge(ranges, "y", "end", 99, WHOLE, 1)).toEqual({ start: 8, end: 30 });
   });
-  it("stays inside a joined recording's range, not [0, duration] (ADR 0058)", () => {
+  it("stays inside a joined recording's range, not [0, duration] (features/video-editor-timeline)", () => {
     const joined = [{ id: "b", start: 3610, end: 3615 }];
     const rangeB = { start: 3600, end: 3630 };
     expect(dragRangeEdge(joined, "b", "end", 99999, rangeB, 1)).toEqual({ start: 3610, end: 3630 });
@@ -112,7 +112,7 @@ describe("freeWindowAt", () => {
     expect(freeWindowAt(ranges, 6, 3, WHOLE, 1)).toBeNull();
     expect(freeWindowAt(ranges, 4.5, 3, WHOLE, 1)).toBeNull();
   });
-  it("is clipped to the range of the joined recording it starts in (ADR 0058)", () => {
+  it("is clipped to the range of the joined recording it starts in (features/video-editor-timeline)", () => {
     const rangeB = { start: 3600, end: 3630 };
     expect(freeWindowAt([], 3620, 3, rangeB, 1)).toEqual({ start: 3620, end: 3623 });
     expect(freeWindowAt([], 3628.5, 3, rangeB, 1)).toEqual({ start: 3628.5, end: 3630 });
@@ -120,7 +120,7 @@ describe("freeWindowAt", () => {
   });
 });
 
-describe("per-recording lookups on one source axis (ADR 0058)", () => {
+describe("per-recording lookups on one source axis (features/video-editor-timeline)", () => {
   // Opened recording A is [0, 100]; joined B is [3600, 3620]. Sequence: A 0–10, B 3605–3615,
   // A 10–20, so on the timeline A1 is 0–10, B 10–20, A2 20–30.
   const joined = toLayout([

@@ -1,5 +1,6 @@
 /*
- * The capture widget (ADR 0056): one toolbar docked to the work area. It always floats over
+ * The capture widget (features/screenshot-capture-flow): one toolbar docked to the work area. It
+ * always floats over
  * arbitrary screen content, so it keeps the dark Kaipu Black surface whatever the app theme.
  * One row: compact by default (icon chips, each with its key badge), expanded with the Control
  * key (labels, switches, the size readout). Chips are 34 tall, the confirm button 40.

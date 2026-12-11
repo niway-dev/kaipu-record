@@ -46,7 +46,7 @@ describe("addMuteAt", () => {
     expect(addMuteAt(initialScene(SOURCE), SOURCE, WHOLE)).toBeNull();
   });
 
-  it("clamps to a joined recording's range, not to [0, duration] (ADR 0058)", () => {
+  it("clamps to a joined recording's range, not to [0, duration] (features/video-editor-timeline)", () => {
     const rangeB = { start: 3600, end: 3630 };
     const inside = addMuteAt(initialScene(SOURCE), 3610, rangeB)!;
     expect(inside.scene.mutedRanges[0]).toMatchObject({
@@ -91,7 +91,7 @@ describe("dragMuteEdge", () => {
     expect(dragMuteEdge(base, "a", "end", 999, WHOLE).mutedRanges[0]!.sourceEnd).toBe(SOURCE);
   });
 
-  it("clamps a drag in a joined recording to that recording's range (ADR 0058)", () => {
+  it("clamps a drag in a joined recording to that recording's range (features/video-editor-timeline)", () => {
     const rangeB = { start: 3600, end: 3630 };
     const inB = sceneWith([{ id: "b", sourceStart: 3610, sourceEnd: 3615 }]);
     expect(dragMuteEdge(inB, "b", "end", 99999, rangeB).mutedRanges[0]!.sourceEnd).toBe(3630);

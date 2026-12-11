@@ -146,7 +146,8 @@ export interface RecordingStripRequest {
   mediaUrl: string;
   durationSeconds: number;
   /**
-   * Set for a companion file (a joined recording's webcam, ADR 0037): its frames are reported at
+   * Set for a companion file (a joined recording's webcam, features/webcam): its frames are
+   * reported at
    * the recording's OWN time (0 to its duration) with this offset added, like
    * {@link useCompanionThumbnails}, and `covered` says where the file has footage.
    */
@@ -157,7 +158,8 @@ const NO_STRIPS: ReadonlyMap<string, SourceThumbnail[]> = new Map();
 const NO_COMPANION_STRIPS: ReadonlyMap<string, CompanionThumbnails> = new Map();
 
 /**
- * Filmstrips of SEVERAL recordings (the ones joined into a scene, ADR 0058), by request key,
+ * Filmstrips of SEVERAL recordings (the ones joined into a scene, features/video-editor-timeline),
+ * by request key,
  * each at the recording's OWN time (0 to its duration). A request is decoded when it first
  * appears and dropped when it goes, and the others are left alone, so asking only for the
  * recordings that still have a clip keeps the decoding lazy.

@@ -1,10 +1,11 @@
 /**
- * The webcam layer on an exported frame (ADR 0038): the last composition step, drawn onto
+ * The webcam layer on an exported frame (features/webcam): the last composition step, drawn onto
  * the OUTPUT canvas after the camera path's crop and, for fixed-canvas presets, after the
  * framer, so the zoom moves the content under it and Fill never crops it.
  *
  * The geometry is the preview's own (`webcam-layout.ts`): `webcamStateAt` picks the layout
- * in force at the frame's source time and the slide in progress (ADR 0039), `webcamStateRect`
+ * in force at the frame's source time and the slide in progress (features/webcam),
+ * `webcamStateRect`
  * places it in the output frame with the camera path's scale for "shrink during zoom", and
  * `webcamSourceRect` is the window of the
  * webcam image that the preview's `object-fit: cover` + `framingTransform` shows.
@@ -51,7 +52,7 @@ export interface WebcamDrawPlan {
   src: { sx: number; sy: number; sw: number; sh: number };
   mirrored: boolean;
   shape: CameraBubbleShape;
-  /** The square's and the rectangle's corner, a share of the shorter side (ADR 0041). */
+  /** The square's and the rectangle's corner, a share of the shorter side (features/webcam). */
   cornerRadius: number;
   shadow: boolean;
 }
@@ -106,7 +107,7 @@ export function planWebcamDraw(
   if (!webcam || !image || !(image.width > 0) || !(image.height > 0)) return null;
   // The state, not the bare layout: the same function and rectangle the preview reads, so
   // the two agree on where the bubble is at this source time. Every field but the position
-  // comes from the layout in force (it applies at once, ADR 0039).
+  // comes from the layout in force (it applies at once, features/webcam).
   const state = webcamStateAt({ webcam }, sourceTs, webcamEndSeconds(endSeconds));
   if (!state) return null;
   const layout = state.layout;

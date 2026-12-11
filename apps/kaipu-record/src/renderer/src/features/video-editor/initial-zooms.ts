@@ -29,7 +29,8 @@ export function withInitialZooms(
 }
 
 /**
- * A joined recording's auto zooms (ADR 0058), added to the scene at its sensitivity: detected on
+ * A joined recording's auto zooms (features/video-editor-timeline), added to the scene at its
+ * sensitivity: detected on
  * the recording's own track and shifted into its range. Every other segment, manual or auto,
  * stays exactly as it was; a detected one that would overlap an existing segment is skipped, so
  * the one-active-zoom rule holds. Returns the same scene without a track or without detections.

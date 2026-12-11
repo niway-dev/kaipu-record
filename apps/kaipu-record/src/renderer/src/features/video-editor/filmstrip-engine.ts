@@ -1,5 +1,6 @@
 /**
- * The filmstrip worker's brain (ADR 0064, layer 2), without the worker: it takes requests, keeps
+ * The filmstrip worker's brain (features/zoom-aware-filmstrip, layer 2), without the worker: it
+ * takes requests, keeps
  * ONE file open between them, serves slots in priority order one frame at a time and cancels a
  * job when a newer request arrives. The container and the decoder are reached through
  * {@link FilmstripFile} / {@link FilmstripFileOpener} and time through {@link Clock}, so every

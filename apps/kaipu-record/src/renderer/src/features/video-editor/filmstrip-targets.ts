@@ -1,5 +1,6 @@
 /**
- * Pure glue between the editor's lanes and the filmstrip controller (ADR 0064, layer 3): which
+ * Pure glue between the editor's lanes and the filmstrip controller (features/zoom-aware-filmstrip,
+ * layer 3): which
  * files the visible lanes draw, which clips of the timeline draw from each, and how a tile finds
  * its frame in that file's own time. No React, no DOM.
  *
@@ -7,7 +8,8 @@
  * tiles speak in SOURCE time while the store speaks in the file's own time:
  *
  * - `fileOffset`: file time = a tile's SOURCE time − `fileOffset`. A joined recording's offset on
- *   the source axis (ADR 0058), plus a webcam's start offset (ADR 0037).
+ *   the source axis (features/video-editor-timeline), plus a webcam's start offset
+ *   (features/webcam).
  * - `legacyOffset`: file time = a legacy frame's `sourceTime` − `legacyOffset`. Zero for a screen
  *   recording (its frames are reported at the recording's own time); a webcam's start offset for a
  *   webcam (its frames are reported at source time).
@@ -107,7 +109,8 @@ export function tileSpanInFile(
 }
 
 /**
- * The frame a tile shows (ADR 0064, decision 1): inside the tile's own span, else the nearest
+ * The frame a tile shows (features/zoom-aware-filmstrip): inside the tile's own span,
+ * else the nearest
  * inside its clip, else the nearest in the file. A tile whose centre is outside `covered` (a
  * webcam that does not span the whole source, in the same time `tile.sourceTime − shift` is read)
  * stays empty, as it does today.

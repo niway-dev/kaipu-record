@@ -29,7 +29,8 @@ interface ScreenCardProps {
 /**
  * Screen mode: each overlay shows a slim badge for its display (number, "Display n",
  * `W × H · Built-in/External`) and the capture widget docked to the bottom of its work area
- * (ADR 0056). A click anywhere on the display answers the primary action. Enter and
+ * (features/screenshot-capture-flow). A click anywhere on the display answers the primary action.
+ * Enter and
  * ⌘C / Ctrl+C capture or copy the hovered display (this one when none is hovered). The
  * pointer's display is reported to main, which broadcasts it back, so exactly one display
  * highlights.

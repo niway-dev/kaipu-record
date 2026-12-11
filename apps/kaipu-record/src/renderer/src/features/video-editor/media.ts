@@ -1,5 +1,6 @@
 /**
- * Floating images over the Clips sequence (ADR 0057, spec 2026-11-13). Pure: no React, no DOM,
+ * Floating images over the Clips sequence (features/video-editor-timeline, spec 2026-11-13). Pure:
+ * no React, no DOM,
  * reachable from the export worker. `mediaAt` is the ONE function the preview and the export
  * draw floating items from, and `timeline.ts` stays the only place a timeline time maps to
  * the recording, so an item cannot be drawn at one time or place and exported at another.

@@ -169,7 +169,8 @@ function useDismissMenu(
 }
 
 /**
- * The one capture toolbar (ADR 0056), one row docked to the bottom of the work area, or to its
+ * The one capture toolbar (features/screenshot-capture-flow), one row docked to the bottom of the
+ * work area, or to its
  * top when the selection reaches the bottom band. Compact by default: icon chips, each with its
  * key badge. The Control key alone (or the badge at the end) expands it to labels, the input
  * switches, the size readout and the soon Window chip; each capture type remembers its mode.

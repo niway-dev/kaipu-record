@@ -8,7 +8,8 @@ export interface HiddenTracks {
   hidden: TrackKey[];
   /** Flip one lane. Clips is ignored. */
   toggle(key: TrackKey): void;
-  /** Make sure a lane is drawn, so a selection on it is never invisible (ADR 0050 decision 6). */
+  /** Make sure a lane is drawn, so a selection on it is never invisible
+   * (features/video-editor-timeline). */
   showTrack(key: TrackKey): void;
 }
 

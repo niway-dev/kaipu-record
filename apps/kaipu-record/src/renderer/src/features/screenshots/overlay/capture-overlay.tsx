@@ -313,7 +313,8 @@ export function CaptureOverlay({
     };
   }, [api, recording]);
 
-  // The countdown runs here, in the widget (ADR 0056), and the record answer carries
+  // The countdown runs here, in the widget (features/screenshot-capture-flow), and the record
+  // answer carries
   // `countdownDone`, so neither main nor the recorder counts a second time.
   const [countdown, setCountdown] = useState<number | null>(null);
   const counting = useRef(false);

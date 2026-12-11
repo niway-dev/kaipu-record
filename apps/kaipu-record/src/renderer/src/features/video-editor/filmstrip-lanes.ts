@@ -1,5 +1,6 @@
 /**
- * Which media files the Clips and Webcam rows draw from, for the zoom-aware filmstrip (ADR 0064,
+ * Which media files the Clips and Webcam rows draw from, for the zoom-aware filmstrip
+ * (features/zoom-aware-filmstrip,
  * layer 3). Pure: the page hands in what it already knows (the opened recording, the joined ones,
  * the webcam files and the 24 frames each has decoded) and gets the controller's inputs and the
  * lanes' file maps back.
@@ -21,7 +22,8 @@ export interface ScreenFile {
   thumbnails: readonly SourceThumbnail[];
 }
 
-/** A recording's webcam file. `companionOffset` is its start offset in seconds (ADR 0037). */
+/** A recording's webcam file. `companionOffset` is its start offset in seconds
+ * (features/webcam). */
 export interface WebcamFile {
   sourceId: string | null;
   url: string;

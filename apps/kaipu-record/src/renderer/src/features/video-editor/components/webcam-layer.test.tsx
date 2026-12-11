@@ -699,7 +699,7 @@ describe("WebcamLayer", () => {
   });
 });
 
-// Camera sections (ADR 0039): the preview reads the export's state function at the media
+// Camera sections (features/webcam): the preview reads the export's state function at the media
 // time, with no CSS transition, so a slide is drawn frame by frame and seeking is exact.
 describe("WebcamLayer — a camera block's slide", () => {
   const TARGET = { x: 0.8, y: 0.2 };
@@ -909,7 +909,7 @@ describe("PreviewStage — webcam slot", () => {
   });
 });
 
-describe("WebcamLayer over joined recordings (ADR 0058)", () => {
+describe("WebcamLayer over joined recordings (features/video-editor-timeline)", () => {
   const source = (id: string, offset: number, durationSeconds: number) => ({
     id,
     assetId: `asset-${id}`,

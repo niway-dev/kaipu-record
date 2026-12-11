@@ -14,7 +14,8 @@ import {
 export interface PreviewPlayback {
   /**
    * What the hook drives, in AXIS seconds: a plain `<video>` when the scene has one recording,
-   * the preview stage's `MediaSwitch` over one element per recording otherwise (ADR 0058).
+   * the preview stage's `MediaSwitch` over one element per recording otherwise
+   * (features/video-editor-timeline).
    */
   videoRef: React.RefObject<PreviewMedia | null>;
   playing: boolean;

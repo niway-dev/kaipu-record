@@ -9,7 +9,8 @@ import styles from "./preview-stage.module.css";
 
 const NO_RECORDINGS: readonly StageRecording[] = [];
 
-/** A joined recording the stage can show (ADR 0058): one `<video>` each, only the active visible. */
+/** A joined recording the stage can show (features/video-editor-timeline): one `<video>` each, only
+ * the active visible. */
 export interface StageRecording {
   /** The `SceneSource.id`. */
   sourceId: string;
@@ -56,11 +57,12 @@ export function PreviewStage({
   /** Privacy regions (video-editor v2): inside the content layer, UNDER the annotations,
    *  so they zoom with the footage — export order frame → redactions → overlays → crop. */
   underlay?: React.ReactNode;
-  /** The webcam layer (ADR 0038): a third kind of layer, ABOVE the content and below the
+  /** The webcam layer (features/webcam): a third kind of layer, ABOVE the content and below the
    *  chrome, and like the chrome never transformed by the camera path — so with a zoom
    *  active the face stays in its corner instead of being cropped away with the frame. */
   webcam?: React.ReactNode;
-  /** Floating images (ADR 0057): above the footage and the cursor, below the webcam, and like the
+  /** Floating images (features/video-editor-timeline): above the footage and the cursor, below the
+   * webcam, and like the
    *  webcam OUTSIDE the zoomed content layer, so a zoom neither moves nor crops them. */
   media?: React.ReactNode;
   cursor?: React.ReactNode;
@@ -107,7 +109,8 @@ export function PreviewStage({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  // One `<video>` per recording behind ONE switch that speaks axis seconds (ADR 0058): the
+  // One `<video>` per recording behind ONE switch that speaks axis seconds
+  // (features/video-editor-timeline): the
   // playback hook, the frame clock and the layers keep reading `playback.videoRef` as if it were
   // a single element. The switch is published before paint and withdrawn on unmount.
   const [mediaSwitch] = useState(() => new MediaSwitch());

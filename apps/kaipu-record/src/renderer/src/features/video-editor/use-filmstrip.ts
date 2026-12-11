@@ -1,5 +1,6 @@
 /**
- * Runs the zoom-aware filmstrip for one editor window (ADR 0064, layer 3), only while
+ * Runs the zoom-aware filmstrip for one editor window (features/zoom-aware-filmstrip, layer 3),
+ * only while
  * `zoom-filmstrip` is on. It owns a {@link FilmstripController}, feeds it from the timeline view
  * store (never from a render: the strip re-renders on every scroll tick), and ends it, and its
  * worker, when the editor goes away. With `enabled` false it does nothing at all.

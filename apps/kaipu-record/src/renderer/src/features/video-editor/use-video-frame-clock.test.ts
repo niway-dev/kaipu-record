@@ -67,7 +67,7 @@ describe("useVideoFrameClock (no rVFC, like jsdom)", () => {
   });
 });
 
-describe("useVideoFrameClock over a MediaSwitch (two recordings, ADR 0058)", () => {
+describe("useVideoFrameClock over a MediaSwitch (two recordings, features/video-editor-timeline)", () => {
   function twoRecordings() {
     const sw = new MediaSwitch({ now: () => 0 });
     sw.setAxis(sourceAxis(100, [joinedSource("B", 3600, 40)]));

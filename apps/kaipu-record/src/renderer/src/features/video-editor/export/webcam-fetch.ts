@@ -1,5 +1,5 @@
 /**
- * The webcam file for an export (ADR 0038), fetched like the source: only when the plan has
+ * The webcam file for an export (features/webcam), fetched like the source: only when the plan has
  * a webcam layer and the recording has a webcam track, so a recording without one makes no
  * request and its worker opens no second decoder. A missing file (404: deleted, or never
  * finalized) or a fetch that throws exports without the layer rather than failing the whole

@@ -8,7 +8,8 @@ import { startScenario } from "./helpers";
 
 /*
  * Does the preview stutter when playback crosses a cut from one recording to another joined
- * recording (NIW2-780, ADR 0058)? Opens the catalog's "Two recordings" item (clips A, B, A:
+ * recording (NIW2-780, features/video-editor-timeline)? Opens the catalog's "Two recordings" item
+ * (clips A, B, A:
  * the opened recording, the joined one, the opened one again), plays 1.0 s before each cut to
  * 2.5 s after it, and logs every frame each preview `<video>` presents. The numbers are
  * evidence for a human; the only assertion is that both recordings really played.

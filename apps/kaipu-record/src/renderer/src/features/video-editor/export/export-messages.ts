@@ -19,7 +19,7 @@ export interface CameraPathMessage {
 }
 
 /**
- * The recording's webcam file (ADR 0037) for the webcam layer: sent only when the plan has a
+ * The recording's webcam file (features/webcam) for the webcam layer: sent only when the plan has a
  * webcam (`plan.webcam`) and the file could be read. The layer's layout is `plan.webcam`.
  */
 export interface WebcamTrackMessage {
@@ -60,7 +60,8 @@ export interface ExportStartMessage {
   /** The webcam file, or null: no webcam layer, and no second decoder in the worker. */
   webcam: WebcamTrackMessage | null;
   /**
-   * The joined recordings (ADR 0058) the plan's clips read, in first-use order, each with its
+   * The joined recordings (features/video-editor-timeline) the plan's clips read, in first-use
+   * order, each with its
    * start on the source axis; `[]` for a scene without joins.
    */
   joined: Array<{

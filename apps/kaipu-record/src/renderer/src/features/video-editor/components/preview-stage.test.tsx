@@ -226,7 +226,7 @@ describe("PreviewStage — media slot (NIW2-771)", () => {
   });
 });
 
-describe("PreviewStage — joined recordings (ADR 0058)", () => {
+describe("PreviewStage — joined recordings (features/video-editor-timeline)", () => {
   // The opened recording sits at axis [0, 100]; joined B at [3600, 3640]; joined M is missing at [7200, 7210].
   const axis = {
     recordings: [

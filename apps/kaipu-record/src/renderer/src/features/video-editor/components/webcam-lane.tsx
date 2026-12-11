@@ -1,5 +1,6 @@
 /**
- * Webcam lane (ADR 0038, camera parts): EVERY stretch of the recording is drawn, source-anchored
+ * Webcam lane (features/webcam, camera parts): EVERY stretch of the recording is drawn,
+ * source-anchored
  * like the zoom lane, whose patterns it follows. The default position fills the gaps as dashed
  * "original" stretches that cannot be selected; a part is an accent block with a small frame
  * showing where the camera is, its name and how it arrives (a light wedge as long as its slide,
@@ -59,7 +60,8 @@ const ALL_SOURCE: CoveredRange = { start: -Infinity, end: Infinity };
 /** With `zoom-filmstrip` on: the webcam file a recording's clips draw from, and where it starts. */
 export interface WebcamFilmstripFile {
   fileKey: string;
-  /** The webcam file's start offset against its recording's own time (ADR 0037), in seconds. */
+  /** The webcam file's start offset against its recording's own time (features/webcam),
+   * in seconds. */
   companionOffset: number;
 }
 
@@ -78,9 +80,11 @@ export interface WebcamLaneProps {
   /** The output frame the places are in, for the names; a 16:9 frame until it is measured. */
   frame?: FrameSize;
   /** Clips (by item id) whose recording has no camera while another recording of the scene does
-   *  (ADR 0058): their stretch of the lane reads "No camera in this recording". */
+   *  (features/video-editor-timeline): their stretch of the lane reads "No camera in this
+   *  recording". */
   noCameraItemIds?: ReadonlySet<string>;
-  /** Which recording each clip reads (ADR 0058); null/absent without joined recordings. */
+  /** Which recording each clip reads (features/video-editor-timeline); null/absent without joined
+   * recordings. */
   clipRecordings?: ClipRecordings | null;
   /** Each JOINED recording's webcam frames by `SceneSource.id`, at the recording's own time. A
    *  joined clip draws from its recording's strip only: never from `thumbnails`. */

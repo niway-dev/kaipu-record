@@ -304,7 +304,7 @@ export interface VideoEditorSource {
   sizeBytes?: number;
   /** Its poster frame, for the export sheet's framing preview. */
   thumbnailUrl?: string | null;
-  /** The recording's webcam track (ADR 0037), when it has one: seeds the webcam layer. */
+  /** The recording's webcam track (features/webcam), when it has one: seeds the webcam layer. */
   webcam?: WebcamTrackMeta | null;
 }
 
@@ -560,9 +560,11 @@ export function VideoEditorLoader({ source }: { source: VideoEditorSource }): Re
             if (cancelled) return;
             // Drop slide items whose asset wasn't returned (e.g. file was deleted on
             // disk) rather than leaving broken references that the worker can't render.
-            // Floating images (ADR 0057) go the same way: one whose asset is gone is dropped,
+            // Floating images (features/video-editor-timeline) go the same way: one whose asset is
+            // gone is dropped,
             // and a scene that had none keeps no `media` key.
-            // A saved layer survives when a joined recording (ADR 0058) has a webcam although
+            // A saved layer survives when a joined recording (features/video-editor-timeline) has a
+            // webcam although
             // the opened one does not: its meta is read here, before the editor exists, so
             // the layer is never stripped for want of metas the editor loads later.
             const joinedHasWebcam = await anyJoinedHasWebcam(session.scene.sources);
@@ -651,7 +653,8 @@ function VideoEditor({
   const navigate = useNavigate();
   const controller = useVideoScene(resolvedScene);
   const { scene } = controller;
-  // Recordings joined after the opened one (ADR 0058), loaded once the editor is up. One
+  // Recordings joined after the opened one (features/video-editor-timeline), loaded once the editor
+  // is up. One
   // cursor track on the source axis (each joined track shifted by its offset) feeds everything
   // that reads the pointer, so the camera path, the activity marks and the cursor layer follow a
   // joined clip. A loading or missing recording simply adds nothing.
@@ -739,7 +742,7 @@ function VideoEditor({
     [source.durationSeconds, source.capture, cursorTrack, joinedRecordings, joinedFrameTracks],
   );
   // Sensitivity and Re-analyse run per recording on its own track and range: the opened one
-  // and every joined recording that is READY (ADR 0058).
+  // and every joined recording that is READY (features/video-editor-timeline).
   const zoomRecordings = useMemo(
     () => [
       {
@@ -786,7 +789,8 @@ function VideoEditor({
     [],
   );
   const layout = useMemo(() => toLayout(scene.items), [scene.items]);
-  // Floating images over the Clips sequence (ADR 0057). The flag gates ADDING one (while it is
+  // Floating images over the Clips sequence (features/video-editor-timeline). The flag gates ADDING
+  // one (while it is
   // off neither the transport nor the Captures panel opens Add from Library, NIW2-772); an edit that already carries
   // images keeps showing them, so a preview never hides what the export draws.
   const levelsOn = useFlag("timeline-levels");
@@ -879,7 +883,7 @@ function VideoEditor({
     scene.webcam !== null &&
     (webcamTrack !== null || joinedRecordings.some((j) => j.webcam !== null));
   // Each recording's own webcam file and offset: the layer swaps files as the playhead crosses
-  // from one recording into another and aims at the local second (ADR 0058).
+  // from one recording into another and aims at the local second (features/video-editor-timeline).
   const webcamRecordings = useMemo<WebcamRecordings>(
     () => ({
       axis,
@@ -1016,7 +1020,8 @@ function VideoEditor({
   }, [scene.webcam, joinedRecordings, recordingStripRequests]);
   const webcamRecordingStrips = useRecordingCompanionThumbnails(webcamStripRequests);
   // Per-user settings. `editor.hiddenTracks` is view state: it decides which lanes the
-  // timeline draws and is read nowhere else (ADR 0050); the export sheet reads the rest.
+  // timeline draws and is read nowhere else (features/video-editor-timeline); the export sheet
+  // reads the rest.
   const appSettings = useAppSettings();
   const trackVisibility = useHiddenTracks(appSettings);
   const { hidden: hiddenTracks, showTrack } = trackVisibility;
@@ -1713,7 +1718,8 @@ function VideoEditor({
 
   // Add recording (NIW2-782). The join itself is `useJoinRecording`: the clip lands at the
   // boundary nearest the time it is given, as one undo step. `source.durationSeconds` is the
-  // opened recording's span on the shared axis (ADR 0058), `frameAspect` the frame the joined
+  // opened recording's span on the shared axis (features/video-editor-timeline), `frameAspect` the
+  // frame the joined
   // recording's cursor is mapped into.
   const joinRecordingAt = useJoinRecording(
     controller,
@@ -1816,7 +1822,8 @@ function VideoEditor({
     setSelectedOverlayId(null);
   }, [scene, controller, selectedOverlayId]);
 
-  // Floating images (ADR 0057). Gestures (the preview's drag, the timeline's drag) go through
+  // Floating images (features/video-editor-timeline). Gestures (the preview's drag, the timeline's
+  // drag) go through
   // begin/updateLive/endInteract, so a drag is one undo step; the panel's buttons and fields are
   // each one commit. Every edit reads the CURRENT scene from the controller and goes through
   // media-page-edits.ts, which composes the model in media.ts.
@@ -2083,7 +2090,8 @@ function VideoEditor({
   // A drag freezes the playhead the target is resolved at (review S1): playback crossing an
   // override mid-drag would otherwise swap the inspector and unmount the dragged slider.
   const playheadSource = sourceTimeAtTimeline(layout, playback.timelineTime);
-  // Zoom-aware filmstrip (NIW2-844, ADR 0064), behind `zoom-filmstrip`. Off, none of this runs and the
+  // Zoom-aware filmstrip (NIW2-844, features/zoom-aware-filmstrip), behind `zoom-filmstrip`. Off,
+  // none of this runs and the
   // lanes draw the 24 frames per file they always did. On, the Clips and Webcam tiles also decode a
   // frame of their own time once the view rests, in a worker, and never while playing or exporting.
   const zoomFilmstrip = useFlag("zoom-filmstrip");

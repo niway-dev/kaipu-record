@@ -90,7 +90,8 @@ export interface SourceRange {
 }
 
 /**
- * The span of the source axis an edit may stay inside: the range of ONE recording (ADR 0058),
+ * The span of the source axis an edit may stay inside: the range of ONE recording
+ * (features/video-editor-timeline),
  * `{ start: 0, end: duration }` for a scene without joins. `clipBounds` in source-axis.ts picks
  * it from a time.
  */
