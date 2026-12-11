@@ -28,6 +28,13 @@ export interface SlideAssetStore {
    */
   restoreAsset(assetId: string, bytes: ArrayBuffer, mimeType: string): Promise<SlideAsset>;
   entries(): SlideAsset[];
+  /**
+   * Revokes one asset's object URL and forgets it: a restore that finished after its editor
+   * unmounted. With `expectedUrl` (what that restore created), the stored asset is dropped only
+   * when it is still that one, so an editor that mounted since (StrictMode runs the load twice)
+   * keeps its own; the stale URL is revoked either way.
+   */
+  revokeAsset(assetId: string, expectedUrl?: string): void;
   /** Revokes every object URL — call on editor unmount. */
   dispose(): void;
 }
@@ -94,6 +101,14 @@ export function createSlideAssetStore(): SlideAssetStore {
 
     entries() {
       return Array.from(assets.values());
+    },
+
+    revokeAsset(assetId, expectedUrl) {
+      const stored = assets.get(assetId);
+      if (expectedUrl !== undefined) URL.revokeObjectURL(expectedUrl);
+      if (!stored || (expectedUrl !== undefined && stored.url !== expectedUrl)) return;
+      if (expectedUrl === undefined) URL.revokeObjectURL(stored.url);
+      assets.delete(assetId);
     },
 
     dispose() {

@@ -102,6 +102,46 @@ describe("createSlideAssetStore", () => {
     expect(store.get(a.assetId)).toBeNull();
   });
 
+  describe("revokeAsset()", () => {
+    it("revokes the URL and forgets the asset", async () => {
+      const store = createSlideAssetStore();
+      const asset = await store.restoreAsset("a", pngBytes(), "image/png");
+      const revoke = vi.spyOn(URL, "revokeObjectURL");
+      store.revokeAsset("a", asset.url);
+      expect(revoke).toHaveBeenCalledWith(asset.url);
+      expect(store.get("a")).toBeNull();
+    });
+
+    it("revokes without an expected URL too", async () => {
+      const store = createSlideAssetStore();
+      const asset = await store.restoreAsset("a", pngBytes(), "image/png");
+      const revoke = vi.spyOn(URL, "revokeObjectURL");
+      store.revokeAsset("a");
+      expect(revoke).toHaveBeenCalledWith(asset.url);
+      expect(store.get("a")).toBeNull();
+    });
+
+    it("never drops a newer mount's asset: a stale URL is revoked and the stored one kept", async () => {
+      const store = createSlideAssetStore();
+      const first = await store.restoreAsset("a", pngBytes(), "image/png");
+      const second = await store.restoreAsset("a", pngBytes(), "image/png");
+      expect(second.url).not.toBe(first.url);
+      const revoke = vi.spyOn(URL, "revokeObjectURL");
+      store.revokeAsset("a", first.url);
+      expect(revoke).toHaveBeenCalledWith(first.url);
+      expect(revoke).not.toHaveBeenCalledWith(second.url);
+      expect(store.get("a")).toEqual(second);
+    });
+
+    it("ignores an id it does not hold", () => {
+      const store = createSlideAssetStore();
+      const revoke = vi.spyOn(URL, "revokeObjectURL");
+      revoke.mockClear(); // the spy outlives the tests before it
+      store.revokeAsset("nope");
+      expect(revoke).not.toHaveBeenCalled();
+    });
+  });
+
   it("rejects when the image fails to decode", async () => {
     class FailingImage {
       onload: (() => void) | null = null;
