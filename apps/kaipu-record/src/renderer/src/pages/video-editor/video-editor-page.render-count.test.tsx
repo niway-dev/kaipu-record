@@ -182,7 +182,11 @@ let headerActions: HTMLElement;
 const originalLoadSession = window.electronAPI.loadVideoEditSession;
 const originalLoadTrack = window.electronAPI.loadCursorTrack;
 const originalAcquire = window.electronAPI.acquireEditorSession;
+const originalFlagOverrides = window.electronAPI.flagOverrides;
 beforeEach(() => {
+  (window.electronAPI as unknown as { flagOverrides: unknown }).flagOverrides = {
+    "zoom-filmstrip": false,
+  };
   window.electronAPI.acquireEditorSession = async () => SOURCE.id;
   const track = serializeCursorTrack(buildTrack());
   const session = buildSession();
@@ -203,6 +207,8 @@ afterEach(() => {
   window.electronAPI.loadVideoEditSession = originalLoadSession;
   window.electronAPI.loadCursorTrack = originalLoadTrack;
   window.electronAPI.acquireEditorSession = originalAcquire;
+  (window.electronAPI as unknown as { flagOverrides: unknown }).flagOverrides =
+    originalFlagOverrides;
 });
 
 describe("VideoEditorPage — render counts during a slider drag", () => {

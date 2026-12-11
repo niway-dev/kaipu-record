@@ -43,6 +43,7 @@ export interface FilmstripStoreOptions {
 }
 
 const NO_FRAMES: readonly StoredFrame[] = Object.freeze([]);
+const NO_SPANS: readonly TimeRange[] = Object.freeze([]);
 
 export class FilmstripStore {
   private readonly frameStore: FrameStore<string>;
@@ -53,6 +54,8 @@ export class FilmstripStore {
   private readonly published = new Map<string, readonly StoredFrame[]>();
   private readonly listeners = new Map<string, Set<() => void>>();
   private readonly dirty = new Set<string>();
+  /** Per file, the stretches the decoder said hold no frame (Z1). Each array is replaced, never mutated. */
+  private readonly empty = new Map<string, readonly TimeRange[]>();
   /** URLs evicted since the last publish: the snapshot on screen still lists them. */
   private readonly revokeQueue: string[] = [];
   /** URLs the last publishes dropped, each batch waiting out its own grace. */
@@ -88,6 +91,27 @@ export class FilmstripStore {
   /** What the planner reads: every frame stored so far, published or not. */
   liveFrames(fileKey: string): readonly StoredFrame[] {
     return this.frameStore.frames(fileKey);
+  }
+
+  /**
+   * The stretches of this file the decoder found no frame for. A stable frozen array until a new
+   * span arrives, so a tile can read it through `useSyncExternalStore`.
+   */
+  emptySpans(fileKey: string): readonly TimeRange[] {
+    return this.empty.get(fileKey) ?? NO_SPANS;
+  }
+
+  addEmptySpans(fileKey: string, spans: readonly TimeRange[]): void {
+    if (spans.length === 0) return;
+    const known = this.empty.get(fileKey) ?? NO_SPANS;
+    const fresh = spans.filter(
+      (span, at) =>
+        !known.some((k) => k.start === span.start && k.end === span.end) &&
+        spans.findIndex((o) => o.start === span.start && o.end === span.end) === at,
+    );
+    if (fresh.length === 0) return;
+    this.empty.set(fileKey, Object.freeze([...known, ...fresh.map((s) => ({ ...s }))]));
+    for (const listener of Array.from(this.listeners.get(fileKey) ?? [])) listener();
   }
 
   /** Calls `listener` when this file's published frames change. Returns the unsubscribe. */
@@ -138,6 +162,9 @@ export class FilmstripStore {
    */
   clear(): void {
     this.frameStore.clear(); // reports each frame through onEvict, which queues its URL
+    const withSpans = [...this.empty.keys()];
+    this.empty.clear();
+    for (const fileKey of withSpans) this.dirty.add(fileKey);
     this.cancelPublishTimer();
     this.publishNow();
     this.lastPublish = -Infinity; // a clear is not a batch: the next frame shows at once

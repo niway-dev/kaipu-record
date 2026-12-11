@@ -5,13 +5,67 @@ description: How Clips and Webcam thumbnails follow timeline zoom, and how their
 
 # Zoom-aware filmstrip
 
-The `zoom-filmstrip` release flag is off by default. With it off, the editor uses the existing
-24-frame strip. With it on, a paused editor requests frames for visible Clips and Webcam tiles
-120 ms after scrolling or zooming stops. Thumbnails show raw source footage, without editor effects.
+The `zoom-filmstrip` flag is **on by default on macOS and off on Windows and Linux**
+(`FLAG_PLATFORM_DEFAULTS["zoom-filmstrip"] = { default: false, darwin: true }`). With it off, the
+editor uses the existing 24-frame strip, which stays in the code until Windows and Linux graduate
+too. With it on, a paused editor requests frames for visible Clips and Webcam tiles 120 ms after
+scrolling or zooming stops. Thumbnails show raw source footage, without editor effects.
 
 The implementation follows the [zoom-aware filmstrip spec](/specs/2026-11-16-zoom-aware-filmstrip-design/)
 and [true-timestamp, keyframe-first thumbnail decision](/architecture/decisions/0064-timeline-thumbnails-are-stored-by-true-timestamp-and-decoded-keyframe-first/).
-The flag has not been rolled out and this work does not authorize merging the stack.
+The macOS rollout is the last layer of the macOS feature-flags plan. The Mac mini verifier re-run
+(`filmstrip-editor`, `filmstrip-latency`, `filmstrip-lifecycle`, `filmstrip-performance`) on the
+hardened build is still pending: the numbers below describe the build before the fixes in the next
+section, and a miss of the 500 ms latency target or a worse scroll p95 there is the signal to put
+the macOS default back to `false`.
+
+## Hardening before the macOS default (Z1–Z6)
+
+Six defects found by audit are fixed with the default change:
+
+- **Z1, tiles with no frame are asked for again forever.** A tile narrower than one frame interval
+  (about 29 ms at 20× on 30 fps) or a still stretch of a variable-rate file has no frame of its
+  own. The engine now reports those slots as `noFrameSpans` on `done`; the store keeps them per
+  file (`emptySpans`), the planner skips a slot an empty span covers, and the tile shows the latest
+  frame at or before it (what playback shows there) and counts it as its own time.
+- **Z2, the Webcam lane is skipped until its legacy strip finishes.** The page passes the webcam
+  file's own duration, used while the strip's covered range is `null` or not finite. A legacy
+  strip finishing no longer cancels the job in flight: `setTargets` restarts the rest wait only
+  when a file, duration, offset or clip actually changed.
+- **Z3, negative slots near `t = 0`.** A clip that starts before the file (a webcam with a start
+  offset) no longer plans slots below 0, which forced useless file switches.
+- **Z4, late frames mint URLs during playback or an export.** Pausing now drops every frame of the
+  requests that were running, and a still capture or a GIF estimate pauses the filmstrip too.
+- **Z5, a tile stuck on a revoked URL.** When a replacement frame cannot be decoded the tile shows
+  its opening frame, once, instead of keeping an image whose URL may already be revoked.
+- **Z6, churn and resilience.** The margins start with the file the worker already has open (one
+  open file at a time, as the GPU budget requires). A recording joined twice is one request per
+  file. `FilmstripTiles` is memoised on what it draws. A request that sends nothing for 10 s is
+  abandoned with a new worker, and a file whose request fails outright is not asked for again until
+  a workspace reset.
+
+Decisions behind the code comments that point here:
+
+- **A tile the worker reported empty is judged by overlap, not containment (Z1).** The planner's
+  slot and the tile's span (centre ± half) are the same interval computed with different float
+  arithmetic, and the last slot is clamped to the file's end while the tile's span is not. A
+  neighbouring slot only touches the tile (overlap about 0), so it does not mark it.
+- **`data-filmstrip-own` is true when the tile shows a frame of its own time (Z1, Z5).** A
+  stand-in shown while the frame decodes, or after a decode failed, is not own time. Verify
+  scenarios and the UI catalog read it.
+- **`FilmstripTiles` compares only the count and the first and last tile (Z6).** The strip
+  re-renders on every scroll frame with fresh `tiles`, `binding` and `entry` objects, and the tiles
+  are fully determined by those three, so the comparison skips the work.
+- **A failed request blacklists its file until a workspace reset (Z6).** A retry storm on a corrupt
+  or missing file costs more than a transient failure that leaves the legacy 24-frame strip for the
+  session. A `prepare` error has no request in flight and blacklists nothing. A request that hangs
+  is asked for again after the other files, and given up on after two hangs in a row. The 10 s
+  timeout and the limit of two were chosen, not measured against slow decodes on a Mac; tune
+  `JOB_TIMEOUT_MS` or `MAX_HANGS` if real files trip them.
+- **The Webcam duration before its legacy strip lands is an upper bound (Z2).** The page knows the
+  screen length minus the offset, not the webcam file's own length. If the camera stopped early,
+  slots past its end come back as empty spans, and the duration changes once when the strip
+  reports the real one.
 
 ## Data and scheduling
 

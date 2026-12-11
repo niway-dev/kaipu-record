@@ -241,6 +241,7 @@ import { TransportBar } from "@renderer/features/video-editor/components/transpo
 import { useTimelineViewStore } from "@renderer/features/video-editor/use-timeline-view";
 import { useFilmstrip } from "@renderer/features/video-editor/use-filmstrip";
 import {
+  filmstripPaused,
   laneFileInputs,
   screenFileMap,
   webcamFileMap,
@@ -2123,6 +2124,10 @@ function VideoEditor({
                     sourceId: null,
                     url: mediaUrl("webcam", source.id),
                     companionOffset: webcamTrack.startOffsetMs / 1000,
+                    duration: Math.max(
+                      0,
+                      source.durationSeconds - webcamTrack.startOffsetMs / 1000,
+                    ),
                     strip: webcamStrip,
                   },
                 ]
@@ -2131,6 +2136,10 @@ function VideoEditor({
               sourceId: request.key,
               url: request.mediaUrl,
               companionOffset: request.companionOffsetSeconds ?? 0,
+              duration: Math.max(
+                0,
+                request.durationSeconds - (request.companionOffsetSeconds ?? 0),
+              ),
               strip: webcamRecordingStrips.get(request.key),
             })),
           ]
@@ -2140,6 +2149,7 @@ function VideoEditor({
       scene.webcam,
       webcamTrack,
       source.id,
+      source.durationSeconds,
       webcamStrip,
       webcamStripRequests,
       webcamRecordingStrips,
@@ -2170,8 +2180,13 @@ function VideoEditor({
     viewStore: timelineView,
     files: filmstripFiles,
     // The decoder belongs to the preview while it plays and to an export while one runs (AC6).
-    paused:
-      playback.playing || videoExport.status === "exporting" || gifExport.status === "exporting",
+    paused: filmstripPaused({
+      playing: playback.playing,
+      videoExporting: videoExport.status === "exporting",
+      gifExporting: gifExport.status === "exporting",
+      gifEstimating: gifExport.estimate.status === "estimating",
+      stillCaptureBusy: stillCapture.busy,
+    }),
     playheadSource,
   });
   const webcamTargetPlayhead = useRef(playheadSource);

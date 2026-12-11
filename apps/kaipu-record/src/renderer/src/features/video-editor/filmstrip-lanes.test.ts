@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClipRecordings } from "./clip-recordings";
-import { laneFileInputs, screenFileMap, webcamFileMap } from "./filmstrip-lanes";
+import { filmstripPaused, laneFileInputs, screenFileMap, webcamFileMap } from "./filmstrip-lanes";
 import type { LayoutEntry } from "./timeline";
 
 const clip = (itemId: string, over: Partial<LayoutEntry> = {}): LayoutEntry => ({
@@ -109,6 +109,60 @@ describe("laneFileInputs", () => {
     expect(Number.isNaN(files[0].duration)).toBe(true);
   });
 
+  it("Z2: a webcam still encoding its legacy strip takes its duration from the file", () => {
+    const files = laneFileInputs({
+      layout: [clip("a")],
+      clipRecordings: null,
+      screen: [],
+      webcam: [
+        {
+          sourceId: null,
+          url: "kaipu-media://cam",
+          companionOffset: 2,
+          duration: 58,
+          strip: { thumbnails: [], covered: null },
+        },
+      ],
+    });
+    expect(files[0].duration).toBe(58);
+  });
+
+  it("Z2: a covered range that is not finite does not lock the webcam out", () => {
+    const files = laneFileInputs({
+      layout: [clip("a")],
+      clipRecordings: null,
+      screen: [],
+      webcam: [
+        {
+          sourceId: null,
+          url: "kaipu-media://cam",
+          companionOffset: 0,
+          duration: 60,
+          strip: { thumbnails: [], covered: { start: 0, end: Infinity } },
+        },
+      ],
+    });
+    expect(files[0].duration).toBe(60);
+  });
+
+  it("Z2: the covered range still wins when it is known", () => {
+    const files = laneFileInputs({
+      layout: [clip("a")],
+      clipRecordings: null,
+      screen: [],
+      webcam: [
+        {
+          sourceId: null,
+          url: "kaipu-media://cam",
+          companionOffset: 0,
+          duration: 99,
+          strip: { thumbnails: [], covered: { start: 0, end: 60 } },
+        },
+      ],
+    });
+    expect(files[0].duration).toBe(60);
+  });
+
   it("builds the lanes' file maps", () => {
     expect(screenFileMap([screen(null, "u1"), screen("j", "u2")])).toEqual(
       new Map([
@@ -119,5 +173,29 @@ describe("laneFileInputs", () => {
     expect(
       webcamFileMap([{ sourceId: null, url: "w", companionOffset: 2, strip: undefined }]).get(null),
     ).toEqual({ fileKey: "w", companionOffset: 2 });
+  });
+});
+
+describe("filmstripPaused (Z4)", () => {
+  const idle = {
+    playing: false,
+    videoExporting: false,
+    gifExporting: false,
+    gifEstimating: false,
+    stillCaptureBusy: false,
+  };
+
+  it("is false when nothing needs the decoder", () => {
+    expect(filmstripPaused(idle)).toBe(false);
+  });
+
+  it.each([
+    "playing",
+    "videoExporting",
+    "gifExporting",
+    "gifEstimating",
+    "stillCaptureBusy",
+  ] as const)("is true while %s", (key) => {
+    expect(filmstripPaused({ ...idle, [key]: true })).toBe(true);
   });
 });

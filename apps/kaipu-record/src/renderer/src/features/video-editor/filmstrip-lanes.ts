@@ -27,6 +27,8 @@ export interface WebcamFile {
   url: string;
   companionOffset: number;
   strip: CompanionThumbnails | undefined;
+  /** The webcam file's length in seconds before the legacy strip reports it (Z2: see the filmstrip doc). */
+  duration?: number;
 }
 
 const NO_THUMBNAILS: readonly SourceThumbnail[] = [];
@@ -47,6 +49,23 @@ function entriesOf(
   return layout.filter(
     (entry) =>
       entry.kind === "clip" && (recordingOf(clipRecordings, entry)?.sourceId ?? null) === sourceId,
+  );
+}
+
+/** True while something else needs the video decoder (AC6, Z4: see the filmstrip doc). */
+export function filmstripPaused(input: {
+  playing: boolean;
+  videoExporting: boolean;
+  gifExporting: boolean;
+  gifEstimating: boolean;
+  stillCaptureBusy: boolean;
+}): boolean {
+  return (
+    input.playing ||
+    input.videoExporting ||
+    input.gifExporting ||
+    input.gifEstimating ||
+    input.stillCaptureBusy
   );
 }
 
@@ -99,7 +118,8 @@ export function laneFileInputs(input: {
     const entries = entriesOf(layout, clipRecordings, file.sourceId);
     if (entries.length === 0) continue;
     const covered = file.strip?.covered ?? null;
-    const duration = covered ? covered.end - covered.start : Number.NaN;
+    const coveredLength = covered ? covered.end - covered.start : Number.NaN;
+    const duration = Number.isFinite(coveredLength) ? coveredLength : (file.duration ?? Number.NaN);
     out.push({
       binding: {
         fileKey: file.url,

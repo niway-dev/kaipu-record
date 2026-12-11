@@ -290,6 +290,11 @@ export interface PlanTileSlotsInput {
   frames: readonly { timestamp: number }[];
   /** Extra range planned on each side. Default: one screen (the visible length). */
   margin?: number;
+  /**
+   * Stretches the decoder already reported it has no frame for (a tile narrower than the frame
+   * interval, a still stretch of a variable-rate file): a slot inside one is not asked for again.
+   */
+  emptySpans?: readonly TimeRange[];
 }
 
 /**
@@ -317,11 +322,14 @@ export function planTileSlots(input: PlanTileSlotsInput): Slot[] {
 
   const slots: Slot[] = [];
   for (let i = first; i <= last; i++) {
-    const start = clip.start + i * span;
-    const end = Math.min(start + span, duration);
+    const rawStart = clip.start + i * span;
+    const end = Math.min(rawStart + span, duration);
+    if (end <= 0) continue; // wholly before the file (a webcam that starts late): nothing to ask
+    const start = Math.max(0, rawStart);
     if (end <= start) break; // past the end of the file
     const at = lowerBound(frames, start);
     if (at < frames.length && frames[at].timestamp < end) continue;
+    if (input.emptySpans?.some((e) => e.start <= start && e.end >= end)) continue;
     slots.push({
       index: i,
       start,
@@ -359,7 +367,8 @@ function nearestIn<F extends { timestamp: number }>(
  * The frame a tile shows, from a file's frames sorted by timestamp:
  *
  * 1. the frame nearest the tile's centre among those inside the tile's span (and the clip);
- * 2. else the nearest among those inside the clip's source range;
+ * 2. else the latest frame inside the clip at or before the tile's end (the one playback would
+ *    show there), else the nearest later one inside the clip;
  * 3. else the nearest in the file, so a tile is never empty while the file has any frame.
  *
  * A frame from outside the clip is never chosen while one inside it exists. Ranges are
@@ -381,9 +390,10 @@ export function pickFrame<F extends { timestamp: number }>(
     Math.min(clipHi, lowerBound(frames, tile.end)),
     centre,
   );
-  return (
-    inTile ??
-    nearestIn(frames, clipLo, clipHi, centre) ??
-    nearestIn(frames, 0, frames.length, centre)
-  );
+  if (inTile) return inTile;
+  let upTo = lowerBound(frames, tile.end);
+  if (upTo < frames.length && frames[upTo].timestamp <= tile.end) upTo++;
+  const before = Math.min(upTo, clipHi) - 1;
+  if (before >= clipLo) return frames[before];
+  return nearestIn(frames, clipLo, clipHi, centre) ?? nearestIn(frames, 0, frames.length, centre);
 }

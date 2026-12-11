@@ -9,7 +9,7 @@
  * The worker cannot build a media URL (`lib/media-url.ts` reads `window`), so every request
  * carries the full `kaipu-media://` URL, workspace stamp included.
  */
-import type { Slot } from "./filmstrip-frames";
+import type { Slot, TimeRange } from "./filmstrip-frames";
 
 /** Which decoder thumbnails use: set by the layer 2 measurement (decision 15). */
 export type DecoderPreference = "hardware" | "software";
@@ -90,6 +90,8 @@ export interface FilmstripDoneMessage {
   frames: number;
   /** Slots with no frame inside them (a gap in the file). */
   skippedNoFrame: number;
+  /** The stretches of those slots, so they are not asked for again (Z1). Left out when empty. */
+  noFrameSpans?: readonly TimeRange[];
   /** Slots whose exact decode would pass the packet cap (AC8): the tile keeps the nearest frame. */
   skippedOverCap: number;
   /**

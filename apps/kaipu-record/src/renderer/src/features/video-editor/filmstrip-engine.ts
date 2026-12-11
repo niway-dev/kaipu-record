@@ -28,6 +28,7 @@ import {
   type SkipReason,
   type SkippedSlot,
 } from "./filmstrip-plan";
+import type { TimeRange } from "./filmstrip-frames";
 
 /** One decoded and JPEG-encoded slot. */
 export interface DecodedSlot {
@@ -228,6 +229,7 @@ export class FilmstripEngine {
     const { request } = job;
     const startedAt = this.clock.now();
     const counts = { frames: 0, skippedNoFrame: 0, skippedOverCap: 0, failed: 0 };
+    const noFrameSpans: TimeRange[] = [];
     const finish = (opened: boolean, openMs: number): void => {
       const done: FilmstripDoneMessage = {
         type: "done",
@@ -235,6 +237,7 @@ export class FilmstripEngine {
         fileKey: request.fileKey,
         outcome: job.cancelled ? "cancelled" : "complete",
         ...counts,
+        ...(noFrameSpans.length > 0 ? { noFrameSpans } : {}),
         openedFile: opened,
         openMs,
         elapsedMs: this.clock.now() - startedAt,
@@ -263,7 +266,7 @@ export class FilmstripEngine {
       try {
         const plan = await file.plan(slot);
         if (plan.kind === "plan") planned.push({ ...plan, rank });
-        else this.count(counts, plan.reason);
+        else this.count(counts, noFrameSpans, slot, plan.reason);
       } catch {
         counts.failed += 1;
       }
@@ -280,7 +283,7 @@ export class FilmstripEngine {
         break;
       }
       const postedBefore = counts.frames;
-      const left = await this.decodePass(job, file, pass, counts);
+      const left = await this.decodePass(job, file, pass, counts, noFrameSpans);
       if (counts.frames > postedBefore) failedInARow = 0;
       // A pass that threw keeps what it posted; the slots after the failure are tried one by one,
       // so one bad slot costs that slot and not the rest of the pass.
@@ -296,6 +299,7 @@ export class FilmstripEngine {
           file,
           { keyTimestamp: item.keyTimestamp, items: [item] },
           counts,
+          noFrameSpans,
         );
         if (rest.length > 0) {
           counts.failed += 1;
@@ -317,6 +321,7 @@ export class FilmstripEngine {
     file: FilmstripFile,
     pass: DecodeGroup,
     counts: { frames: number; skippedNoFrame: number },
+    noFrameSpans: TimeRange[],
   ): Promise<PlannedSlot[]> {
     const { request } = job;
     const posted = new Set<PlannedSlot>();
@@ -328,7 +333,11 @@ export class FilmstripEngine {
         if (next.done) {
           // The decoder had no frame for these (it returns nothing for a timestamp outside the
           // track): counted, so frames + skipped + failed adds up to the slots planned.
-          counts.skippedNoFrame += pass.items.length - posted.size;
+          for (const item of pass.items) {
+            if (posted.has(item)) continue;
+            counts.skippedNoFrame += 1;
+            noFrameSpans.push({ start: item.slot.start, end: item.slot.end });
+          }
           return [];
         }
         if (job.cancelled) return [];
@@ -356,9 +365,18 @@ export class FilmstripEngine {
     }
   }
 
-  private count(counts: { skippedNoFrame: number; skippedOverCap: number }, reason: SkipReason) {
-    if (reason === "over-cap") counts.skippedOverCap += 1;
-    else counts.skippedNoFrame += 1;
+  private count(
+    counts: { skippedNoFrame: number; skippedOverCap: number },
+    noFrameSpans: TimeRange[],
+    slot: { start: number; end: number },
+    reason: SkipReason,
+  ) {
+    if (reason === "over-cap") {
+      counts.skippedOverCap += 1;
+      return;
+    }
+    counts.skippedNoFrame += 1;
+    noFrameSpans.push({ start: slot.start, end: slot.end });
   }
 
   /** The open file for `url`: the one already open, or a new one after closing the old. */
