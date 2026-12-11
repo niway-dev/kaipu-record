@@ -121,6 +121,26 @@ the canvas export frame hides the words it cuts out; a token over 512 UTF-16 uni
 (in the Swift helper, and again in main for either backend) instead of failing the whole image;
 recognitions run one at a time and a quit kills the helpers and the warm-up timer; a helper the
 OS kills reports its signal; and picking Redact after an "unavailable" result does not ask again.
+The reasons, so the code can stay free of them:
+
+- **Long tokens are split, not rejected.** The schema caps `word.text` at 512 UTF-16 units and
+  the list at 20 000 words, and one rejected word fails the whole image. The helper and
+  `splitLongWords` (main, for either backend) cut a longer token into proportional chunks, never
+  inside a surrogate pair, and mark each chunk after the first `continues`, so a copy joins them
+  without a space. Only size errors are repaired; every other malformed entry still fails the
+  schema and the run reads as "unavailable". Both sides split because main cannot trust a helper
+  it did not build (the Windows script has no split).
+- **Recognitions run one at a time.** Each one spawns a helper that loads a Vision model, so a
+  burst of screenshots must not start a burst of processes; a failed request does not block the
+  queue. After the quit, a service built later starts closed and answers "unavailable".
+- **A helper with no exit code was killed by the OS.** AMFI rejecting an unsigned or badly
+  signed binary sends SIGKILL, so the reason logged is the signal, not "exit code null".
+- **A locked redaction is not projected.** It is already in the pixels the OCR read, so no word
+  exists under it; projecting it against a moved or resized base would hide innocent words
+  elsewhere.
+- **`build-mac-local.sh` checks the helper after `npm run build`.** The build step builds it,
+  but a dmg without it ships "Select text" as silently unavailable, and the check stops that
+  before notarization.
 
 M8 ([NIW2-705](https://linear.app/niway/issue/NIW2-705)) builds points 1, 2, 4 and 5 for macOS,
 behind the `image-text` flag, in the canvas editor and in the classic one. M10

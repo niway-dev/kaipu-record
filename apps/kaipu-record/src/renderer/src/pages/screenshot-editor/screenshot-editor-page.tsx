@@ -586,8 +586,6 @@ function ScreenshotEditorBody({
   // The redact tool hides recognized lines in one click (NIW2-706), canvas mode only.
   const hideActive = textEnabled && canvasMode && tools.tool === "blur";
   useEffect(() => {
-    // Select text always asks again after a failed read. The redact tool's one-click hide must
-    // not: it would re-run the OCR (and re-flash the "unavailable" banner) on every click.
     const settledUnavailable = recognizedRef.current.status === "unavailable";
     if (textActive || (hideActive && !settledUnavailable)) setTextPicks((n) => n + 1);
   }, [textActive, hideActive]);
@@ -944,8 +942,6 @@ function ScreenshotEditorBody({
   // and Esc would do nothing while the frame stays and silently comes back with the content.
   // It reads as the full frame (what the export really uses) and Reset / Esc clear it.
   const frameHidden = canvasGeom != null && scene.exportFrame != null && !exportFrameCrop;
-  // The "reading" shimmer sweeps the base image, not the whole stage: with a moved, resized or
-  // cropped base it is laid over the part of the stage the base shows.
   const shimmerStyle = useMemo<React.CSSProperties | undefined>(() => {
     if (!scene.basePlacement && !scene.baseCrop) return undefined;
     try {
@@ -994,9 +990,6 @@ function ScreenshotEditorBody({
       shownH,
     ],
   );
-  // The words a person can select: those no redaction of this session (saved or not) covers
-  // and that lie inside the part of the base that shows after every crop (the base's own, the
-  // canvas export frame, the classic crop): a cropped-out word is never offered, counted or copied.
   const visibleWords = useMemo(() => {
     if (recognized.status !== "ready" || !natural || natural.w <= 0 || natural.h <= 0) return [];
     if (inspectCrop && (inspectCrop.w <= 0 || inspectCrop.h <= 0)) return [];
@@ -1008,8 +1001,6 @@ function ScreenshotEditorBody({
       inspectCrop,
     );
   }, [recognized, natural, scene.annotations, scene.basePlacement, inspectCrop]);
-  // The same words with the crop ignored: a redaction's margin must still stop at a word the
-  // crop hides, because the baked asset keeps that word's pixels.
   const marginWords = useMemo(() => {
     if (recognized.status !== "ready" || !natural || natural.w <= 0 || natural.h <= 0) return [];
     return selectableWords(recognized.words, scene.annotations, natural, scene.basePlacement);
@@ -1072,7 +1063,6 @@ function ScreenshotEditorBody({
         onSelectAll: textSelection.selectAll,
       }
     : undefined;
-  // What lies over base pixels (added images, redactions not baked in yet): Inspect reads none there.
   const occludedNormRects = useMemo(
     () =>
       occludedBaseNormRects(

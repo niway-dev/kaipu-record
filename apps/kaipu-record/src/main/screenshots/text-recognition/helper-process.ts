@@ -5,10 +5,8 @@ export const MAX_STDOUT_BYTES = 16 * 1024 * 1024;
 /** How much of stderr is kept for the "unavailable" log line, when a backend asks for it. */
 const MAX_STDERR_BYTES = 2048;
 
-/** Every helper that is running now, so quitting the app can end them instead of orphaning them. */
 const liveHelpers = new Set<ChildProcess>();
 
-/** Kills every running recognition helper (SIGKILL) and forgets them. Safe to call at any time. */
 export function killAllTextRecognitionHelpers(): void {
   for (const child of liveHelpers) {
     try {
@@ -106,7 +104,7 @@ export function runHelperProcess(options: HelperRunOptions): Promise<HelperRunRe
       liveHelpers.delete(child!);
       if (code === 0) finish({ ok: true, stdout: Buffer.concat(chunks).toString("utf8") });
       else {
-        // A helper the OS kills (AMFI rejecting an unsigned binary sends SIGKILL) has no exit code.
+        // No exit code means the OS killed it (ADR 0055).
         const how = signal ? `helper killed by signal ${signal}` : `exit code ${code}`;
         finish({ ok: false, stdout: "", reason: withStderr(how) });
       }
