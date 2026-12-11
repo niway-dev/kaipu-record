@@ -127,7 +127,9 @@ The reasons, so the code can stay free of them:
   the list at 20 000 words, and one rejected word fails the whole image. The helper and
   `splitLongWords` (main, for either backend) cut a longer token into proportional chunks, never
   inside a surrogate pair, and mark each chunk after the first `continues`, so a copy joins them
-  without a space. Only size errors are repaired; every other malformed entry still fails the
+  without a space. A filter that drops a chunk (`keepWords`: a redaction, a crop) clears
+  `continues` on the chunk after it, so a copy never glues a continuation to another word.
+  Only size errors are repaired; every other malformed entry still fails the
   schema and the run reads as "unavailable". Both sides split because main cannot trust a helper
   it did not build (the Windows script has no split).
 - **Recognitions run one at a time.** Each one spawns a helper that loads a Vision model, so a
