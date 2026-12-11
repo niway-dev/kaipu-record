@@ -21,7 +21,7 @@ export const recognizedWordSchema = z.object({
   line: z.number().int().nonnegative(),
   /** 0–1. */
   confidence: finite.min(0).max(1),
-  /** The word continues the previous word's token; a copy joins them without a space, if that word is still there. */
+  /** The word continues the previous word's token; a copy joins them without a space. */
   continues: z.boolean().optional(),
 });
 export type RecognizedWord = z.infer<typeof recognizedWordSchema>;
@@ -45,23 +45,34 @@ function intersects(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
+/**
+ * The words of `words` that pass `keep`, in order. A word that continues a token whose previous
+ * chunk was dropped starts a word of its own, so a copy never glues it to another word.
+ */
+export function keepWords(
+  words: RecognizedWord[],
+  keep: (word: RecognizedWord) => boolean,
+): RecognizedWord[] {
+  const out: RecognizedWord[] = [];
+  words.forEach((word, i) => {
+    if (!keep(word)) return;
+    if (word.continues && !(i > 0 && keep(words[i - 1]!))) {
+      const { continues: _continues, ...rest } = word;
+      out.push(rest);
+    } else out.push(word);
+  });
+  return out;
+}
+
 /** The words that touch none of `rects` (a redaction removes every word it intersects). */
 export function wordsOutsideRects(words: RecognizedWord[], rects: Rect[]): RecognizedWord[] {
   if (rects.length === 0) return words;
-  return words.filter((word) => !rects.some((rect) => intersects(word.rect, rect)));
+  return keepWords(words, (word) => !rects.some((rect) => intersects(word.rect, rect)));
 }
 
 /** Words in reading order: by line, then left to right. Returns a new array. */
 export function wordsInReadingOrder(words: RecognizedWord[]): RecognizedWord[] {
   return [...words].sort((a, b) => a.line - b.line || a.rect.x - b.rect.x);
-}
-
-/**
- * Chunks of one split token lie edge to edge on whole pixels (each chunk starts where the last
- * ends), so a gap or overlap means the head was filtered out.
- */
-function touches(previous: RecognizedWord, word: RecognizedWord): boolean {
-  return Math.abs(word.rect.x - (previous.rect.x + previous.rect.w)) < 1e-6;
 }
 
 /**
@@ -74,7 +85,7 @@ export function textOfWords(ordered: RecognizedWord[]): string {
   for (const word of ordered) {
     if (previous) {
       if (word.line !== previous.line) out += "\n";
-      else if (!word.continues || !touches(previous, word)) out += " ";
+      else if (!word.continues) out += " ";
     }
     out += word.text;
     previous = word;

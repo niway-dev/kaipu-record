@@ -4,6 +4,7 @@ import {
   recognizedWordsSchema,
   textOfWords,
   wordsInReadingOrder,
+  keepWords,
   wordsOutsideRects,
   type RecognizedWord,
 } from "./text-recognition";
@@ -57,6 +58,31 @@ describe("wordsInReadingOrder", () => {
   });
 });
 
+describe("keepWords", () => {
+  const head = word("head", 0, 10, 1);
+  const tail: RecognizedWord = { ...word("tail", 0, 11, 1), continues: true };
+  // Its box ends where the head's begins but sits lower, so a redaction hits only the head.
+  const prefix: RecognizedWord = {
+    ...word("prefix", 0, 0, 11),
+    rect: { x: 0, y: 20, w: 11, h: 10 },
+  };
+
+  it("keeps `continues` while the previous chunk is kept", () => {
+    expect(keepWords([head, tail], () => true)).toEqual([head, tail]);
+  });
+
+  it("makes a continuation whose head was dropped a word of its own, even when boxes touch", () => {
+    const kept = keepWords([prefix, head, tail], (w) => w !== head);
+    expect(kept.map((w) => w.continues)).toEqual([undefined, undefined]);
+    expect(textOfWords(kept)).toBe("prefix tail");
+  });
+
+  it("does the same through wordsOutsideRects", () => {
+    const kept = wordsOutsideRects([prefix, head, tail], [{ x: 10, y: 0, w: 0.5, h: 10 }]);
+    expect(textOfWords(kept)).toBe("prefix tail");
+  });
+});
+
 describe("textOfWords", () => {
   it("joins a line with spaces and lines with a newline", () => {
     expect(textOfWords([word("one", 0, 0), word("two", 0, 20), word("three", 1, 0)])).toBe(
@@ -76,20 +102,6 @@ describe("textOfWords", () => {
     expect(
       textOfWords([word("token=", 0, 0), chunk("abc", 10), chunk("def", 20), word("end", 0, 40)]),
     ).toBe("token=abcdef end");
-  });
-
-  it("separates a continuation whose head was filtered out from the word before it", () => {
-    const continuation: RecognizedWord = { ...word("tail", 0, 200), continues: true };
-    expect(textOfWords([word("prefix", 0, 0), continuation])).toBe("prefix tail");
-  });
-
-  it("separates a continuation one pixel past the word before it", () => {
-    const before: RecognizedWord = { ...word("prefix", 0, 0), rect: { x: 0, y: 0, w: 10, h: 10 } };
-    const continuation: RecognizedWord = {
-      ...word("tail", 0, 11, 1),
-      continues: true,
-    };
-    expect(textOfWords([before, continuation])).toBe("prefix tail");
   });
 
   it("ignores `continues` on the first word of a line", () => {

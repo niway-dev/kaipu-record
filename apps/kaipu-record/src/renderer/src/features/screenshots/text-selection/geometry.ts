@@ -1,4 +1,4 @@
-import { wordsOutsideRects, type RecognizedWord } from "@kaipu/domain/schemas";
+import { keepWords, wordsOutsideRects, type RecognizedWord } from "@kaipu/domain/schemas";
 import {
   baseFullRect,
   type Annotation,
@@ -84,7 +84,8 @@ export function selectableWords(
   const y0 = y * natural.h - CROP_EDGE_EPS_PX;
   const x1 = (x + w) * natural.w + CROP_EDGE_EPS_PX;
   const y1 = (y + h) * natural.h + CROP_EDGE_EPS_PX;
-  return uncovered.filter(
+  return keepWords(
+    uncovered,
     ({ rect }) => rect.x >= x0 && rect.y >= y0 && rect.x + rect.w <= x1 && rect.y + rect.h <= y1,
   );
 }
