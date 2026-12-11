@@ -47,6 +47,12 @@ describe("comparesStamp", () => {
     );
   });
 
+  test("ignores an exit 1 that follows the closing fi", () => {
+    expect(
+      comparesStamp([compare, `            echo "x"`, `          fi`, `          exit 1`]),
+    ).toBe(false);
+  });
+
   test("fails when the comparison has no exit 1, or is commented out", () => {
     expect(comparesStamp([compare, `          fi`])).toBe(false);
     expect(comparesStamp([`          # ${compare.trim()}`, `            exit 1`])).toBe(false);

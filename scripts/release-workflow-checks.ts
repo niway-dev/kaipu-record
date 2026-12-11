@@ -24,13 +24,19 @@ export const runsScript = (body: string[], script: string): boolean => {
 };
 
 /**
- * True when a job body compares the rebuild stamp and then fails the job. Generating the expected
- * stamp alone proves nothing: the comparison and its `exit 1` are what reject a missing rebuild.
+ * True when a job body compares the rebuild stamp and fails the job (`exit 1`) inside that same
+ * `if` block. Generating the expected stamp alone proves nothing: the comparison and its `exit 1`
+ * are what reject a missing rebuild.
  */
 export const comparesStamp = (body: string[]): boolean => {
   const compare = body.findIndex((line) => {
     const command = commandOf(line);
     return command !== null && /\[\s+"\$BUILT_FOR"\s+!=\s+"\$EXPECTED"\s+\]/.test(command);
   });
-  return compare !== -1 && body.slice(compare + 1).some((line) => /^\s*exit 1\b/.test(line));
+  if (compare === -1) return false;
+  // Only the comparison's own block counts: stop at the first `fi`, so a later `exit 1` elsewhere
+  // in the job cannot stand in for a deleted one.
+  const rest = body.slice(compare + 1);
+  const end = rest.findIndex((line) => /^\s*fi\b/.test(line));
+  return (end === -1 ? rest : rest.slice(0, end)).some((line) => /^\s*exit 1\b/.test(line));
 };
