@@ -124,6 +124,59 @@ describe("frameForTile", () => {
     ).toBe("far");
   });
 
+  it("Z1: ownTime is true for a frame inside the span, false for one outside it", () => {
+    const entry = clip({ sourceStart: 0, sourceEnd: 100 });
+    const own = frameForTile({
+      frames: [{ timestamp: 33, url: "in" }],
+      tile: tile(3),
+      entry,
+      fileOffset: 0,
+    });
+    expect(own).toMatchObject({ span: { start: 30, end: 40 }, ownTime: true });
+    const other = frameForTile({
+      frames: [{ timestamp: 80, url: "far" }],
+      tile: tile(3),
+      entry,
+      fileOffset: 0,
+    });
+    expect(other?.ownTime).toBe(false);
+  });
+
+  it("Z1: a frame at or before a span the decoder reported empty counts as its own time", () => {
+    // A 20x tile of [9.74, 9.76) on 30 fps holds no frame: the displayed one is the one before it.
+    const entry = clip({ sourceStart: 0, sourceEnd: 20 });
+    const narrow = {
+      index: 0,
+      left: 0,
+      width: 0.001,
+      sourceTime: 9.75,
+    };
+    const frames = [
+      { timestamp: 9.733, url: "before" },
+      { timestamp: 9.8, url: "after" },
+    ];
+    const without = frameForTile({ frames, tile: narrow, entry, fileOffset: 0 });
+    expect(without).toMatchObject({ frame: { url: "before" }, ownTime: false });
+    const span = without!.span;
+    const withEmpty = frameForTile({
+      frames,
+      tile: narrow,
+      entry,
+      fileOffset: 0,
+      emptySpans: [{ start: span.start - 0.001, end: span.end + 0.001 }],
+    });
+    expect(withEmpty).toMatchObject({ frame: { url: "before" }, ownTime: true });
+    // A frame AFTER the empty span is not the displayed one, so it is not own time.
+    const later = frameForTile({
+      frames: [{ timestamp: 9.8, url: "after" }],
+      tile: narrow,
+      entry,
+      fileOffset: 0,
+      emptySpans: [{ start: span.start - 0.001, end: span.end + 0.001 }],
+    });
+    expect(later?.ownTime).toBe(false);
+  });
+
   it("tileSpanInFile is the tile's stretch of the clip around its centre", () => {
     const entry = clip({ sourceStart: 100, sourceEnd: 200 });
     expect(tileSpanInFile(tile(0, 4, entry), entry, 100)).toEqual({ start: 0, end: 25 });

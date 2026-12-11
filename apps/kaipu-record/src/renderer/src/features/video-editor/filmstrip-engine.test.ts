@@ -638,6 +638,37 @@ describe("failures", () => {
     });
   });
 
+  it("Z1: reports the slots with no frame as spans, from the plan and from the decoder", async () => {
+    const t = setup();
+    t.opener.fileOptions.plan = (s) =>
+      s.index === 1
+        ? { kind: "skip", reason: "no-frame" }
+        : {
+            kind: "plan",
+            slot: s,
+            keyframe: true,
+            keyTimestamp: s.start,
+            targetTimestamp: s.start,
+            rank: 0,
+          };
+    t.opener.fileOptions.noFrameFor = (s) => s.index === 2;
+    const message = request([slot(0), slot(1), slot(2), slot(3)]);
+    await t.run(message);
+    const done = t.done(message.requestId);
+    expect(done).toMatchObject({ skippedNoFrame: 2 });
+    expect([...(done?.noFrameSpans ?? [])].sort((a, b) => a.start - b.start)).toEqual([
+      { start: 2, end: 4 },
+      { start: 4, end: 6 },
+    ]);
+  });
+
+  it("Z1: a request with no empty slot leaves noFrameSpans out of the done message", async () => {
+    const t = setup();
+    const message = request([slot(0), slot(1)]);
+    await t.run(message);
+    expect(t.done(message.requestId)).not.toHaveProperty("noFrameSpans");
+  });
+
   it("gives up on a request whose decodes keep failing, instead of retrying every slot", async () => {
     const t = setup();
     const passes: number[][] = [];

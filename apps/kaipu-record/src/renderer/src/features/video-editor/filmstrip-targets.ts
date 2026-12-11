@@ -119,8 +119,10 @@ export function frameForTile(input: {
   fileOffset: number;
   /** In file time. Absent or null: the file is taken to cover everything. */
   covered?: TimeRange | null;
-}): { frame: TileFrame; span: TimeRange } | null {
-  const { frames, tile, entry, fileOffset, covered } = input;
+  /** Stretches the decoder reported it has no frame for (the store's `emptySpans`). */
+  emptySpans?: readonly TimeRange[];
+}): { frame: TileFrame; span: TimeRange; ownTime: boolean } | null {
+  const { frames, tile, entry, fileOffset, covered, emptySpans } = input;
   const span = tileSpanInFile(tile, entry, fileOffset);
   const centre = (span.start + span.end) / 2;
   if (covered && !(centre >= covered.start && centre < covered.end)) return null;
@@ -128,5 +130,22 @@ export function frameForTile(input: {
     start: entry.sourceStart - fileOffset,
     end: entry.sourceEnd - fileOffset,
   });
-  return frame ? { frame, span } : null;
+  if (!frame) return null;
+  return { frame, span, ownTime: isOwnTime(frame, span, emptySpans) };
+}
+
+/**
+ * True when `frame` is the frame of the tile's own time: inside its span, or the one displayed
+ * there because the decoder reported the span empty (a tile narrower than the frame interval, a
+ * still stretch): the latest frame at or before the span's end.
+ */
+function isOwnTime(
+  frame: TileFrame,
+  span: TimeRange,
+  emptySpans: readonly TimeRange[] | undefined,
+): boolean {
+  if (frame.timestamp >= span.start && frame.timestamp <= span.end) return true;
+  if (!emptySpans || !(span.end > 0) || frame.timestamp > span.end) return false;
+  const from = Math.max(0, span.start);
+  return emptySpans.some((e) => e.start <= from && e.end >= span.end);
 }

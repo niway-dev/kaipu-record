@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FLAG_NAMES, flagDefault, releaseFlagsFor } from "@shared/analytics";
 
-/** The platform the window reports unless a test launches it on another one. */
-const PLATFORM = "darwin";
+/**
+ * The platform the window reports unless a test launches it on another one. Not macOS: every
+ * rollout flag is on there by default, so Admin mode has no release flag left to raise and these
+ * tests would pass over an empty list.
+ */
+const PLATFORM = "win32";
 const releaseFlags = releaseFlagsFor(PLATFORM);
 
 const posthog = vi.hoisted(() => ({
@@ -97,6 +101,12 @@ describe("flagState with Admin mode", () => {
       value: false,
       source: "override",
     });
+  });
+
+  it("on macOS a rollout flag is on by default whatever PostHog says (zoom-filmstrip)", async () => {
+    const client = await launch({ adminMode: false, platform: "darwin" });
+    await withPosthog(client, { "zoom-filmstrip": false });
+    expect(client.flagState("zoom-filmstrip", true)).toEqual({ value: true, source: "default" });
   });
 
   it("on an unreleased platform Admin mode still beats PostHog false", async () => {

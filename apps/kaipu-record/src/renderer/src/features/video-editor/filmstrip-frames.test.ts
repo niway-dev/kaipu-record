@@ -358,9 +358,34 @@ describe("pickFrame: AC4 lookup rule", () => {
     expect(pickFrame(frames, { start: 120, end: 126 }, clip)?.timestamp).toBe(125.9);
   });
 
-  it("AC4: with none in the tile, takes the nearest inside the same clip", () => {
+  it("AC4: with none in the tile, takes the frame at or before it inside the same clip (Z1)", () => {
+    // The displayed frame at a time is the latest one at or before it, so a tile with no frame of
+    // its own shows the same one playback would, not the nearer later one.
     const frames = [frame(110), frame(150)];
-    expect(pickFrame(frames, { start: 130, end: 136 }, clip)?.timestamp).toBe(150);
+    expect(pickFrame(frames, { start: 130, end: 136 }, clip)?.timestamp).toBe(110);
+  });
+
+  it("Z1: a frame exactly at the tile's end counts as at-or-before", () => {
+    const frames = [frame(110), frame(136), frame(150)];
+    expect(pickFrame(frames, { start: 130, end: 136 }, clip)?.timestamp).toBe(136);
+  });
+
+  it("Z1: with nothing at or before it in the clip, takes the first later frame in the clip", () => {
+    const frames = [frame(90), frame(150), frame(170)];
+    expect(pickFrame(frames, { start: 130, end: 136 }, { start: 140, end: 200 })).toMatchObject({
+      timestamp: 150,
+    });
+  });
+
+  it("Z1: a tile narrower than the frame interval shows the frame at or before it, not the nearest", () => {
+    // 20x zoom on 30 fps: the tile [9.74, 9.77) holds no frame; the displayed one is 9.733.
+    const frames = [frame(9.7), frame(9.733), frame(9.767), frame(9.8)];
+    expect(pickFrame(frames, { start: 9.74, end: 9.77 }, { start: 0, end: 20 })?.timestamp).toBe(
+      9.767,
+    );
+    expect(pickFrame(frames, { start: 9.74, end: 9.76 }, { start: 0, end: 20 })?.timestamp).toBe(
+      9.733,
+    );
   });
 
   it("AC4: never a frame from outside the clip when one inside it exists", () => {
@@ -441,6 +466,52 @@ describe("planTileSlots: AC1/AC2 one slot inside each tile", () => {
       const tiles = shown.map((s) => Math.floor((s.start + s.end) / 2 / 9.5));
       expect(new Set(tiles).size).toBe(tiles.length);
     }
+  });
+
+  it("Z3: a clip that starts before the file plans no negative slot and skips tiles wholly before 0", () => {
+    // A webcam with a +5 s start offset: its clip is [-5, 5) in the file's own time.
+    const slots = planTileSlots({
+      duration: 10,
+      clip: { start: -5, end: 5 },
+      count: 10,
+      visible: { start: -5, end: 5 },
+      frames: [],
+      margin: 0,
+    });
+    expect(slots.length).toBeGreaterThan(0);
+    expect(slots.every((s) => s.start >= 0)).toBe(true);
+    expect(slots[0]).toMatchObject({ start: 0, end: 1 });
+  });
+
+  it("Z3: a tile straddling 0 is clamped to start at 0", () => {
+    const slots = planTileSlots({
+      duration: 10,
+      clip: { start: -0.5, end: 9.5 },
+      count: 10,
+      visible: { start: -0.5, end: 2 },
+      frames: [],
+      margin: 0,
+    });
+    expect(slots[0]).toMatchObject({ start: 0, end: 0.5 });
+  });
+
+  it("Z1: a slot an empty span already covers is not planned again", () => {
+    const base2 = {
+      duration: 10,
+      clip: { start: 0, end: 10 },
+      count: 10,
+      visible: { start: 0, end: 3 },
+      frames: [],
+      margin: 0,
+    };
+    expect(planTileSlots(base2).map((s) => s.start)).toEqual([0, 1, 2]);
+    expect(
+      planTileSlots({ ...base2, emptySpans: [{ start: 1, end: 2 }] }).map((s) => s.start),
+    ).toEqual([0, 2]);
+    // A span that only partly covers the slot does not resolve it.
+    expect(
+      planTileSlots({ ...base2, emptySpans: [{ start: 1, end: 1.5 }] }).map((s) => s.start),
+    ).toEqual([0, 1, 2]);
   });
 
   it("the slot covers the full tile span", () => {

@@ -316,14 +316,8 @@ describe("flagDefault", () => {
     // Today every release flag is off, except the shipped flag and the darwin-on flags.
     for (const name of FLAG_NAMES) {
       for (const platform of PLATFORMS) {
-        const onByDefault =
-          name === "native-cursor-capture" ||
-          ((name === "capture-while-recording" ||
-            name === "image-canvas" ||
-            name === "image-inspect" ||
-            name === "image-text" ||
-            name === "timeline-levels") &&
-            platform === "darwin");
+        // Every rollout flag is on by default on macOS and off everywhere else.
+        const onByDefault = name === "native-cursor-capture" || platform === "darwin";
         expect(flagDefault(name, platform)).toBe(onByDefault);
       }
     }
@@ -418,21 +412,32 @@ describe("timeline-levels default", () => {
   });
 });
 
+describe("zoom-filmstrip default", () => {
+  it("zoom-filmstrip defaults true only on darwin", () => {
+    expect(flagDefault("zoom-filmstrip", "darwin")).toBe(true);
+    expect(flagDefault("zoom-filmstrip", "win32")).toBe(false);
+    expect(flagDefault("zoom-filmstrip", "linux")).toBe(false);
+    expect(flagDefault("zoom-filmstrip", "freebsd")).toBe(false);
+    expect(flagDefault("zoom-filmstrip", undefined)).toBe(false);
+    expect(releaseFlagsFor("darwin")).not.toContain("zoom-filmstrip");
+    expect(releaseFlagsFor("win32")).toContain("zoom-filmstrip");
+  });
+});
+
 describe("isReleaseFlag and releaseFlagsFor", () => {
   it("pins today's release list on every platform, and leaves a shipped flag out", () => {
-    const releaseList = ["zoom-filmstrip"].sort();
+    // Every rollout flag is on by default on macOS, so Admin mode has nothing left to raise there.
+    const offElsewhere = [
+      "capture-while-recording",
+      "image-canvas",
+      "image-inspect",
+      "image-text",
+      "timeline-levels",
+      "zoom-filmstrip",
+    ].sort();
     for (const platform of PLATFORMS) {
       expect([...releaseFlagsFor(platform)].sort()).toEqual(
-        platform === "darwin"
-          ? releaseList
-          : [
-              ...releaseList,
-              "capture-while-recording",
-              "image-canvas",
-              "image-inspect",
-              "image-text",
-              "timeline-levels",
-            ].sort(),
+        platform === "darwin" ? [] : offElsewhere,
       );
       expect(isReleaseFlag("native-cursor-capture", platform)).toBe(false);
     }
@@ -448,19 +453,11 @@ describe("isReleaseFlag and releaseFlagsFor", () => {
 });
 
 describe("FLAG_PLATFORM_DEFAULTS", () => {
-  it("keeps the shipped flag at true and every release flag at { default: false }", () => {
+  it("keeps the shipped flag at true and every rollout flag on only on macOS", () => {
     expect(FLAG_PLATFORM_DEFAULTS["native-cursor-capture"]).toBe(true);
     for (const name of FLAG_NAMES) {
-      if (
-        name === "capture-while-recording" ||
-        name === "image-canvas" ||
-        name === "image-inspect" ||
-        name === "image-text" ||
-        name === "timeline-levels"
-      ) {
+      if (name !== "native-cursor-capture") {
         expect(FLAG_PLATFORM_DEFAULTS[name]).toEqual({ default: false, darwin: true });
-      } else if (name !== "native-cursor-capture") {
-        expect(FLAG_PLATFORM_DEFAULTS[name]).toEqual({ default: false });
       }
     }
   });

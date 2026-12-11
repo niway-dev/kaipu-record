@@ -16,7 +16,7 @@
  * request are in the media file's OWN time, like the frame store; `fileOffset` is what turns the
  * timeline's SOURCE axis into it (a joined recording's offset, a webcam's start offset).
  */
-import { planTileSlots, type Slot, type TimeRange } from "./filmstrip-frames";
+import { MAX_PLAN_SLOTS, planTileSlots, type Slot, type TimeRange } from "./filmstrip-frames";
 import { realTimers, type FilmstripStore, type FilmstripTimers } from "./filmstrip-store";
 import type {
   FilmstripWorkerInput,
@@ -28,6 +28,9 @@ import { scaleOf, visibleRange, type TimelineView } from "./components/timeline-
 
 /** The view must rest this long before anything is decoded (decision 7). */
 export const REST_MS = 120;
+
+/** A request that posts no frame and does not finish for this long is given up on (Z6). */
+export const JOB_TIMEOUT_MS = 10_000;
 
 /** One clip block of a lane: where it sits on the timeline and which stretch of the source it plays. */
 export interface FilmstripClip {
@@ -66,6 +69,12 @@ export interface FilmstripControllerOptions {
   timers?: FilmstripTimers;
   restMs?: number;
   /**
+   * A request that sends neither a frame nor its end for this long has hung (a WebCodecs decode
+   * that never returns): the worker is replaced and the queue goes on. Every frame restarts the
+   * wait. Default {@link JOB_TIMEOUT_MS}.
+   */
+  jobTimeoutMs?: number;
+  /**
    * Terminate the worker when it reports its file closed for being idle. For the software decoder,
    * whose GPU memory stays held until the worker ends (layer 2 measured about 290 MB).
    */
@@ -80,6 +89,29 @@ interface QueuedRequest {
   playhead: number;
   direction: ScrollDirection;
   view: TimeRange;
+}
+
+/** True when `a` and `b` ask for the same slots: same file, length, offset and clips (Z2). */
+function sameTargets(a: readonly FilmstripTarget[], b: readonly FilmstripTarget[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((x, i) => {
+    const y = b[i];
+    return (
+      x.fileKey === y.fileKey &&
+      Object.is(x.duration, y.duration) &&
+      x.fileOffset === y.fileOffset &&
+      x.clips.length === y.clips.length &&
+      x.clips.every((c, j) => {
+        const d = y.clips[j];
+        return (
+          c.timelineStart === d.timelineStart &&
+          c.timelineEnd === d.timelineEnd &&
+          c.sourceStart === d.sourceStart &&
+          c.sourceEnd === d.sourceEnd
+        );
+      })
+    );
+  });
 }
 
 /** Merges two lists sorted by timestamp, keeping both. */
@@ -103,6 +135,7 @@ export class FilmstripController {
   private readonly getView: () => TimelineView;
   private readonly timers: FilmstripTimers;
   private readonly restMs: number;
+  private readonly jobTimeoutMs: number;
   private readonly terminateOnIdleClose: boolean;
   private readonly prewarm: boolean;
 
@@ -112,6 +145,9 @@ export class FilmstripController {
   private paused = false;
   private disposed = false;
   private restTimer: unknown = null;
+  private watchdog: unknown = null;
+  /** Files whose last request failed outright (a 404, a corrupt file): not asked for again until a reset. */
+  private readonly failedUrls = new Set<string>();
   private queue: QueuedRequest[] = [];
   private inFlight: {
     requestId: number;
@@ -132,6 +168,7 @@ export class FilmstripController {
     this.getView = options.getView;
     this.timers = options.timers ?? realTimers;
     this.restMs = options.restMs ?? REST_MS;
+    this.jobTimeoutMs = options.jobTimeoutMs ?? JOB_TIMEOUT_MS;
     this.terminateOnIdleClose = options.terminateOnIdleClose ?? false;
     this.prewarm = options.prewarm ?? false;
   }
@@ -140,13 +177,21 @@ export class FilmstripController {
 
   /** The files of the visible lanes (hidden lanes are left out by the caller). */
   setTargets(targets: readonly FilmstripTarget[]): void {
+    const previous = this.targets;
+    // Always keep the newest objects (their `legacy` frames are read at the next plan), but a
+    // change that moves no slot (a lane's legacy thumbnails finishing) must not cancel the job
+    // in flight and restart the wait (Z2).
     this.targets = targets;
     if (this.prewarm && !this.worker && !this.paused && !this.disposed) {
       const first = targets.find(
-        (target) => Number.isFinite(target.duration) && target.duration > 0,
+        (target) =>
+          Number.isFinite(target.duration) &&
+          target.duration > 0 &&
+          !this.failedUrls.has(target.fileKey),
       );
       if (first) this.ensureWorker().postMessage({ type: "prepare", url: first.fileKey });
     }
+    if (sameTargets(previous, targets)) return;
     this.touch();
   }
 
@@ -166,8 +211,12 @@ export class FilmstripController {
     this.paused = paused;
     if (paused) {
       this.clearRestTimer();
+      this.clearWatchdog();
       this.queue = [];
       this.inFlight = null;
+      // A frame of a request from before the pause must not mint a URL or render during playback
+      // or an export, and must not show up after the pause either (Z4).
+      this.minAcceptedId = this.nextRequestId;
       this.worker?.postMessage({ type: "close" });
     } else {
       this.touch();
@@ -177,6 +226,8 @@ export class FilmstripController {
   /** A workspace switch (AC10): forget what was asked, empty the store, close the open file. */
   reset(): void {
     this.clearRestTimer();
+    this.clearWatchdog();
+    this.failedUrls.clear();
     this.queue = [];
     this.inFlight = null;
     this.minAcceptedId = this.nextRequestId;
@@ -188,6 +239,8 @@ export class FilmstripController {
   dispose(): void {
     this.disposed = true;
     this.clearRestTimer();
+    this.clearWatchdog();
+    this.failedUrls.clear();
     this.queue = [];
     this.inFlight = null;
     this.endWorker();
@@ -220,6 +273,26 @@ export class FilmstripController {
     this.restTimer = null;
   }
 
+  private clearWatchdog(): void {
+    if (this.watchdog !== null) this.timers.clear(this.watchdog);
+    this.watchdog = null;
+  }
+
+  /** (Re)starts the hang timer of the request in flight. */
+  private armWatchdog(): void {
+    this.clearWatchdog();
+    if (!this.inFlight) return;
+    const { requestId } = this.inFlight;
+    this.watchdog = this.timers.set(() => {
+      this.watchdog = null;
+      if (this.disposed || this.inFlight?.requestId !== requestId) return;
+      console.warn("[filmstrip] a thumbnail request hung; starting a new worker");
+      // Not blacklisted: the decode may only have been slow. The next plan asks again.
+      this.endWorker();
+      this.pump();
+    }, this.jobTimeoutMs);
+  }
+
   private atRest(): void {
     if (this.disposed || this.paused) return;
     this.queue = this.plan();
@@ -240,14 +313,21 @@ export class FilmstripController {
     const shown = visibleRange(view);
     if (shown.end <= shown.start) return [];
 
-    const onScreen: QueuedRequest[] = [];
-    const around: QueuedRequest[] = [];
+    // One request per FILE: a recording joined twice is two targets with one `fileKey` and two
+    // offsets, and the worker must not be asked for the same file twice (Z6).
+    interface Merged {
+      target: FilmstripTarget;
+      byKey: Map<string, Slot>;
+      hullStart: number;
+      hullEnd: number;
+    }
+    const merged = new Map<string, Merged>();
     for (const target of this.targets) {
       if (!Number.isFinite(target.duration) || target.duration <= 0) continue;
+      if (this.failedUrls.has(target.fileKey)) continue;
       const frames = mergeSorted(this.store.liveFrames(target.fileKey), target.legacy);
-      const byKey = new Map<string, Slot>();
-      let hullStart = Infinity;
-      let hullEnd = -Infinity;
+      const emptySpans = this.store.emptySpans(target.fileKey);
+      let file = merged.get(target.fileKey);
       for (const clip of target.clips) {
         const length = clip.timelineEnd - clip.timelineStart;
         const sourceLength = clip.sourceEnd - clip.sourceStart;
@@ -262,8 +342,12 @@ export class FilmstripController {
         };
         // The same tile count as `thumbnailTiles`: one tile per THUMB_TILE_PX of block width.
         const count = Math.max(1, Math.round((length * scale) / THUMB_TILE_PX));
-        hullStart = Math.min(hullStart, visible.start);
-        hullEnd = Math.max(hullEnd, visible.end);
+        if (!file) {
+          file = { target, byKey: new Map(), hullStart: Infinity, hullEnd: -Infinity };
+          merged.set(target.fileKey, file);
+        }
+        file.hullStart = Math.min(file.hullStart, visible.start);
+        file.hullEnd = Math.max(file.hullEnd, visible.end);
         const slots = planTileSlots({
           duration: target.duration,
           clip: {
@@ -273,26 +357,47 @@ export class FilmstripController {
           count,
           visible,
           frames,
+          emptySpans,
         });
         for (const slot of slots) {
           const key = `${slot.start}:${slot.end}`;
-          const known = byKey.get(key);
-          if (!known) byKey.set(key, slot);
-          else if (slot.visible && !known.visible) byKey.set(key, { ...known, visible: true });
+          const known = file.byKey.get(key);
+          if (!known) file.byKey.set(key, slot);
+          else if (slot.visible && !known.visible) file.byKey.set(key, { ...known, visible: true });
         }
       }
-      if (byKey.size === 0) continue;
-      const slots = [...byKey.values()].sort((a, b) => a.start - b.start);
+    }
+
+    const onScreen: QueuedRequest[] = [];
+    const around: QueuedRequest[] = [];
+    for (const file of merged.values()) {
+      if (file.byKey.size === 0) continue;
+      let slots = [...file.byKey.values()];
+      if (slots.length > MAX_PLAN_SLOTS) {
+        slots = [...slots.filter((s) => s.visible), ...slots.filter((s) => !s.visible)].slice(
+          0,
+          MAX_PLAN_SLOTS,
+        );
+      }
+      slots.sort((a, b) => a.start - b.start);
       const base = {
-        target,
-        playhead: this.playheadIn(target, hullStart, hullEnd),
+        target: file.target,
+        playhead: this.playheadIn(file.target, file.hullStart, file.hullEnd),
         direction: this.direction,
-        view: { start: hullStart, end: hullEnd },
+        view: { start: file.hullStart, end: file.hullEnd },
       };
       const near = slots.filter((slot) => slot.visible);
       const far = slots.filter((slot) => !slot.visible);
       if (near.length > 0) onScreen.push({ ...base, slots: near });
       if (far.length > 0) around.push({ ...base, slots: far });
+    }
+    // The worker keeps ONE file open: after the last file of the tiles on screen, the margins
+    // start with that same file, so no file is closed and reopened for each (Z6).
+    const openFile = onScreen.at(-1)?.target.fileKey;
+    if (openFile !== undefined) {
+      around.sort(
+        (a, b) => Number(b.target.fileKey === openFile) - Number(a.target.fileKey === openFile),
+      );
     }
     return [...onScreen, ...around];
   }
@@ -308,7 +413,9 @@ export class FilmstripController {
   /** Sends the next queued request when the worker is not busy with one. */
   private pump(): void {
     if (this.disposed || this.paused || this.inFlight) return;
-    const next = this.queue.shift();
+    let next = this.queue.shift();
+    // A file that failed since this was planned is not worth another request.
+    while (next && this.failedUrls.has(next.target.fileKey)) next = this.queue.shift();
     if (!next) return;
     const worker = this.ensureWorker();
     const requestId = this.nextRequestId++;
@@ -319,6 +426,7 @@ export class FilmstripController {
       cancelled: false,
       remaining: next.slots.length,
     };
+    this.armWatchdog();
     worker.postMessage({
       type: "request",
       requestId,
@@ -340,6 +448,7 @@ export class FilmstripController {
       if (this.worker !== worker) return;
       this.worker = null;
       this.inFlight = null;
+      this.clearWatchdog();
       worker.terminate();
       console.warn("[filmstrip] the thumbnail worker failed; the next request starts a new one");
       // The request it was running is lost; the files still queued go on with a fresh worker.
@@ -353,6 +462,7 @@ export class FilmstripController {
     const worker = this.worker;
     this.worker = null;
     this.inFlight = null;
+    this.clearWatchdog();
     if (!worker) return;
     worker.onmessage = null;
     worker.onerror = null;
@@ -363,7 +473,8 @@ export class FilmstripController {
     if (this.worker !== from) return;
     switch (message.type) {
       case "frame": {
-        if (message.requestId < this.minAcceptedId) return;
+        // Paused: the decoder belongs to playback or an export; a late frame mints no URL (Z4).
+        if (this.paused || message.requestId < this.minAcceptedId) return;
         const view =
           this.inFlight?.requestId === message.requestId ? this.inFlight.view : undefined;
         this.store.add(
@@ -372,6 +483,7 @@ export class FilmstripController {
           view,
         );
         if (this.inFlight?.requestId === message.requestId) {
+          this.armWatchdog(); // it is alive: the timeout counts from the last frame
           this.inFlight.remaining--;
           // Publish the final visible frame before the decoder tears its pass down.
           if (this.inFlight.remaining === 0) this.store.flush();
@@ -379,12 +491,27 @@ export class FilmstripController {
         return;
       }
       case "done":
-      case "error":
-        if (this.inFlight?.requestId === message.requestId) this.inFlight = null;
+      case "error": {
+        const own = this.inFlight !== null && this.inFlight.requestId === message.requestId;
+        const fileKey = this.inFlight?.fileKey;
+        if (own) {
+          this.inFlight = null;
+          this.clearWatchdog();
+        }
+        if (message.type === "done") {
+          if (!this.paused && message.requestId >= this.minAcceptedId && message.noFrameSpans) {
+            this.store.addEmptySpans(message.fileKey, message.noFrameSpans);
+          }
+        } else if (own && fileKey !== undefined) {
+          // The request itself failed (a 404, a corrupt file): not worth asking again until a
+          // reset. A "prepare" error has no request in flight and blacklists nothing.
+          this.failedUrls.add(fileKey);
+        }
         // The last frame of the request is in: show it now, not at the next batch (AC1).
         this.store.flush();
         this.pump();
         return;
+      }
       case "file":
         // Not while a request is in flight: it was posted after the idle close began and the
         // worker is already running it (ending the worker would lose it).

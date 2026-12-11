@@ -201,3 +201,52 @@ describe("FilmstripStore", () => {
     expect(store.frames("a").map((f) => f.timestamp)).toEqual([5]);
   });
 });
+
+describe("FilmstripStore empty spans (Z1)", () => {
+  it("keeps the spans a file reported, deduplicated, as one stable frozen array", () => {
+    const { store } = setup();
+    expect(store.emptySpans("a")).toEqual([]);
+    const none = store.emptySpans("a");
+    store.addEmptySpans("a", []);
+    expect(store.emptySpans("a")).toBe(none); // an empty report changes nothing
+    store.addEmptySpans("a", [
+      { start: 1, end: 2 },
+      { start: 3, end: 4 },
+    ]);
+    const first = store.emptySpans("a");
+    expect(first).toEqual([
+      { start: 1, end: 2 },
+      { start: 3, end: 4 },
+    ]);
+    expect(Object.isFrozen(first)).toBe(true);
+    expect(store.emptySpans("a")).toBe(first); // useSyncExternalStore needs a stable snapshot
+    store.addEmptySpans("a", [{ start: 1, end: 2 }]);
+    expect(store.emptySpans("a")).toBe(first); // nothing new: the snapshot is not replaced
+    store.addEmptySpans("a", [{ start: 5, end: 6 }]);
+    expect(store.emptySpans("a")).toHaveLength(3);
+    expect(store.emptySpans("b")).toEqual([]);
+  });
+
+  it("tells the file's subscribers at once, and only that file's", () => {
+    const { store } = setup();
+    let a = 0;
+    let b = 0;
+    store.subscribe("a", () => a++);
+    store.subscribe("b", () => b++);
+    store.addEmptySpans("a", [{ start: 1, end: 2 }]);
+    expect([a, b]).toEqual([1, 0]);
+    store.addEmptySpans("a", [{ start: 1, end: 2 }]); // already known
+    expect(a).toBe(1);
+  });
+
+  it("clear forgets the spans and tells a file that only had spans", () => {
+    const { store } = setup();
+    let notified = 0;
+    store.subscribe("a", () => notified++);
+    store.addEmptySpans("a", [{ start: 1, end: 2 }]);
+    notified = 0;
+    store.clear();
+    expect(store.emptySpans("a")).toEqual([]);
+    expect(notified).toBe(1);
+  });
+});

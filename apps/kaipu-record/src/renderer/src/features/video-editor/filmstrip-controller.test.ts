@@ -87,7 +87,12 @@ function target(overrides: Partial<FilmstripTarget> = {}): FilmstripTarget {
 }
 
 function setup(
-  options: { view?: () => TimelineView; terminateOnIdleClose?: boolean; prewarm?: boolean } = {},
+  options: {
+    view?: () => TimelineView;
+    terminateOnIdleClose?: boolean;
+    prewarm?: boolean;
+    jobTimeoutMs?: number;
+  } = {},
 ) {
   const clock = fakeTimers();
   const workers: FakeWorker[] = [];
@@ -108,6 +113,7 @@ function setup(
     timers: clock.timers,
     terminateOnIdleClose: options.terminateOnIdleClose,
     prewarm: options.prewarm,
+    jobTimeoutMs: options.jobTimeoutMs,
   });
   return {
     controller,
@@ -212,8 +218,10 @@ describe("FilmstripController", () => {
     expect(order).toEqual([
       [URL_A, true],
       [URL_B, true],
-      [URL_A, false],
+      // Z6: the margins start with the file the worker has open, so it is not closed and
+      // reopened for each file in turn.
       [URL_B, false],
+      [URL_A, false],
     ]);
   });
 
@@ -433,5 +441,244 @@ describe("FilmstripController", () => {
     controller.viewChanged();
     clock.advance(1000);
     expect(workers).toHaveLength(1);
+  });
+
+  // ---- Z1: tiles the decoder has no frame for are not asked for again -------------------
+
+  it("Z1: a slot reported with no frame is not planned again at the next rest", () => {
+    const { controller, clock, workers, store, done } = setup();
+    controller.setTargets([target()]);
+    clock.advance(REST_MS);
+    const worker = workers[0];
+    const first = worker.requests[0];
+    worker.emit({
+      type: "done",
+      requestId: first.requestId,
+      fileKey: URL_A,
+      outcome: "complete",
+      frames: 0,
+      skippedNoFrame: 1,
+      skippedOverCap: 0,
+      failed: 0,
+      openedFile: false,
+      openMs: 0,
+      elapsedMs: 1,
+      noFrameSpans: [{ start: first.slots[0].start, end: first.slots[0].end }],
+    });
+    expect(store.emptySpans(URL_A)).toEqual([
+      { start: first.slots[0].start, end: first.slots[0].end },
+    ]);
+    // The margin request follows; finish it, then the view rests again.
+    const margin = worker.requests[1];
+    done(worker, margin.requestId, URL_A);
+    controller.viewChanged();
+    clock.advance(REST_MS);
+    const again = worker.requests.at(-1)!;
+    expect(again.requestId).toBeGreaterThan(margin.requestId);
+    expect(again.slots.map((s) => s.start)).toEqual(first.slots.slice(1).map((s) => s.start));
+  });
+
+  // ---- Z2: a legacy strip finishing does not cancel the job in flight ---------------------
+
+  it("Z2: targets that did not change structurally leave the job and the rest timer alone", () => {
+    const { controller, clock, workers } = setup();
+    controller.setTargets([target()]);
+    clock.advance(REST_MS);
+    const worker = workers[0];
+    const sentBefore = worker.sent.length;
+    // The legacy thumbnails of a lane finished: a new array and new objects, the same files.
+    controller.setTargets([target({ legacy: [{ timestamp: 5 }] })]);
+    clock.advance(REST_MS * 3);
+    expect(worker.sent).toHaveLength(sentBefore); // no cancel, no new request
+  });
+
+  it("Z2: a NaN duration that stays NaN is not a change, one that becomes known is", () => {
+    const { controller, clock, workers } = setup();
+    controller.setTargets([target({ fileKey: URL_B, duration: Number.NaN })]);
+    clock.advance(REST_MS);
+    expect(workers).toHaveLength(0);
+    controller.setTargets([target({ fileKey: URL_B, duration: Number.NaN })]);
+    clock.advance(REST_MS);
+    expect(workers).toHaveLength(0);
+    controller.setTargets([target({ fileKey: URL_B, duration: 60 })]);
+    clock.advance(REST_MS);
+    expect(workers[0].requests.map((r) => r.fileKey)).toEqual([URL_B]);
+  });
+
+  it("Z2: a change in the clips cancels the job in flight and restarts the wait", () => {
+    const { controller, clock, workers } = setup();
+    controller.setTargets([target()]);
+    clock.advance(REST_MS);
+    const worker = workers[0];
+    const id = worker.requests[0].requestId;
+    controller.setTargets([
+      target({ clips: [{ timelineStart: 0, timelineEnd: 900, sourceStart: 0, sourceEnd: 900 }] }),
+    ]);
+    expect(worker.sent.at(-1)).toEqual({ type: "cancel", requestId: id });
+  });
+
+  // ---- Z4: nothing arrives mid-playback or mid-export -------------------------------------
+
+  it("Z4: a frame that arrives after pausing is dropped, before and after resuming", () => {
+    const { controller, clock, workers, store } = setup();
+    controller.setTargets([target()]);
+    clock.advance(REST_MS);
+    const worker = workers[0];
+    const id = worker.requests[0].requestId;
+    const frame = (timestamp: number): FilmstripWorkerOutput => ({
+      type: "frame",
+      requestId: id,
+      fileKey: URL_A,
+      slotIndex: 0,
+      timestamp,
+      blob: new Blob(),
+      bytes: 3000,
+      decodeMs: 1,
+      encodeMs: 1,
+    });
+    controller.setPaused(true);
+    worker.emit(frame(2));
+    expect(store.liveFrames(URL_A)).toHaveLength(0);
+    controller.setPaused(false);
+    worker.emit(frame(3));
+    expect(store.liveFrames(URL_A)).toHaveLength(0);
+  });
+
+  it("Z4: a done that arrives while paused records no empty spans", () => {
+    const { controller, clock, workers, store } = setup();
+    controller.setTargets([target()]);
+    clock.advance(REST_MS);
+    const worker = workers[0];
+    const id = worker.requests[0].requestId;
+    controller.setPaused(true);
+    worker.emit({
+      type: "done",
+      requestId: id,
+      fileKey: URL_A,
+      outcome: "cancelled",
+      frames: 0,
+      skippedNoFrame: 1,
+      skippedOverCap: 0,
+      failed: 0,
+      openedFile: false,
+      openMs: 0,
+      elapsedMs: 1,
+      noFrameSpans: [{ start: 0, end: 1 }],
+    });
+    expect(store.emptySpans(URL_A)).toEqual([]);
+  });
+
+  // ---- Z6: one open file at a time, a hung decode, a broken URL, a file joined twice ------
+
+  it("Z6: a recording joined twice is one request per file, with the slots of both clips", () => {
+    const { controller, clock, workers, done } = setup();
+    const clip = { timelineStart: 0, timelineEnd: 900, sourceStart: 0, sourceEnd: 900 };
+    controller.setTargets([
+      target({ clips: [clip] }),
+      target({
+        fileOffset: 900,
+        clips: [{ timelineStart: 900, timelineEnd: 1800, sourceStart: 900, sourceEnd: 1800 }],
+      }),
+    ]);
+    clock.advance(REST_MS);
+    const worker = workers[0];
+    const keys: string[] = [worker.requests.at(-1)!.fileKey];
+    for (let i = 0; i < 4; i++) {
+      const r = worker.requests.at(-1)!;
+      done(worker, r.requestId, r.fileKey);
+      if (worker.requests.at(-1) !== r) keys.push(worker.requests.at(-1)!.fileKey);
+    }
+    expect(keys).toEqual([URL_A, URL_A]); // on screen, then the margin: not twice each
+    for (const r of worker.requests) {
+      const starts = r.slots.map((s) => `${s.start}:${s.end}`);
+      expect(new Set(starts).size).toBe(starts.length);
+      expect(r.slots.length).toBeLessThanOrEqual(192);
+    }
+  });
+
+  it("Z6: a request that sends nothing for jobTimeoutMs gets a new worker and the queue goes on", () => {
+    const { controller, clock, workers } = setup({ jobTimeoutMs: 1000 });
+    controller.setTargets([target(), target({ fileKey: URL_B })]);
+    clock.advance(REST_MS);
+    expect(workers[0].requests.map((r) => r.fileKey)).toEqual([URL_A]);
+    clock.advance(999);
+    expect(workers).toHaveLength(1);
+    clock.advance(1);
+    expect(workers[0].terminated).toBe(true);
+    expect(workers).toHaveLength(2);
+    // The hung file is not blacklisted: the queue simply moves to the next request.
+    expect(workers[1].requests.map((r) => r.fileKey)).toEqual([URL_B]);
+  });
+
+  it("Z6: every frame of a request restarts its timeout", () => {
+    const { controller, clock, workers } = setup({ jobTimeoutMs: 1000 });
+    controller.setTargets([target()]);
+    clock.advance(REST_MS);
+    const worker = workers[0];
+    const id = worker.requests[0].requestId;
+    for (let i = 0; i < 5; i++) {
+      clock.advance(800);
+      worker.emit({
+        type: "frame",
+        requestId: id,
+        fileKey: URL_A,
+        slotIndex: 0,
+        timestamp: i,
+        blob: new Blob(),
+        bytes: 3000,
+        decodeMs: 1,
+        encodeMs: 1,
+      });
+    }
+    expect(workers).toHaveLength(1);
+    expect(worker.terminated).toBe(false);
+  });
+
+  it("Z6: a finished request, a pause and a reset all stop the timeout", () => {
+    const { controller, clock, workers, done } = setup({ jobTimeoutMs: 1000 });
+    controller.setTargets([target()]);
+    clock.advance(REST_MS);
+    const worker = workers[0];
+    done(worker, worker.requests[0].requestId, URL_A); // the margin request is now in flight
+    controller.setPaused(true);
+    clock.advance(5000);
+    expect(workers).toHaveLength(1);
+    expect(worker.terminated).toBe(false);
+    controller.setPaused(false);
+    clock.advance(REST_MS);
+    controller.reset();
+    clock.advance(5000);
+    expect(workers).toHaveLength(1);
+  });
+
+  it("Z6: a file whose request errors is not asked for again until a reset", () => {
+    const { controller, clock, workers, done } = setup();
+    controller.setTargets([target(), target({ fileKey: URL_B })]);
+    clock.advance(REST_MS);
+    const worker = workers[0];
+    const first = worker.requests[0];
+    expect(first.fileKey).toBe(URL_A);
+    worker.emit({ type: "error", requestId: first.requestId, message: "404" });
+    const second = worker.requests[1];
+    expect(second.fileKey).toBe(URL_B);
+    done(worker, second.requestId, URL_B);
+    // The margins: the broken file's one is skipped, the other file's one goes.
+    expect(worker.requests.map((r) => r.fileKey)).toEqual([URL_A, URL_B, URL_B]);
+    done(worker, worker.requests[2].requestId, URL_B);
+    controller.viewChanged();
+    clock.advance(REST_MS);
+    expect(worker.requests.slice(3).every((r) => r.fileKey === URL_B)).toBe(true);
+    controller.reset();
+    controller.viewChanged();
+    clock.advance(REST_MS);
+    expect(worker.requests.at(-1)!.fileKey).toBe(URL_A);
+  });
+
+  it("Z6: an error that is not about the request in flight (a prepare) blacklists nothing", () => {
+    const { controller, workers, clock } = setup({ prewarm: true });
+    controller.setTargets([target()]);
+    workers[0].emit({ type: "error", requestId: 0, message: "could not prepare" });
+    clock.advance(REST_MS);
+    expect(workers[0].requests.map((r) => r.fileKey)).toEqual([URL_A]);
   });
 });

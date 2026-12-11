@@ -31,8 +31,11 @@ describe("DeveloperFlagsSection", () => {
     const set = vi.fn(async () => ({}));
     api.setFlagOverride = set;
     render(<DeveloperFlagsSection />);
+    // Every rollout flag is on by default on macOS, which the test setup stubs: pin one off to
+    // start from an unchecked switch.
+    act(() => pushFlagOverrides({ "zoom-filmstrip": false }));
     const toggle = screen.getByRole("switch", { name: "zoom-filmstrip" });
-    expect(toggle).not.toBeChecked(); // default off
+    expect(toggle).not.toBeChecked();
     fireEvent.click(toggle);
     expect(set).toHaveBeenCalledWith("zoom-filmstrip", true);
   });

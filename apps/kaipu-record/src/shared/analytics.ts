@@ -57,9 +57,9 @@ export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   // macOS, off elsewhere until validated.
   "timeline-levels": { default: false, darwin: true },
   // Zoom-aware filmstrip (NIW2-844, ADR 0064): the Clips and Webcam tiles decode a frame of their
-  // own time when the timeline is zoomed in. Off until the budgets are proven on the 54-minute
-  // take (spec decision 11); with it off the filmstrip is the 24 frames per file it always was.
-  "zoom-filmstrip": { default: false },
+  // own time when the timeline is zoomed in. On by default on macOS, off elsewhere until validated;
+  // with it off the filmstrip is the 24 frames per file it always was.
+  "zoom-filmstrip": { default: false, darwin: true },
 };
 
 /** The code default of `name` on `platform` (a `process.platform`-style string, or none). */
