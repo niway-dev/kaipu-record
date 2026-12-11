@@ -21,7 +21,7 @@ export const recognizedWordSchema = z.object({
   line: z.number().int().nonnegative(),
   /** 0–1. */
   confidence: finite.min(0).max(1),
-  /** The word continues the previous word's token; a copy joins them without a space. */
+  /** The word continues the previous word's token; a copy joins them without a space, if that word is still there. */
   continues: z.boolean().optional(),
 });
 export type RecognizedWord = z.infer<typeof recognizedWordSchema>;
@@ -56,6 +56,11 @@ export function wordsInReadingOrder(words: RecognizedWord[]): RecognizedWord[] {
   return [...words].sort((a, b) => a.line - b.line || a.rect.x - b.rect.x);
 }
 
+/** Chunks of one split token lie edge to edge; a filtered-out head leaves a gap or another word. */
+function touches(previous: RecognizedWord, word: RecognizedWord): boolean {
+  return Math.abs(word.rect.x - (previous.rect.x + previous.rect.w)) <= 1;
+}
+
 /**
  * The text of words already in reading order: words of a line joined by a space (none between
  * the chunks of one split token), lines by a newline.
@@ -66,7 +71,7 @@ export function textOfWords(ordered: RecognizedWord[]): string {
   for (const word of ordered) {
     if (previous) {
       if (word.line !== previous.line) out += "\n";
-      else if (!word.continues) out += " ";
+      else if (!word.continues || !touches(previous, word)) out += " ";
     }
     out += word.text;
     previous = word;

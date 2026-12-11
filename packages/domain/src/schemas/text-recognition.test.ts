@@ -78,6 +78,11 @@ describe("textOfWords", () => {
     ).toBe("token=abcdef end");
   });
 
+  it("separates a continuation whose head was filtered out from the word before it", () => {
+    const continuation: RecognizedWord = { ...word("tail", 0, 200), continues: true };
+    expect(textOfWords([word("prefix", 0, 0), continuation])).toBe("prefix tail");
+  });
+
   it("ignores `continues` on the first word of a line", () => {
     expect(textOfWords([word("one", 0, 0), { ...word("two", 1, 0), continues: true }])).toBe(
       "one\ntwo",
