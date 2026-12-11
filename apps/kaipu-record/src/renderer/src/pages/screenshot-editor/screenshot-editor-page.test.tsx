@@ -33,7 +33,9 @@ const saved = (id: string, title = "Shot") => ({
 type Settings = Awaited<ReturnType<typeof window.electronAPI.getSettings>>;
 let base: Settings;
 beforeEach(async () => {
-  // These are the classic editor's assertions; image-canvas defaults on for macOS.
+  // These are the classic editor's assertions; image-canvas defaults on for macOS. The launch
+  // set covers the first mount, before any window has subscribed to pushes.
+  (window.electronAPI as { flagOverrides: object }).flagOverrides = { "image-canvas": false };
   pushFlagOverrides({ "image-canvas": false });
   base = await window.electronAPI.getSettings();
   URL.createObjectURL = vi.fn(() => "blob:shot");
@@ -48,6 +50,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   getToasts().forEach((x) => dismissToast(x.id));
+  (window.electronAPI as { flagOverrides: object }).flagOverrides = {};
   pushFlagOverrides({});
 });
 

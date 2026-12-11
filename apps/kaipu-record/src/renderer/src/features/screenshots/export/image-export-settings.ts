@@ -114,7 +114,8 @@ export function extensionFor(format: ImageFormat): "png" | "jpg" | "webp" {
  * JPEG has no alpha. A canvas encodes transparent pixels as black, so a JPEG is always painted
  * over white first; this says whether the person should be told that matters: only when the
  * export has transparent areas to flatten: the background is "None", or a rounded frame leaves
- * transparent corners over any background.
+ * transparent corners over any background. `frameRadius` is the frame's effective outer radius
+ * (`frameRadius(bg, radius)`), not the slider: any background rounds at least 8px.
  */
 export const FLATTEN_COLOR = "#ffffff";
 

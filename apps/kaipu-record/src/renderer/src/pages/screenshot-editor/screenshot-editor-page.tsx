@@ -46,6 +46,7 @@ import {
   CropOverlay,
   DEFAULT_BEAUTIFY,
   FLAT_BEAUTIFY,
+  frameRadius,
 } from "@renderer/features/screenshots/beautify";
 import {
   ColorsPanel,
@@ -2291,7 +2292,7 @@ function ScreenshotEditorBody({
               neededLimited={needed.limited}
               frame={exportFrame}
               bg={scene.beautify.state.bg}
-              frameRadius={scene.beautify.state.radius}
+              frameRadius={frameRadius(scene.beautify.state.bg, scene.beautify.state.radius)}
               open={exportOpen}
               onOpenChange={(open) => {
                 // Opening measures the export: a crop window still being edited is committed

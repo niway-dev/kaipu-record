@@ -6,6 +6,7 @@ export { type BeautifyController } from "./use-beautify";
 export {
   DEFAULT_BEAUTIFY,
   FLAT_BEAUTIFY,
+  frameRadius,
   type BeautifyState,
   type BackgroundId,
 } from "./backgrounds";

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Annotation } from "../annotations/scene";
+import { frameRadius } from "../beautify/backgrounds";
 import {
   DEFAULT_EXPORT_SETTINGS,
   extensionFor,
@@ -203,6 +204,11 @@ describe("format helpers", () => {
     expect(flattensTransparency("jpeg", "dark", 12)).toBe(true);
     expect(flattensTransparency("jpeg", "dark", 0)).toBe(false);
     expect(flattensTransparency("png", "dark", 12)).toBe(false);
+  });
+
+  it("is told the frame's effective radius: a background rounds even at slider 0", () => {
+    expect(flattensTransparency("jpeg", "dark", frameRadius("dark", 0))).toBe(true);
+    expect(flattensTransparency("jpeg", "none", frameRadius("none", 0))).toBe(true);
   });
 });
 
