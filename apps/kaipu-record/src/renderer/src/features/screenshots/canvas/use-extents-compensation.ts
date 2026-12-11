@@ -7,12 +7,12 @@ import type { Insets } from "./viewport";
  * (the frame is re-centred, which would slide the shot). Each change calls
  * `compensate(prev, next)`.
  *
- * The FIRST measurement is a baseline, never a change: a reopened document (ADR 0053) can
- * already hold content outside the image, and compensating from "no extents" to those would
- * pan the content box off-centre. Seeding from the first measure shows the content box in
- * the initial view, like a fresh open. `measured` is false until the shot has a size.
- * `onSeed` runs once, at that first measurement (the page fits a content box wider or
- * taller than the canvas into view).
+ * The FIRST measurement is a baseline, never a change: a reopened document
+ * (features/image-editor-canvas) can already hold content outside the image, and compensating from
+ * "no extents" to those would pan the content box off-centre. Seeding from the first measure shows
+ * the content box in the initial view, like a fresh open. `measured` is false until the shot has a
+ * size. `onSeed` runs once, at that first measurement (the page fits a content box wider or taller
+ * than the canvas into view).
  */
 export function useExtentsCompensation(
   extents: Insets,

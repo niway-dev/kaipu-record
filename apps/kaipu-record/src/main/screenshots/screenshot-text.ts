@@ -17,9 +17,10 @@ import { withItemLock } from "../library/item-lock";
 import { isPlainItemId, type LibraryVault } from "../library/library-vault";
 
 /**
- * The recognized-text cache beside a screenshot (ADR 0055): `.kaipu/<id>.text.json`, keyed by
- * asset id and by the sha256 of the PNG bytes that were recognized, so a changed asset is
- * recognized again. The file is only ever a cache: anything invalid is a miss, never an error.
+ * The recognized-text cache beside a screenshot (features/image-text-recognition-warm-up):
+ * `.kaipu/<id>.text.json`, keyed by asset id and by the sha256 of the PNG bytes that were
+ * recognized, so a changed asset is recognized again. The file is only ever a cache: anything
+ * invalid is a miss, never an error.
  */
 
 /** Largest cache file main reads or writes. */

@@ -28,7 +28,7 @@ export type AnnotationTool = (typeof ANNOTATION_TOOLS)[number] | typeof TEXT_SEL
  * and export only; the export scales it like strokes so it matches the preview. A
  * gaussian blur is partly reversible, so it is not a redaction. Canvas mode
  * (`image-canvas`) does not use it: there a blur is the destructive block redaction in
- * `redaction.ts`, baked into the image's pixels at save (ADR 0053).
+ * `redaction.ts`, baked into the image's pixels at save (features/image-editor-canvas).
  */
 export const BLUR_STD = 12;
 

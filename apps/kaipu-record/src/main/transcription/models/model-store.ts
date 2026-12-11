@@ -15,7 +15,7 @@ import {
 import { listModels, type ModelCatalogEntry } from "./catalog";
 
 /**
- * Consented, verified, cancellable model download (ADR 0062, decision 5).
+ * Consented, verified, cancellable model download (desktop/local-transcription).
  *
  * Files stream into `<rootDir>/<id>.partial/`, each hashed while it is written. Any mismatch,
  * cancel or error deletes the partial directory. Only after every file verified does ONE rename

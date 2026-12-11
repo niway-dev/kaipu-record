@@ -1,9 +1,9 @@
 /**
  * Pure colour maths for Inspect mode (NIW2-699). No DOM.
  *
- * The pixel buffer is read as sRGB (ADR 0054), so every value shown is sRGB. The only
- * Display P3 -> sRGB conversion lives here, once, so the "is this colour outside sRGB" mark
- * has a single reference-tested implementation.
+ * The pixel buffer is read as sRGB (features/image-editor-canvas), so every value shown is sRGB.
+ * The only Display P3 -> sRGB conversion lives here, once, so the "is this colour outside sRGB"
+ * mark has a single reference-tested implementation.
  */
 
 export type Rgb = [number, number, number];

@@ -1,5 +1,5 @@
 /**
- * The speech engine the app downloads (ADR 0062, amendment 2026-11-16): one pinned sherpa-onnx
+ * The speech engine the app downloads (desktop/local-transcription): one pinned sherpa-onnx
  * archive for macOS arm64. The version, size and SHA-256 fix the exact bytes; serving the archive
  * from another host later changes `url` only. A bump is a deliberate change here, and
  * `PINNED_ENGINE_VERSION` follows it.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the text recognition helper (Apple Vision, ADR 0055).
+# Builds the text recognition helper (Apple Vision, features/image-text-recognition-warm-up).
 # It is optional: without it text recognition reports "unavailable", so a missing Swift
 # toolchain warns instead of blocking `bun run dev` or `bun run build`.
 set -euo pipefail

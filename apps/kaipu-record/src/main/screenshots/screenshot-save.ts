@@ -20,10 +20,10 @@ export interface SaveScreenshotMeta {
   /** A save the user asked for (not the capture's auto-save): puts the shot on the Continue list. */
   manual?: boolean;
   /**
-   * The editable canvas document and its image assets (ADR 0053). Stored beside the PNG after
-   * it is written; a failure there never fails the save. An overwrite without it leaves a
-   * stored document alone unless `clearCanvas` is set: an editor that merely did not know about
-   * the document (the flag still unresolved) must never wipe the layers it could not see.
+   * The editable canvas document and its image assets (features/image-editor-canvas). Stored beside
+   * the PNG after it is written; a failure there never fails the save. An overwrite without it
+   * leaves a stored document alone unless `clearCanvas` is set: an editor that merely did not know
+   * about the document (the flag still unresolved) must never wipe the layers it could not see.
    */
   canvas?: CanvasSavePayload;
   /**
@@ -32,9 +32,10 @@ export interface SaveScreenshotMeta {
    */
   clearCanvas?: boolean;
   /**
-   * The recognized words for the canvas assets (ADR 0055), already stripped of every word a
-   * baked redaction touches. Every save rewrites `<id>.text.json` from it; a save without it
-   * (or without a stored canvas) deletes the file, so a hidden word never survives.
+   * The recognized words for the canvas assets (features/image-text-recognition-warm-up), already
+   * stripped of every word a baked redaction touches. Every save rewrites `<id>.text.json` from it;
+   * a save without it (or without a stored canvas) deletes the file, so a hidden word never
+   * survives.
    */
   text?: TextCacheSavePayload;
   /** A frame capture: the video it was taken from and the second on screen. New items only. */

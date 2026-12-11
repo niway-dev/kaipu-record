@@ -5,7 +5,7 @@ the helper takes a PNG path and prints versioned JSON (`version: 1`) with word b
 top-left source pixels. `bench.swift` spawns it like Electron main would (new process,
 stdout pipe, 60 s kill timeout (the app would use a shorter one)) and measures wall clock.
 
-Targets (ADR 0055): under 1.5 s on a 1920x1080 image and on a Retina screenshot, measured warm.
+Targets (features/image-text-recognition-warm-up): under 1.5 s on a 1920x1080 image and on a Retina screenshot, measured warm.
 The cold case (the model compiling on the Neural Engine) took 13.5 s on the Mac mini and is
 treated separately in the ADR.
 

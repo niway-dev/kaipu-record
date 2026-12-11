@@ -287,10 +287,10 @@ function releaseCanvas(canvas: HTMLCanvasElement): void {
 }
 
 /**
- * Decode PNG bytes into a standalone sRGB buffer. The M0 spike (ADR 0054) measured that an
- * explicit `srgb` canvas reads sRGB swatches back exactly, and that a `willReadFrequently`
- * canvas returns memory to baseline once released. The buffer costs about 81 MiB at 6K, so
- * the canvas and bitmap are dropped and only the copied array is kept.
+ * Decode PNG bytes into a standalone sRGB buffer. The M0 spike measured
+ * (features/image-editor-canvas) that an explicit `srgb` canvas reads sRGB swatches back exactly,
+ * and that a `willReadFrequently` canvas returns memory to baseline once released. The buffer costs
+ * about 81 MiB at 6K, so the canvas and bitmap are dropped and only the copied array is kept.
  */
 export async function decodeSrgbBuffer(bytes: ArrayBuffer): Promise<PixelBuffer> {
   const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));

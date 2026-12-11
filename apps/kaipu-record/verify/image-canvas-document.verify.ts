@@ -4,10 +4,10 @@ import path from "node:path";
 import { dismissOnboarding, localIdForAssetId, SCREENSHOT_ASSET_ID } from "../e2e/helpers/launch";
 import { startScenario, type Scenario } from "./helpers";
 
-// image-canvas document (NIW2-700, ADR 0053): with the flag on, a save stores the editable
-// document beside the flattened PNG, and reopening the item from the Library restores the
-// annotations as objects. Redactions are destructive: the stored base asset no longer holds
-// the pixels under a blur. Without the document, the editor opens the flat PNG.
+// image-canvas document (NIW2-700, features/image-editor-canvas): with the flag on, a save stores
+// the editable document beside the flattened PNG, and reopening the item from the Library restores
+// the annotations as objects. Redactions are destructive: the stored base asset no longer holds the
+// pixels under a blur. Without the document, the editor opens the flat PNG.
 //
 // Run on the Mac mini: `bun run proof:run -- verify/image-canvas-document.verify.ts`.
 // Not covered here: "a quiet capture writes no canvas.json". The harness has no quiet

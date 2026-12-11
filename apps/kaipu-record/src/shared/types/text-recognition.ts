@@ -1,6 +1,6 @@
 /**
- * Text recognition over IPC (ADR 0055, NIW2-705). Type-only imports: this file is reachable
- * from the preload bundle, which cannot load workspace packages at runtime.
+ * Text recognition over IPC (features/image-text-recognition-warm-up, NIW2-705). Type-only imports:
+ * this file is reachable from the preload bundle, which cannot load workspace packages at runtime.
  *
  * Main caches what it recognizes in `.kaipu/<id>.text.json`, keyed by asset id and by the
  * sha256 of the PNG bytes it recognized, so a changed asset is recognized again.

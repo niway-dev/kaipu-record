@@ -352,7 +352,8 @@ export function registerScreenshotHandlers(
     }),
   );
 
-  // Text recognition (ADR 0055): cached beside the item, never rejects to the renderer.
+  // Text recognition (features/image-text-recognition-warm-up): cached beside the item, never
+  // rejects to the renderer.
   ipcMain.handle(
     IPC_CHANNELS.screenshotRecognizeText,
     scopedAdmitted(

@@ -8,7 +8,7 @@ description: Select and copy the text inside a screenshot in the image editor, o
 > **Status: 🟢 Ready to validate (prod review pending) — on by default on macOS (flag image-text), off on Windows and Linux. macOS validated in the real app; Windows built and checked on a CI runner only.**
 
 Design: [image editor canvas and inspect](../specs/2026-11-11-image-editor-canvas-and-inspect-design/),
-detail 5. Decision: [ADR 0055](../architecture/decisions/0055-text-recognition-is-a-port-served-by-the-os-engine-on-each-platform/).
+detail 5. Decision: [image text recognition](/features/image-text-recognition-warm-up/).
 Issue: [NIW2-705](https://linear.app/niway/issue/NIW2-705). Windows: [NIW2-707](https://linear.app/niway/issue/NIW2-707).
 Hiding a recognized line in one click: [NIW2-706](https://linear.app/niway/issue/NIW2-706) (canvas editor only).
 
@@ -117,6 +117,6 @@ With `image-text` off, the editor is unchanged.
 ## Not built yet
 
 - Windows checked on a real Windows 10 or 11 install, and the cold-call latency decision (3.4 s
-  on a CI VM, over ADR 0055's 1.5 s): NIW2-707.
+  on a CI VM, over the 1.5 s target in [image text recognition](/features/image-text-recognition-warm-up/)): NIW2-707.
 - A cache that survives a save in the classic editor (flag `image-canvas` off).
 - Re-recognizing after an unsaved edit: the editor recognizes the image as it was loaded.
