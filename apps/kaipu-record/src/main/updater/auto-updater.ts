@@ -94,7 +94,7 @@ export function initAutoUpdater(): void {
   if (!app.isPackaged) return;
 
   autoUpdater.autoDownload = true;
-  // A .deb or .rpm installs through a root prompt, so closing the last window must not trigger it.
+  // Off for .deb and .rpm: see backlog/linux-desktop Decisions.
   autoUpdater.autoInstallOnAppQuit = shouldAutoInstallOnQuit(
     process.platform,
     readPackageType(process.resourcesPath),

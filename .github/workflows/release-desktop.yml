@@ -391,9 +391,7 @@ jobs:
   build-linux:
     name: Build (Linux)
     needs: verify
-    # Not ubuntu-latest: the oldest glibc we ship against decides which distros can run the
-    # AppImage and the packages. 22.04 has glibc 2.35, above the 2.34 floor uiohook-napi's
-    # prebuild asks for, and every currently supported Ubuntu, Debian, Fedora and Arch is newer.
+    # Not ubuntu-latest: backlog/linux-desktop, Decisions.
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     environment: production # MAIN_VITE_SERVER_URL lives here, as for the other builds
@@ -469,12 +467,7 @@ jobs:
         working-directory: apps/kaipu-record
         run: bunx electron-builder --linux --x64 --publish never
 
-      # electron-builder writes resources/package-type into one shared unpacked directory while
-      # it builds the .deb and the .rpm, and electron-updater reads that file to choose its
-      # updater (a deb or rpm updater runs dpkg/dnf as root). The AppImage target is built
-      # first, so it must carry none; the deb must say deb and the rpm must say rpm. A wrong
-      # value is invisible here and shows up as an update that fails, or asks for a root
-      # password, on a user's machine.
+      # Why each package must carry its own package-type: backlog/linux-desktop, Release builds.
       - name: Check each package carries its own package-type
         working-directory: apps/kaipu-record
         run: |
@@ -497,19 +490,14 @@ jobs:
           chmod +x "$APPIMAGE"
           (cd "$EXTRACT_DIR" && "$OLDPWD/$APPIMAGE" --appimage-extract >/dev/null)
           test -d "$EXTRACT_DIR/squashfs-root" || { echo "::error::could not extract the AppImage"; exit 1; }
-          # Captured on its own line, not piped into `grep -q`: under GitHub's `bash -eo pipefail`
-          # a find that gets SIGPIPE'd, or fails, inside an `if` condition reads as "no match".
+          # Captured, not piped into `grep -q`: under `bash -eo pipefail` a SIGPIPE reads as no match.
           APPIMAGE_PKG_TYPES="$(find "$EXTRACT_DIR/squashfs-root" -name package-type -path '*resources*')"
           if [ -n "$APPIMAGE_PKG_TYPES" ]; then
             echo "::error::the AppImage carries a package-type file (${APPIMAGE_PKG_TYPES}), so electron-updater would pick the deb or rpm updater"
             exit 1
           fi
 
-          # The click hook links libXt and libXrandr, which electron-builder's default
-          # dependency lists leave out. Both packages must still declare them.
-          # Anchored: the default lists already hold libxtst6 and libXtst, which a bare
-          # substring match for libxt6 or libXt would count. Captured first, not piped into
-          # `grep -q`, for the same pipefail reason as above.
+          # Anchored: the defaults already hold libxtst6 and libXtst, which a substring match would count.
           DEB_DEPS="$(dpkg-deb -f "$DEB" Depends)"
           grep -Eq '(^|,[[:space:]]*)libxt6($|,|[[:space:]])' <<< "$DEB_DEPS" || { echo "::error::the .deb does not depend on libxt6"; exit 1; }
           grep -Eq '(^|,[[:space:]]*)libxrandr2($|,|[[:space:]])' <<< "$DEB_DEPS" || { echo "::error::the .deb does not depend on libxrandr2"; exit 1; }

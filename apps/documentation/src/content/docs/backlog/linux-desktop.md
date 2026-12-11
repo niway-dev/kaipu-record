@@ -64,6 +64,15 @@ The job rebuilds the patched `uiohook-napi` and checks its stamp before packagin
 in the AppImage) and the click hook's `libXt` and `libXrandr` dependencies out of the `.deb` and `.rpm`.
 `bun run check-workflows` fails when any `build-*` job drops the rebuild or the stamp check.
 
+**Package type.** While it builds the `.deb` and the `.rpm`, electron-builder writes
+`resources/package-type` into the `linux-unpacked` directory that all three targets share, and
+electron-updater reads that file to pick its updater (the `.deb` and `.rpm` updaters run `dpkg` and
+`dnf` through `pkexec` or `sudo`). That is why `AppImage` is first in `linux.target`: built first, it
+carries no file and keeps the unprivileged AppImage updater. A wrong value is invisible in CI and shows
+up on a user's machine as an update that fails or asks for a root password, so the job reads the file
+out of each package. The dependency checks are anchored because the default lists already contain
+`libxtst6` and `libXtst`, which a substring match for `libxt6` or `libXt` would count.
+
 **If `build-linux` fails on a tag** (an apt mirror or a tool download that timed out), `publish` does not
 run and nothing reaches R2 or the Release. Re-run the failed job from the Actions tab: the macOS and
 Windows artifacts are kept for three days, so only Linux is rebuilt. Do not delete the tag.

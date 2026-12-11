@@ -64,11 +64,7 @@ dmg:
 linux:
   executableName: kaipu-record
   syncDesktopName: true
-  # One Ubuntu job (release-desktop.yml build-linux) packs all three. AppImage is the universal
-  # one and the first in the list on purpose: the deb and rpm targets write resources/package-type
-  # into the shared unpacked directory, so AppImage must be built before they do, or it would carry
-  # a package-type file and electron-updater would treat it as a deb. snap is not shipped: its
-  # sandbox breaks XWayland, the desktop portals and the global mouse hook.
+  # Keep AppImage first: backlog/linux-desktop, Release builds (Package type).
   target:
     - AppImage
     - deb
@@ -76,13 +72,9 @@ linux:
   maintainer: Niway <contacto@niway.dev>
   vendor: Niway
   category: AudioVideo
-  # Hyphens on both sides of the version: the R2 prune glob `*-<version>-*` needs them. The
-  # defaults would not give them: deb is `${name}_${version}_${arch}` and rpm is
-  # `${name}-${version}.${arch}`, and the AppImage target used to name itself by the version alone.
+  # Hyphens on both sides of the version: backlog/linux-desktop, Decisions.
   artifactName: ${name}-${version}-${arch}.${ext}
-# electron-builder's own default dependency lists, plus the two X11 libraries uiohook_napi.node
-# links (libXt, libXrandr) that those defaults leave out: without them the click hook fails to
-# load on a minimal install and auto-zoom silently never gets a click.
+# electron-builder's defaults plus libXt and libXrandr: backlog/linux-desktop, Decisions.
 deb:
   depends:
     - libgtk-3-0
