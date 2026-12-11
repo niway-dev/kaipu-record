@@ -173,9 +173,7 @@ vi.mock("./recording-shade-window", () => ({
   },
 }));
 
-// The real hook starts uiohook-napi's native input tap. On a Linux CI runner the hub sees
-// `linux`, starts it, libuiohook fails with "XOpenDisplay failure!" (no display) and the
-// test worker process dies after the file's tests pass. The hook has its own tests.
+// The real hook starts uiohook-napi's native tap, which kills the worker on a Linux runner with no display.
 vi.mock("./click-hook", () => ({
   ClickHook: class {
     ensureRunning = (): boolean => false;
