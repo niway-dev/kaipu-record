@@ -31,10 +31,10 @@ describe("DeveloperFlagsSection", () => {
     const set = vi.fn(async () => ({}));
     api.setFlagOverride = set;
     render(<DeveloperFlagsSection />);
-    const toggle = screen.getByRole("switch", { name: "timeline-levels" });
+    const toggle = screen.getByRole("switch", { name: "zoom-filmstrip" });
     expect(toggle).not.toBeChecked(); // default off
     fireEvent.click(toggle);
-    expect(set).toHaveBeenCalledWith("timeline-levels", true);
+    expect(set).toHaveBeenCalledWith("zoom-filmstrip", true);
   });
 
   it("a pinned flag says so and Reset clears just that flag", () => {

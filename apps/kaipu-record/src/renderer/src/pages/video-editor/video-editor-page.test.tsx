@@ -729,6 +729,41 @@ describe("VideoEditorPage — background export vs. useBlocker", () => {
 
   const DISCARD_DIALOG_TITLE = "Discard the video changes?";
 
+  it("an export of a scene with a joined recording is handed the end of the whole axis", async () => {
+    const joinedScene = {
+      ...initialScene(30),
+      items: [{ id: "b-clip", kind: "clip" as const, sourceStart: 3600, sourceEnd: 3610 }],
+      sources: [
+        {
+          id: "scene-b",
+          assetId: "asset-b",
+          title: "Second take",
+          offset: 3600,
+          durationSeconds: 40,
+          width: 1280,
+          height: 720,
+        },
+      ],
+    };
+    const loadSession = window.electronAPI.loadVideoEditSession;
+    window.electronAPI.loadVideoEditSession = vi.fn(async () => ({
+      sessionJson: serializeSession(joinedScene),
+      assets: [],
+    }));
+    try {
+      renderEditor();
+      await waitForEditorLoaded();
+      clickExportVideo();
+      await waitFor(() => expect(startExport).toHaveBeenCalledOnce());
+      // The opened file is 30 s long, but the joined recording ends at axis 3640: a webcam
+      // slide-back near the end of it needs that end, or its return is cut to nothing.
+      expect(startExport.mock.calls[0]![0]).toMatchObject({ sourceDurationSeconds: 3640 });
+    } finally {
+      for (const toast of getToasts()) dismissToast(toast.id);
+      window.electronAPI.loadVideoEditSession = loadSession;
+    }
+  });
+
   it("an export runs in the background: the user stays in the editor, and the session is stamped as exported", async () => {
     // The global stub is a plain async function, not a spy; wrap it for this test only.
     const save = vi.spyOn(window.electronAPI, "saveVideoEditSession");
@@ -2713,6 +2748,131 @@ describe("VideoEditorPage — Timeline guide (NIW2-679)", () => {
   });
 });
 
+describe("VideoEditorPage — a saved session with an unreadable image", () => {
+  const BAD = new Uint8Array([0]).buffer; // one byte: the fake decoder refuses it
+  const GOOD = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer;
+  const original = window.electronAPI.loadVideoEditSession;
+  const floating = (id: string, assetId: string) => ({
+    id,
+    kind: "image",
+    assetId,
+    naturalWidth: 10,
+    naturalHeight: 10,
+    anchor: { kind: "source", time: 5 },
+    duration: 3,
+    box: { x: 0.5, y: 0.5, width: 0.5 },
+    z: 0,
+    fadeInMs: 0,
+    fadeOutMs: 0,
+  });
+  /** Resolves an `Image` the way a decoder would, refusing the one-byte file. */
+  const gate: { release: (() => void) | null; hold: boolean } = { release: null, hold: false };
+  class PickyImage {
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    naturalWidth = 0;
+    naturalHeight = 0;
+    private _src = "";
+    get src(): string {
+      return this._src;
+    }
+    set src(value: string) {
+      this._src = value;
+      const settle = (): void => {
+        if (value.includes("unreadable")) this.onerror?.();
+        else {
+          this.naturalWidth = 10;
+          this.naturalHeight = 10;
+          this.onload?.();
+        }
+      };
+      if (gate.hold) {
+        const previous = gate.release;
+        gate.release = () => {
+          previous?.();
+          settle();
+        };
+      } else queueMicrotask(settle);
+    }
+  }
+  const sessionWithImages = (...assetIds: string[]): string => {
+    const scene = JSON.parse(SESSION_BEFORE_WEBCAM).scene;
+    return JSON.stringify({
+      version: 1,
+      scene: { ...scene, media: assetIds.map((a, i) => floating(`m${i}`, a)) },
+    });
+  };
+  let urlCount = 0;
+
+  beforeEach(() => {
+    urlCount = 0;
+    gate.hold = false;
+    gate.release = null;
+    vi.stubGlobal("Image", PickyImage);
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      urlCount += 1;
+      return `blob:${(blob as Blob).size === 1 ? "unreadable" : "readable"}-${urlCount}`;
+    });
+  });
+  afterEach(() => {
+    for (const toast of getToasts()) dismissToast(toast.id);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    window.electronAPI.loadVideoEditSession = original;
+  });
+
+  it("keeps the rest of a saved session when one floating-image asset fails to restore", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    window.electronAPI.loadVideoEditSession = vi.fn(async () => ({
+      sessionJson: sessionWithImages("bad", "good"),
+      assets: [
+        { assetId: "bad", bytes: BAD },
+        { assetId: "good", bytes: GOOD },
+      ],
+    }));
+    renderEditor();
+    const footer = await waitForEditorLoaded();
+    expect(getToasts().map((toast) => toast.message)).toContain("Restored your previous edit");
+    expect(footer.querySelector('[data-zoom-id="zoom-1"]')).not.toBeNull();
+    expect(warn).toHaveBeenCalledWith(
+      "[video-editor] skipping unreadable saved asset",
+      "bad",
+      expect.any(Error),
+    );
+  });
+
+  it("still restores the session when every saved asset is unreadable", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    window.electronAPI.loadVideoEditSession = vi.fn(async () => ({
+      sessionJson: sessionWithImages("bad"),
+      assets: [{ assetId: "bad", bytes: BAD }],
+    }));
+    renderEditor();
+    const footer = await waitForEditorLoaded();
+    expect(getToasts().map((toast) => toast.message)).toContain("Restored your previous edit");
+    expect(footer.querySelector('[data-zoom-id="zoom-1"]')).not.toBeNull();
+  });
+
+  it("revokes the URL of an asset that finished restoring after the editor unmounted", async () => {
+    gate.hold = true;
+    window.electronAPI.loadVideoEditSession = vi.fn(async () => ({
+      sessionJson: sessionWithImages("good"),
+      assets: [{ assetId: "good", bytes: GOOD }],
+    }));
+    const revoke = vi.spyOn(URL, "revokeObjectURL");
+    const view = render(
+      <RouterProvider
+        router={createMemoryRouter([{ path: "/", element: <VideoEditorLoader source={SOURCE} /> }])}
+      />,
+    );
+    await waitFor(() => expect(gate.release).not.toBeNull());
+    view.unmount();
+    revoke.mockClear();
+    gate.release!();
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith("blob:readable-1"));
+  });
+});
+
 describe("VideoEditorPage — frame captures (NIW2-764)", () => {
   const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer;
   let libraryItems: unknown[];
@@ -2908,6 +3068,51 @@ describe("VideoEditorPage — frame captures (NIW2-764)", () => {
       );
       // Only the session restore notice: no frame-capture refusal or error.
       expect(getToasts().map((toast) => toast.message)).toEqual(["Restored your previous edit"]);
+    } finally {
+      window.electronAPI.loadVideoEditSession = loadSession;
+    }
+  });
+
+  it("titles a joined frame by its own seconds and hands the whole axis to the capture", async () => {
+    const joinedScene = {
+      ...initialScene(30),
+      items: [{ id: "b-clip", kind: "clip" as const, sourceStart: 3600, sourceEnd: 3610 }],
+      sources: [
+        {
+          id: "scene-b",
+          assetId: "asset-b",
+          title: "Second take",
+          offset: 3600,
+          durationSeconds: 40,
+          width: 1280,
+          height: 720,
+        },
+      ],
+    };
+    const loadSession = window.electronAPI.loadVideoEditSession;
+    window.electronAPI.loadVideoEditSession = vi.fn(async () => ({
+      sessionJson: serializeSession(joinedScene),
+      assets: [],
+    }));
+    stillCapture.capture.mockResolvedValue({
+      png: PNG,
+      width: 1280,
+      height: 720,
+      timelineSeconds: 5,
+      sourceSeconds: 3605,
+    });
+    try {
+      renderEditor();
+      await waitForEditorLoaded();
+      await pressCapture();
+      await waitFor(() => expect(saved).toHaveLength(1));
+      // 5 s into the joined file, not the 1h00m05s of the axis it sits on.
+      expect(saved[0].meta).toMatchObject({ title: "My recording frame 5s" });
+      // The recordings end at 3600 + 40 on the axis: the last slide-back needs room after a
+      // joined recording's webcam, so the capture gets that end and not the opened file's 30 s.
+      expect(stillCapture.capture).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceDurationSeconds: 3640 }),
+      );
     } finally {
       window.electronAPI.loadVideoEditSession = loadSession;
     }

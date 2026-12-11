@@ -51,11 +51,11 @@ export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   "image-inspect": { default: false, darwin: true },
   // Text recognition in the image editor, macOS only for now (NIW2-705): off until owner QA.
   "image-text": { default: false, darwin: true },
-  // Clips levels (NIW2-770). With the flag off nothing adds media (NIW2-772), so 0.19.0 does not
-  // ship the 3 s slide; with it on, Add from Library sends a recording or a screenshot into the
-  // sequence or over it (NIW2-771, NIW2-829). A scene that already has floating items still shows
-  // and exports them with the flag off.
-  "timeline-levels": { default: false },
+  // Clips levels (NIW2-770). With the flag on, Add from Library sends a recording or a screenshot
+  // into the sequence or over it (NIW2-771, NIW2-829); with it off nothing adds media (NIW2-772),
+  // though a scene that already has floating items still shows and exports them. On by default on
+  // macOS, off elsewhere until validated.
+  "timeline-levels": { default: false, darwin: true },
   // Zoom-aware filmstrip (NIW2-844, ADR 0064): the Clips and Webcam tiles decode a frame of their
   // own time when the timeline is zoomed in. Off until the budgets are proven on the 54-minute
   // take (spec decision 11); with it off the filmstrip is the 24 frames per file it always was.

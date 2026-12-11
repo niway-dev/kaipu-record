@@ -116,6 +116,12 @@ export const PROFILES = {
     cursorRecording: true,
     flags: { "native-cursor-capture": true },
   },
+  "timeline-levels-off": {
+    description:
+      "Flag timeline-levels pinned off (it defaults on for macOS, so the default profile no longer shows the editor without Add from Library there).",
+    seed: "demo",
+    flags: { "timeline-levels": false },
+  },
   "timeline-levels": {
     description:
       "Flag timeline-levels forced on, and the vault adds “Floating images”, a recording whose saved edit holds two overlapping floating images: the Clips rows, the preview layer, the image panel and Add from Library… on each capture in the Captures panel.",

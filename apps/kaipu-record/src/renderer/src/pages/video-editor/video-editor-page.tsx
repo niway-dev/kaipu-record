@@ -537,7 +537,23 @@ export function VideoEditorLoader({ source }: { source: VideoEditorSource }): Re
             const loadedIds = new Set<string>();
             for (const { assetId, bytes } of saved.assets) {
               if (cancelled) return; // bail before creating a URL that would leak
-              await assetStoreRef.current.restoreAsset(assetId, bytes, "image/png");
+              let restored: SlideAsset;
+              try {
+                restored = await assetStoreRef.current.restoreAsset(assetId, bytes, "image/png");
+              } catch (error) {
+                if (cancelled) return;
+                // One unreadable image drops only the items that use it (below), never the
+                // whole saved session.
+                console.warn("[video-editor] skipping unreadable saved asset", assetId, error);
+                continue;
+              }
+              if (cancelled) {
+                // The editor went away while this decoded: the store's dispose already ran, so
+                // its URL would never be revoked. Only this restore's own URL: a newer mount
+                // (StrictMode loads twice) may hold the same asset under another one.
+                assetStoreRef.current.revokeAsset(assetId, restored.url);
+                return;
+              }
               loadedIds.add(assetId);
             }
             if (cancelled) return;
@@ -1335,7 +1351,7 @@ function VideoEditor({
         .map((a) => ({ assetId: a.assetId, bytes: a.bytes }));
       void videoExport.start({
         scene,
-        sourceDurationSeconds: source.durationSeconds,
+        sourceDurationSeconds: axisEnd,
         sourceId: source.id,
         title: source.title,
         derivedFromAssetId: source.assetId,
@@ -1404,6 +1420,7 @@ function VideoEditor({
       videoExport,
       scene,
       source,
+      axisEnd,
       controller,
       assetStoreRef,
       autosave,
@@ -1457,7 +1474,7 @@ function VideoEditor({
       if (frameSize.width === 0 || frameSize.height === 0) return null;
       return {
         scene,
-        sourceDurationSeconds: source.durationSeconds,
+        sourceDurationSeconds: axisEnd,
         sourceId: source.id,
         videoWidth: frameSize.width,
         videoHeight: frameSize.height,
@@ -1477,7 +1494,7 @@ function VideoEditor({
       scene,
       source.id,
       source.webcam,
-      source.durationSeconds,
+      axisEnd,
       exportJoined,
       assetStoreRef,
       cameraPath,
@@ -1604,7 +1621,7 @@ function VideoEditor({
       setHighlightedCaptureId(null);
       const frame = await captureFrame({
         scene,
-        sourceDurationSeconds: source.durationSeconds,
+        sourceDurationSeconds: axisEnd,
         sourceId: source.id,
         videoWidth: frameSize.width,
         videoHeight: frameSize.height,
@@ -1619,9 +1636,13 @@ function VideoEditor({
       // The link stores the SOURCE second (what the library page and the sidecar show). A
       // slide has no source footage: its link has no time (seeking to it does nothing), and
       // only the title uses the timeline second.
-      const titleSeconds = frame.sourceSeconds ?? frame.timelineSeconds;
       // Where the composed frame really came from (a slide has no recording: no time).
       const saved = captureOriginAt(axis, scene.sources, source.assetId, frame.sourceSeconds);
+      // The title reads the second inside the recording it came from, never the axis second a
+      // joined recording sits at (3605 s on the axis is 5 s into that file).
+      const titleSeconds = saved
+        ? saved.localSeconds
+        : (frame.sourceSeconds ?? frame.timelineSeconds);
       await window.electronAPI.saveScreenshot(frame.png, {
         // The title becomes the file name (ADR 0035): compact time, nothing a name refuses.
         title: t("captureTitle", { title: source.title, time: captureTitleTime(titleSeconds) }),
@@ -1660,6 +1681,7 @@ function VideoEditor({
     latestCaptures,
     scene,
     source,
+    axisEnd,
     assetStoreRef,
     cameraPath,
     cursorData,
@@ -2651,7 +2673,7 @@ function VideoEditor({
                     startOffsetMs={webcamTrack?.startOffsetMs ?? 0}
                     recordings={webcamRecordings}
                     webcam={scene.webcam}
-                    endSeconds={source.durationSeconds}
+                    endSeconds={axisEnd}
                     path={cameraPath}
                     cameraEnabled={cameraApplied}
                     frame={frameSize}
@@ -2753,7 +2775,7 @@ function VideoEditor({
                           ? cameraAt(cameraPath, playheadSource).scale
                           : 1
                       }
-                      endSeconds={source.durationSeconds}
+                      endSeconds={axisEnd}
                       playing={playback.playing}
                       // The held bubble (a drag, or the card asking) is not where the scene has
                       // it, so the scene's marks would point at the wrong place.

@@ -436,6 +436,34 @@ describe("MediaSwitch — attach and detach", () => {
     expect(b.style.visibility).toBe("hidden");
   });
 
+  it("restores opened video mute state when falling back from a detached joined clip", () => {
+    const { sw, a, b } = setup();
+    sw.currentTime = 3610;
+    expect(a.muted).toBe(true); // the standby is silent while B is on screen
+    expect(b.muted).toBe(false);
+    sw.attach("B", null); // the element goes first, as a React ref clears before the axis updates
+    expect(sw.activeKey).toBeNull();
+    expect(a.muted).toBe(false);
+  });
+
+  it("keeps the opened video muted when the detached joined clip was muted", () => {
+    const { sw, a } = setup();
+    sw.currentTime = 3610;
+    sw.muted = true;
+    sw.attach("B", null);
+    expect(sw.activeKey).toBeNull();
+    expect(a.muted).toBe(true);
+  });
+
+  it("restores opened video mute state when an undone join removes the shown clip from the axis", () => {
+    const { sw, a, b } = setup();
+    sw.currentTime = 3610;
+    expect(b.muted).toBe(false);
+    sw.setAxis(sourceAxis(100, []));
+    expect(sw.activeKey).toBeNull();
+    expect(a.muted).toBe(false);
+  });
+
   it("keeps a recording without an element on its silent clock when a ref clears a key it never held", () => {
     const { sw, a, advanceWall } = setup();
     sw.setAxis(sourceAxis(100, [joined("M", 7200, 30)]));
