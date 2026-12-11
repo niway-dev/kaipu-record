@@ -80,4 +80,18 @@ describe("LocateOverlay over a placed base", () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("places the tag inside the visible window, not against the whole asset", () => {
+    // The asset is 8 px tall; its top half shows, so an area at y 2..4 touches the window's bottom.
+    render(
+      <LocateOverlay
+        image={{ ...image, bounds: { x: 0, y: 2, w: 8, h: 2 } }}
+        label="#FDFDFD"
+        win={{ x0: 0, y0: 0, x1: 8, y1: 4 }}
+      />,
+    );
+    const tag = screen.getByTestId("inspect-locate-tag");
+    // Above the area (its top, 2 of 8 px), not under it (4 of 8 = 50%).
+    expect(tag.style.top).toBe("25%");
+  });
 });

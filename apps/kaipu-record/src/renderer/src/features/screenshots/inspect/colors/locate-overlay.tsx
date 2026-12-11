@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef } from "react";
 import type { CropRect, NormalizedRect } from "../../annotations/scene";
 import type { LocatedImage } from "./colors-client";
+import type { PixelWindow } from "../pixel-buffer";
 import { tagPlacement } from "./locate-tag";
 import styles from "./colors.module.css";
 
@@ -14,15 +15,19 @@ import styles from "./colors.module.css";
  * `base` is a base that was cropped, resized or moved (the live frame's view of it): the canvas
  * is the WHOLE asset, so it is laid out where the asset sits and clipped to what shows, the way
  * the frame draws the base itself. Without it the base is at its natural place and size.
+ * `win` is the part of the asset that shows after every crop (the base's, the export frame's,
+ * the classic crop's): the tag is placed inside it.
  */
 export function LocateOverlay({
   image,
   label = null,
   base,
+  win,
 }: {
   image: LocatedImage | null;
   label?: string | null;
   base?: { visible: NormalizedRect; crop?: CropRect };
+  win?: PixelWindow | null;
 }): React.JSX.Element | null {
   const ref = useRef<HTMLCanvasElement | null>(null);
   // Release the backing store (59 MiB at 5K) as soon as the canvas leaves the page, which is
@@ -50,7 +55,9 @@ export function LocateOverlay({
   }, [image]);
   if (!image) return null;
   const placed =
-    label && image.bounds ? tagPlacement(image.bounds, image.width, image.height) : null;
+    label && image.bounds
+      ? tagPlacement(image.bounds, image.width, image.height, win ?? undefined)
+      : null;
   const marks = (
     <>
       <canvas

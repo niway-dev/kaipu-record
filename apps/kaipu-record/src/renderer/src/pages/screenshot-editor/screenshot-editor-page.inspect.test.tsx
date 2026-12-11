@@ -1053,6 +1053,106 @@ describe("ScreenshotEditorPage — a pinned measure on a placed base (NIW2-876)"
   });
 });
 
+describe("ScreenshotEditorPage — Inspect reads only what shows", () => {
+  const LOCAL: ImageSource = { kind: "local", id: "shot-1", assetId: "a-shot-1", title: "Shot" };
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9]).buffer;
+  beforeEach(() => {
+    flags["image-inspect"] = true;
+    flags["image-canvas"] = true;
+    decodeSrgbBuffer.mockImplementation(async () => buttonImage());
+    for (const prop of ["clientWidth", "clientHeight"]) {
+      Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, get: () => 200 });
+    }
+    for (const prop of ["naturalWidth", "naturalHeight"]) {
+      Object.defineProperty(HTMLImageElement.prototype, prop, { configurable: true, get: () => 8 });
+    }
+    window.electronAPI.readScreenshotBytes = vi.fn(async () => pngBytes);
+  });
+  afterEach(() => {
+    for (const prop of ["clientWidth", "clientHeight"]) {
+      Reflect.deleteProperty(HTMLElement.prototype, prop);
+    }
+    for (const prop of ["naturalWidth", "naturalHeight"]) {
+      Reflect.deleteProperty(HTMLImageElement.prototype, prop);
+    }
+  });
+
+  /** Opens a saved canvas doc of the 8 px asset with `scene` fields, with Inspect on. */
+  async function open(
+    fields: Partial<Scene>,
+    edit: (doc: { items?: { locked?: boolean }[] }) => void = () => {},
+  ): Promise<void> {
+    const doc = buildCanvasDoc(
+      {
+        beautify: { bg: "none", padding: 0, radius: 0, shadow: 0 } as Scene["beautify"],
+        annotations: [],
+        ...fields,
+      },
+      { pixelWidth: 8, pixelHeight: 8 },
+    );
+    edit(doc as never);
+    window.electronAPI.readScreenshotCanvas = vi.fn().mockResolvedValue({
+      docJson: JSON.stringify(doc),
+      assets: { base: pngBytes },
+    } as unknown as CanvasReadResult) as never;
+    const router = createMemoryRouter(
+      [
+        { path: "/editor/:id", element: <ScreenshotEditor source={LOCAL} /> },
+        { path: "/", element: <div>capture</div> },
+      ],
+      { initialEntries: ["/editor/shot-1"] },
+    );
+    render(<RouterProvider router={router} />);
+    await loadImage();
+    press("i");
+    await screen.findByTestId("inspect-layer");
+  }
+
+  it("the ruler and the readout stop at the export frame", async () => {
+    // The frame keeps pixels 0..4 of 8 (x 0..0.625): the blue fill is pixels 3..6, so its run
+    // is cut at the frame, and pixel 6 is outside it.
+    await open({ exportFrame: { x: 0, y: 0, w: 0.625, h: 1 } });
+    fireEvent.pointerMove(layer(), FILL);
+    await screen.findByText("4, 2");
+    press("1");
+    await waitFor(() => expect(rulerLength()).toHaveTextContent("2 px"));
+    fireEvent.pointerMove(layer(), { clientX: 6 * 25 + 12, clientY: 2 * 25 + 12 });
+    await waitFor(() => expect(rulerLength()).toBeNull());
+    expect(screen.queryByText("4, 2")).toBeNull();
+    expect(screen.queryByText("6, 2")).toBeNull();
+  });
+
+  it("an export frame that covers the whole base changes nothing", async () => {
+    await open({ exportFrame: { x: -1, y: -1, w: 3, h: 3 } });
+    fireEvent.pointerMove(layer(), FILL);
+    await screen.findByText("4, 2");
+    press("1");
+    await waitFor(() => expect(rulerLength()).toHaveTextContent("4 px"));
+  });
+
+  it("reads nothing under a redaction that is not baked in yet", async () => {
+    // A redaction over the right half of the base, as one drawn in this session (not locked).
+    const blur = { id: "b1", kind: "blur" as const, x: 0.5, y: 0, w: 0.5, h: 1 };
+    await open({ annotations: [blur] }, (doc) => {
+      for (const item of doc.items ?? []) delete item.locked;
+    });
+    // A pixel on the left half reads; moving onto the redaction drops the readout.
+    const left = { clientX: 1 * 25 + 12, clientY: 2 * 25 + 12 };
+    fireEvent.pointerMove(layer(), left);
+    await screen.findByText("1, 2");
+    fireEvent.pointerMove(layer(), FILL);
+    await waitFor(() => expect(screen.queryByText("1, 2")).toBeNull());
+    expect(screen.queryByText("4, 2")).toBeNull();
+  });
+
+  it("reads through a redaction that is already baked into the asset", async () => {
+    const blur = { id: "b1", kind: "blur" as const, x: 0.5, y: 0, w: 0.5, h: 1 };
+    await open({ annotations: [blur] });
+    fireEvent.pointerMove(layer(), FILL);
+    await screen.findByText("4, 2");
+  });
+});
+
 /** 20x10: #ffffff everywhere except two 5x4 cards of #fdfdfd (20 px each, so two areas). */
 function twoCards() {
   const data = new Uint8ClampedArray(20 * 10 * 4);

@@ -52,12 +52,14 @@ import {
   InspectLayer,
   InspectModePill,
   InspectToggle,
+  computeInspectCrop,
   formatColor,
   formatShare,
   isEditingTarget,
   LocateOverlay,
   locatedColor,
   unpackRgb,
+  occludedBaseNormRects,
   useColors,
   useInspect,
   visiblePixelWindow,
@@ -100,6 +102,7 @@ import {
   windowToCrop,
   wholeImage,
   nextAnnotationId,
+  baseFullRect,
   parseCanvasDoc,
   visibleBaseBounds,
   visibleBaseRectPx,
@@ -501,53 +504,6 @@ function ScreenshotEditorBody({
   // reactive, but a shot must never mix the two models (a classic crop would be dropped, or
   // outside content clipped, on the next export or autosave). A flag change applies to the
   // next editor that opens. Everything below branches on this boolean. Off = today's editor.
-  // Inspect mode (NIW2-699): latched like `canvasMode`. Off = no button, no key, no listener,
-  // no decode: the editor is exactly what it was.
-  const [inspectEnabled] = useState(useFlag("image-inspect"));
-  const inspect = useInspect({
-    enabled: inspectEnabled,
-    canvasMode,
-    image,
-    imgRef,
-    baseCrop: scene.baseCrop,
-    basePlacement: scene.basePlacement,
-    // Inspect reads the image, it does not edit it: leave any drawing tool (a crop included).
-    onEnter: () => {
-      finishCrop();
-      tools.setTool("select");
-      scene.select(null);
-    },
-    // A click while the ruler shows a run pins it (NIW2-702). It stays in image pixels, so it
-    // moves with the image and its label is the same at any zoom; Inspect stays on, so the
-    // next run can be measured straight away. Esc + Select edits it like any annotation.
-    onPin: (run) => {
-      scene.addAnnotation({
-        id: nextAnnotationId().id,
-        kind: "measure",
-        axis: run.axis,
-        from: run.from,
-        to: run.to,
-        at: run.at,
-        imageW: run.imageW,
-        imageH: run.imageH,
-        color: tools.color,
-      });
-    },
-  });
-  // The colors panel (NIW2-704) counts Inspect's decoded pixels in a worker.
-  // Only the pixels the base shows count: a cropped base's hidden part is not in the colors.
-  const colorsWindow = useMemo(
-    () =>
-      inspect.buffer && scene.baseCrop
-        ? visiblePixelWindow(inspect.buffer, scene.baseCrop)
-        : undefined,
-    [inspect.buffer, scene.baseCrop],
-  );
-  const colors = useColors({
-    active: inspect.active,
-    buffer: inspect.buffer,
-    window: colorsWindow,
-  });
   const [zoom, setZoom] = useState(1);
   // Text recognition (NIW2-705, behind `image-text`). Latched at mount like `canvasMode`:
   // a shot never gains or loses the tool halfway through an edit.
@@ -1061,6 +1017,87 @@ function ScreenshotEditorBody({
   // and Esc would do nothing while the frame stays and silently comes back with the content.
   // It reads as the full frame (what the export really uses) and Reset / Esc clear it.
   const frameHidden = canvasGeom != null && scene.exportFrame != null && !exportFrameCrop;
+  // Inspect mode (NIW2-699). Off = no button, no key, no listener, no decode.
+  const inspectEnabled = useFlag("image-inspect");
+  const paddingPx = scene.beautify.state.padding;
+  const shownMetrics = useShotMetrics(imgRef, inspectEnabled && !canvasMode, imageReady);
+  const shownW = shownMetrics?.w ?? 0;
+  const shownH = shownMetrics?.h ?? 0;
+  const inspectCrop = useMemo(
+    () =>
+      computeInspectCrop({
+        canvasMode,
+        ...(scene.baseCrop ? { baseCrop: scene.baseCrop } : {}),
+        ...(scene.basePlacement ? { basePlacement: scene.basePlacement } : {}),
+        ...(scene.exportFrame && !frameHidden ? { exportFrame: scene.exportFrame } : {}),
+        ...(scene.crop ? { classicCrop: scene.crop } : {}),
+        paddingPx,
+        imageSize: shownW > 0 ? { w: shownW, h: shownH } : null,
+      }),
+    [
+      canvasMode,
+      scene.baseCrop,
+      scene.basePlacement,
+      scene.exportFrame,
+      scene.crop,
+      frameHidden,
+      paddingPx,
+      shownW,
+      shownH,
+    ],
+  );
+  const occludedNormRects = useMemo(
+    () =>
+      occludedBaseNormRects(
+        scene.annotations,
+        baseFullRect(scene.basePlacement ? { basePlacement: scene.basePlacement } : {}),
+      ),
+    [scene.annotations, scene.basePlacement],
+  );
+  const inspect = useInspect({
+    enabled: inspectEnabled,
+    canvasMode,
+    image,
+    imgRef,
+    baseCrop: inspectCrop,
+    basePlacement: scene.basePlacement,
+    occludedNormRects,
+    // Inspect reads the image, it does not edit it: leave any drawing tool (a crop included).
+    onEnter: () => {
+      finishCrop();
+      tools.setTool("select");
+      scene.select(null);
+    },
+    // A click while the ruler shows a run pins it (NIW2-702). It stays in image pixels, so it
+    // moves with the image and its label is the same at any zoom; Inspect stays on, so the
+    // next run can be measured straight away. Esc + Select edits it like any annotation.
+    onPin: (run) => {
+      scene.addAnnotation({
+        id: nextAnnotationId().id,
+        kind: "measure",
+        axis: run.axis,
+        from: run.from,
+        to: run.to,
+        at: run.at,
+        imageW: run.imageW,
+        imageH: run.imageH,
+        color: tools.color,
+      });
+    },
+  });
+  // The colors panel (NIW2-704) counts Inspect's decoded pixels in a worker.
+  // Only the pixels the base shows count: a cropped base's hidden part is not in the colors.
+  const colorsWindow = useMemo(
+    () => (inspect.buffer ? visiblePixelWindow(inspect.buffer, inspectCrop) : undefined),
+    [inspect.buffer, inspectCrop],
+  );
+  const anythingShows =
+    !!colorsWindow && colorsWindow.x1 > colorsWindow.x0 && colorsWindow.y1 > colorsWindow.y0;
+  const colors = useColors({
+    active: inspect.active,
+    buffer: anythingShows ? inspect.buffer : null,
+    window: colorsWindow,
+  });
   // In canvas mode the Crop tool edits the export frame: the same overlay and Reset button,
   // fed a scene whose `crop` is the frame and whose `setCrop` writes the frame.
   const cropScene: EditorScene = canvasMode
@@ -2408,6 +2445,7 @@ function ScreenshotEditorBody({
                     <LocateOverlay
                       image={colors.overlay}
                       label={locateLabel}
+                      win={colorsWindow ?? null}
                       {...(baseFrame
                         ? {
                             base: {

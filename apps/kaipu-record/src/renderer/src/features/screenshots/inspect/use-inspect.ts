@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { useTranslations } from "@kaipu/i18n";
 import { reportError } from "@renderer/features/analytics";
 import type { ResolvedImage } from "@renderer/features/screenshots/image-source";
+import type { CropRect } from "@renderer/features/screenshots/annotations/scene";
 import { formatCaptured, formatColor, type ColorFormat, type Rgba } from "./color";
 import type { PickedColor } from "@shared/image-inspect-settings";
 import { inspectKeyAction } from "./inspect-keys";
@@ -11,6 +12,7 @@ import {
   clientToBasePixel,
   decodeSrgbBuffer,
   isPointVisible,
+  hiddenPixels,
   loupePixels,
   probeCaptured,
   readProbe,
@@ -123,8 +125,8 @@ export interface InspectController {
     ctrlKey: boolean;
     metaKey: boolean;
   }): boolean;
-  /** Pin the run under the cursor. False when no run is shown. */
-  pin(): boolean;
+  /** Pin the run under the cursor, re-sampled at `point` first. False when no run is shown. */
+  pin(point?: { clientX: number; clientY: number }): boolean;
   /**
    * Pick the pixel under the cursor into the Color box (NIW2-911): the previous pick goes to
    * the recents. False when the pointer is not on an image pixel.
@@ -150,6 +152,8 @@ interface Options {
   /** The base's crop and placement (per-image crop): pixels map through them, hidden ones read as none. */
   baseCrop?: BaseView["baseCrop"];
   basePlacement?: BaseView["basePlacement"];
+  /** Base regions (0-1 of the asset) under an added image or unlocked redaction: read as none. */
+  occludedNormRects?: readonly CropRect[];
   /** Called when Inspect turns on (the page selects the Select tool). */
   onEnter?: () => void;
   /** A click while a run is shown: the page adds it as a `measure` annotation. */
@@ -214,6 +218,7 @@ export function useInspect({
   imgRef,
   baseCrop,
   basePlacement,
+  occludedNormRects,
   onEnter,
   onPin,
 }: Options): InspectController {
@@ -249,6 +254,8 @@ export function useInspect({
   onPinRef.current = onPin;
   const viewRef = useRef<BaseView>({});
   viewRef.current = { baseCrop, basePlacement };
+  const occludedRef = useRef<readonly CropRect[]>([]);
+  occludedRef.current = occludedNormRects ?? [];
 
   const activeRef = useRef(false);
   const alive = useRef(true);
@@ -401,7 +408,9 @@ export function useInspect({
     // only the part that shows.
     const win = visiblePixelWindow(buf, view.baseCrop);
     const color = px && sampleAt(buf, px.x, px.y, win);
-    if (!px || !color) {
+    const covered = hiddenPixels(occludedRef.current, buf);
+    const hidden = px !== null && !!covered?.(px.x, px.y);
+    if (!px || !color || hidden) {
       publish(null);
       setLoupe(null);
       setEmpty({ clientX: pointer.clientX, clientY: pointer.clientY });
@@ -418,12 +427,14 @@ export function useInspect({
       clientX: pointer.clientX,
       clientY: pointer.clientY,
     });
-    setLoupe(loupePixels(buf, px.x, px.y, LOUPE_RADIUS, win));
+    setLoupe(loupePixels(buf, px.x, px.y, LOUPE_RADIUS, win, covered));
     // The run is scanned on the decoded pixels, so zoom and pan never change its length:
     // they only move where the line is drawn.
     const axis = rulerRef.current;
     const outer = outerLockedRef.current || shiftRef.current;
-    const found = axis ? scanRun(buf, px.x, px.y, axis, toleranceRef.current, outer, win) : null;
+    const found = axis
+      ? scanRun(buf, px.x, px.y, axis, toleranceRef.current, outer, win, covered)
+      : null;
     publishRun(
       found
         ? { run: found, length: runLength(found), outer, line: runLine(found, rect, buf) }
@@ -471,7 +482,7 @@ export function useInspect({
 
   const setActive = useCallback(
     (next: boolean): void => {
-      if (!enabled || next === activeRef.current) return;
+      if ((!enabled && next) || next === activeRef.current) return;
       activeRef.current = next;
       setActiveState(next);
       if (next) {
@@ -497,6 +508,10 @@ export function useInspect({
   );
 
   const toggle = useCallback(() => setActive(!activeRef.current), [setActive]);
+
+  useEffect(() => {
+    if (!enabled) setActive(false);
+  }, [enabled, setActive]);
 
   const setRuler = useCallback(
     (axis: RulerAxis | null): void => {
@@ -554,7 +569,11 @@ export function useInspect({
     [setTolerance],
   );
 
-  const pin = useCallback((): boolean => {
+  const pin = useCallback((point?: { clientX: number; clientY: number }): boolean => {
+    if (point && activeRef.current) {
+      lastPointer.current = { clientX: point.clientX, clientY: point.clientY };
+      flushRef.current();
+    }
     const current = runRef.current;
     const buf = bufferRef.current;
     if (!activeRef.current || !current || !buf) return false;
@@ -666,7 +685,7 @@ export function useInspect({
   // The base was cropped or resized under a resting pointer: no pointer event fires, so re-sample.
   useEffect(() => {
     if (activeRef.current && lastPointer.current) scheduleFlush();
-  }, [baseCrop, basePlacement, scheduleFlush]);
+  }, [baseCrop, basePlacement, occludedNormRects, scheduleFlush]);
 
   // A different image invalidates everything decoded from the old one.
   const displayUrl = image?.displayUrl;

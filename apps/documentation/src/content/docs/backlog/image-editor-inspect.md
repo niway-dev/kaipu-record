@@ -5,7 +5,7 @@ description: Inspect mode in the image editor — a loupe and the live color und
 
 # Image editor Inspect mode
 
-> **Status: 🟢 Ready to validate (prod review pending) — behind flag image-inspect, off by default.**
+> **Status: 🟢 Ready to validate (prod review pending) — on by default on macOS (flag image-inspect), off on Windows and Linux.**
 
 Design: [image editor canvas and inspect](../specs/2026-11-11-image-editor-canvas-and-inspect-design/), section 3.
 Decision: [ADR 0054](../architecture/decisions/0054-inspection-tools-read-the-pixels-of-a-captured-image-inside-the-editor/).
@@ -118,6 +118,16 @@ check is `apps/kaipu-record/verify/image-colors.verify.ts`.
   The UI catalog's `image-inspect` profile does the same. The real-app checks are
   `apps/kaipu-record/verify/image-inspect.verify.ts` (loupe and readout) and
   `apps/kaipu-record/verify/image-ruler.verify.ts` (ruler and pinned measurements).
+
+## Decisions
+
+- **Inspect reads only what the export keeps.** The readout, loupe, ruler and Colors read the base's own crop narrowed by the canvas export frame, or, in the classic editor, by the crop of the padded frame (`computeInspectCrop`). Reason: pixels the export drops are not part of the image the user sees. Rejected: reading the whole asset. Reopen when: the export stops dropping them.
+- **Unknown or empty means nothing is read.** A zero window, or a padded classic crop before the image has a layout, reads no pixel at all. Reason: a band shifted by the padding would show or hide the wrong pixels, and the layout arrives one render later. Rejected: falling back to the unprojected crop.
+- **A resting pointer re-reads when the scene changes.** A crop, a resize or an image landing under a still pointer fires no pointer event, so the base view and the covered regions re-sample it.
+- **Covered pixels read as nothing, edges included.** An added image or an unlocked redaction hides the base under it; a pixel it only partly covers counts as covered, where the visible window rounds the other way and shows its edge pixel. A locked redaction is already in the pixels, and drawn marks (arrows, boxes, text) do not hide enough to count. Covered pixels read as none for the readout, loupe and ruler. Colors still counts them: its worker counts a window only, and masking it is a larger change. Reopen when: Colors gets a mask, or Inspect samples a composited buffer.
+- **The ruler pin re-samples at the click.** The run is published once per animation frame, so the cached one can lag a fast click.
+- **Turning off always works.** A flag that turns off mid-session shuts Inspect, so no layer, key or readout outlives it. `canvasMode` stays latched at mount because it changes what a shot stores; Inspect never does, so it follows the flag live.
+- **The macOS default removes the remote kill switch.** With `{ default: false, darwin: true }` a PostHog `false` no longer turns Inspect off there; only a new build or a Developer-page pin does. See [analytics and flags](../desktop/analytics-and-flags/).
 
 ## Not in it yet
 
