@@ -436,6 +436,7 @@ describe("text recognition — save payload", () => {
     await screen.findByText("4 words found");
     await save();
     expect(sentMeta()).not.toHaveProperty("canvas");
+    expect(sentMeta()).not.toHaveProperty("clearCanvas");
     expect(sentMeta()).not.toHaveProperty("text");
   });
 

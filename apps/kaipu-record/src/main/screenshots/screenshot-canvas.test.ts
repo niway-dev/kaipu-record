@@ -89,7 +89,22 @@ describe("screenshot canvas storage", () => {
     expect((await readCanvas(vault, first.id))?.docJson).toBe(doc("new"));
   });
 
-  it("an overwrite without canvas removes the document and the assets directory", async () => {
+  it("an overwrite that asks to clear the canvas removes the document and the assets directory", async () => {
+    const first = await saveScreenshotToVault(Buffer.from("png"), {
+      title: "Shot",
+      canvas: { docJson: doc("a"), assets: [{ assetId: "a", png: bytes("x") }] },
+    });
+    await saveScreenshotToVault(Buffer.from("flat"), {
+      title: "Shot",
+      overwriteId: first.id,
+      overwriteAssetId: first.assetId,
+      clearCanvas: true,
+    });
+    expect((await readdir(meta)).sort()).toEqual([`${first.id}.json`]);
+    expect(await readCanvas(vault, first.id)).toBeNull();
+  });
+
+  it("an overwrite without canvas keeps a stored document unless it asks to clear it", async () => {
     const first = await saveScreenshotToVault(Buffer.from("png"), {
       title: "Shot",
       canvas: { docJson: doc("a"), assets: [{ assetId: "a", png: bytes("x") }] },
@@ -99,8 +114,10 @@ describe("screenshot canvas storage", () => {
       overwriteId: first.id,
       overwriteAssetId: first.assetId,
     });
-    expect((await readdir(meta)).sort()).toEqual([`${first.id}.json`]);
-    expect(await readCanvas(vault, first.id)).toBeNull();
+    expect((await readCanvas(vault, first.id))?.docJson).toBe(doc("a"));
+    expect((await readdir(meta)).sort()).toEqual(
+      [`${first.id}.assets`, `${first.id}.canvas.json`, `${first.id}.json`].sort(),
+    );
   });
 
   it("an invalid asset id skips the canvas part and removes an existing document", async () => {

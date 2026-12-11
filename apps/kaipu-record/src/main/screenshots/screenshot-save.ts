@@ -21,10 +21,16 @@ export interface SaveScreenshotMeta {
   manual?: boolean;
   /**
    * The editable canvas document and its image assets (ADR 0053). Stored beside the PNG after
-   * it is written; a failure there never fails the save. An overwrite without it removes any
-   * stored document, so a stale one never overrides newer flat pixels.
+   * it is written; a failure there never fails the save. An overwrite without it leaves a
+   * stored document alone unless `clearCanvas` is set: an editor that merely did not know about
+   * the document (the flag still unresolved) must never wipe the layers it could not see.
    */
   canvas?: CanvasSavePayload;
+  /**
+   * An overwrite without `canvas` that removes the stored document and its assets. Only the
+   * canvas editor sets it, when it means the shot to be flat from now on.
+   */
+  clearCanvas?: boolean;
   /**
    * The recognized words for the canvas assets (ADR 0055), already stripped of every word a
    * baked redaction touches. Every save rewrites `<id>.text.json` from it; a save without it
@@ -133,7 +139,7 @@ export async function saveScreenshotToVault(
       // cache is written after the canvas, under the same lock.
       const canvasStep = async (): Promise<void> => {
         if (meta.canvas) await writeCanvas(vault, written, meta.canvas);
-        else await clearCanvas(vault, written);
+        else if (meta.clearCanvas === true) await clearCanvas(vault, written);
         await saveTextCache(vault, written, meta.text, meta.canvas);
       };
       if (written === overwriteId) await canvasStep();

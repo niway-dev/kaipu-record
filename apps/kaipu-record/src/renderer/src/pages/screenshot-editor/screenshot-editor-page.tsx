@@ -1461,8 +1461,10 @@ function ScreenshotEditorBody({
           ...(overwriteId !== undefined ? { overwriteAssetId: savedAssetIdRef.current } : {}),
           // The auto-save on open is not the user's work; every other save is.
           manual: opts.manual ?? !opts.silent,
-          // Flag off sends no `canvas` at all: the flat PNG stays the truth.
-          ...(canvas ? { canvas } : {}),
+          // Flag off sends no `canvas` at all and leaves a stored document alone: the flat PNG
+          // stays the truth, and an editor that never read the document must not wipe its layers.
+          // Only a canvas editor that has no payload to send asks main to clear it.
+          ...(canvas ? { canvas } : canvasMode ? { clearCanvas: true } : {}),
           // Only a canvas save with finished recognition: main then rewrites the text cache
           // with these words. Without it main deletes the cache, which is right whenever the
           // words are not known (flag off, still pending, unavailable).

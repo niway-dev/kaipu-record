@@ -383,6 +383,7 @@ export function registerScreenshotHandlers(
         overwriteAssetId?: string;
         manual?: boolean;
         canvas?: CanvasSavePayload;
+        clearCanvas?: boolean;
         text?: TextCacheSavePayload;
         source?: unknown;
       },
