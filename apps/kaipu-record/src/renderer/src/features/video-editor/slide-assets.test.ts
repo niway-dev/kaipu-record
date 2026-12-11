@@ -40,6 +40,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("createSlideAssetStore", () => {
@@ -163,7 +164,6 @@ describe("createSlideAssetStore", () => {
     it("ignores an id it does not hold", () => {
       const store = createSlideAssetStore();
       const revoke = vi.spyOn(URL, "revokeObjectURL");
-      revoke.mockClear(); // the spy outlives the tests before it
       store.revokeAsset("nope");
       expect(revoke).not.toHaveBeenCalled();
     });

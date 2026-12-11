@@ -532,7 +532,6 @@ export async function startVideoExport(
         (error) => captureException(error, { context: "video-export-webcam" }),
       );
       if (!isCurrent()) return true;
-      // A recording that has a webcam track whose file could not be read loses its face.
       if (plan.webcam !== null && entry.webcam != null && joinedWebcam === null) {
         joinedWebcamDropped = true;
       }
