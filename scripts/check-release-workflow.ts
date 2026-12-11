@@ -10,8 +10,13 @@
  *
  * This reads the real workflow file and fails if any `softprops/action-gh-release` step
  * sits outside the job named `publish`, or if `publish` does not have exactly one. It also
- * pins what makes `publish` safe: the tag-only `if:` gate, `needs` on both build jobs, and
+ * pins what makes `publish` safe: the tag-only `if:` gate, `needs` on every build job, and
  * every uploaded artifact (bar diagnostics) being downloaded under the same name.
+ *
+ * It also pins the one step a build job can silently lose: `npmRebuild: false` means packaging
+ * never compiles the patched `uiohook-napi`, so every `build-*` job must run
+ * `scripts/rebuild-native.sh` and then compare the stamp with `scripts/native-deps-stamp.sh`.
+ * A job that drops either still builds, and ships the unpatched hook with its start() deadlock.
  *
  * Run: bun scripts/check-release-workflow.ts [path-to-workflow]
  */
@@ -33,7 +38,10 @@ if (jobsStart === -1) {
 
 /** Uploaded for humans debugging a run, never consumed by `publish`. */
 const DIAGNOSTIC_ARTIFACTS = new Set(["playwright-report"]);
-const REQUIRED_NEEDS = ["build-mac", "build-win"];
+const REQUIRED_NEEDS = ["build-mac", "build-win", "build-linux"];
+const BUILD_JOB = /^build-/;
+/** What every build job must run (ADR 0023; the native-dependencies pattern in CLAUDE.md). */
+const REQUIRED_BUILD_STEPS = ["scripts/rebuild-native.sh", "scripts/native-deps-stamp.sh"];
 
 const releaseStepsByJob = new Map<string, number>();
 const jobLines = new Map<string, string[]>();
@@ -85,6 +93,22 @@ for (const required of REQUIRED_NEEDS) {
   }
 }
 
+// Every build job rebuilds the patched native dependency and checks the stamp that proves it.
+// A dropped step still produces an installer, so nothing but this check would notice.
+for (const [job, body] of jobLines) {
+  if (!BUILD_JOB.test(job)) continue;
+  for (const step of REQUIRED_BUILD_STEPS) {
+    if (!body.some((l) => !/^\s*#/.test(l) && l.includes(step))) {
+      failures.push(
+        `job '${job}' must run ${step}: npmRebuild is false, so without it the installer ships the unpatched uiohook-napi`,
+      );
+    }
+  }
+}
+for (const required of REQUIRED_NEEDS) {
+  if (!jobLines.has(required)) failures.push(`job '${required}' is not defined in ${WORKFLOW}`);
+}
+
 // Artifact names: what is uploaded must be what is downloaded, or the first tag finds out.
 const artifactNames = (action: string): Set<string> => {
   const names = new Set<string>();
@@ -117,5 +141,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `Release workflow check passed: one gh-release step, in '${PUBLISHER_JOB}'; tag gate, needs and artifact names pinned (${WORKFLOW}).`,
+  `Release workflow check passed: one gh-release step, in '${PUBLISHER_JOB}'; tag gate, needs, native rebuild and artifact names pinned (${WORKFLOW}).`,
 );
