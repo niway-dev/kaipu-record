@@ -7,8 +7,8 @@ description: Run the desktop app on a Linux Wayland desktop with screenshots and
 
 > **Status: 🟡 In progress.** The desktop app runs on Linux: built and launched on Fedora 45, GNOME 51
 > (Wayland), though a person has not yet taken a screenshot or recorded with it. The release workflow
-> now builds the x64 packages (below); no `desktop-v*` tag has shipped them yet, and the website does
-> not link them yet. Decisions: [ADR 0068](/architecture/decisions/0068-linux-runs-under-xwayland-and-captures-through-the-portal/)
+> now builds the x64 packages and the website links them (below); no `desktop-v*` tag has shipped them
+> yet, so those links stay unmerged until one does. Decisions: [ADR 0068](/architecture/decisions/0068-linux-runs-under-xwayland-and-captures-through-the-portal/)
 > for how it runs, [Decisions](#decisions) below for how it ships.
 
 ## What works, and how
@@ -77,6 +77,23 @@ out of each package. The dependency checks are anchored because the default list
 run and nothing reaches R2 or the Release. Re-run the failed job from the Actions tab: the macOS and
 Windows artifacts are kept for three days, so only Linux is rebuilt. Do not delete the tag.
 
+## Website downloads
+
+The website links the x86_64 builds from the stable `download/latest/` paths (`downloadUrls` in
+`apps/web-hono/src/lib/download.ts`): `kaipu-x86_64.AppImage`, `kaipu-amd64.deb` and `kaipu-x86_64.rpm`.
+Each click is tracked as `linux-appimage`, `linux-deb` or `linux-rpm`.
+
+- **OS detection** (`detectDesktopOs`): `"linux"` only for desktop Linux on x86_64. Android and other
+  mobile browsers, ChromeOS (`CrOS`), `aarch64` or `arm` user agents and touch screens (more than one
+  touch point) stay `"other"`, so nobody is featured an installer that will not run. The desktop sign-in
+  banner then reads "Kaipu Record for Linux is waiting".
+- **Where it shows:** the dashboard's `GetStarted` card features the AppImage on Linux and lists the
+  `.deb`, `.rpm`, Mac and Windows downloads as links; on every other OS it adds a Linux link. The home
+  hero has a `Linux (beta)` button, and the closing section has `Linux (AppImage)`, a `.deb` and `.rpm`
+  row, and a note: `chmod +x`, `libfuse2t64` on Ubuntu 24.04, and a nudge toward the native packages for
+  the app-menu entry and `kaipu://` sign-in. All copy exists in `en` and `es`.
+- **Not linked:** the sticky CTA, the top nav and the roadmap's platform columns stay Mac and Windows.
+
 ## Decisions
 
 - **Ship x64 `AppImage`, `.deb` and `.rpm` from one Ubuntu job, and drop `snap`.** The AppImage runs
@@ -99,6 +116,16 @@ Windows artifacts are kept for three days, so only Linux is rebuilt. Do not dele
   from `resources/package-type`. Rejected: keeping quit-time install (it would raise a `pkexec` prompt
   whenever the last window closes). Reopen when a native APT or DNF repository replaces electron-updater
   for `.deb` and `.rpm`.
+- **Merge the website's Linux links only after R2 serves them.** `release-web.yml` deploys on any
+  `web-v*` tag, so a Linux link merged before the first `desktop-v*` tag that carries `build-linux` would
+  ship three 404 buttons with the next unrelated web release. The gate is `curl -fsI
+https://updates.kaipu.app/download/latest/<file>` returning 200 for all three downloads. Rejected: one
+  combined PR for the packaging and the links, and gating only the deploy (the links would still sit on
+  `main`). Reopen when an automated R2 asset check gates `release-web.yml`.
+- **Keep the macOS E2E as the release gate; check Linux through the CI build, a `workflow_dispatch` run
+  from `main` and the manual list below.** It mirrors Windows (ADR 0023) and avoids Wayland and portal
+  plumbing in CI until Linux users justify it. Rejected: a Linux E2E lane now. Reopen when Linux
+  exceeds 20% of active installs or ships two Linux-only regressions.
 
 ## To validate
 
@@ -109,6 +136,13 @@ Windows artifacts are kept for three days, so only Linux is rebuilt. Do not dele
 - [ ] Shortcuts: note which work with a native Wayland app (for example Firefox) focused.
 - [ ] Record with the camera on: the face appears once, inside the video, where the bubble was.
 - [ ] Auto-zoom: click inside an X11 window and inside Firefox; note which clicks became zooms.
+
+After the first `desktop-v*` tag with Linux shipped, and before merging the website's Linux links:
+
+- [ ] `curl -fsI https://updates.kaipu.app/download/latest/<file>` returns 200 for `kaipu-x86_64.AppImage`,
+      `kaipu-amd64.deb` and `kaipu-x86_64.rpm`.
+- [ ] On a Linux x86_64 browser the dashboard features the AppImage; on a phone, a Chromebook and an
+      ARM Linux machine it shows every download equally.
 
 Before the first `desktop-v*` tag, run `Release Desktop` by hand from `main` (`workflow_dispatch`; the
 `production` environment only allows `main` and release tags) and download the `desktop-linux` artifact.
