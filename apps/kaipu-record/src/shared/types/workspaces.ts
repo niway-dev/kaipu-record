@@ -201,6 +201,11 @@ export interface WorkspacePrepareResult {
   ok: boolean;
 }
 
+/** Window → main `window:close-flush-result`: the pending saves are written (or failed, reported). */
+export interface WindowCloseFlushResult {
+  requestId: number;
+}
+
 /** The message main rejects a stale item-scoped call with (ADR 0032, decision 6). */
 export const STALE_WORKSPACE = "stale-workspace";
 

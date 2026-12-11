@@ -522,6 +522,11 @@ export const IPC_CHANNELS = {
   workspacesPrepareResult: "workspaces:prepare-result",
   // Main → every window: the switch was called off after preparing.
   workspacesPrepareAbort: "workspaces:prepare-abort",
+  // Main → the main window: the window is about to close or the app to quit; write the
+  // pending saves (a crop being edited, an edit inside the autosave debounce) and answer.
+  windowCloseFlush: "window:close-flush",
+  // Window → main: the window finished its pending saves (`WindowCloseFlushResult`).
+  windowCloseFlushResult: "window:close-flush-result",
   // Preload → main (sync, once at load): the workspace stamp item calls carry.
   workspacesStampSync: "workspaces:stamp-sync",
   // The signed-in account's cloud capacity (used / reserved / available).

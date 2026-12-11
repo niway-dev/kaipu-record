@@ -298,6 +298,12 @@ export interface WorkspacesBridge {
 }
 
 export interface KaipuElectronAPI {
+  /**
+   * The one handler that writes this window's pending saves before it closes or the app
+   * quits. Main holds the close until it resolves, for a few seconds at most. Never
+   * rejects the close: a failed save is the editor's to report. Returns an unsubscribe.
+   */
+  onCloseFlush(handler: () => Promise<void>): () => void;
   /** Developer opt-in only; recordingReady remains false. */
   nativeCapture: NativeCaptureBridge;
   /** Feature flags pinned by `KAIPU_FLAG_OVERRIDES` (unpackaged builds only); empty otherwise. */

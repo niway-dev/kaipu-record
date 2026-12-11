@@ -84,6 +84,23 @@ ipcRenderer.on(
   },
 );
 
+// Close handshake: main holds a window close (or a quit) until this answers. Unlike a
+// switch it does not freeze the window: the person can still cancel a quit elsewhere.
+let closeFlushHandler: (() => Promise<void>) | null = null;
+ipcRenderer.on(
+  IPC_CHANNELS.windowCloseFlush,
+  (_e: IpcRendererEvent, request: { requestId: number }) => {
+    void (async () => {
+      try {
+        await closeFlushHandler?.();
+      } catch (error) {
+        console.error("close: the pending saves could not be flushed", error);
+      }
+      ipcRenderer.send(IPC_CHANNELS.windowCloseFlushResult, { requestId: request.requestId });
+    })();
+  },
+);
+
 /** An item-scoped invoke: stamped, and discarded when the answer comes back after a switch. */
 async function scopedInvoke<T>(channel: string, ...args: unknown[]): Promise<T> {
   if (!guard.stamp && !guard.switching) {
@@ -106,6 +123,12 @@ function validFlagOverrides(overrides: unknown): Readonly<Partial<Record<FlagNam
 
 // Custom Kaipu bridge. Only methods with a live main-process handler are exposed.
 const kaipuApi: KaipuElectronAPI = {
+  onCloseFlush: (handler) => {
+    closeFlushHandler = handler;
+    return () => {
+      if (closeFlushHandler === handler) closeFlushHandler = null;
+    };
+  },
   nativeCapture: {
     capability: (requested) => ipcRenderer.invoke(nativeChannels.capability, requested === true),
     open: (request) => ipcRenderer.invoke(nativeChannels.open, request),

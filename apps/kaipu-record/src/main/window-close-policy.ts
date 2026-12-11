@@ -32,6 +32,20 @@ export function closeAction({
   return platform === "win32" ? "hide" : "close";
 }
 
+export interface CloseFlushContext extends CloseContext {
+  /** The renderer already saved for this close (or quit): the re-close that follows goes through. */
+  flushed: boolean;
+}
+
+/**
+ * Whether main holds this close to let the renderer save first. Only a close that will really
+ * close the window needs it: a hide to the tray keeps the page, and its pending save, alive.
+ * A close a guard took over comes back through the guard's own re-close, which asks again.
+ */
+export function shouldFlushBeforeClose({ flushed, ...context }: CloseFlushContext): boolean {
+  return !flushed && !context.guardTookOver && closeAction(context) === "close";
+}
+
 /** Whether the app quits once its last window is closed. */
 export function shouldQuitOnAllWindowsClosed(platform: NodeJS.Platform): boolean {
   return platform === "linux";

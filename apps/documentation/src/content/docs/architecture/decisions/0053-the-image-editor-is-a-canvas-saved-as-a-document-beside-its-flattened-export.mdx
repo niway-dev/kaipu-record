@@ -175,15 +175,20 @@ needed these rules, which the code points here for.
   after its flush saved the shot and before React renders `dirty = false`. A crop window the
   person moved lives only in a ref until it is committed, so an open moved window holds the
   navigation too. A workspace switch drains a rename still moving the file, then saves under the
-  id it produced. Closing the window fires the pending write from `beforeunload`, which cannot
-  await and must not call `preventDefault` (that raises the browser's own prompt), so it is best
-  effort. A moved crop that is still uncommitted at close can be lost; a close handshake from
-  main would fix it and is not built.
+  id it produced. Closing the window or quitting goes through a close handshake: main
+  holds the `close` (and `before-quit`) event, asks the renderer to flush every registered editor
+  (the same flushers a workspace switch uses, so an open crop is committed first), and re-closes
+  once it answers or after four seconds, so a hung renderer cannot keep the app open. A close that
+  only hides the window to the tray skips it, since the page stays alive. `beforeunload` still
+  fires the same flush as a fallback, but it cannot await and must not call `preventDefault` (that
+  raises the browser's own prompt), so it is best effort.
 - **Clearing the document.** A flag-off editor sends no `canvas` and leaves a stored document
   alone: an editor that never read it must not wipe its layers. Only a canvas editor that has
-  no payload to send asks main to clear it (`clearCanvas: true`). Known cost: a flag-off save over
-  a shot that already has a document leaves the older document, and a later canvas reopen restores
-  it without the flat edit. A freshness check against the PNG on reopen would close this.
+  no payload to send asks main to clear it (`clearCanvas: true`). A flag-off save over a shot that
+  already has a document leaves the older document on disk, so reading it checks freshness against
+  the flat PNG: a PNG written more than two seconds after the document means a classic editor
+  changed the pixels, and the document reads as absent (the editor opens the flat PNG). The next
+  canvas save replaces the stale document and its assets.
 - **An unreadable base.** A stored base that passes the PNG signature check but cannot be decoded
   (a truncated file) would leave the editor disabled. The editor falls back to the flattened PNG,
   as for any unreadable document, and keeps the stored document (it may be intact). The body is

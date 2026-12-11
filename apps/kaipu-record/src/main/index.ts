@@ -154,9 +154,11 @@ import {
   handleMainWindowClose,
   isQuitShortcut,
   secondInstanceAction,
+  shouldFlushBeforeClose,
   shouldQuitOnAllWindowsClosed,
   shouldShowTrayHint,
 } from "./window-close-policy";
+import { CloseFlush } from "./window-close-flush";
 
 let mainWindow: BrowserWindow | null = null;
 let capturePanel: CapturePanelWindow | null = null;
@@ -193,6 +195,14 @@ let quittingWithExport = false;
 /** True once `before-quit` passed every guard: the app is really quitting, so the
  *  main window's `close` must close it rather than hide it to the tray (Windows). */
 let isQuitting = false;
+/** The renderer wrote its pending saves for the close (or quit) in flight, so the re-close
+ *  that follows goes through instead of asking again. Cleared once that close ended. */
+let closeFlushed = false;
+/** Holds a window close or a quit until the open editors saved what they still hold. */
+const closeFlush = new CloseFlush(IPC_CHANNELS.windowCloseFlush);
+ipcMain.on(IPC_CHANNELS.windowCloseFlushResult, (_event, result: { requestId?: unknown }) => {
+  if (typeof result?.requestId === "number") closeFlush.answer(result.requestId);
+});
 /** Set true when the renderer sends `appReady` (its IPC listeners are up), reset
  *  to false whenever a new main window is created. */
 let rendererReady = false;
@@ -412,6 +422,7 @@ function createWindow(showOnReady = true): void {
     mainWindow = null;
     closingWithRecording = false;
     closingWithExport = false;
+    closeFlushed = false;
     endExport();
     // A window closed mid-countdown takes its renderer, and the take with it. Release the
     // pending take (tray, Esc, shade) here; the user closed the window, so do not reopen it.
@@ -496,6 +507,28 @@ function createWindow(showOnReady = true): void {
   // lands here — so on Windows it hides too. macOS and Linux close as before.
   mainWindow.on("close", (event) => {
     const guardTookOver = recordingCloseGuard(event) || exportCloseGuard(event);
+    // A guard that took over ends this close: its own re-close flushes again if it goes on.
+    if (guardTookOver) closeFlushed = false;
+    // The editor's last edits (a crop being edited, an edit inside the autosave debounce) must
+    // reach the vault before the page goes: `beforeunload` cannot wait for them.
+    const window = mainWindow;
+    if (
+      window &&
+      shouldFlushBeforeClose({
+        platform: process.platform,
+        isQuitting,
+        guardTookOver,
+        flushed: closeFlushed,
+      })
+    ) {
+      event.preventDefault();
+      void closeFlush.flush(window).then(() => {
+        if (window.isDestroyed()) return;
+        closeFlushed = true;
+        window.close();
+      });
+      return;
+    }
     handleMainWindowClose(
       event,
       { platform: process.platform, isQuitting, guardTookOver },
@@ -1519,6 +1552,18 @@ app.on("before-quit", (event) => {
     }
     quittingWithExport = true;
     cancelExportThen(() => app.quit());
+    return;
+  }
+
+  // The same flush as a window close, once the guards agreed: the quit closes the window
+  // right after, and the editor's pending edits must be written first. Quit again after it.
+  if (!closeFlushed && mainWindow && !mainWindow.isDestroyed()) {
+    event.preventDefault();
+    const window = mainWindow;
+    void closeFlush.flush(window).then(() => {
+      closeFlushed = true;
+      app.quit();
+    });
     return;
   }
 

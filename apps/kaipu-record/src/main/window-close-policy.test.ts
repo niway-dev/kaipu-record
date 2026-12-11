@@ -4,6 +4,7 @@ import {
   handleMainWindowClose,
   isQuitShortcut,
   secondInstanceAction,
+  shouldFlushBeforeClose,
   shouldQuitOnAllWindowsClosed,
   shouldShowTrayHint,
 } from "./window-close-policy";
@@ -168,5 +169,35 @@ describe("secondInstanceAction", () => {
 
   it("brings the main window back when idle", () => {
     expect(secondInstanceAction({ ready: true, recording: false })).toBe("show");
+  });
+});
+
+describe("shouldFlushBeforeClose", () => {
+  const base = {
+    platform: "darwin" as const,
+    isQuitting: false,
+    guardTookOver: false,
+    flushed: false,
+  };
+
+  it("flushes the editor before a close that will really close the window", () => {
+    expect(shouldFlushBeforeClose(base)).toBe(true);
+    expect(shouldFlushBeforeClose({ ...base, platform: "linux" })).toBe(true);
+  });
+
+  it("does not flush for a close that only hides the window to the tray (the editor stays alive)", () => {
+    expect(shouldFlushBeforeClose({ ...base, platform: "win32" })).toBe(false);
+  });
+
+  it("flushes on Windows once the app is really quitting", () => {
+    expect(shouldFlushBeforeClose({ ...base, platform: "win32", isQuitting: true })).toBe(true);
+  });
+
+  it("leaves a close a guard took over alone", () => {
+    expect(shouldFlushBeforeClose({ ...base, guardTookOver: true })).toBe(false);
+  });
+
+  it("flushes only once per close: the re-close after the flush goes through", () => {
+    expect(shouldFlushBeforeClose({ ...base, flushed: true })).toBe(false);
   });
 });

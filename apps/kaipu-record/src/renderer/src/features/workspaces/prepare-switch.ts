@@ -91,6 +91,22 @@ export function switchFlushers(): Iterable<() => Promise<void>> {
   return [...flushers];
 }
 
+/**
+ * This window's part of a close or a quit: write every pending save and answer. Unlike a
+ * switch it leaves the page where it is (the window is going away or staying as it is), and
+ * it never rejects: a save that fails has already reported itself, and the close must still
+ * be released. Main bounds the wait, so a stuck save cannot hold the app open.
+ */
+export async function flushForClose(flushers: Iterable<() => Promise<void>>): Promise<void> {
+  for (const flush of flushers) {
+    try {
+      await flush();
+    } catch (error) {
+      console.error("close: a pending save could not be flushed", error);
+    }
+  }
+}
+
 /** Closes the page that holds an item, flushing and asking like a switch does (set by the router). */
 let itemPageCloser: (() => Promise<boolean>) | null = null;
 
