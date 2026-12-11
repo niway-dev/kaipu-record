@@ -40,6 +40,23 @@ export interface VideoExportState {
   error: string | null;
 }
 
+/** The bitmaps one run made, so a run that does not reach the worker can close them. */
+interface OwnedBitmaps {
+  created: ImageBitmap[];
+  /** Set once the worker owns them: they are detached here and closing them is its business. */
+  transferred: boolean;
+}
+
+/** Decodes a stored asset, recording the bitmap the moment it exists. */
+async function decodeOwned(
+  asset: { bytes: ArrayBuffer; mimeType: string },
+  owned: OwnedBitmaps,
+): Promise<ImageBitmap> {
+  const bitmap = await createImageBitmap(new Blob([asset.bytes], { type: asset.mimeType }));
+  owned.created.push(bitmap);
+  return bitmap;
+}
+
 /**
  * One recording joined into the scene (ADR 0058), as the editor holds it: `id` is the CURRENT
  * vault id (never the asset id: a rename changes it), `status` says whether it can be read.
@@ -495,6 +512,7 @@ export async function startVideoExport(
   // fails the export by name (`fail` ends the lease and the session); a joined webcam that
   // cannot be read only loses that recording's face.
   const joinedFiles: ExportStartMessage["joined"] = [];
+  let joinedWebcamDropped = false;
   for (const { entry, offset } of usedJoined) {
     if (!isCurrent()) return true;
     try {
@@ -508,6 +526,10 @@ export async function startVideoExport(
         (error) => captureException(error, { context: "video-export-webcam" }),
       );
       if (!isCurrent()) return true;
+      // A recording that has a webcam track whose file could not be read loses its face.
+      if (plan.webcam !== null && entry.webcam != null && joinedWebcam === null) {
+        joinedWebcamDropped = true;
+      }
       joinedFiles.push({ sourceId: entry.sourceId, offset, blob, webcam: joinedWebcam });
     } catch (error) {
       fail(t("exportRecordingMissing", { title: entry.title }), error);
@@ -515,14 +537,28 @@ export async function startVideoExport(
     }
   }
   /**
-   * The scene has a webcam layer the file will not carry: no webcam file to send, or (set
-   * below) the worker could not decode it. Its fingerprint must not say "with the face".
+   * The scene has a webcam layer the file will not carry: a webcam track whose file could not be
+   * read (the opened recording's or a joined one's), or (set below) one the worker could not
+   * decode. A recording with no webcam track never had a face to lose, so it does not count.
+   * Its fingerprint must not say "with the face".
    */
-  let faceDropped = plan.webcam !== null && webcam === null;
+  const openedWebcamDropped = plan.webcam !== null && args.webcamTrack != null && webcam === null;
+  let faceDropped = openedWebcamDropped || joinedWebcamDropped;
 
   // One worker run into one fresh writer session. Bitmaps and camera arrays are
   // TRANSFERRED to the worker, so a retry rebuilds them instead of reusing detached ones.
   const launch = async (runTarget: ResolvedExportTarget): Promise<void> => {
+    // A run that never hands its bitmaps to the worker (cancelled, a decode that fails halfway,
+    // a session that cannot open) closes every one it made.
+    const owned: OwnedBitmaps = { created: [], transferred: false };
+    try {
+      await launchRun(runTarget, owned);
+    } finally {
+      if (!owned.transferred) for (const bitmap of owned.created) bitmap.close();
+    }
+  };
+
+  const launchRun = async (runTarget: ResolvedExportTarget, owned: OwnedBitmaps): Promise<void> => {
     // The poster comes from the worker's first RENDERED frame ("poster" message), never
     // from the source file: the source still holds deleted footage and redacted content.
     // No poster (encode failed) → null, and the vault's self-healing metadata decodes
@@ -535,6 +571,7 @@ export async function startVideoExport(
       args.videoHeight,
       args.previewWidth,
     );
+    for (const r of rasterized) owned.created.push(r.bitmap);
     const bitmapByOverlayId = new Map(rasterized.map((r) => [r.overlayId, r.bitmap]));
     const overlays = args.scene.overlays.map((o) => ({
       overlayId: o.id,
@@ -546,7 +583,7 @@ export async function startVideoExport(
     const slides = await Promise.all(
       slideAssets.map(async (asset) => ({
         assetId: asset.assetId,
-        bitmap: await createImageBitmap(new Blob([asset.bytes], { type: asset.mimeType })),
+        bitmap: await decodeOwned(asset, owned),
       })),
     );
 
@@ -555,12 +592,11 @@ export async function startVideoExport(
     const mediaImages = await Promise.all(
       mediaAssets.map(async (asset) => ({
         assetId: asset.assetId,
-        bitmap: await createImageBitmap(new Blob([asset.bytes], { type: asset.mimeType })),
+        bitmap: await decodeOwned(asset, owned),
       })),
     );
 
     if (!isCurrent()) {
-      for (const m of mediaImages) m.bitmap.close();
       return; // cancelled while the above was in flight
     }
 
@@ -704,6 +740,7 @@ export async function startVideoExport(
       ...mediaImages.map((m) => m.bitmap),
       ...(camera ? [camera.cx.buffer, camera.cy.buffer, camera.scale.buffer] : []),
     ]);
+    owned.transferred = true;
   };
 
   try {

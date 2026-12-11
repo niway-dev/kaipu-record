@@ -306,6 +306,112 @@ describe("export runner (NIW2-218 background export)", () => {
       expect(message.plan.floating?.items.map((i) => i.id)).toEqual(["m"]);
       expect(transfer).toContain(message.mediaImages![0].bitmap);
     });
+
+    describe("the bitmaps made for a run that never reaches the worker", () => {
+      const mediaItem = (id: string, assetId: string) => ({
+        id,
+        kind: "image" as const,
+        assetId,
+        naturalWidth: 10,
+        naturalHeight: 10,
+        anchor: { kind: "source" as const, time: 5 },
+        duration: 3,
+        box: { x: 0.5, y: 0.5, width: 0.5 },
+        z: 0,
+        fadeInMs: 0,
+        fadeOutMs: 0,
+      });
+      const twoImageScene: VideoScene = {
+        ...SCENE,
+        media: [mediaItem("m1", "one"), mediaItem("m2", "two")],
+      };
+      const storeWith = (...ids: string[]) => {
+        const store = createSlideAssetStore();
+        vi.spyOn(store, "entries").mockReturnValue(
+          ids.map((assetId) => ({
+            assetId,
+            bytes: new ArrayBuffer(2),
+            mimeType: "image/png",
+            url: "",
+            naturalWidth: 10,
+            naturalHeight: 10,
+          })),
+        );
+        return store;
+      };
+
+      it("closes the bitmaps that were made when a later one fails to decode", async () => {
+        const made = { close: vi.fn() };
+        let calls = 0;
+        vi.stubGlobal(
+          "createImageBitmap",
+          vi.fn(async () => {
+            calls += 1;
+            if (calls === 2) throw new Error("corrupt png");
+            return made;
+          }),
+        );
+        await startVideoExport(
+          args({ scene: twoImageScene, slideAssets: storeWith("one", "two") }),
+          t,
+        );
+        expect(getExportSnapshot().status).toBe("error");
+        expect(made.close).toHaveBeenCalledTimes(1);
+        expect(workers).toHaveLength(0);
+      });
+
+      it("closes every bitmap when the export is cancelled while main opens the session", async () => {
+        const bitmaps = [{ close: vi.fn() }, { close: vi.fn() }];
+        let next = 0;
+        vi.stubGlobal(
+          "createImageBitmap",
+          vi.fn(async () => bitmaps[next++]),
+        );
+        window.electronAPI.recordingCreate = vi.fn(async () => {
+          cancelVideoExport();
+          return { tempPath: "/tmp/x.part" };
+        });
+        await startVideoExport(
+          args({ scene: twoImageScene, slideAssets: storeWith("one", "two") }),
+          t,
+        );
+        expect(workers).toHaveLength(0);
+        for (const bitmap of bitmaps) expect(bitmap.close).toHaveBeenCalledTimes(1);
+      });
+
+      it("closes every bitmap when the export is cancelled while they are still decoding", async () => {
+        const bitmaps = [{ close: vi.fn() }, { close: vi.fn() }];
+        let next = 0;
+        vi.stubGlobal(
+          "createImageBitmap",
+          vi.fn(async () => {
+            cancelVideoExport();
+            return bitmaps[next++];
+          }),
+        );
+        await startVideoExport(
+          args({ scene: twoImageScene, slideAssets: storeWith("one", "two") }),
+          t,
+        );
+        expect(workers).toHaveLength(0);
+        for (const bitmap of bitmaps) expect(bitmap.close).toHaveBeenCalledTimes(1);
+      });
+
+      it("keeps the bitmaps open once the worker owns them", async () => {
+        const bitmaps = [{ close: vi.fn() }, { close: vi.fn() }];
+        let next = 0;
+        vi.stubGlobal(
+          "createImageBitmap",
+          vi.fn(async () => bitmaps[next++]),
+        );
+        await startVideoExport(
+          args({ scene: twoImageScene, slideAssets: storeWith("one", "two") }),
+          t,
+        );
+        await waitFor(() => expect(workers).toHaveLength(1));
+        for (const bitmap of bitmaps) expect(bitmap.close).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe("the webcam file (ADR 0038)", () => {
@@ -625,6 +731,64 @@ describe("an export that uses joined recordings (NIW2-781)", () => {
     );
     await waitFor(() => expect(workers).toHaveLength(1));
     expect(sent().joined.map((j) => j.webcam)).toEqual([null]);
+  });
+
+  describe("a joined recording's webcam and the reusable fingerprint", () => {
+    const EDIT_WEBCAM = "edit:wc1:abc123";
+    const joinedScene: VideoScene = { ...JOINED_SCENE, webcam: WEBCAM };
+    const stamped = async (): Promise<string | undefined> => {
+      finish(workers[0]!);
+      await waitFor(() => expect(window.electronAPI.recordingFinalize).toHaveBeenCalled());
+      return vi.mocked(window.electronAPI.recordingFinalize).mock.calls[0]![1].exportFingerprint;
+    };
+
+    it.each([undefined, null])(
+      "keeps the full fingerprint when only a joined recording has a webcam (opened track %s)",
+      async (webcamTrack) => {
+        vi.stubGlobal("fetch", fetchMock());
+        await startVideoExport(
+          args({
+            scene: joinedScene,
+            webcamTrack,
+            fingerprint: EDIT_WEBCAM,
+            joined: () => [entry("b", { webcam: { startOffsetMs: 5 } })],
+          }),
+          t,
+        );
+        await waitFor(() => expect(workers).toHaveLength(1));
+        expect(await stamped()).toBe(encodeFingerprint(EDIT_WEBCAM, "light"));
+      },
+    );
+
+    it("stamps no fingerprint when a joined recording's webcam file cannot be read", async () => {
+      vi.stubGlobal("fetch", fetchMock(["webcam/vault-b"]));
+      await startVideoExport(
+        args({
+          scene: joinedScene,
+          webcamTrack: { startOffsetMs: 0 },
+          fingerprint: EDIT_WEBCAM,
+          joined: () => [entry("b", { webcam: { startOffsetMs: 5 } })],
+        }),
+        t,
+      );
+      await waitFor(() => expect(workers).toHaveLength(1));
+      expect(await stamped()).toBeUndefined();
+    });
+
+    it("keeps the full fingerprint when a joined recording has no webcam track at all", async () => {
+      vi.stubGlobal("fetch", fetchMock());
+      await startVideoExport(
+        args({
+          scene: joinedScene,
+          webcamTrack: { startOffsetMs: 0 },
+          fingerprint: EDIT_WEBCAM,
+          joined: () => [entry("b")],
+        }),
+        t,
+      );
+      await waitFor(() => expect(workers).toHaveLength(1));
+      expect(await stamped()).toBe(encodeFingerprint(EDIT_WEBCAM, "light"));
+    });
   });
 
   it("sends an empty joined list and makes the same fetches for a scene without joined recordings", async () => {
