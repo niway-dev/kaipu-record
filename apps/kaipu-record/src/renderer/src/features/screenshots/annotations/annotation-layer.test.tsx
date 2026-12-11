@@ -155,6 +155,33 @@ describe("AnnotationLayer — text tool", () => {
     return screen.getByPlaceholderText("Type…");
   }
 
+  it("widens the editor to the typed text, so a long line never scrolls out of view", () => {
+    // jsdom does no layout, so the content width is stubbed.
+    const scrollWidth = vi
+      .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return ((this as HTMLTextAreaElement).value?.length ?? 0) * 10;
+      });
+    try {
+      const input = openTextInput(makeScene([], null)) as HTMLTextAreaElement;
+      fireEvent.input(input, {
+        target: { value: "a fairly long label that outgrows twenty cols" },
+      });
+      expect(input.style.width).toBe(`${input.value.length * 10 + 1}px`);
+    } finally {
+      scrollWidth.mockRestore();
+    }
+  });
+
+  it("does not commit or cancel while an IME composition is in progress", () => {
+    const scene = makeScene([], null);
+    const input = openTextInput(scene);
+    fireEvent.change(input, { target: { value: "か" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(scene.addAnnotation).not.toHaveBeenCalled();
+    expect(screen.getByPlaceholderText("Type…")).toBe(input);
+  });
+
   it("commits the text exactly once on Enter (no duplicate)", () => {
     const scene = makeScene([], null);
     const input = openTextInput(scene);

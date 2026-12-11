@@ -34,8 +34,8 @@
 
 .textInput {
   position: absolute;
+  box-sizing: border-box; /* fitTextEditor sets width/height from scroll sizes */
   min-width: 60px;
-  padding: 2px 4px;
   background: rgba(0, 0, 0, 0.04);
   border: none;
   outline: 1px dashed var(--accent-primary);

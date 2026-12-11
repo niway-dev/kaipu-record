@@ -110,3 +110,4 @@ export {
   type CanvasDocV2,
   type ParsedCanvasDoc,
 } from "./canvas-doc";
+export { fitTextEditor, placeTextEditor } from "./text-editor-fit";
