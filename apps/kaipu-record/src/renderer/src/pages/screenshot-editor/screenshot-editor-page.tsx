@@ -1026,6 +1026,9 @@ function ScreenshotEditorBody({
   // mode the crop windows the padded frame, so the padding and the laid-out image size (both
   // in display px) are needed to land it on the image.
   const paddingPx = scene.beautify.state.padding;
+  // The laid-out image, read off the element on each render (0 until it has a layout).
+  const shownW = imageReady ? (imgRef.current?.clientWidth ?? 0) : 0;
+  const shownH = imageReady ? (imgRef.current?.clientHeight ?? 0) : 0;
   const inspectCrop = useMemo(
     () =>
       computeInspectCrop({
@@ -1036,13 +1039,8 @@ function ScreenshotEditorBody({
         ...(scene.exportFrame && !frameHidden ? { exportFrame: scene.exportFrame } : {}),
         ...(scene.crop ? { classicCrop: scene.crop } : {}),
         paddingPx,
-        imageSize:
-          imgRef.current && imgRef.current.clientWidth > 0
-            ? { w: imgRef.current.clientWidth, h: imgRef.current.clientHeight }
-            : null,
+        imageSize: shownW > 0 ? { w: shownW, h: shownH } : null,
       }),
-    // `imageReady` stands for the image's laid-out size, which is read off the element and
-    // changes with none of the scene fields.
     [
       canvasMode,
       scene.baseCrop,
@@ -1051,7 +1049,8 @@ function ScreenshotEditorBody({
       scene.crop,
       frameHidden,
       paddingPx,
-      imageReady,
+      shownW,
+      shownH,
     ],
   );
   // What lies over base pixels (added images, redactions not baked in yet): Inspect reads none there.
