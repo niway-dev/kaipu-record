@@ -311,12 +311,13 @@ const PLATFORMS = ["darwin", "win32", "linux", "freebsd", undefined] as const;
 
 describe("flagDefault", () => {
   it("resolves per-platform overrides and falls back to default", () => {
-    // Today every release flag is off, except the shipped flag and capture-while-recording on darwin.
+    // Today every release flag is off, except the shipped flag and the darwin-on flags.
     for (const name of FLAG_NAMES) {
       for (const platform of PLATFORMS) {
         const onByDefault =
           name === "native-cursor-capture" ||
-          (name === "capture-while-recording" && platform === "darwin");
+          ((name === "capture-while-recording" || name === "image-canvas") &&
+            platform === "darwin");
         expect(flagDefault(name, platform)).toBe(onByDefault);
       }
     }
@@ -363,18 +364,26 @@ describe("capture-while-recording default", () => {
   });
 });
 
+describe("image-canvas default", () => {
+  it("image-canvas defaults true only on darwin", () => {
+    expect(flagDefault("image-canvas", "darwin")).toBe(true);
+    expect(flagDefault("image-canvas", "win32")).toBe(false);
+    expect(flagDefault("image-canvas", "linux")).toBe(false);
+    expect(flagDefault("image-canvas", "freebsd")).toBe(false);
+    expect(flagDefault("image-canvas", undefined)).toBe(false);
+    expect(releaseFlagsFor("darwin")).not.toContain("image-canvas");
+    expect(releaseFlagsFor("win32")).toContain("image-canvas");
+  });
+});
+
 describe("isReleaseFlag and releaseFlagsFor", () => {
   it("pins today's release list on every platform, and leaves a shipped flag out", () => {
-    const releaseList = [
-      "image-canvas",
-      "image-inspect",
-      "image-text",
-      "timeline-levels",
-      "zoom-filmstrip",
-    ].sort();
+    const releaseList = ["image-inspect", "image-text", "timeline-levels", "zoom-filmstrip"].sort();
     for (const platform of PLATFORMS) {
       expect([...releaseFlagsFor(platform)].sort()).toEqual(
-        platform === "darwin" ? releaseList : [...releaseList, "capture-while-recording"].sort(),
+        platform === "darwin"
+          ? releaseList
+          : [...releaseList, "capture-while-recording", "image-canvas"].sort(),
       );
       expect(isReleaseFlag("native-cursor-capture", platform)).toBe(false);
     }
@@ -393,7 +402,7 @@ describe("FLAG_PLATFORM_DEFAULTS", () => {
   it("keeps the shipped flag at true and every release flag at { default: false }", () => {
     expect(FLAG_PLATFORM_DEFAULTS["native-cursor-capture"]).toBe(true);
     for (const name of FLAG_NAMES) {
-      if (name === "capture-while-recording") {
+      if (name === "capture-while-recording" || name === "image-canvas") {
         expect(FLAG_PLATFORM_DEFAULTS[name]).toEqual({ default: false, darwin: true });
       } else if (name !== "native-cursor-capture") {
         expect(FLAG_PLATFORM_DEFAULTS[name]).toEqual({ default: false });

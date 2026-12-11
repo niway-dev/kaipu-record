@@ -242,7 +242,7 @@ export const editorImage = catalog(
   "editorImage",
   {
     saved: {
-      profile: "default",
+      profile: "image-editor-classic",
       how: "Open “Settings page”, a saved screenshot, in the image editor.",
       steps: [open(ASSETS.settingsShot)],
       demonstrates: [
@@ -301,26 +301,26 @@ export const editorImage = catalog(
       demonstrates: ["editorImage.tools:step", "editorImage.canvas:step"],
     },
     "tool-crop": {
-      profile: "default",
+      profile: "image-editor-classic",
       steps: [open(ASSETS.settingsShot), tool("Crop")],
       demonstrates: ["editorImage.tools:crop", "editorImage.canvas:crop"],
     },
     "crop-tool-done": {
-      profile: "default",
+      profile: "image-editor-classic",
       how: "Open “Settings page”, pick Crop and drag a frame: the stage still shows the whole image with the frame, and the Tool tab offers Reset and the primary Done.",
       steps: drawCrop("Crop"),
       demonstrates: ["editorImage.toolPanel:crop"],
       after: afterCrop,
     },
     "crop-applied": {
-      profile: "default",
+      profile: "image-editor-classic",
       how: "Open “Settings page”, pick Crop, drag a frame and press Done: the crop tool is left, the crop is kept and the stage shows only the cropped part.",
       steps: [...drawCrop("Crop"), cropDone, chipInPage, windowSettled],
       demonstrates: ["editorImage.canvas:cropped"],
       after: afterCrop,
     },
     "crop-applied-chip": {
-      profile: "default",
+      profile: "image-editor-classic",
       how: "As “Crop applied”, then rest the pointer on the cropped image: the “Cropped” chip appears above its top-left corner.",
       steps: [...drawCrop("Crop"), cropDone, chipInPage, windowSettled, hoverCanvas],
       keepPointer: true,
