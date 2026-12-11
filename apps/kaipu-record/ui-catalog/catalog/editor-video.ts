@@ -363,7 +363,7 @@ export const editorVideo = catalog(
       after: [{ action: "restoreVault" }],
     },
     "levels-off": {
-      profile: "default",
+      profile: "timeline-levels-off",
       how: "Open “Walkthrough 1” with the `timeline-levels` flag off: no floating images, no rows above the sequence, no Add recording button, and no Add from Library… in the Captures panel.",
       steps: [open(ASSETS.walkthrough)],
       demonstrates: ["editorVideo.page:loaded"],
@@ -1083,7 +1083,7 @@ export const editorVideo = catalog(
       ready: { area: "editorVideo.capturesPanel" },
     },
     "captures-list": {
-      profile: "default",
+      profile: "timeline-levels-off",
       how: "Open “Weekly sync” and press Capture frame, the camera in the top bar: the frame at the playhead is saved into the library and the right column opens on the Captures list with its time.",
       steps: [
         open(ASSETS.weeklySync),
@@ -1101,7 +1101,7 @@ export const editorVideo = catalog(
       after: [{ action: "restoreVault" }],
     },
     "captures-hover": {
-      profile: "default",
+      profile: "timeline-levels-off",
       how: "Open “Weekly sync”, press Capture frame in the top bar and rest the pointer on the new capture's image: a subtle dark veil covers it with the Go to button in its center. Its row below keeps the time, Copy and Delete (Add from Library… is behind the timeline-levels flag).",
       steps: [
         open(ASSETS.weeklySync),

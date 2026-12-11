@@ -108,7 +108,7 @@ describe("flagState with Admin mode", () => {
   it("a dev override still wins over Admin mode", async () => {
     const client = await launch({ adminMode: true, overrides: { "image-text": false } });
     expect(client.flagState("image-text", false)).toEqual({ value: false, source: "override" });
-    expect(client.flagState("timeline-levels", false)).toEqual({ value: true, source: "admin" });
+    expect(client.flagState("zoom-filmstrip", false)).toEqual({ value: true, source: "admin" });
   });
 
   it("a release flag pinned to false by an override reads as the override, not Admin", async () => {
