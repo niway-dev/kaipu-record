@@ -9,9 +9,9 @@ description: "Proposal: keep several workspaces (folders with Kaipu files), one 
 > three rounds; round 3 (2026-10-30) closed every open question. The spec is written; nothing is
 > implemented. Design:
 > [Several workspaces](/specs/2026-10-29-several-workspaces-design/) · ADRs
-> [0032](/architecture/decisions/0032-workspaces-identity-in-the-folder-one-active/),
-> [0033](/architecture/decisions/0033-moving-an-item-between-workspaces/) and
-> [0034](/architecture/decisions/0034-per-workspace-setting-overrides/) · Linear
+> [Workspaces](/features/workspaces/),
+> [moving items between workspaces](/features/moving-items-between-workspaces/) and
+> [workspace setting overrides](/features/workspace-setting-overrides/) · Linear
 > [NIW2-370](https://linear.app/niway/issue/NIW2-370). The dependencies NIW2-394 (#410) and
 > NIW2-398 (#412) are merged.
 >
@@ -33,12 +33,12 @@ description: "Proposal: keep several workspaces (folders with Kaipu files), one 
 > and the result toast. Not in it: synced folders and cloud-only items (part 4).
 >
 > **Part 3 (NIW2-601, 🟡 In progress, stacked on #479):** per-workspace settings with inheritance
-> ([ADR 0034](/architecture/decisions/0034-per-workspace-setting-overrides/)). Five overridable
+> ([workspace setting overrides](/features/workspace-setting-overrides/)). Five overridable
 > keys, effective snapshots everywhere, a capture that keeps the settings it started with, the
 > confirmation of a folder's own settings file by its sha256, and the Settings UI ("Settings for",
 > the blue dot, "Set for Work" / "Same as default", Copy to all workspaces, Reset). Deviations
 > from the design mock are listed in the PR: the mock also scopes the countdown, the mic and the
-> camera; ADR 0034 keeps them app-wide. Part 4 (cloud) is still to build.
+> camera; [workspace setting overrides](/features/workspace-setting-overrides/) keeps them app-wide. Part 4 (cloud) is still to build.
 
 ## Why
 

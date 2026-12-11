@@ -61,7 +61,7 @@ is asked to rely on it.
   second quoted value may go with it). It runs in `before_send` in both SDKs,
   over every string in the event, so a path in an exception message, a stack frame or a context
   value never travels. The top-level properties `id`, `assetId` and `localId` are dropped from every event: a
-  local item's id is a file-name stem projected from its title (ADR 0035), so it can spell the
+  local item's id is a file-name stem projected from its title ([library file names](/features/library-file-names/)), so it can spell the
   recording's name; for the same reason the URL hash (`#/library/<id>`) is not captured
   (`disable_capture_url_hashes`). PostHog also stores the first page's URL and sends it with every flags
   request, which `before_send` never sees; `scrubStoredInitialInfo` removes personal paths from

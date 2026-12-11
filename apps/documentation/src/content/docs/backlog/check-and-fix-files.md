@@ -9,8 +9,8 @@ description: "NIW2-560 and NIW2-561: renaming an item renames its file, and a Ch
 > [#435](https://github.com/niway-dev/kaipu-record/pull/435) (NIW2-560) and
 > [#460](https://github.com/niway-dev/kaipu-record/pull/460) (NIW2-561).
 > Owner QA runs on a **copy** of the vault. The decisions are
-> [ADR 0035](/architecture/decisions/0035-the-file-name-follows-the-title/) and
-> [ADR 0036](/architecture/decisions/0036-the-library-reconciles-with-its-folder-on-demand/);
+> [library file names](/features/library-file-names/) and
+> [library file names](/features/library-file-names/);
 > the operational reference is [Library vault](/desktop/library-vault/).
 
 ## What shipped
@@ -65,7 +65,7 @@ later change must not reintroduce:
 - a staging-file close error let the renderer's abort delete the only copy of a take.
 
 The fixes converge on one placement module, `safe-place.ts`, and its threat model in
-ADR 0036, "Placing a file". It is guaranteed against our own concurrency, crashes, I/O errors and
+[library file names](/features/library-file-names/), "Placing a file". It is guaranteed against our own concurrency, crashes, I/O errors and
 a file that arrives before placement. It is not guaranteed against an external process swapping a
 path between two of our syscalls, because Node has no rename-without-replace.
 
