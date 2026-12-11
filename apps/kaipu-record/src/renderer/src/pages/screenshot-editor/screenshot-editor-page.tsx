@@ -1114,6 +1114,8 @@ function ScreenshotEditorBody({
     active: inspect.active,
     buffer: anythingShows ? inspect.buffer : null,
     window: colorsWindow,
+    // What an added image or an unlocked redaction covers is not the image's color either.
+    occluded: occludedNormRects,
   });
   // In canvas mode the Crop tool edits the export frame: the same overlay and Reset button,
   // fed a scene whose `crop` is the frame and whose `setCrop` writes the frame.

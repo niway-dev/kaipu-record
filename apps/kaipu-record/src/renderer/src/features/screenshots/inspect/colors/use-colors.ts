@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@kaipu/i18n";
 import { reportError } from "@renderer/features/analytics";
+import type { CropRect } from "../../annotations/scene";
 import type { PixelBuffer, PixelWindow } from "../pixel-buffer";
 import {
   AnalyzerDisposed,
   createColorsAnalyzer,
+  sameRects,
   sameWindow,
   type ColorsAnalyzer,
   type LocatedImage,
@@ -36,6 +38,11 @@ interface Options {
   buffer: PixelBuffer | null;
   /** The part of the buffer that shows (a cropped base); absent = all of it. Counted only. */
   window?: PixelWindow;
+  /**
+   * The parts of the buffer (0-1 of it) that an added image or an unlocked redaction covers:
+   * not counted and never located, like what a crop hides. Compared by value.
+   */
+  occluded?: readonly CropRect[];
 }
 
 export const sameTarget = (a: LocateTarget | null, b: LocateTarget | null): boolean =>
@@ -49,13 +56,23 @@ export const sameTarget = (a: LocateTarget | null, b: LocateTarget | null): bool
  * and stopped when Inspect exits, the image changes or the editor unmounts, so the worker's
  * copy of the pixels lives only while it can be used.
  */
-export function useColors({ active, buffer, window: win }: Options): ColorsController {
+export function useColors({
+  active,
+  buffer,
+  window: win,
+  occluded: occludedInput,
+}: Options): ColorsController {
   const t = useTranslations("screenshots");
   // Read through a ref: a new `t` must not restart counting nor change the controller.
   const tRef = useRef(t);
   useEffect(() => {
     tRef.current = t;
   }, [t]);
+  // A new array with the same rects (any annotation edit rebuilds it) is not a new input:
+  // recounting a 5K photograph is for pixels that really changed.
+  const occludedRef = useRef<readonly CropRect[] | undefined>(occludedInput);
+  if (!sameRects(occludedRef.current, occludedInput)) occludedRef.current = occludedInput;
+  const occluded = occludedRef.current;
   const [open, setOpenState] = useState(false);
   const [status, setStatus] = useState<ColorsStatus>("idle");
   const [progress, setProgress] = useState<number | null>(null);
@@ -110,8 +127,15 @@ export function useColors({ active, buffer, window: win }: Options): ColorsContr
   // describe other pixels.
   useEffect(() => {
     const current = analyzer.current;
-    if (current && (current.buffer !== buffer || !sameWindow(current.window, win))) stop();
-  }, [buffer, win, stop]);
+    if (
+      current &&
+      (current.buffer !== buffer ||
+        !sameWindow(current.window, win) ||
+        !sameRects(current.occluded, occluded))
+    ) {
+      stop();
+    }
+  }, [buffer, win, occluded, stop]);
 
   // Open on a decoded buffer: count it, once per buffer.
   useEffect(() => {
@@ -122,6 +146,7 @@ export function useColors({ active, buffer, window: win }: Options): ColorsContr
         if (analyzer.current === current) setProgress(done);
       },
       win,
+      occluded,
     );
     analyzer.current = current;
     setProgress(0);
@@ -145,7 +170,7 @@ export function useColors({ active, buffer, window: win }: Options): ColorsContr
         });
       },
     );
-  }, [open, active, buffer, win]);
+  }, [open, active, buffer, win, occluded]);
 
   const locate = useCallback(
     (target: LocateTarget | null): void => {
@@ -192,7 +217,17 @@ export function useColors({ active, buffer, window: win }: Options): ColorsContr
   const toggle = useCallback(() => setOpen(!open), [open, setOpen]);
   // Stable while nothing changes, so the memoized panel skips the page's hover re-renders.
   return useMemo(
-    () => ({ open, setOpen, toggle, status, progress, analysis, located, locate, overlay }),
+    () => ({
+      open,
+      setOpen,
+      toggle,
+      status,
+      progress,
+      analysis,
+      located,
+      locate,
+      overlay,
+    }),
     [open, setOpen, toggle, status, progress, analysis, located, locate, overlay],
   );
 }
