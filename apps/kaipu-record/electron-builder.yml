@@ -62,14 +62,51 @@ dmg:
   # ${arch} is required: arm64 + x64 builds would otherwise collide on one name.
   artifactName: ${name}-${version}-${arch}.${ext}
 linux:
+  executableName: kaipu-record
+  syncDesktopName: true
+  # One Ubuntu job (release-desktop.yml build-linux) packs all three. AppImage is the universal
+  # one and the first in the list on purpose: the deb and rpm targets write resources/package-type
+  # into the shared unpacked directory, so AppImage must be built before they do, or it would carry
+  # a package-type file and electron-updater would treat it as a deb. snap is not shipped: its
+  # sandbox breaks XWayland, the desktop portals and the global mouse hook.
   target:
     - AppImage
-    - snap
     - deb
-  maintainer: electronjs.org
-  category: Utility
-appImage:
-  artifactName: ${name}-${version}.${ext}
+    - rpm
+  maintainer: Niway <contacto@niway.dev>
+  vendor: Niway
+  category: AudioVideo
+  # ${arch} keeps `-x86_64` / `-amd64` after the version: the R2 prune glob `*-<version>-*` needs
+  # it, and the AppImage, deb and rpm would otherwise be named by the version alone.
+  artifactName: ${name}-${version}-${arch}.${ext}
+# electron-builder's own default dependency lists, plus the two X11 libraries uiohook_napi.node
+# links (libXt, libXrandr) that those defaults leave out: without them the click hook fails to
+# load on a minimal install and auto-zoom silently never gets a click.
+deb:
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+    - libxt6
+    - libxrandr2
+rpm:
+  depends:
+    - gtk3
+    - libnotify
+    - nss
+    - libXScrnSaver
+    - (libXtst or libXtst6)
+    - xdg-utils
+    - at-spi2-core
+    - (libuuid or libuuid1)
+    - libXt
+    - libXrandr
 npmRebuild: false
 publish:
   provider: generic

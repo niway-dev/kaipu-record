@@ -1,7 +1,7 @@
 {
   "name": "kaipu-record",
   "version": "0.19.0",
-  "description": "Kaipu Record — local-first screen + camera recorder for macOS.",
+  "description": "Kaipu Record — local-first screen + camera recorder.",
   "homepage": "https://kaipu.app",
   "author": "Niway",
   "main": "./out/main/index.js",
@@ -35,7 +35,7 @@
     "build:unpack": "bash ../../scripts/rebuild-native.sh && bun run build && electron-builder --dir",
     "build:win": "bash ../../scripts/rebuild-native.sh && bun run build && electron-builder --win",
     "build:mac": "bash scripts/build-mac-local.sh",
-    "build:linux": "bash ../../scripts/rebuild-native.sh && electron-vite build && electron-builder --linux",
+    "build:linux": "bash ../../scripts/rebuild-native.sh && bun run build && electron-builder --linux",
     "build:native-capture": "bash scripts/build-encoded-capture.sh && bun run build:text-recognition",
     "build:text-recognition": "bash scripts/build-text-recognition.sh"
   },
@@ -88,5 +88,6 @@
     "typescript": "^5.9.3",
     "vite": "^7.2.6",
     "vitest": "^4.1.9"
-  }
+  },
+  "desktopName": "kaipu-record.desktop"
 }
