@@ -1,12 +1,15 @@
 ---
 title: Linux desktop support
-description: Run the desktop app on a Linux Wayland desktop with screenshots and floating windows working, built locally as an AppImage.
+description: Run the desktop app on a Linux Wayland desktop with screenshots and floating windows working, and ship it as an AppImage, .deb and .rpm from the desktop release workflow.
 ---
 
 # Linux desktop support
 
-> **Status: 🟢 Ready to validate.** Built and launched on Fedora 45, GNOME 51 (Wayland). A person has
-> not yet taken a screenshot or recorded with it. Decision: [ADR 0068](/architecture/decisions/0068-linux-runs-under-xwayland-and-captures-through-the-portal/).
+> **Status: 🟡 In progress.** The desktop app runs on Linux: built and launched on Fedora 45, GNOME 51
+> (Wayland), though a person has not yet taken a screenshot or recorded with it. The release workflow
+> now builds the x64 packages (below); no `desktop-v*` tag has shipped them yet, and the website does
+> not link them yet. Decisions: [ADR 0068](/architecture/decisions/0068-linux-runs-under-xwayland-and-captures-through-the-portal/)
+> for how it runs, [Decisions](#decisions) below for how it ships.
 
 ## What works, and how
 
@@ -20,7 +23,7 @@ description: Run the desktop app on a Linux Wayland desktop with screenshots and
 | Widgets in the recording                                       | Content protection does not exist on Linux, so the legacy path applies, as on Windows before 10 2004: the camera bubble is recorded into the screen video (no separate webcam file, no restyle on export), a whole display gets no pink border, and the control bar shows in a whole-display recording. Record an area to keep the bar out. |
 | Window mode                                                    | Off (off everywhere today; Wayland cannot list other apps' windows).                                                                                                                                                                                                                                                                        |
 | Text recognition, transcription                                | Unavailable: Apple-only engines.                                                                                                                                                                                                                                                                                                            |
-| Auto-update                                                    | None: there is no `latest-linux.yml` channel (Linux is not a release target, ADR 0023).                                                                                                                                                                                                                                                     |
+| Auto-update                                                    | `latest-linux.yml` on the same R2 feed. The AppImage updates itself, including on quit. A `.deb` or `.rpm` downloads in the background and installs from the "Restart" button only: installing needs root, so closing the last window never raises a password prompt.                                                                       |
 
 ## Build and install locally
 
@@ -34,9 +37,59 @@ cd apps/kaipu-record
 bunx electron-vite build && bunx electron-builder --linux AppImage
 ```
 
-The result is `apps/kaipu-record/dist/kaipu-record-<version>.AppImage`. `KAIPU_NATIVE_WAYLAND=1` keeps
+The result is `apps/kaipu-record/dist/kaipu-record-<version>-x86_64.AppImage`. `KAIPU_NATIVE_WAYLAND=1` keeps
 native Wayland, to compare. In dev, `bun run dev -- --ozone-platform=x11` gives the same backend as the
 packaged app.
+
+Building the `.deb` or `.rpm` locally also needs `libxcrypt-compat` on Fedora (`sudo dnf install
+libxcrypt-compat`): electron-builder's bundled `fpm` is a Ruby build that loads `libcrypt.so.1`, which
+Fedora no longer ships, and without it packaging stops with `ruby: error while loading shared
+libraries: libcrypt.so.1`. The AppImage target does not use `fpm` and builds without it.
+
+## Release builds
+
+`Release Desktop` (`release-desktop.yml`) builds Linux in a `build-linux` job on `ubuntu-22.04`, next to
+macOS and Windows, and `publish` waits for all three:
+
+| Artifact                             | Where it goes                                                                                |
+| ------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `kaipu-record-<v>-x86_64.AppImage`   | R2 `updates/`, `download/<v>/kaipu-x86_64.AppImage`, `download/latest/kaipu-x86_64.AppImage` |
+| `kaipu-record-<v>-amd64.deb`         | R2 `updates/`, `download/<v>/kaipu-amd64.deb`, `download/latest/kaipu-amd64.deb`             |
+| `kaipu-record-<v>-x86_64.rpm`        | R2 `updates/`, `download/<v>/kaipu-x86_64.rpm`, `download/latest/kaipu-x86_64.rpm`           |
+| `latest-linux.yml` (lists all three) | R2 `updates/`                                                                                |
+| All four                             | The draft GitHub Release                                                                     |
+
+The job rebuilds the patched `uiohook-napi` and checks its stamp before packaging, then reads
+`resources/package-type` out of each finished package (`deb` in the `.deb`, `rpm` in the `.rpm`, none
+in the AppImage) and the click hook's `libXt` and `libXrandr` dependencies out of the `.deb` and `.rpm`.
+`bun run check-workflows` fails when any `build-*` job drops the rebuild or the stamp check.
+
+**If `build-linux` fails on a tag** (an apt mirror or a tool download that timed out), `publish` does not
+run and nothing reaches R2 or the Release. Re-run the failed job from the Actions tab: the macOS and
+Windows artifacts are kept for three days, so only Linux is rebuilt. Do not delete the tag.
+
+## Decisions
+
+- **Ship x64 `AppImage`, `.deb` and `.rpm` from one Ubuntu job, and drop `snap`.** The AppImage runs
+  anywhere; the native packages register `kaipu://` and the menu entry the way Ubuntu and Fedora
+  expect. Rejected: `snap` (its sandbox breaks XWayland, the desktop portals and the global mouse hook)
+  and AppImage alone (no desktop integration). Reopen when Linux `arm64` demand appears or Flatpak
+  distribution is prioritized.
+- **Build on `ubuntu-22.04`, not `ubuntu-latest`.** Its glibc 2.35 sits just above the 2.34 floor
+  `uiohook-napi`'s prebuild asks for, and every supported Ubuntu, Debian, Fedora and Arch is newer.
+  Rejected: `ubuntu-latest` (a needlessly newer floor). Reopen when GitHub retires the `ubuntu-22.04`
+  image.
+- **Name files `${name}-${version}-${arch}.${ext}` and declare the X11 libraries ourselves.** The arch
+  after the version keeps the R2 prune pattern `*-<version>-*` working and keeps `latest-linux.yml`
+  out of it. `deb.depends` and `rpm.depends` are electron-builder's defaults plus `libXt` and
+  `libXrandr`, which the click hook links and the defaults leave out. Rejected: the default depends (the
+  click hook then fails to load on a minimal install, with no visible error). Reopen when
+  electron-builder adds those two to its defaults or `uiohook-napi` is dropped.
+- **Upload all three formats to the R2 feed, and turn quit-time install off for `.deb` and `.rpm`.**
+  electron-builder indexes the three in one `latest-linux.yml`, and electron-updater picks the updater
+  from `resources/package-type`. Rejected: keeping quit-time install (it would raise a `pkexec` prompt
+  whenever the last window closes). Reopen when a native APT or DNF repository replaces electron-updater
+  for `.deb` and `.rpm`.
 
 ## To validate
 
@@ -47,3 +100,20 @@ packaged app.
 - [ ] Shortcuts: note which work with a native Wayland app (for example Firefox) focused.
 - [ ] Record with the camera on: the face appears once, inside the video, where the bubble was.
 - [ ] Auto-zoom: click inside an X11 window and inside Firefox; note which clicks became zooms.
+
+Before the first `desktop-v*` tag, run `Release Desktop` by hand from `main` (`workflow_dispatch`; the
+`production` environment only allows `main` and release tags) and download the `desktop-linux` artifact.
+It builds all three platforms and touches neither R2 nor the Release. Then, on Ubuntu 22.04, Ubuntu 24.04
+and Fedora (each format that applies):
+
+- [ ] Launches cleanly: the AppImage needs `libfuse2t64` on Ubuntu 24.04; the `.deb` on Ubuntu 24.04 runs
+      under the AppArmor profile electron-builder ships; the `.rpm` on Fedora.
+- [ ] The XWayland relaunch works on a Wayland session.
+- [ ] `xprop WM_CLASS` matches the `.desktop` entry, so the dock groups the windows under one icon. If it
+      reports `Kaipu Record`, set `linux.desktop.entry.StartupWMClass` to match.
+- [ ] `kaipu://` browser sign-in returns to the app from the `.deb` and `.rpm`; the paste-code fallback
+      works from the AppImage.
+- [ ] The click hook loads without a missing `libXt` or `libXrandr` and records clicks.
+- [ ] Update from the previous version: the AppImage updates; the `.deb` and `.rpm` do **not** ask for root
+      when the window closes, and update from "Restart".
+- [ ] Tray icon on Fedora GNOME (it needs the AppIndicator extension; note if it is absent).
