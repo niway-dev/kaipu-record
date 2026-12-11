@@ -239,6 +239,13 @@ when the module is missing or fails to load. Bumping `uiohook-napi` means
 re-checking whether the fix landed upstream and re-creating the patch
 (`bun patch uiohook-napi`); `click-hook-native-patch.test.ts` fails until you do.
 
+A unit test that builds the recording hub must mock `./click-hook`, as
+`recording-hub.test.ts` does. Unmocked, a test that starts a cursor track starts
+the real native tap; on the Linux CI runner (no display) libuiohook prints
+`XOpenDisplay failure!` and kills the Vitest worker. Every test still passes, but
+the run fails with `Worker exited unexpectedly`, and only on desktop release PRs,
+the only ones that run the desktop suite.
+
 ## Common Commands
 
 - `bun run db:push` — Push Drizzle schema to DB (run from monorepo root, NOT from packages/infra-db/)

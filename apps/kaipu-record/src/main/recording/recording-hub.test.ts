@@ -173,7 +173,6 @@ vi.mock("./recording-shade-window", () => ({
   },
 }));
 
-// The real hook starts uiohook-napi's native tap, which kills the worker on a Linux runner with no display.
 vi.mock("./click-hook", () => ({
   ClickHook: class {
     ensureRunning = (): boolean => false;
