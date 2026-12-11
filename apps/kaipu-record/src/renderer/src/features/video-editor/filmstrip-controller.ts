@@ -31,6 +31,8 @@ export const REST_MS = 120;
 
 /** A request that posts no frame and does not finish for this long is given up on (Z6). */
 export const JOB_TIMEOUT_MS = 10_000;
+/** Hangs in a row after which a file is not asked for again until a reset. */
+const MAX_HANGS = 2;
 
 /** One clip block of a lane: where it sits on the timeline and which stretch of the source it plays. */
 export interface FilmstripClip {
@@ -148,6 +150,8 @@ export class FilmstripController {
   private watchdog: unknown = null;
   /** Files whose last request failed outright (a 404, a corrupt file): not asked for again until a reset. */
   private readonly failedUrls = new Set<string>();
+  /** Consecutive hangs per file; a frame or a `done` from the file clears it. */
+  private readonly hangs = new Map<string, number>();
   private queue: QueuedRequest[] = [];
   private inFlight: {
     requestId: number;
@@ -178,9 +182,7 @@ export class FilmstripController {
   /** The files of the visible lanes (hidden lanes are left out by the caller). */
   setTargets(targets: readonly FilmstripTarget[]): void {
     const previous = this.targets;
-    // Always keep the newest objects (their `legacy` frames are read at the next plan), but a
-    // change that moves no slot (a lane's legacy thumbnails finishing) must not cancel the job
-    // in flight and restart the wait (Z2).
+    // Z2: always keep the newest objects, restart the wait only for a change that moves a slot.
     this.targets = targets;
     if (this.prewarm && !this.worker && !this.paused && !this.disposed) {
       const first = targets.find(
@@ -214,8 +216,7 @@ export class FilmstripController {
       this.clearWatchdog();
       this.queue = [];
       this.inFlight = null;
-      // A frame of a request from before the pause must not mint a URL or render during playback
-      // or an export, and must not show up after the pause either (Z4).
+      // Z4: late frames of the requests that were running are dropped.
       this.minAcceptedId = this.nextRequestId;
       this.worker?.postMessage({ type: "close" });
     } else {
@@ -228,6 +229,7 @@ export class FilmstripController {
     this.clearRestTimer();
     this.clearWatchdog();
     this.failedUrls.clear();
+    this.hangs.clear();
     this.queue = [];
     this.inFlight = null;
     this.minAcceptedId = this.nextRequestId;
@@ -241,6 +243,7 @@ export class FilmstripController {
     this.clearRestTimer();
     this.clearWatchdog();
     this.failedUrls.clear();
+    this.hangs.clear();
     this.queue = [];
     this.inFlight = null;
     this.endWorker();
@@ -286,9 +289,19 @@ export class FilmstripController {
     this.watchdog = this.timers.set(() => {
       this.watchdog = null;
       if (this.disposed || this.inFlight?.requestId !== requestId) return;
+      const { fileKey } = this.inFlight;
       console.warn("[filmstrip] a thumbnail request hung; starting a new worker");
-      // Not blacklisted: the decode may only have been slow. The next plan asks again.
+      // The decode may only have been slow: ask again, after the other files, and give up on a
+      // file that hangs twice in a row (a frame or `done` from it clears the count).
+      const hangs = (this.hangs.get(fileKey) ?? 0) + 1;
+      this.hangs.set(fileKey, hangs);
+      if (hangs >= MAX_HANGS) this.failedUrls.add(fileKey);
       this.endWorker();
+      const replanned = this.plan();
+      this.queue = [
+        ...replanned.filter((request) => request.target.fileKey !== fileKey),
+        ...replanned.filter((request) => request.target.fileKey === fileKey),
+      ];
       this.pump();
     }, this.jobTimeoutMs);
   }
@@ -313,8 +326,7 @@ export class FilmstripController {
     const shown = visibleRange(view);
     if (shown.end <= shown.start) return [];
 
-    // One request per FILE: a recording joined twice is two targets with one `fileKey` and two
-    // offsets, and the worker must not be asked for the same file twice (Z6).
+    // One request per file, even for a recording joined twice (Z6).
     interface Merged {
       target: FilmstripTarget;
       byKey: Map<string, Slot>;
@@ -391,8 +403,7 @@ export class FilmstripController {
       if (near.length > 0) onScreen.push({ ...base, slots: near });
       if (far.length > 0) around.push({ ...base, slots: far });
     }
-    // The worker keeps ONE file open: after the last file of the tiles on screen, the margins
-    // start with that same file, so no file is closed and reopened for each (Z6).
+    // The margins start with the file the worker has open (Z6).
     const openFile = onScreen.at(-1)?.target.fileKey;
     if (openFile !== undefined) {
       around.sort(
@@ -483,7 +494,8 @@ export class FilmstripController {
           view,
         );
         if (this.inFlight?.requestId === message.requestId) {
-          this.armWatchdog(); // it is alive: the timeout counts from the last frame
+          this.hangs.delete(message.fileKey);
+          this.armWatchdog();
           this.inFlight.remaining--;
           // Publish the final visible frame before the decoder tears its pass down.
           if (this.inFlight.remaining === 0) this.store.flush();
@@ -497,14 +509,14 @@ export class FilmstripController {
         if (own) {
           this.inFlight = null;
           this.clearWatchdog();
+          if (fileKey !== undefined) this.hangs.delete(fileKey);
         }
         if (message.type === "done") {
           if (!this.paused && message.requestId >= this.minAcceptedId && message.noFrameSpans) {
             this.store.addEmptySpans(message.fileKey, message.noFrameSpans);
           }
         } else if (own && fileKey !== undefined) {
-          // The request itself failed (a 404, a corrupt file): not worth asking again until a
-          // reset. A "prepare" error has no request in flight and blacklists nothing.
+          // Z6: a failed request blacklists its file until a reset (see the filmstrip doc).
           this.failedUrls.add(fileKey);
         }
         // The last frame of the request is in: show it now, not at the next batch (AC1).

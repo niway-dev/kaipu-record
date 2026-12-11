@@ -610,6 +610,48 @@ describe("FilmstripController", () => {
     expect(workers[1].requests.map((r) => r.fileKey)).toEqual([URL_B]);
   });
 
+  // One clip that ends with the screen: the hung request is the only one, there is no margin to
+  // carry its slots.
+  const ON_SCREEN_ONLY = [{ timelineStart: 0, timelineEnd: 90, sourceStart: 0, sourceEnd: 90 }];
+
+  it("Z6: a hung request with nothing else queued is asked for again, without the view changing", () => {
+    const { controller, clock, workers } = setup({ jobTimeoutMs: 1000 });
+    controller.setTargets([target({ clips: ON_SCREEN_ONLY })]);
+    clock.advance(REST_MS);
+    expect(workers[0].requests).toHaveLength(1);
+    clock.advance(1000);
+    expect(workers).toHaveLength(2);
+    expect(workers[1].requests.map((r) => r.fileKey)).toEqual([URL_A]);
+  });
+
+  it("Z6: a hung request is asked for again after the other files", () => {
+    const { controller, clock, workers, done } = setup({ jobTimeoutMs: 1000 });
+    controller.setTargets([
+      target({ clips: ON_SCREEN_ONLY }),
+      target({ fileKey: URL_B, clips: ON_SCREEN_ONLY }),
+    ]);
+    clock.advance(REST_MS);
+    clock.advance(1000);
+    const second = workers[1];
+    expect(second.requests.map((r) => r.fileKey)).toEqual([URL_B]);
+    done(second, second.requests[0].requestId, URL_B);
+    expect(second.requests.map((r) => r.fileKey)).toEqual([URL_B, URL_A]);
+  });
+
+  it("Z6: a file that hangs twice in a row is not asked for again until a reset", () => {
+    const { controller, clock, workers } = setup({ jobTimeoutMs: 1000 });
+    controller.setTargets([target({ clips: ON_SCREEN_ONLY })]);
+    clock.advance(REST_MS);
+    clock.advance(1000); // first hang: asked again on a new worker
+    clock.advance(1000); // second hang: given up
+    clock.advance(10_000);
+    expect(workers.flatMap((w) => w.requests)).toHaveLength(2);
+    controller.reset();
+    controller.viewChanged();
+    clock.advance(REST_MS);
+    expect(workers.flatMap((w) => w.requests)).toHaveLength(3);
+  });
+
   it("Z6: every frame of a request restarts its timeout", () => {
     const { controller, clock, workers } = setup({ jobTimeoutMs: 1000 });
     controller.setTargets([target()]);
