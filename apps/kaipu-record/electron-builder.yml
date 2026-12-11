@@ -62,14 +62,44 @@ dmg:
   # ${arch} is required: arm64 + x64 builds would otherwise collide on one name.
   artifactName: ${name}-${version}-${arch}.${ext}
 linux:
+  executableName: kaipu-record
+  syncDesktopName: true
+  # Keep AppImage first: backlog/linux-desktop, Release builds (Package type).
   target:
     - AppImage
-    - snap
     - deb
-  maintainer: electronjs.org
-  category: Utility
-appImage:
-  artifactName: ${name}-${version}.${ext}
+    - rpm
+  maintainer: Niway <contacto@niway.dev>
+  vendor: Niway
+  category: AudioVideo
+  # Hyphens on both sides of the version: backlog/linux-desktop, Decisions.
+  artifactName: ${name}-${version}-${arch}.${ext}
+# electron-builder's defaults plus libXt and libXrandr: backlog/linux-desktop, Decisions.
+deb:
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+    - libxt6
+    - libxrandr2
+rpm:
+  depends:
+    - gtk3
+    - libnotify
+    - nss
+    - libXScrnSaver
+    - (libXtst or libXtst6)
+    - xdg-utils
+    - at-spi2-core
+    - (libuuid or libuuid1)
+    - libXt
+    - libXrandr
 npmRebuild: false
 publish:
   provider: generic

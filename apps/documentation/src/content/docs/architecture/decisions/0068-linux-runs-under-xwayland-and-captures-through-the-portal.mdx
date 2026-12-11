@@ -7,11 +7,12 @@ description: On a Wayland session the packaged app relaunches itself with --ozon
 
 ## Status
 
-| Field  | Value                                                                                                                                                                                                                                    |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status | Proposed, 2026-11-30. Built and launched on Fedora 45, GNOME 51 (Wayland); the capture flow has not been exercised by a person yet.                                                                                                      |
-| Amends | [ADR 0022](/architecture/decisions/0022-screenshot-capture-native-where-the-os-has-it/): "Linux inherits the `unsupported` answer" no longer holds. Linux gets a backend.                                                                |
-| Leaves | [ADR 0023](/architecture/decisions/0023-one-release-workflow-per-os-build-jobs-one-publisher/) unchanged: Linux is still not a release target. This ADR covers a locally built AppImage; publishing `latest-linux.yml` is separate work. |
+| Field      | Value                                                                                                                                                                                                                                                                                                           |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status     | Proposed, 2026-11-30. Built and launched on Fedora 45, GNOME 51 (Wayland); the capture flow has not been exercised by a person yet.                                                                                                                                                                             |
+| Amends     | [ADR 0022](/architecture/decisions/0022-screenshot-capture-native-where-the-os-has-it/): "Linux inherits the `unsupported` answer" no longer holds. Linux gets a backend.                                                                                                                                       |
+| Leaves     | [ADR 0023](/architecture/decisions/0023-one-release-workflow-per-os-build-jobs-one-publisher/) unchanged: Linux is still not a release target. This ADR covers a locally built AppImage; publishing `latest-linux.yml` is separate work.                                                                        |
+| Amended by | [Linux desktop support](/backlog/linux-desktop/): the non-goal "Publishing Linux builds or an update channel" is reopened. The desktop release workflow now builds and publishes the AppImage, `.deb` and `.rpm` with `latest-linux.yml`; the "Leaves" row above describes the state when this ADR was written. |
 
 ## Context
 

@@ -7,12 +7,13 @@ description: Desktop releases keep one workflow and one tag. Each OS builds in i
 
 ## Status
 
-| Field         | Value                                                                                                                                                                                                   |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status        | Implemented on `feat/windows-release`, PR pending; first dispatch and owner tasks outstanding — [Windows release design](/specs/2026-10-15-windows-release-design/). Not validated on Windows hardware. |
-| Date          | 2026-10-15                                                                                                                                                                                              |
-| Amends        | ADR 0006 (desktop E2E in the candidate tier): the gate stays macOS-only; Windows is not E2E-verified by this decision.                                                                                  |
-| Superseded by | —                                                                                                                                                                                                       |
+| Field         | Value                                                                                                                                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status        | Implemented on `feat/windows-release`, PR pending; first dispatch and owner tasks outstanding — [Windows release design](/specs/2026-10-15-windows-release-design/). Not validated on Windows hardware.                         |
+| Date          | 2026-10-15                                                                                                                                                                                                                      |
+| Amends        | ADR 0006 (desktop E2E in the candidate tier): the gate stays macOS-only; Windows is not E2E-verified by this decision.                                                                                                          |
+| Amended by    | [Linux desktop support](/backlog/linux-desktop/): the "Linux" non-goal is reopened. `build-linux` now builds an AppImage, a `.deb` and a `.rpm` in this workflow, and `publish` waits for it. The rest of this decision stands. |
+| Superseded by | —                                                                                                                                                                                                                               |
 
 ## Context
 
