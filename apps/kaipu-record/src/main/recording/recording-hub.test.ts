@@ -173,6 +173,13 @@ vi.mock("./recording-shade-window", () => ({
   },
 }));
 
+vi.mock("./click-hook", () => ({
+  ClickHook: class {
+    ensureRunning = (): boolean => false;
+    stop = (): void => {};
+  },
+}));
+
 vi.mock("./control-bar-window", () => ({
   ControlBarWindow: class {
     show = mockState.bar.show;
