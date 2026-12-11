@@ -118,7 +118,10 @@ import {
   registerScreenshotHandlers,
   type ScreenshotHandlers,
 } from "./screenshots/screenshot-ipc";
-import { startTextRecognitionWarmUp } from "./screenshots/text-recognition-service";
+import {
+  shutdownTextRecognitionService,
+  startTextRecognitionWarmUp,
+} from "./screenshots/text-recognition-service";
 import { resolveShortcutCapture, type CaptureShortcut } from "./screenshots/shortcut-capture";
 import { routeCaptureRequest } from "./screenshots/capture-request";
 import {
@@ -1529,6 +1532,7 @@ app.on("before-quit", (event) => {
   tray?.destroy();
   tray = null;
   transcription?.shutdown();
+  shutdownTextRecognitionService();
   void cleanupDragCopiesEverywhere();
   void shutdownMainAnalytics();
   // Then everything the app pre-loaded or holds open, and the deadline behind it. From here

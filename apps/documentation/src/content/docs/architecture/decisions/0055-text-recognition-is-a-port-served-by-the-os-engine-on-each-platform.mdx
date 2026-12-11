@@ -114,6 +114,14 @@ or OS update.
 
 ## Implementation status
 
+**macOS default (2026-12-11).** `image-text` is on by default on macOS and stays off, behind
+its flag, on Windows and Linux (`FLAG_PLATFORM_DEFAULTS`). Enabling it came with six fixes:
+a locked redaction no longer hides words (it is already in the pixels the OCR read); a crop or
+the canvas export frame hides the words it cuts out; a token over 512 UTF-16 units is split
+(in the Swift helper, and again in main for either backend) instead of failing the whole image;
+recognitions run one at a time and a quit kills the helpers and the warm-up timer; a helper the
+OS kills reports its signal; and picking Redact after an "unavailable" result does not ask again.
+
 M8 ([NIW2-705](https://linear.app/niway/issue/NIW2-705)) builds points 1, 2, 4 and 5 for macOS,
 behind the `image-text` flag, in the canvas editor and in the classic one. M10
 ([NIW2-707](https://linear.app/niway/issue/NIW2-707)) builds point 3. Usage and file layout:

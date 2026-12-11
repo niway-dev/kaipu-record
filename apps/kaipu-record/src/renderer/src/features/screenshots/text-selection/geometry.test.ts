@@ -86,8 +86,11 @@ describe("redactionRectsInPixels", () => {
     ).toEqual([{ x: 0, y: 100, w: 1000, h: 51 }]);
   });
 
-  it("counts a locked redaction too", () => {
-    expect(redactionRectsInPixels([blur({ locked: true })], NATURAL)).toHaveLength(1);
+  it("skips locked blurs so moved base keeps innocent words", () => {
+    expect(redactionRectsInPixels([blur({ locked: true })], NATURAL)).toEqual([]);
+    expect(
+      redactionRectsInPixels([blur({ locked: true }), blur({ x: 0.5, w: 0.1 })], NATURAL),
+    ).toHaveLength(1);
   });
 
   it("is empty for an image of unknown size", () => {

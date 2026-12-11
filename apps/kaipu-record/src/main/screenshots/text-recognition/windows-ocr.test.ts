@@ -57,6 +57,16 @@ process.stdout.write(JSON.stringify({ version: 1, width: 100, height: 50, words:
   expect(await recognizer.recognize(png)).toEqual([word]);
 });
 
+it("splits a token longer than the schema allows instead of failing the whole image", async () => {
+  const long = { ...word, text: "j".repeat(600), rect: { x: 0, y: 0, w: 600, h: 10 } };
+  const recognizer = await fakePowerShell(
+    `process.stdout.write(JSON.stringify({ version: 1, width: 600, height: 10, words: [${JSON.stringify(long)}] }));`,
+  );
+  const result = await recognizer.recognize(png);
+  expect(result).not.toBe("unavailable");
+  expect((result as { text: string }[]).map((w) => w.text.length)).toEqual([512, 88]);
+});
+
 it("returns an empty list when the image has no text", async () => {
   const recognizer = await fakePowerShell(
     `process.stdout.write(JSON.stringify({ version: 1, width: 1, height: 1, words: [] }));`,
@@ -70,6 +80,12 @@ it("is unavailable, with the script's error in the log, when it exits non-zero",
   );
   expect(await recognizer.recognize(png)).toBe("unavailable");
   expect(String(warn.mock.calls[0]?.[0])).toContain("The image cannot be decoded");
+});
+
+it("names the signal when the OS kills the script, so a blocked helper is not a bare exit code", async () => {
+  const recognizer = await fakePowerShell(`process.kill(process.pid, "SIGKILL");`);
+  expect(await recognizer.recognize(png)).toBe("unavailable");
+  expect(String(warn.mock.calls[0]?.[0])).toContain("helper killed by signal SIGKILL");
 });
 
 it("is unavailable when the output is not JSON, off-schema, or another version", async () => {

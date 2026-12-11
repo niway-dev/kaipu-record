@@ -5,7 +5,7 @@ description: Select and copy the text inside a screenshot in the image editor, o
 
 # Image editor text recognition
 
-> **Status: 🟢 Ready to validate (prod review pending) — behind flag image-text, off by default. macOS validated in the real app; Windows built and checked on a CI runner only.**
+> **Status: 🟢 Ready to validate (prod review pending) — on by default on macOS (flag image-text), off on Windows and Linux. macOS validated in the real app; Windows built and checked on a CI runner only.**
 
 Design: [image editor canvas and inspect](../specs/2026-11-11-image-editor-canvas-and-inspect-design/),
 detail 5. Decision: [ADR 0055](../architecture/decisions/0055-text-recognition-is-a-port-served-by-the-os-engine-on-each-platform/).
@@ -90,8 +90,9 @@ With `image-text` off, the editor is unchanged.
 
 ## How to turn it on
 
-- **Released builds:** the PostHog feature flag `image-text` (and `image-canvas` for the canvas
-  editor).
+- **macOS:** on by default (`FLAG_PLATFORM_DEFAULTS`); only a Developer-page pin turns it off.
+- **Windows and Linux, released builds:** the PostHog feature flag `image-text` (and
+  `image-canvas` for the canvas editor).
 - **Local development:**
 
   ```bash

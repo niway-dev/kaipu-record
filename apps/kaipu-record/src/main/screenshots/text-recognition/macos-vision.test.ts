@@ -41,6 +41,16 @@ it("returns the words of a valid helper output", async () => {
   expect(result).toEqual([word]);
 });
 
+it("splits a token longer than the schema allows instead of failing the whole image", async () => {
+  const long = { ...word, text: "j".repeat(600), rect: { x: 0, y: 0, w: 600, h: 10 } };
+  const helperPath = await helper({
+    stdin: `console.log(JSON.stringify({ version: 1, width: 600, height: 10, words: [${JSON.stringify(long)}] }));`,
+  });
+  const result = await new MacVisionTextRecognizer({ helperPath }).recognize(png);
+  expect(result).not.toBe("unavailable");
+  expect((result as { text: string }[]).map((w) => w.text.length)).toEqual([512, 88]);
+});
+
 it("receives the png on stdin", async () => {
   // The fake answers with the bytes it read as the word's text, so the test sees them.
   const helperPath = await helper({

@@ -5,6 +5,7 @@ import { launchAdminMode } from "../admin-mode";
 import { activeFlagOverrides } from "../flag-overrides";
 import { createTextRecognizer, textRecognitionHelperPath } from "./text-recognition";
 import { parseTextRecognitionOverride } from "./text-recognition/dev-override";
+import { killAllTextRecognitionHelpers } from "./text-recognition/helper-process";
 import {
   fileHelperPresent,
   TextRecognitionWarmUp,
@@ -19,6 +20,23 @@ interface TextRecognitionService {
 }
 
 let service: TextRecognitionService | null = null;
+let warmUpTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Runs recognitions one at a time, in arrival order. Each one spawns a helper that holds a
+ * Vision model, so a burst of screenshots must not start a burst of processes. A failed
+ * request never blocks the ones behind it.
+ */
+function serialized(recognizer: TextRecognizer): TextRecognizer {
+  let tail: Promise<unknown> = Promise.resolve();
+  return {
+    recognize(png) {
+      const next = tail.then(() => recognizer.recognize(png));
+      tail = next.catch(() => {});
+      return next;
+    },
+  };
+}
 
 /** One recognizer and one warm-up per process, so the gate sees every request. */
 export function getTextRecognitionService(): TextRecognitionService {
@@ -38,10 +56,24 @@ export function getTextRecognitionService(): TextRecognitionService {
       parseTextRecognitionOverride(process.env.KAIPU_TEXT_RECOGNITION, {
         isPackaged: app.isPackaged,
       }).override !== null,
-    scheduleIdle: (run) => void setTimeout(run, WARM_UP_IDLE_DELAY_MS).unref(),
+    scheduleIdle: (run) => {
+      warmUpTimer = setTimeout(() => {
+        warmUpTimer = null;
+        run();
+      }, WARM_UP_IDLE_DELAY_MS);
+      warmUpTimer.unref();
+    },
   });
-  service = { recognizer: withWarmUpGate(raw, warmUp), warmUp };
+  service = { recognizer: serialized(withWarmUpGate(raw, warmUp)), warmUp };
   return service;
+}
+
+/** On quit: cancels the pending warm-up, ends any running helper and drops the service. */
+export function shutdownTextRecognitionService(): void {
+  if (warmUpTimer) clearTimeout(warmUpTimer);
+  warmUpTimer = null;
+  killAllTextRecognitionHelpers();
+  service = null;
 }
 
 /** The renderer's last report; `null` until it reports. Kept so clearing an override restores it. */

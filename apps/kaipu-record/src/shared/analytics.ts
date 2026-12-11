@@ -50,7 +50,7 @@ export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   // Image editor Inspect mode (NIW2-699). See desktop/analytics-and-flags.
   "image-inspect": { default: false, darwin: true },
   // Text recognition in the image editor, macOS only for now (NIW2-705): off until owner QA.
-  "image-text": { default: false },
+  "image-text": { default: false, darwin: true },
   // Clips levels (NIW2-770). With the flag off nothing adds media (NIW2-772), so 0.19.0 does not
   // ship the 3 s slide; with it on, Add from Library sends a recording or a screenshot into the
   // sequence or over it (NIW2-771, NIW2-829). A scene that already has floating items still shows

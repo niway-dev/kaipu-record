@@ -94,8 +94,9 @@ const CROP_EDGE_EPS_PX = 1e-3;
 
 /**
  * Where every redaction sits in base-image pixels, the way the save bakes it (same rounding:
- * out to whole pixels, clamped to the image). Locked redactions count too: they are already
- * part of the stored pixels. `basePlacement` is where the whole base asset sits (a resized
+ * out to whole pixels, clamped to the image). A locked redaction is skipped: it is already
+ * baked into the stored pixels, and the recognition ran on those, so no word under it exists.
+ * Projecting it against a moved or resized base would hide innocent words elsewhere. `basePlacement` is where the whole base asset sits (a resized
  * base); the redaction is measured against that rect, never the base's crop. An invalid
  * placement fails closed: the whole image counts as redacted, so no word is offered.
  */
@@ -113,7 +114,7 @@ export function redactionRectsInPixels(
   }
   const rects: PixelRect[] = [];
   for (const a of annotations) {
-    if (a.kind !== "blur") continue;
+    if (a.kind !== "blur" || a.locked) continue;
     // Base-local units; with no placement the rect is the unit square and these are `a.x`, ...
     const lx = (a.x - at.x) / at.w;
     const ly = (a.y - at.y) / at.h;

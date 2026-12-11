@@ -3,6 +3,7 @@ import { z } from "zod";
 import { recognizedWordsSchema } from "@kaipu/domain/schemas";
 import type { RecognizedWord, TextRecognizer } from "@kaipu/domain/schemas";
 import { type HelperRunResult, runHelperProcess } from "./helper-process";
+import { splitLongWords } from "./split-long-words";
 
 /** Bumped with native/text-recognition/main.swift when the protocol changes. */
 export const TEXT_RECOGNITION_HELPER_VERSION = "kaipu-text-recognition/1";
@@ -49,7 +50,7 @@ export class MacVisionTextRecognizer implements TextRecognizer {
       } catch {
         return this.unavailable("output is not JSON");
       }
-      const parsed = helperOutputSchema.safeParse(json);
+      const parsed = helperOutputSchema.safeParse(splitLongWords(json));
       if (!parsed.success) return this.unavailable("output does not match the schema");
       return parsed.data.words;
     } catch (error) {

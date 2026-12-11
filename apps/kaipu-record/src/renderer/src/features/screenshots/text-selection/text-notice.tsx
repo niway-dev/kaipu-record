@@ -107,12 +107,15 @@ export function TextShimmer({
   enabled,
   loaded,
   status,
+  style,
 }: {
   enabled: boolean;
   loaded: boolean;
   status: RecognizedText["status"];
+  /** Where the base image sits on the stage; without it the shimmer covers the whole stage. */
+  style?: React.CSSProperties;
 }): React.JSX.Element | null {
   const { state } = useTextNoticeState({ enabled, loaded, status });
   if (state !== "reading") return null;
-  return <div className={styles.shimmer} data-testid="text-shimmer" aria-hidden />;
+  return <div className={styles.shimmer} style={style} data-testid="text-shimmer" aria-hidden />;
 }
