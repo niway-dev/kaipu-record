@@ -38,6 +38,11 @@ describe("detectDesktopOs", () => {
     expect(detectDesktopOs({ userAgent: "Mozilla/5.0 (X11; Linux armv8l) Chrome/130.0" })).toBe(
       "other",
     );
+    for (const arch of ["i686", "ppc64le", "riscv64", "s390x"]) {
+      expect(detectDesktopOs({ userAgent: `Mozilla/5.0 (X11; Linux ${arch}; rv:130.0)` })).toBe(
+        "other",
+      );
+    }
     expect(detectDesktopOs({ userAgent: "Mozilla/5.0 (X11; CrOS x86_64 15662.76.0)" })).toBe(
       "other",
     );

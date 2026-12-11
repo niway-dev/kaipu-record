@@ -43,6 +43,7 @@ describe("GetStarted", () => {
     expect(href(/Fedora \/ RHEL \(\.rpm\)/)).toBe(downloadUrls.linuxRpm);
     expect(href(/^Mac \(Apple Silicon\)$/)).toBe(downloadUrls.macArm64);
     expect(href(/Windows \(beta\)/)).toBe(downloadUrls.windowsX64);
+    expect(screen.getByText(/libfuse2t64/).textContent).toContain("chmod +x");
   });
 
   it("offers Linux links beside the Mac and Windows downloads", () => {

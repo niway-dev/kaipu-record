@@ -3457,6 +3457,7 @@
     "downloadLinuxShort": "Linux (AppImage)",
     "downloadLinuxDeb": "Ubuntu / Debian (.deb)",
     "downloadLinuxRpm": "Fedora / RHEL (.rpm)",
+    "downloadLinuxNote": "Dale permisos de ejecución al AppImage con chmod +x antes de abrirlo; Ubuntu 24.04 además necesita el paquete libfuse2t64. El .deb y el .rpm añaden Kaipu al menú de aplicaciones y gestionan el enlace de inicio de sesión kaipu:// por ti.",
     "otherDownloads": "Otras descargas",
     "profileTitle": "Perfil",
     "profileDescription": "Tu nombre, tu correo y cómo inicias sesión.",

@@ -54,7 +54,8 @@ describe("Closing", () => {
 
   it("renders the Linux note in Spanish", () => {
     renderWithProviders(<Closing />, "es");
-    expect(screen.getByText(/chmod \+x/).textContent).toContain("libfuse2t64");
+    expect(screen.getByText(/Dale permisos de ejecución/).textContent).toContain("libfuse2t64");
+    expect(screen.getByText(/¿Prefieres un paquete nativo\?/)).toBeTruthy();
     expect(href(/Linux \(AppImage\)/)).toBe(downloadUrls.linuxAppImage);
   });
 });

@@ -89,6 +89,7 @@ export function GetStarted({
               othersLabel={t("otherDownloads")}
             />
           )}
+          {os === "linux" && <p {...stylex.props(s.note)}>{t("downloadLinuxNote")}</p>}
           {os === "other" && (
             <div {...stylex.props(s.equal)}>
               <DownloadLink
@@ -205,6 +206,7 @@ const s = stylex.create({
     marginTop: "18px",
   },
   others: { margin: 0, fontSize: "13px", color: kl.dim },
+  note: { margin: 0, marginTop: "10px", fontSize: "13px", lineHeight: 1.5, color: kl.dim },
   equal: {
     display: { default: "flex", [bp.mobile]: "grid" },
     flexWrap: "wrap",

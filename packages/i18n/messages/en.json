@@ -3457,6 +3457,7 @@
     "downloadLinuxShort": "Linux (AppImage)",
     "downloadLinuxDeb": "Ubuntu / Debian (.deb)",
     "downloadLinuxRpm": "Fedora / RHEL (.rpm)",
+    "downloadLinuxNote": "Run chmod +x on the AppImage before you open it; Ubuntu 24.04 also needs the libfuse2t64 package. The .deb and .rpm add Kaipu to your app menu and handle the kaipu:// sign-in link for you.",
     "otherDownloads": "Other downloads",
     "profileTitle": "Profile",
     "profileDescription": "Your name, your email and how you sign in.",

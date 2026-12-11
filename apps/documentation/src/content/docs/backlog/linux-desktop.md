@@ -83,12 +83,14 @@ The website links the x86_64 builds from the stable `download/latest/` paths (`d
 `apps/web-hono/src/lib/download.ts`): `kaipu-x86_64.AppImage`, `kaipu-amd64.deb` and `kaipu-x86_64.rpm`.
 Each click is tracked as `linux-appimage`, `linux-deb` or `linux-rpm`.
 
-- **OS detection** (`detectDesktopOs`): `"linux"` only for desktop Linux on x86_64. Android and other
-  mobile browsers, ChromeOS (`CrOS`), `aarch64` or `arm` user agents and touch screens (more than one
-  touch point) stay `"other"`, so nobody is featured an installer that will not run. The desktop sign-in
+- **OS detection** (`detectDesktopOs`): `"linux"` only for desktop Linux whose user agent says x86_64.
+  Android and other mobile browsers, ChromeOS (`CrOS`), `aarch64`, `arm`, `i686` and other
+  architectures, and touch screens (more than one touch point) stay `"other"`, so nobody is featured an
+  installer that will not run. Known gap: Chrome's reduced user agent says `x86_64` on every Linux
+  architecture, so Chrome on ARM Linux is still featured the x86_64 build. The desktop sign-in
   banner then reads "Kaipu Record for Linux is waiting".
-- **Where it shows:** the dashboard's `GetStarted` card features the AppImage on Linux and lists the
-  `.deb`, `.rpm`, Mac and Windows downloads as links; on every other OS it adds a Linux link. The home
+- **Where it shows:** the dashboard's `GetStarted` card features the AppImage on Linux, with the same `chmod`
+  and FUSE note, and lists the `.deb`, `.rpm`, Mac and Windows downloads as links; on every other OS it adds a Linux link. The home
   hero has a `Linux (beta)` button, and the closing section has `Linux (AppImage)`, a `.deb` and `.rpm`
   row, and a note: `chmod +x`, `libfuse2t64` on Ubuntu 24.04, and a nudge toward the native packages for
   the app-menu entry and `kaipu://` sign-in. All copy exists in `en` and `es`.
@@ -141,8 +143,8 @@ After the first `desktop-v*` tag with Linux shipped, and before merging the webs
 
 - [ ] `curl -fsI https://updates.kaipu.app/download/latest/<file>` returns 200 for `kaipu-x86_64.AppImage`,
       `kaipu-amd64.deb` and `kaipu-x86_64.rpm`.
-- [ ] On a Linux x86_64 browser the dashboard features the AppImage; on a phone, a Chromebook and an
-      ARM Linux machine it shows every download equally.
+- [ ] On a Linux x86_64 browser the dashboard features the AppImage; on a phone, a Chromebook and
+      Firefox on an ARM Linux machine it shows every download equally.
 
 Before the first `desktop-v*` tag, run `Release Desktop` by hand from `main` (`workflow_dispatch`; the
 `production` environment only allows `main` and release tags) and download the `desktop-linux` artifact.
