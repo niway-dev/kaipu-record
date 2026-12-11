@@ -99,7 +99,9 @@ export function computeInspectCrop(input: {
     const c = input.classicCrop;
     const size = input.imageSize;
     if (!isRealWindow(c)) frame = EMPTY_CROP;
-    else if (!size || size.w <= 0 || size.h <= 0) frame = c;
+    // Without a laid-out image the padding cannot be taken off: read nothing rather than a
+    // band shifted by the padding. With no padding the crop is already the image's.
+    else if (!size || size.w <= 0 || size.h <= 0) frame = input.paddingPx > 0 ? EMPTY_CROP : c;
     else {
       // The crop windows the frame (padding included): take the padding off to land on the image.
       const frameW = size.w + 2 * input.paddingPx;
@@ -155,6 +157,28 @@ export function occludedBaseNormRects(
   return out;
 }
 
+/** True for a base pixel that something opaque is drawn over. */
+export type PixelHidden = (x: number, y: number) => boolean;
+
+/**
+ * The pixels under `rects` (0-1 of the asset). A pixel the rect only partly covers counts as
+ * covered: the edge rounds toward hiding, the way `visiblePixelWindow` rounds toward showing.
+ */
+export function hiddenPixels(
+  rects: readonly CropRect[],
+  buf: { width: number; height: number },
+): PixelHidden | undefined {
+  if (rects.length === 0) return undefined;
+  return (x, y) =>
+    rects.some(
+      (r) =>
+        x >= Math.floor(r.x * buf.width) &&
+        x < Math.ceil((r.x + r.w) * buf.width) &&
+        y >= Math.floor(r.y * buf.height) &&
+        y < Math.ceil((r.y + r.h) * buf.height),
+    );
+}
+
 export function sampleAt(
   buf: PixelBuffer,
   x: number,
@@ -170,8 +194,8 @@ export function sampleAt(
 }
 
 /**
- * (2r+1)^2 RGBA pixels around (cx, cy); pixels outside the image, or outside `win` (a cropped
- * base's hidden part), stay fully transparent.
+ * (2r+1)^2 RGBA pixels around (cx, cy); pixels outside the image, outside `win` (a cropped
+ * base's hidden part) or under something opaque (`hidden`), stay fully transparent.
  */
 export function loupePixels(
   buf: PixelBuffer,
@@ -179,12 +203,16 @@ export function loupePixels(
   cy: number,
   radius: number,
   win?: PixelWindow,
+  hidden?: PixelHidden,
 ): Uint8ClampedArray {
   const side = radius * 2 + 1;
   const out = new Uint8ClampedArray(side * side * 4);
   for (let row = 0; row < side; row++) {
     for (let col = 0; col < side; col++) {
-      const px = sampleAt(buf, cx - radius + col, cy - radius + row, win);
+      const x = cx - radius + col;
+      const y = cy - radius + row;
+      if (hidden?.(x, y)) continue;
+      const px = sampleAt(buf, x, y, win);
       if (!px) continue;
       const o = (row * side + col) * 4;
       out[o] = px.r;

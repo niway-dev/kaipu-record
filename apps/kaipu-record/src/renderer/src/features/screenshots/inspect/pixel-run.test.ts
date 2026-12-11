@@ -166,3 +166,23 @@ describe("scanRun on a cropped base (NIW2-876, AC1)", () => {
     expect(scanRun(row, 2, 0, "x", 0, false, win)).toBeNull();
   });
 });
+
+describe("scanRun beside something opaque", () => {
+  const row = image([[B, B, B, B, B, B, B, B]]);
+  const covered = (from: number, to: number) => (x: number) => x >= from && x < to;
+
+  it("stops at the covered pixels instead of measuring through them", () => {
+    const run = scanRun(row, 1, 0, "x", DEFAULT_TOLERANCE, false, undefined, covered(5, 8));
+    expect(run).toEqual({ axis: "x", from: 0, to: 5, at: 0 });
+  });
+
+  it("finds nothing when the pointer pixel is covered", () => {
+    expect(scanRun(row, 6, 0, "x", DEFAULT_TOLERANCE, false, undefined, covered(5, 8))).toBeNull();
+  });
+
+  it("does not take a covered pixel as the neighbour of the outer scan", () => {
+    const edge = image([[W, K, B, B, K, W, W, W]]);
+    const run = scanRun(edge, 2, 0, "x", DEFAULT_TOLERANCE, true, undefined, covered(4, 8));
+    expect(run).toEqual({ axis: "x", from: 1, to: 4, at: 0 });
+  });
+});

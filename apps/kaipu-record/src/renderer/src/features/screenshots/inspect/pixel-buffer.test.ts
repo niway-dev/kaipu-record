@@ -5,6 +5,7 @@ import {
   clientToBasePixel,
   clientToImagePixel,
   computeInspectCrop,
+  hiddenPixels,
   isPointVisible,
   loupePixels,
   occludedBaseNormRects,
@@ -54,6 +55,31 @@ describe("loupePixels", () => {
     expect(px(0, 1)).toEqual([0, 0, 0, 0]); // (-1,0)
     expect(px(1, 1)).toEqual([0, 0, 5, 255]); // centre (0,0)
     expect(px(2, 1)).toEqual([10, 0, 5, 255]); // (1,0)
+  });
+});
+
+describe("loupePixels under something opaque", () => {
+  it("leaves the covered neighbours fully transparent, so the loupe never shows them", () => {
+    // The pointer is on (0, 0); the redaction covers the column x = 1.
+    const hidden = hiddenPixels([{ x: 1 / 3, y: 0, w: 1 / 3, h: 1 }], { width: 3, height: 2 });
+    const out = loupePixels(buffer(), 0, 0, 1, undefined, hidden);
+    const px = (col: number, row: number) =>
+      Array.from(out.slice((row * 3 + col) * 4, (row * 3 + col) * 4 + 4));
+    expect(px(1, 1)).toEqual([0, 0, 5, 255]);
+    expect(px(2, 1)).toEqual([0, 0, 0, 0]);
+    expect(px(2, 2)).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe("hiddenPixels", () => {
+  it("is undefined with nothing drawn over the base", () => {
+    expect(hiddenPixels([], { width: 10, height: 10 })).toBeUndefined();
+  });
+
+  it("covers a pixel the rect only partly reaches, at both ends", () => {
+    // 10 px wide: the rect spans x 2.5 .. 5.5, so pixels 2 to 5 are covered.
+    const hidden = hiddenPixels([{ x: 0.25, y: 0, w: 0.3, h: 1 }], { width: 10, height: 10 })!;
+    expect([1, 2, 5, 6].map((x) => hidden(x, 0))).toEqual([false, true, true, false]);
   });
 });
 
@@ -363,10 +389,17 @@ describe("computeInspectCrop", () => {
     expect(crop?.h).toBe(1);
   });
 
-  it("reads a classic crop as a crop of the image while the image is not laid out", () => {
+  it("reads nothing for a padded classic crop while the image is not laid out", () => {
     const classicCrop = { x: 0.1, y: 0.1, w: 0.5, h: 0.5 };
     expect(
       computeInspectCrop({ canvasMode: false, classicCrop, paddingPx: 20, imageSize: null }),
+    ).toEqual({ x: 0, y: 0, w: 0, h: 0 });
+  });
+
+  it("reads an unpadded classic crop as the image's own while the image is not laid out", () => {
+    const classicCrop = { x: 0.1, y: 0.1, w: 0.5, h: 0.5 };
+    expect(
+      computeInspectCrop({ canvasMode: false, classicCrop, paddingPx: 0, imageSize: null }),
     ).toEqual(classicCrop);
   });
 

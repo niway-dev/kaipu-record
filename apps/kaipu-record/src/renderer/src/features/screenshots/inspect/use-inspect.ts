@@ -12,6 +12,7 @@ import {
   clientToBasePixel,
   decodeSrgbBuffer,
   isPointVisible,
+  hiddenPixels,
   loupePixels,
   probeCaptured,
   readProbe,
@@ -416,15 +417,8 @@ export function useInspect({
     const win = visiblePixelWindow(buf, view.baseCrop);
     const color = px && sampleAt(buf, px.x, px.y, win);
     // Something opaque is drawn over this base pixel: reading it would leak what the user cannot see.
-    const hidden =
-      px !== null &&
-      occludedRef.current.some(
-        (r) =>
-          px.x >= r.x * buf.width &&
-          px.x < (r.x + r.w) * buf.width &&
-          px.y >= r.y * buf.height &&
-          px.y < (r.y + r.h) * buf.height,
-      );
+    const covered = hiddenPixels(occludedRef.current, buf);
+    const hidden = px !== null && !!covered?.(px.x, px.y);
     if (!px || !color || hidden) {
       publish(null);
       setLoupe(null);
@@ -442,12 +436,14 @@ export function useInspect({
       clientX: pointer.clientX,
       clientY: pointer.clientY,
     });
-    setLoupe(loupePixels(buf, px.x, px.y, LOUPE_RADIUS, win));
+    setLoupe(loupePixels(buf, px.x, px.y, LOUPE_RADIUS, win, covered));
     // The run is scanned on the decoded pixels, so zoom and pan never change its length:
     // they only move where the line is drawn.
     const axis = rulerRef.current;
     const outer = outerLockedRef.current || shiftRef.current;
-    const found = axis ? scanRun(buf, px.x, px.y, axis, toleranceRef.current, outer, win) : null;
+    const found = axis
+      ? scanRun(buf, px.x, px.y, axis, toleranceRef.current, outer, win, covered)
+      : null;
     publishRun(
       found
         ? { run: found, length: runLength(found), outer, line: runLine(found, rect, buf) }

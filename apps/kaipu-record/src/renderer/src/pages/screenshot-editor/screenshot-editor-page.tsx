@@ -1026,9 +1026,11 @@ function ScreenshotEditorBody({
   // mode the crop windows the padded frame, so the padding and the laid-out image size (both
   // in display px) are needed to land it on the image.
   const paddingPx = scene.beautify.state.padding;
-  // The laid-out image, read off the element on each render (0 until it has a layout).
-  const shownW = imageReady ? (imgRef.current?.clientWidth ?? 0) : 0;
-  const shownH = imageReady ? (imgRef.current?.clientHeight ?? 0) : 0;
+  // The laid-out image, observed so a window resize or a side panel opening re-projects the
+  // crop (0 until it has a layout). Canvas mode has its own metrics and needs none of this.
+  const shownMetrics = useShotMetrics(imgRef, inspectEnabled && !canvasMode, imageReady);
+  const shownW = shownMetrics?.w ?? 0;
+  const shownH = shownMetrics?.h ?? 0;
   const inspectCrop = useMemo(
     () =>
       computeInspectCrop({

@@ -7,7 +7,7 @@
  * walked end to end (spec, section 3). The difference is the per-channel maximum, alpha
  * included, in 0–255 sRGB units.
  */
-import type { PixelBuffer, PixelWindow } from "./pixel-buffer";
+import type { PixelBuffer, PixelHidden, PixelWindow } from "./pixel-buffer";
 
 export type RulerAxis = "x" | "y";
 
@@ -66,11 +66,13 @@ function walk(
   tolerance: number,
   lo: number,
   hi: number,
+  hidden?: PixelHidden,
 ): number {
   const pos = (p: number): number => (axis === "x" ? offset(buf, p, at) : offset(buf, at, p));
   const seed = pos(start);
   let last = start;
   for (let p = start + dir; p >= lo && p < hi; p += dir) {
+    if (hidden && (axis === "x" ? hidden(p, at) : hidden(at, p))) break;
     if (!within(buf.data, seed, pos(p), tolerance)) break;
     last = p;
   }
@@ -85,6 +87,9 @@ function walk(
  * leaves it, and `outer` finds nothing beyond its edge, as at the image's own edge. Without it
  * the whole image counts.
  *
+ * `hidden` marks pixels something opaque is drawn over: like the window's edge, a run starts
+ * outside them and stops at them.
+ *
  * `outer`: the outer size (the `Shift` modifier). From each edge of the run, the next pixel
  * outward seeds a second scan, and the result reaches the far end of those neighboring runs:
  * inside a button with a 1 px border, the inner run is the fill and the outer one includes
@@ -98,21 +103,26 @@ export function scanRun(
   tolerance: number,
   outer = false,
   win?: PixelWindow,
+  hidden?: PixelHidden,
 ): PixelRun | null {
   if (!Number.isInteger(x) || !Number.isInteger(y)) return null;
   if (x < 0 || y < 0 || x >= buf.width || y >= buf.height) return null;
   const bounds = win ?? { x0: 0, y0: 0, x1: buf.width, y1: buf.height };
   if (x < bounds.x0 || y < bounds.y0 || x >= bounds.x1 || y >= bounds.y1) return null;
+  if (hidden?.(x, y)) return null;
   const tol = clampTolerance(tolerance);
   const at = axis === "x" ? y : x;
   const start = axis === "x" ? x : y;
   const min = axis === "x" ? bounds.x0 : bounds.y0;
   const max = axis === "x" ? bounds.x1 : bounds.y1;
-  let lo = walk(buf, axis, at, start, -1, tol, min, max);
-  let hi = walk(buf, axis, at, start, 1, tol, min, max);
+  let lo = walk(buf, axis, at, start, -1, tol, min, max, hidden);
+  let hi = walk(buf, axis, at, start, 1, tol, min, max, hidden);
   if (outer) {
-    if (lo > min) lo = walk(buf, axis, at, lo - 1, -1, tol, min, max);
-    if (hi < max - 1) hi = walk(buf, axis, at, hi + 1, 1, tol, min, max);
+    const covered = (p: number): boolean =>
+      !!hidden && (axis === "x" ? hidden(p, at) : hidden(at, p));
+    if (lo > min && !covered(lo - 1)) lo = walk(buf, axis, at, lo - 1, -1, tol, min, max, hidden);
+    if (hi < max - 1 && !covered(hi + 1))
+      hi = walk(buf, axis, at, hi + 1, 1, tol, min, max, hidden);
   }
   return { axis, from: lo, to: hi + 1, at };
 }
