@@ -64,9 +64,10 @@ main window stays hidden unless the user asks for it.
 - **Expanded or compact is remembered per capture type:** recording needs labels and switches more
   often than a screenshot. _Rejected:_ one shared choice, which moved the toolbar on every switch.
   _Reopen when:_ the owner wants it shared.
-- **Record keeps a seat in the action bar:** the overlay is the one "this display or this selection"
-  picker, and recording reuses it. _Rejected:_ a second picker for recording. _Reopen when:_ recording
-  needs a choice the overlay cannot offer.
+- **Recording reuses the capture overlay as its picker:** the overlay is the one "this display or
+  this selection" picker, and the record intent shows the Record button there; the capture intent
+  has none. _Rejected:_ a second picker for recording. _Reopen when:_ recording needs a choice the
+  overlay cannot offer.
 - **Frame shows a ratio menu and Screen a read-only display chip:** the area is chosen on the canvas,
   so the toolbar carries only what the canvas cannot. _Reopen when:_ a mode needs a control the
   canvas cannot hold.

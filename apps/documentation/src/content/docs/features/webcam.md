@@ -65,7 +65,8 @@ fixed after the take.
   stops excluding in-process windows from the app's own capture.
 - **Turning the camera off mid-take parks the window instead of destroying it:** a running capture
   leaves out only windows that were on screen when it started, so a window created mid-take was
-  captured. Both camera streams are released so the in-use light goes off, and the file holds its
+  captured. Whether a running capture picks up a window that only drops its protection was never
+  verified. Both camera streams are released so the in-use light goes off, and the file holds its
   last frame. A camera that cannot reopen ends the file and the notice says the face went into the
   screen. The native capture path has no such fallback ([native capture crops at the source](/architecture/decisions/0047-native-capture-crops-at-the-source-streams-window-geometry-and-drops-the-bubble-fallback/)). _Reopen when:_ a hidden-then-shown window is
   seen leaking into the capture.

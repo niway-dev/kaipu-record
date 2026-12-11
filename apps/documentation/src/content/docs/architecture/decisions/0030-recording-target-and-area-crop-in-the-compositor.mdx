@@ -70,7 +70,7 @@ must be ours and must work on macOS and Windows alike.
 - **Normalize the cursor to the display and let the editor subtract the region.** Every consumer
   of the sidecar (pause detection, camera path, click markers) would carry the offset; one
   normalization at the writer keeps them unchanged.
-- **A second picker for recording.** Rejected by the [screenshot capture flow](/features/screenshot-capture-flow/) ("Record keeps a seat in the action bar"); the seat was reserved so
+- **A second picker for recording.** Rejected by the [screenshot capture flow](/features/screenshot-capture-flow/) ("Recording reuses the capture overlay as its picker"); the seat was reserved so
   this would not happen.
 
 ## Consequences

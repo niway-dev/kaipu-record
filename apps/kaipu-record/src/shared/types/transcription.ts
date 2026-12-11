@@ -1,6 +1,6 @@
 /**
- * Local transcription over IPC (NIW2-818, ADR 0062 and desktop/local-transcription). This file is reachable from the
- * preload bundle, which cannot load workspace packages at runtime, so it imports none: types
+ * Local transcription over IPC (NIW2-818, ADR 0062 and desktop/local-transcription). This file is
+ * reachable from the preload bundle, which cannot load workspace packages at runtime, so it imports none: types
  * and one literal constant only.
  *
  * The flow: the renderer decodes a recording's audio to 16 kHz mono signed 16-bit little-endian
