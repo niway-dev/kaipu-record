@@ -2750,6 +2750,7 @@ describe("VideoEditorPage — Timeline guide (NIW2-679)", () => {
 
 describe("VideoEditorPage — a saved session with an unreadable image", () => {
   const BAD = new Uint8Array([0]).buffer; // one byte: the fake decoder refuses it
+  const SKIPPED_IMAGES = "Restored your edit, but some images couldn't be read and were left out";
   const GOOD = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer;
   const original = window.electronAPI.loadVideoEditSession;
   const floating = (id: string, assetId: string) => ({
@@ -2805,6 +2806,8 @@ describe("VideoEditorPage — a saved session with an unreadable image", () => {
   let urlCount = 0;
 
   beforeEach(() => {
+    // A toast an earlier test left behind must not pass for (or fail) these assertions.
+    for (const toast of getToasts()) dismissToast(toast.id);
     urlCount = 0;
     gate.hold = false;
     gate.release = null;
@@ -2832,7 +2835,10 @@ describe("VideoEditorPage — a saved session with an unreadable image", () => {
     }));
     renderEditor();
     const footer = await waitForEditorLoaded();
-    expect(getToasts().map((toast) => toast.message)).toContain("Restored your previous edit");
+    // Not the clean "Restored" toast: the next autosave would delete the image for good.
+    const messages = getToasts().map((toast) => toast.message);
+    expect(messages).toContain(SKIPPED_IMAGES);
+    expect(messages).not.toContain("Restored your previous edit");
     expect(footer.querySelector('[data-zoom-id="zoom-1"]')).not.toBeNull();
     expect(warn).toHaveBeenCalledWith(
       "[video-editor] skipping unreadable saved asset",
@@ -2849,8 +2855,34 @@ describe("VideoEditorPage — a saved session with an unreadable image", () => {
     }));
     renderEditor();
     const footer = await waitForEditorLoaded();
-    expect(getToasts().map((toast) => toast.message)).toContain("Restored your previous edit");
+    const messages = getToasts().map((toast) => toast.message);
+    expect(messages).toContain(SKIPPED_IMAGES);
+    expect(messages).not.toContain("Restored your previous edit");
     expect(footer.querySelector('[data-zoom-id="zoom-1"]')).not.toBeNull();
+  });
+
+  it("warns the same way when a saved image's file is gone, not only unreadable", async () => {
+    window.electronAPI.loadVideoEditSession = vi.fn(async () => ({
+      sessionJson: sessionWithImages("gone"),
+      assets: [],
+    }));
+    renderEditor();
+    await waitForEditorLoaded();
+    const messages = getToasts().map((toast) => toast.message);
+    expect(messages).toContain(SKIPPED_IMAGES);
+    expect(messages).not.toContain("Restored your previous edit");
+  });
+
+  it("keeps the clean toast when every saved image restores", async () => {
+    window.electronAPI.loadVideoEditSession = vi.fn(async () => ({
+      sessionJson: sessionWithImages("good"),
+      assets: [{ assetId: "good", bytes: GOOD }],
+    }));
+    renderEditor();
+    await waitForEditorLoaded();
+    const messages = getToasts().map((toast) => toast.message);
+    expect(messages).toContain("Restored your previous edit");
+    expect(messages).not.toContain(SKIPPED_IMAGES);
   });
 
   it("revokes the URL of an asset that finished restoring after the editor unmounted", async () => {
