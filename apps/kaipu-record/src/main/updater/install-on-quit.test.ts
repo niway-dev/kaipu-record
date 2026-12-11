@@ -19,8 +19,8 @@ describe("shouldAutoInstallOnQuit", () => {
     expect(shouldAutoInstallOnQuit("win32", null)).toBe(true);
   });
 
-  it("ignores a package-type that is not a native package", () => {
-    expect(shouldAutoInstallOnQuit("linux", "pacman")).toBe(true);
+  it("keeps quit-time install for any package-type other than deb and rpm", () => {
+    expect(shouldAutoInstallOnQuit("linux", "unknown")).toBe(true);
     expect(shouldAutoInstallOnQuit("linux", "")).toBe(true);
   });
 

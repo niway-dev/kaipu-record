@@ -408,12 +408,12 @@ jobs:
 
       # X11 headers: uiohook-napi links X11, Xrandr, Xtst and Xt. rpm, xz-utils, libcrypt1 and
       # squashfs-tools: electron-builder's fpm (.rpm, .deb compression) and AppImage tooling.
-      # rpm also gives the verify step below `rpm2cpio`.
+      # rpm and cpio are what the verify step below reads the .rpm with (`rpm2cpio | cpio`).
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libx11-dev libxrandr-dev libxtst-dev libxt-dev rpm xz-utils libcrypt1 squashfs-tools
+            libx11-dev libxrandr-dev libxtst-dev libxt-dev rpm cpio xz-utils libcrypt1 squashfs-tools
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -493,20 +493,29 @@ jobs:
           [ "$RPM_TYPE" = "rpm" ] || { echo "::error::the .rpm carries package-type '${RPM_TYPE}', expected 'rpm'"; exit 1; }
 
           EXTRACT_DIR="$(mktemp -d)"
+          trap 'rm -rf "$EXTRACT_DIR"' EXIT
           chmod +x "$APPIMAGE"
           (cd "$EXTRACT_DIR" && "$OLDPWD/$APPIMAGE" --appimage-extract >/dev/null)
           test -d "$EXTRACT_DIR/squashfs-root" || { echo "::error::could not extract the AppImage"; exit 1; }
-          if find "$EXTRACT_DIR/squashfs-root" -name package-type -path '*resources*' | grep -q .; then
-            echo "::error::the AppImage carries a package-type file, so electron-updater would pick the deb or rpm updater"
+          # Captured on its own line, not piped into `grep -q`: under GitHub's `bash -eo pipefail`
+          # a find that gets SIGPIPE'd, or fails, inside an `if` condition reads as "no match".
+          APPIMAGE_PKG_TYPES="$(find "$EXTRACT_DIR/squashfs-root" -name package-type -path '*resources*')"
+          if [ -n "$APPIMAGE_PKG_TYPES" ]; then
+            echo "::error::the AppImage carries a package-type file (${APPIMAGE_PKG_TYPES}), so electron-updater would pick the deb or rpm updater"
             exit 1
           fi
 
           # The click hook links libXt and libXrandr, which electron-builder's default
           # dependency lists leave out. Both packages must still declare them.
-          dpkg-deb -f "$DEB" Depends | grep -q 'libxt6' || { echo "::error::the .deb does not depend on libxt6"; exit 1; }
-          dpkg-deb -f "$DEB" Depends | grep -q 'libxrandr2' || { echo "::error::the .deb does not depend on libxrandr2"; exit 1; }
-          rpm -qp --requires "$RPM" | grep -q 'libXt' || { echo "::error::the .rpm does not require libXt"; exit 1; }
-          rpm -qp --requires "$RPM" | grep -q 'libXrandr' || { echo "::error::the .rpm does not require libXrandr"; exit 1; }
+          # Anchored: the default lists already hold libxtst6 and libXtst, which a bare
+          # substring match for libxt6 or libXt would count. Captured first, not piped into
+          # `grep -q`, for the same pipefail reason as above.
+          DEB_DEPS="$(dpkg-deb -f "$DEB" Depends)"
+          grep -Eq '(^|,[[:space:]]*)libxt6($|,|[[:space:]])' <<< "$DEB_DEPS" || { echo "::error::the .deb does not depend on libxt6"; exit 1; }
+          grep -Eq '(^|,[[:space:]]*)libxrandr2($|,|[[:space:]])' <<< "$DEB_DEPS" || { echo "::error::the .deb does not depend on libxrandr2"; exit 1; }
+          RPM_REQS="$(rpm -qp --requires "$RPM")"
+          grep -Eq '^libXt($|[[:space:]])' <<< "$RPM_REQS" || { echo "::error::the .rpm does not require libXt"; exit 1; }
+          grep -Eq '^libXrandr($|[[:space:]])' <<< "$RPM_REQS" || { echo "::error::the .rpm does not require libXrandr"; exit 1; }
           echo "package-type and runtime dependencies are correct in all three Linux packages"
 
       - name: Upload build as workflow artifact

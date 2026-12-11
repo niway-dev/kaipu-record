@@ -43,6 +43,19 @@ const BUILD_JOB = /^build-/;
 /** What every build job must run (ADR 0023; the native-dependencies pattern in CLAUDE.md). */
 const REQUIRED_BUILD_STEPS = ["scripts/rebuild-native.sh", "scripts/native-deps-stamp.sh"];
 
+/**
+ * True when a job body runs `bash <script>`. A step's `name:`, a full-line comment and a trailing
+ * `# ...` comment may all mention the script without running it, so none of them count.
+ */
+const runsScript = (body: string[], script: string): boolean =>
+  body.some((line) => {
+    if (/^\s*(?:-\s*)?name:/.test(line)) return false;
+    const code = line.replace(/\s#.*$/, "");
+    return (
+      !/^\s*#/.test(code) && new RegExp(`\\bbash\\s+${script.replace(/[.]/g, "\\.")}\\b`).test(code)
+    );
+  });
+
 const releaseStepsByJob = new Map<string, number>();
 const jobLines = new Map<string, string[]>();
 let currentJob: string | null = null;
@@ -98,7 +111,7 @@ for (const required of REQUIRED_NEEDS) {
 for (const [job, body] of jobLines) {
   if (!BUILD_JOB.test(job)) continue;
   for (const step of REQUIRED_BUILD_STEPS) {
-    if (!body.some((l) => !/^\s*#/.test(l) && l.includes(step))) {
+    if (!runsScript(body, step)) {
       failures.push(
         `job '${job}' must run ${step}: npmRebuild is false, so without it the installer ships the unpatched uiohook-napi`,
       );
