@@ -1,0 +1,103 @@
+---
+title: "ADR 0072: The account keeps an optional directory of workspace references; it never owns a workspace or a machine"
+description: A signed-in user may publish a workspace to their Kaipu account so another machine can open the same workspace by its id. The entry is a reference (id, name, color, connection), published only by choice, scoped to the user, and grants nothing. There is no machine entity and no linking of different workspaces.
+---
+
+# ADR 0072: The account keeps an optional directory of workspace references; it never owns a workspace or a machine
+
+## Status
+
+| Field   | Value                                                                                                                                                                                                                                                                                        |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status  | Proposed, 2026-12-03. Not implemented. [NIW2-945](https://linear.app/niway/issue/NIW2-945/workspace-directory-an-optional-list-of-your-workspaces-in-your-kaipu).                                                                                                                            |
+| Spec    | [Workspace directory — design](/specs/2026-12-03-workspace-directory-design/)                                                                                                                                                                                                                |
+| Extends | [ADR 0032](/architecture/decisions/0032-workspaces-identity-in-the-folder-one-active/) (identity in the folder). Builds on ADR 0070, "a workspace is the root, and accounts are optional connections", in design [PR #724](https://github.com/niway-dev/kaipu-record/pull/724), not on main. |
+
+## Context
+
+A workspace is a folder whose id lives in `.kaipu/workspace/identity.json`, and the list of
+workspaces lives per machine in userData (ADR 0032). The synced-workspaces design (ADR 0070, in
+review) adds per-machine connections, the first being a folder in a cloud provider account, and
+states that nothing above the workspace groups workspaces and that an account never owns one.
+
+On 2026-12-03 the owner, who works on several machines, asked to stop creating a workspace again on
+each machine: see the workspaces they have and set one up on a new machine quickly. The first
+version of the idea was an account-level registry of machines, each with its workspaces, where
+workspaces on different machines that hold the same library are linked as one. A weak-point attack
+on that version found that linking different ids creates competing identities, a directory shown
+everywhere leaks work and personal names across machines, a listed workspace is not a transport
+(Linux cannot join a Drive shared library: ADR 0069, "Kaipu syncs through the provider's own client", in design [PR #724](https://github.com/niway-dev/kaipu-record/pull/724), not on main), "exists on machine X" goes stale, and the
+account's authority over cloud assets would be undefined.
+
+## Decision
+
+1. **The account may keep a directory of workspace references.** An entry carries the workspace id
+   from the folder, a cached name, color and initials, and the workspace's connection without any
+   absolute path (for example Google Drive, synced root and folder, plus the provider account
+   unless open question 1 of the spec drops it). The folder's id stays
+   the authority; the entry is a pointer to it.
+2. **Publishing is the user's choice, per workspace, off by default,** and needs sign-in. Turning
+   it off deletes the entry. Kaipu without an account, or with nothing published, works exactly as
+   before.
+3. **Opening an entry opens the same workspace or nothing.** The folder chosen on the new machine
+   must carry the entry's id. The directory never mints, rewrites or links ids, so two workspaces
+   with different ids stay two workspaces.
+4. **There is no machine entity.** An entry may list where it was seen (an installation label, by default
+   the machine model and OS and never the computer name, and a last-seen date) as information only. The directory never claims a workspace is available on a
+   machine.
+5. **The directory grants nothing.** Entries are scoped to the Kaipu user; a workspace id is not a
+   permission; two users may hold entries with the same id. Access to Kaipu Cloud assets is decided
+   by Kaipu Cloud's own design.
+6. **Remote entries appear only in screens the user opens to set a workspace up** (the "Open one of
+   my workspaces…" dialog and Settings → Workspaces), never in the rail, switcher, tray or window
+   title.
+
+**This narrows a non-goal of ADR 0032.** ADR 0032 lists "syncing the workspace list between
+machines" as a non-goal and reopens when "the workspace list must follow the user to another
+machine". This ADR meets that reopen condition in a weaker form and amends only that much: the list
+does not sync and nothing is registered automatically; a workspace the user publishes is offered on
+another machine, and the user opens it there. ADR 0032's other non-goals, including sharing a
+workspace with another person, are unchanged.
+
+This fits ADR 0070: the directory does not group workspaces or own them; it remembers, for one
+user, how to reach each workspace they chose to publish.
+
+## Alternatives rejected
+
+- **A registry of machines, each owning its workspaces.** Makes the account a requirement for
+  structure Kaipu has without it, and asserts availability on machines the server cannot see.
+  Device lifecycle (reinstall, restore, retirement) becomes a feature of its own.
+- **Linking workspaces with different ids into one logical workspace.** Cloud assets, setting
+  overrides and references keep the original ids, and unlinking has no defined meaning.
+- **Publishing every workspace automatically.** Breaks the work/personal separation that is the
+  reason workspaces exist (ADR 0032).
+- **A setup file or code exported from one machine and imported on another.** No server, but the
+  user must carry it between machines each time, and it cannot say which workspaces exist.
+- **Waiting for Kaipu Cloud teams to define workspace identity on the server.** Couples a
+  single-user setup convenience to a team design that has not started.
+
+## Consequences
+
+- The API gains one table and a small CRUD scoped to the user, purged with the account.
+- A new machine opens an existing workspace in a few clicks when it can reach it, and is told what
+  is missing when it cannot.
+- If open question 1 of the spec keeps it, the provider account address leaves the machine when
+  the user publishes a Drive workspace.
+- A backup copy of a folder may appear as "seen" on a second machine: ADR 0032's copy rule fires
+  only when the id is already registered on the same machine, so it does not catch this case. The
+  directory does not claim the two copies hold the same contents, and grants nothing.
+
+## Non-goals
+
+- Seeing a workspace's contents from another machine, or a combined view.
+- Device management or remote sign-out.
+- Merging workspaces.
+- Kaipu Cloud as a connection type, and teams.
+
+## What would reopen this
+
+- Teams need a shared, organization-level list of workspaces with membership: the directory is per
+  user and grants nothing, so that becomes Kaipu Cloud's design.
+- Users need to retire or sign out a lost machine from Kaipu, which needs a machine entity.
+- Kaipu Cloud defines a server-side workspace resource; the directory should then reference it
+  instead of keeping its own entry.
