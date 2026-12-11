@@ -52,9 +52,9 @@ export class ClickHook {
   /** Whether this platform + permission state allows the hook at all (no side effects). */
   allowed(): boolean {
     if (this.deps.platform === "darwin") return this.deps.isAccessibilityTrusted();
-    // Linux: libuiohook reads X11 input (XRecord) and needs no permission. On a Wayland
-    // session the app runs under XWayland (ADR 0068), where X11 only sees clicks on X11
-    // windows: clicks on native Wayland apps are missed. Some clicks beat none.
+    // Linux: libuiohook reads X11 input (XRecord) and needs no permission. On a Wayland session the
+    // app runs under XWayland (desktop/linux-xwayland-and-portal-capture), where X11 only sees
+    // clicks on X11 windows: clicks on native Wayland apps are missed. Some clicks beat none.
     return this.deps.platform === "win32" || this.deps.platform === "linux";
   }
 

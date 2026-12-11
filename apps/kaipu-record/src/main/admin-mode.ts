@@ -1,8 +1,8 @@
 /**
- * The mode this process runs in (ADR 0067). Main computes it ONCE at launch, before any window
- * exists, from the stored session and the `adminMode` preference, and calls `setLaunchAdminMode`
- * with the result. Nothing changes it afterwards: a setting or account change only makes a
- * restart pending (`adminModeState`). Windows get it as a launch argument through
+ * The mode this process runs in (features/admin-mode). Main computes it ONCE at launch, before any
+ * window exists, from the stored session and the `adminMode` preference, and calls
+ * `setLaunchAdminMode` with the result. Nothing changes it afterwards: a setting or account change
+ * only makes a restart pending (`adminModeState`). Windows get it as a launch argument through
  * `withFlagOverrides`, so every renderer reads the same value synchronously from its preload.
  */
 let launchMode = false;

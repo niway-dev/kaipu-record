@@ -203,7 +203,7 @@ function subscribeToOverrideChanges(): void {
 export type FlagSource = "override" | "admin" | "posthog" | "default";
 
 /**
- * The mode this window was launched in (ADR 0067): true in Admin mode. It is the launch
+ * The mode this window was launched in (features/admin-mode): true in Admin mode. It is the launch
  * argument main set before any window existed, read synchronously from the preload and fixed
  * for the session. It is never the live `adminMode` setting: changing that, or signing out,
  * changes nothing here until the next launch, so every window and main agree and a latched

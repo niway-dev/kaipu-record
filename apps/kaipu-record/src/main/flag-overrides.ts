@@ -46,7 +46,7 @@ export function changeFlagOverride(
  * preload, keeping any `additionalArguments` the window already had. Two things ride
  * here, and EVERY window must take them so main and all renderers agree for the whole session:
  * the active feature-flag overrides, and the launch mode (`--kaipu-admin-mode=1` in Admin mode,
- * ADR 0067). With neither the preferences come back untouched.
+ * features/admin-mode). With neither the preferences come back untouched.
  */
 export function withFlagOverrides(webPreferences: WebPreferences): WebPreferences {
   const extra: string[] = [];

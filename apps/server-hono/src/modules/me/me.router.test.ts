@@ -76,7 +76,7 @@ describe("me router — Free plan", () => {
   });
 });
 
-describe("me router — admin permission (ADR 0067)", () => {
+describe("me router — admin permission (features/admin-mode)", () => {
   beforeEach(() => {
     state.verified = true;
     state.env.ADMIN_USER_IDS = undefined;

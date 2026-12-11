@@ -53,9 +53,9 @@ export interface TrayMenuInput {
    */
   countingDown?: boolean;
   /**
-   * Admin mode (ADR 0067). The line shows while this process runs in Admin mode (checked, even
-   * after the admin signed out) and for an admin account in User mode (unchecked); a non-admin
-   * account gets none. Clicking it opens Settings, App, where the switch lives.
+   * Admin mode (features/admin-mode). The line shows while this process runs in Admin mode
+   * (checked, even after the admin signed out) and for an admin account in User mode (unchecked); a
+   * non-admin account gets none. Clicking it opens Settings, App, where the switch lives.
    */
   admin?: { isAdmin: boolean; effective: boolean };
 }

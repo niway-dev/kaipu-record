@@ -118,8 +118,9 @@ export function setTrayCountdown(pending: boolean): void {
 }
 
 /**
- * Tell the tray who the account is and which mode this process runs in (ADR 0067). Rebuilds the
- * menu only on a change, and not before the tray exists (the first build reads this state).
+ * Tell the tray who the account is and which mode this process runs in (features/admin-mode).
+ * Rebuilds the menu only on a change, and not before the tray exists (the first build reads this
+ * state).
  */
 export function setTrayAdmin(next: { isAdmin: boolean; effective: boolean }): void {
   if (next.isAdmin === admin.isAdmin && next.effective === admin.effective) return;

@@ -8,7 +8,7 @@ description: Run the desktop app on a Linux Wayland desktop with screenshots and
 > **Status: 🟡 In progress.** The desktop app runs on Linux: built and launched on Fedora 45, GNOME 51
 > (Wayland), though a person has not yet taken a screenshot or recorded with it. The release workflow
 > now builds the x64 packages and the website links them (below); no `desktop-v*` tag has shipped them
-> yet, so those links stay unmerged until one does. Decisions: [ADR 0068](/architecture/decisions/0068-linux-runs-under-xwayland-and-captures-through-the-portal/)
+> yet, so those links stay unmerged until one does. Decisions: [Linux XWayland and portal capture](/desktop/linux-xwayland-and-portal-capture/)
 > for how it runs, [Decisions](#decisions) below for how it ships.
 
 ## What works, and how

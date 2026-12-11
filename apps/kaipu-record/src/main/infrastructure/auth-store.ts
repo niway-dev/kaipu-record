@@ -36,8 +36,10 @@ interface StoredSession {
    *  existed have none and load as free — a one-time re-check on the next status call, not a
    *  re-login. */
   entitlements?: Entitlements;
-  /** Whether the server said this account may use Admin mode (ADR 0067), bound to `userId`.
-   *  Optional on read: files written before it existed load as not admin. */
+  /**
+   * Whether the server said this account may use Admin mode (features/admin-mode), bound to
+   * `userId`. Optional on read: files written before it existed load as not admin.
+   */
   admin?: boolean;
   /** When this machine last sent a verification email for this account. Optional on read:
    *  files written before this existed simply have none, which reads as "never sent". */
@@ -56,7 +58,7 @@ export interface AuthHandle {
    *  also reported to the renderer, since nobody is awaiting this call's result on screen. */
   completeBrowserSignIn(code: string): Promise<AuthAttemptResult>;
   /** The stored admin permission of the current session, or null when signed out. Offline, the
-   *  last answer for this account holds; main reads it once at launch (ADR 0067). */
+   *  last answer for this account holds; main reads it once at launch (features/admin-mode). */
   getAdminSession(): AdminSession | null;
   /** Fires after sign-in, sign-out and whenever a check changes the permission's value. Read
    *  `getAdminSession` for the new state. */

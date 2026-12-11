@@ -31,7 +31,7 @@ export const serverEnvSchema = z.object({
   // email configured — send hooks log an error and skip instead of crashing.
   RESEND_API_KEY: z.string().optional(),
   /**
-   * Comma-separated user ids allowed to use the desktop's Admin mode (ADR 0067).
+   * Comma-separated user ids allowed to use the desktop's Admin mode (features/admin-mode).
    * Optional: missing or empty means nobody is admin, and the API still boots.
    */
   ADMIN_USER_IDS: z.string().optional(),

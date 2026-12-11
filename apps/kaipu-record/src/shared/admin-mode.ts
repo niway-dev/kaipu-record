@@ -1,7 +1,7 @@
 /**
- * Admin mode (ADR 0067), the pure rules. In `src/shared`, so the preload bundle loads it: no
- * value import from a workspace package (CLAUDE.md preload rule). `admin-mode.test.ts` pins the
- * wire fields against the domain schema, which tests may import.
+ * Admin mode (features/admin-mode), the pure rules. In `src/shared`, so the preload bundle loads
+ * it: no value import from a workspace package (CLAUDE.md preload rule). `admin-mode.test.ts` pins
+ * the wire fields against the domain schema, which tests may import.
  */
 
 /** Process argument main hands every renderer window; the preload reads it back. */

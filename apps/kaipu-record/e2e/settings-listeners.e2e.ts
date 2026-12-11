@@ -4,7 +4,7 @@ import path from "node:path";
 import { launchApp, dismissOnboarding } from "./helpers/launch";
 
 /*
- * The renderer's settings store (ADR 0063), seen from the real app.
+ * The renderer's settings store (desktop/renderer-settings-store), seen from the real app.
  *
  * Every renderer window used to open one `settings:changed` listener per hook, and the main
  * window reached twelve on the Record page: past Node's limit of ten, so Node printed

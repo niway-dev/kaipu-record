@@ -6,7 +6,7 @@ description: A server-side admin permission lets an account switch the desktop a
 # Admin mode — an admin account switches the desktop app between User and Admin mode
 
 - **Status:** proposed (2026-11-21). Tracker: [NIW2-900](https://linear.app/niway/issue/NIW2-900/admin-mode-an-admin-account-switches-the-desktop-app-between-user-and).
-- **ADRs:** [an admin account switches the desktop between User mode and Admin mode](/architecture/decisions/0067-an-admin-account-switches-the-desktop-between-user-and-admin-mode/) (new), which amends [flags are a typed registry; release flags are owner-only](/architecture/decisions/0049-flags-are-a-typed-registry-with-state-in-our-api-labs-is-user-opt-in/).
+- **Feature doc:** [Admin mode](/features/admin-mode/) (new), which amends [flags are a typed registry; release flags are owner-only](/architecture/decisions/0049-flags-are-a-typed-registry-with-state-in-our-api-labs-is-user-opt-in/).
 
 ## Summary (one minute)
 
@@ -42,15 +42,15 @@ flowchart LR
 
 ## Decisions
 
-| #   | Decision                                                                                                                        | Why                                                                                        | ADR        |
-| --- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------- |
-| 1   | The permission is decided on the server from `ADMIN_USER_IDS` and returned as `admin` in `GET /api/v1/me/entitlements`          | The client never grants itself access; the endpoint is already read on every session check | 0067 (new) |
-| 2   | `admin` is stored with the session in main, bound to its user id, cleared on sign-out, kept offline until the next good check   | An answer for one account must never apply to another                                      | 0067 (new) |
-| 3   | `adminMode` in settings is a preference; effective mode = `adminMode && admin`, computed at launch and fixed for the session    | Settings can be edited by hand; the screenshot editor latches flags at mount               | 0067 (new) |
-| 4   | Changing the switch asks for a restart ("Restart now")                                                                          | One mode for every window and main; switching live costs more than it gives                | 0067 (new) |
-| 5   | Admin mode forces release flags only; platform checks and plan entitlements still apply                                         | Labs flags stay user opt-in; a flag never unlocks what the OS or plan does not allow       | 0067 (new) |
-| 6   | "👑 Admin" badge after the product name in the title bar, "Admin mode" row in Settings → App for admins, check line in the tray | The mode must be visible, including in capture-only workflows                              | 0067 (new) |
-| 7   | The PostHog device-id conditions are removed after the owner runs the new build on both installs                                | Otherwise User mode still gets the flags through PostHog                                   | 0067 (new) |
+| #   | Decision                                                                                                                        | Why                                                                                        | Feature doc |
+| --- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------- |
+| 1   | The permission is decided on the server from `ADMIN_USER_IDS` and returned as `admin` in `GET /api/v1/me/entitlements`          | The client never grants itself access; the endpoint is already read on every session check | admin mode  |
+| 2   | `admin` is stored with the session in main, bound to its user id, cleared on sign-out, kept offline until the next good check   | An answer for one account must never apply to another                                      | admin mode  |
+| 3   | `adminMode` in settings is a preference; effective mode = `adminMode && admin`, computed at launch and fixed for the session    | Settings can be edited by hand; the screenshot editor latches flags at mount               | admin mode  |
+| 4   | Changing the switch asks for a restart ("Restart now")                                                                          | One mode for every window and main; switching live costs more than it gives                | admin mode  |
+| 5   | Admin mode forces release flags only; platform checks and plan entitlements still apply                                         | Labs flags stay user opt-in; a flag never unlocks what the OS or plan does not allow       | admin mode  |
+| 6   | "👑 Admin" badge after the product name in the title bar, "Admin mode" row in Settings → App for admins, check line in the tray | The mode must be visible, including in capture-only workflows                              | admin mode  |
+| 7   | The PostHog device-id conditions are removed after the owner runs the new build on both installs                                | Otherwise User mode still gets the flags through PostHog                                   | admin mode  |
 
 ## Layers
 
@@ -138,5 +138,5 @@ domain schema.
 gpt-6.1-sol (high) attacked the design on 2026-11-21 (working notes, not committed; the findings that
 mattered are listed here). Real findings and their answers: mid-session
 switching vs latched flags (restart to apply, decision 4), leftover PostHog targeting (rollout step 4),
-cached permission across accounts (decision 2), no per-flag kill switch for the admin (accepted, ADR
-0067 consequences), badge invisible in capture workflows (tray line, decision 6).
+cached permission across accounts (decision 2), no per-flag kill switch for the admin (accepted; see Decisions in
+[Admin mode](/features/admin-mode/)), badge invisible in capture workflows (tray line, decision 6).

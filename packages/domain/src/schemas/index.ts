@@ -27,7 +27,7 @@ export {
   type Entitlements,
 } from "./subscription";
 
-// Admin permission in /me/entitlements (ADR 0067)
+// Admin permission in /me/entitlements (features/admin-mode)
 export { meEntitlementsSchema, parseAdminUserIds, isAdminUser, type MeEntitlements } from "./admin";
 
 // Pagination schemas

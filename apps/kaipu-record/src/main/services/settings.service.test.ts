@@ -256,7 +256,7 @@ describe("mergeSettings", () => {
     expect(mergeSettings({ diagnosticsEnabled: "off" as never }).diagnosticsEnabled).toBe(true);
   });
 
-  it("keeps Admin mode off by default and takes only a boolean (ADR 0067)", () => {
+  it("keeps Admin mode off by default and takes only a boolean (features/admin-mode)", () => {
     expect(DEFAULT_SETTINGS.adminMode).toBe(false);
     expect(mergeSettings({}).adminMode).toBe(false);
     expect(mergeSettings({ adminMode: true }).adminMode).toBe(true);

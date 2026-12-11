@@ -6,9 +6,9 @@ import { STUB_SETTINGS } from "../test/stub-settings";
 import { installSettingsIpc } from "../test/settings-ipc";
 
 /**
- * How many `settings:changed` listeners and startup `getSettings()` reads one renderer window
- * makes (ADR 0063). The main window used to open twelve listeners on the Record page, past Node's
- * limit of ten, and Node warned `MaxListenersExceededWarning`.
+ * How many `settings:changed` listeners and startup `getSettings()` reads one renderer window makes
+ * (desktop/renderer-settings-store). The main window used to open twelve listeners on the Record
+ * page, past Node's limit of ten, and Node warned `MaxListenersExceededWarning`.
  *
  * The main window is rendered the way main.tsx renders it: `<App />` (the real hash router,
  * `AppRoot`, `AppShell` and the pages) inside `I18nRoot`, under `StrictMode`, whose effect replay

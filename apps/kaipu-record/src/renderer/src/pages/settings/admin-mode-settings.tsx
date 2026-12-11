@@ -7,10 +7,10 @@ import { uiArea } from "@renderer/lib/ui-area";
 import styles from "./admin-mode-settings.module.css";
 
 /**
- * Settings → App → "Admin mode" (ADR 0067). Shown only to an admin account, or while this process
- * still runs in Admin mode (an admin who signed out keeps the badge, so the row stays to explain
- * it and to offer the restart). The switch writes the preference; it never changes the running
- * mode, so a difference shows "Restart to apply" with a "Restart now" button.
+ * Settings → App → "Admin mode" (features/admin-mode). Shown only to an admin account, or while
+ * this process still runs in Admin mode (an admin who signed out keeps the badge, so the row stays
+ * to explain it and to offer the restart). The switch writes the preference; it never changes the
+ * running mode, so a difference shows "Restart to apply" with a "Restart now" button.
  */
 export function AdminModeSettings(): React.JSX.Element | null {
   const t = useTranslations("settings");
