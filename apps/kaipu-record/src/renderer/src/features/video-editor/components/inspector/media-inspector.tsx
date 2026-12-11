@@ -1,5 +1,6 @@
 /**
- * Inspector for a selected floating image (ADR 0057, NIW2-771): its duration, the Full and Box
+ * Inspector for a selected floating image (features/video-editor-timeline, NIW2-771): its duration,
+ * the Full and Box
  * presets, Bring forward / Send backward, the fades and Delete. Every control is one action the
  * page turns into one commit (media-page-edits.ts); a number is committed when the field is left
  * or Enter is pressed, never on each keystroke, so typing "1.5" is one undo step, not two.

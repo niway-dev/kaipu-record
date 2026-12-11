@@ -107,7 +107,8 @@ export function toastBounds(workArea: Rectangle, size: PreviewCardSize): Rectang
 }
 
 /**
- * The capture preview card (ADR 0042, spec 2026-11-02): one frameless, always-on-top window at
+ * The capture preview card (features/screenshot-capture-flow, spec 2026-11-02): one frameless,
+ * always-on-top window at
  * the top-right of the display a quiet capture came from, sized to the shot. The image is the
  * card; it shows whether the shot was saved and copied, and offers Edit, Copy, Reveal (or Save
  * after a failed write) and Close. It is the one window allowed on screen while the main

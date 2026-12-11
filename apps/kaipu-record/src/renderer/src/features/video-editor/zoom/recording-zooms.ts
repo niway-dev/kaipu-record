@@ -1,5 +1,6 @@
 /**
- * Auto-zoom detection across the recordings of one scene (ADR 0058). A scene has one source
+ * Auto-zoom detection across the recordings of one scene (features/video-editor-timeline). A scene
+ * has one source
  * axis; each recording owns a range of it, and its cursor track is in its OWN seconds. So
  * detection runs once per recording, on its own track and duration, and every result is shifted
  * by the recording's offset and kept inside its range. Pure; the detector itself stays in

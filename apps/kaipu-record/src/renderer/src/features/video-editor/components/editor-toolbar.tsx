@@ -322,7 +322,7 @@ export interface EditorToolRailProps {
   onAddZoom(): void;
   /** Blur/Cover need footage: disabled while the playhead is on a slide. */
   privacyDisabled: boolean;
-  /** "Hide webcam here" (ADR 0038). Absent for a recording without a webcam: no button. */
+  /** "Hide webcam here" (features/webcam). Absent for a recording without a webcam: no button. */
   onHideWebcam?(): void;
   /** Why "Hide camera from here" cannot hide at the playhead (inside a part or a hidden
    *  range, no room, over a slide), or null/absent when it can. The button is disabled and

@@ -64,7 +64,8 @@ async function decodeOwned(
 }
 
 /**
- * One recording joined into the scene (ADR 0058), as the editor holds it: `id` is the CURRENT
+ * One recording joined into the scene (features/video-editor-timeline), as the editor holds it:
+ * `id` is the CURRENT
  * vault id (never the asset id: a rename changes it), `status` says whether it can be read.
  */
 export interface ExportJoinedRecording {
@@ -104,7 +105,7 @@ export interface StartExportArgs {
   live?: () => { cameraPath: CameraPath | null; cursor: CursorLayerData | null };
   /**
    * The recording's webcam track (the sidecar's `webcam`), when it has one: with a webcam
-   * layer in the scene, its file is fetched and composed (ADR 0038).
+   * layer in the scene, its file is fetched and composed (features/webcam).
    */
   webcamTrack?: ExportWebcamTrack | null;
   /**

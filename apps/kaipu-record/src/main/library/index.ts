@@ -118,7 +118,7 @@ export async function screenshotFilePath(id: string): Promise<string> {
   return currentVault().filePath(id); // resolves <id>.png
 }
 
-/** Absolute path to a recording's webcam track (may not exist; ADR 0037). */
+/** Absolute path to a recording's webcam track (may not exist; features/webcam). */
 export function webcamFilePath(id: string): string {
   return currentVault().webcamFilePath(id);
 }

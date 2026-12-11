@@ -101,7 +101,7 @@ describe("findCaptureAt with an asset", () => {
   });
 });
 
-describe("capture origin over joined recordings (ADR 0058)", () => {
+describe("capture origin over joined recordings (features/video-editor-timeline)", () => {
   const source = (id: string, assetId: string, offset: number): SceneSource => ({
     id,
     assetId,

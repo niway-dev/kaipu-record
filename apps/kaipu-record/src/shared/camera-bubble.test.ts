@@ -178,7 +178,7 @@ describe("cameraCaptureLines", () => {
   });
 });
 
-describe("camera shapes and corners (ADR 0041)", () => {
+describe("camera shapes and corners (features/webcam)", () => {
   it("keeps the circle and the square as wide as tall, the rectangle 3:4 portrait", () => {
     expect(cameraBubbleBox("circle", 240)).toEqual({ width: 240, height: 240 });
     expect(cameraBubbleBox("rounded", 240)).toEqual({ width: 240, height: 240 });

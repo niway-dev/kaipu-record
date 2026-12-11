@@ -196,7 +196,7 @@ describe("LibraryVault", () => {
     expect(await readdir(join(directory, ".kaipu"))).not.toContain("other.transcript.json");
   });
 
-  it("removes the webcam file with the recording (ADR 0037)", async () => {
+  it("removes the webcam file with the recording (features/webcam)", async () => {
     await writeRecording("rec");
     await mkdir(join(directory, ".kaipu"), { recursive: true });
     await writeFile(vault.webcamFilePath("rec"), "webcam");
@@ -204,7 +204,7 @@ describe("LibraryVault", () => {
     expect(await readdir(join(directory, ".kaipu"))).not.toContain("rec.webcam.mp4");
   });
 
-  describe("webcam track (ADR 0037)", () => {
+  describe("webcam track (features/webcam)", () => {
     const webcamMeta = {
       startOffsetMs: 120.5,
       offsetQuality: "exact",

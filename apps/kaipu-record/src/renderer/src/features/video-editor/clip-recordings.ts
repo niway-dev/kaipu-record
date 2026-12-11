@@ -1,5 +1,6 @@
 /**
- * Pure helpers that tell the timeline which recording each clip belongs to (ADR 0058), so a
+ * Pure helpers that tell the timeline which recording each clip belongs to
+ * (features/video-editor-timeline), so a
  * sequence of joined recordings can label its clips, outline the siblings of a hovered one,
  * mark a missing file and span the stretches with no camera. Everything is keyed by the clip's
  * layout item id and derived from the one source axis (`recordingAt`), never a private copy of

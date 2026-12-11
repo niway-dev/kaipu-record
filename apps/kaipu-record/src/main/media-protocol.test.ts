@@ -77,7 +77,7 @@ describe("kaipu-media:// handler (NIW2-560: ids are file names derived from titl
   });
 });
 
-describe("kaipu-media://webcam/<id> (ADR 0037)", () => {
+describe("kaipu-media://webcam/<id> (features/webcam)", () => {
   beforeEach(async () => {
     state.directory = await mkdtemp(join(tmpdir(), "kaipu-media-"));
     await mkdir(join(state.directory, ".kaipu"), { recursive: true });

@@ -37,7 +37,7 @@ function useBubbleSettings(): CameraBubbleSettings {
 
 /**
  * Whether the Camera toggle is on. The window only exists while it is, except while a take
- * keeps it parked (hidden) through a camera turned off mid-take (ADR 0037): the preview must
+ * keeps it parked (hidden) through a camera turned off mid-take (features/webcam): the preview must
  * then release the camera itself, so the in-use light goes off. Off until main answers, so a
  * window parked before it was ready never opens the camera (its light would blink); on if
  * main cannot answer, as the window exists for a camera that is on. A broadcast that lands
@@ -123,7 +123,7 @@ async function settleGrip(
 /**
  * Root mounted in the floating camera-bubble window (`?window=camera-bubble`). Shows the
  * live webcam in a circle, a square or a 3:4 rectangle, with the corner radius from the
- * settings (ADR 0041). Pressing on the bubble and dragging moves it, during a
+ * settings (features/webcam). Pressing on the bubble and dragging moves it, during a
  * recording too: the pointer's offset goes to main, which moves the window and keeps it
  * inside the recorded area. There is no OS drag region, so the grip still gets its events.
  *
@@ -141,7 +141,8 @@ export function CameraBubble(): React.JSX.Element {
   // A new resolution reopens the camera, and the bubble blinks while it does: during a take
   // that blink would be in the video. So the lines stay as they were when the take started
   // (the zoom itself still applies at once) and catch up when it ends.
-  // Never fewer than the recorder's webcam track needs: both windows share the camera (ADR 0037).
+  // Never fewer than the recorder's webcam track needs: both windows share the camera
+  // (features/webcam).
   const wantedLines = bubblePreviewLines(bubble);
   const takeLines = useRef(wantedLines);
   if (!activity.active) takeLines.current = wantedLines;

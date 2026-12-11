@@ -138,7 +138,7 @@ describe("updateWebcamSegment", () => {
   });
 });
 
-describe("webcam segments in a joined recording (ADR 0058)", () => {
+describe("webcam segments in a joined recording (features/video-editor-timeline)", () => {
   const rangeB = { start: 3600, end: 3630 };
 
   it("adds a segment inside B's range and refuses one outside it", () => {

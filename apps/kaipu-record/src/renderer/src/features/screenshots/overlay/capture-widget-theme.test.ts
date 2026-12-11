@@ -52,7 +52,7 @@ const THEME_VARYING = [
   "--accent-secondary",
 ];
 
-describe("capture widget stays dark in every theme (ADR 0056)", () => {
+describe("capture widget stays dark in every theme (features/screenshot-capture-flow)", () => {
   it("references no token that differs in the light theme", () => {
     const used = [...css.matchAll(/var\(\s*(--[a-z0-9-]+)/g)].map((m) => m[1]);
     const offenders = [...new Set(used.filter((name) => THEME_VARYING.includes(name)))];

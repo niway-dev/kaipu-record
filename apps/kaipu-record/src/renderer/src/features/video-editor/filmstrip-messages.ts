@@ -1,5 +1,6 @@
 /**
- * The message API between the editor and the filmstrip worker (ADR 0064, layer 2). Types and
+ * The message API between the editor and the filmstrip worker (features/zoom-aware-filmstrip, layer
+ * 2). Types and
  * constants only: no DOM, no mediabunny, so the main thread, the worker and the tests share it.
  *
  * Times are in the media file's OWN time (a frame's true timestamp), like the frame store

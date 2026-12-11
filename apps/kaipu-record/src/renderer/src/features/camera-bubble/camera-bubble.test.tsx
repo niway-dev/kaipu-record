@@ -196,7 +196,7 @@ describe("CameraBubble", () => {
     expect(video.style.transform).toContain("scale(2)");
     // The same bubble follows a pushed change: framing off clears the transform and the
     // camera goes back to its usual lines: 720, what the recorder's webcam track needs from
-    // the camera both windows share (ADR 0037).
+    // the camera both windows share (features/webcam).
     act(() =>
       push?.({
         ...base,
@@ -504,8 +504,8 @@ describe("gripDragSize", () => {
 });
 
 /**
- * A camera turned off mid-take parks the bubble window (main hides it, ADR 0037): the preview
- * must release the camera itself then, so the in-use light goes off, and reopen it when the
+ * A camera turned off mid-take parks the bubble window (main hides it, features/webcam): the
+ * preview must release the camera itself then, so the in-use light goes off, and reopen it when the
  * camera comes back on.
  */
 describe("CameraBubble — the Camera toggle", () => {

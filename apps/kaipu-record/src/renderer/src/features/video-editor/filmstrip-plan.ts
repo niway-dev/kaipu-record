@@ -1,5 +1,6 @@
 /**
- * What the filmstrip worker decides before it decodes anything (ADR 0064): in which order the
+ * What the filmstrip worker decides before it decodes anything (features/zoom-aware-filmstrip): in
+ * which order the
  * slots are served, how a slot is filled (the key packet inside it, or an exact decode that was
  * counted first), and which slots share a decode. Pure: the container is reached through
  * {@link PacketIndex}, so the logic runs under test with a fake and in the worker with

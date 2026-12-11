@@ -9,7 +9,7 @@
  */
 
 /**
- * The shapes the camera can take (ADR 0041). `rounded` is the one the UI calls "Square": the
+ * The shapes the camera can take (features/webcam). `rounded` is the one the UI calls "Square": the
  * id predates the corner slider and stays, because settings and recording sidecars store it.
  * `rectangle` is a {@link CAMERA_RECTANGLE_ASPECT} portrait.
  */

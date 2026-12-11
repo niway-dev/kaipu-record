@@ -64,7 +64,7 @@ describe("useRedactionEditing", () => {
   });
 });
 
-describe("useRedactionEditing with a joined recording (ADR 0058)", () => {
+describe("useRedactionEditing with a joined recording (features/video-editor-timeline)", () => {
   const JOIN = { assetId: "asset-b", title: "B", durationSeconds: 20, width: 0, height: 0 };
   function setupJoined() {
     return renderHook(() => {

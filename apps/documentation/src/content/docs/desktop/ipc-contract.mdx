@@ -144,7 +144,7 @@ After a capture main **always writes the vault first**, then applies the after-c
 `copied` says whether the clipboard got it, and `png` is an empty `ArrayBuffer` (the bytes never
 cross IPC):
 
-- **Capture** (`after: "quiet"`, [ADR 0042](/architecture/decisions/0042-capture-ends-in-the-preview-card/)):
+- **Capture** (`after: "quiet"`, [screenshot capture flow](/features/screenshot-capture-flow/)):
   main also copies when `screenshotCopy` is `auto`, then shows the capture preview card.
 - **Copy** (`after: "quiet"`): main always copies and shows the card.
 
@@ -266,7 +266,7 @@ source) and `RecordingSettings.area` (or `null` for a whole display) and broadca
 no caller is a take by omission (main reads anything but `"export"` or `"webcam"` as a
 recording). A take with the webcam on opens a second writer session under the same id for
 `.kaipu/<id>.webcam.mp4`
-([ADR 0037](/architecture/decisions/0037-webcam-is-its-own-track-and-the-bubble-is-excluded-from-capture/)):
+([webcam feature doc](/features/webcam/)):
 it joins the open recording take, its lease and its lifecycle. `recordingWrite` and
 `recordingStat` take a writer `kind`, `"screen"` (the default) or `"webcam"`. `recordingAbort`
 discards both sessions of the take; `recordingFinalize` places both and writes `meta.webcam`

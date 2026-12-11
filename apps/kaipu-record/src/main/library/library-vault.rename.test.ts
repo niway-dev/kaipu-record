@@ -166,7 +166,7 @@ describe("LibraryVault.renameItem", () => {
 
   it("moves the media and every companion to the stem the title derives", async () => {
     await seedFullItem("recording-2026-10-29-13-51-00");
-    // The take's webcam file (ADR 0037) is a companion too.
+    // The take's webcam file (features/webcam) is a companion too.
     await writeFile(join(meta, "recording-2026-10-29-13-51-00.webcam.mp4"), "webcam");
 
     const result = await renameById(

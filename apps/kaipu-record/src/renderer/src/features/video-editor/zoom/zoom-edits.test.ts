@@ -114,7 +114,7 @@ describe("dragZoomEdge", () => {
   });
 });
 
-describe("dragZoomEdge in a joined recording (ADR 0058)", () => {
+describe("dragZoomEdge in a joined recording (features/video-editor-timeline)", () => {
   const rangeB = { start: 3600, end: 3630 };
   const inB = {
     ...initialScene(20),
@@ -142,7 +142,8 @@ describe("dragZoomEdge in a joined recording (ADR 0058)", () => {
 
 describe("applySensitivityToRecordings", () => {
   it("for one recording at offset 0, is what applySensitivity did before joins", () => {
-    // The pre-ADR-0058 body of applySensitivity, written out so the new path is compared with
+    // The body applySensitivity had before joins, written out so the new path
+    // is compared with
     // the old formula and not with itself.
     const before = replaceAutoSegments(withZoom.zoomSegments, detectZoomSegments(TRACK, 20, 60));
     const next = applySensitivityToRecordings(

@@ -196,7 +196,7 @@ describe("ZoomLane", () => {
   });
 });
 
-describe("ZoomLane — Cursor activity marks (ADR 0050 decision 4)", () => {
+describe("ZoomLane — Cursor activity marks (features/video-editor-timeline)", () => {
   const renderMarks = (props: Partial<React.ComponentProps<typeof ZoomLane>>) =>
     render(
       <ZoomLane

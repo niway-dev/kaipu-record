@@ -368,12 +368,12 @@ export const UI_MAP = {
       webcamPanel: {
         states: ["thisPart", "noPart", "wholeVideo", "sizeCustom", "hiddenRange"],
       },
-      // Floating images over the Clips sequence (ADR 0057, NIW2-771), behind the
-      // `timeline-levels` flag. mediaLayer: the images drawn in the preview, `selected` adds the
-      // frame with its four corner handles, `selectedFull` the same on a Full image. mediaPanel: the inspector of a selected image
-      // (Full, Box, forward/backward, fades, Delete), here with an overlapping pair.
-      // timelineMediaRows: the rows above the sequence in the Clips section (drawn by the
-      // timeline strip), here with two overlapping images.
+      // Floating images over the Clips sequence (features/video-editor-timeline, NIW2-771), behind
+      // the `timeline-levels` flag. mediaLayer: the images drawn in the preview, `selected` adds
+      // the frame with its four corner handles, `selectedFull` the same on a Full image.
+      // mediaPanel: the inspector of a selected image (Full, Box, forward/backward, fades, Delete),
+      // here with an overlapping pair. timelineMediaRows: the rows above the sequence in the Clips
+      // section (drawn by the timeline strip), here with two overlapping images.
       mediaLayer: { states: ["selected", "selectedFull"], gatedBy: [{ flag: "timeline-levels" }] },
       mediaPanel: { states: ["overlapping"], gatedBy: [{ flag: "timeline-levels" }] },
       timelineMediaRows: { states: ["twoImages"], gatedBy: [{ flag: "timeline-levels" }] },
@@ -404,7 +404,8 @@ export const UI_MAP = {
       // The Background section at the top of the inspector with nothing selected (ADR 0051):
       // `default` is none with the sliders disabled, `set` is a preset with padding, corners, shadow.
       background: { states: ["default", "set"] },
-      // A scene with recordings joined into it (ADR 0058, NIW2-780): twoRecordings labels each clip
+      // A scene with recordings joined into it (features/video-editor-timeline, NIW2-780):
+      // twoRecordings labels each clip
       // with its recording's name and length and draws a joined clip from its own file;
       // recordingHover outlines every clip of the hovered clip's recording; recordingMissing is a
       // clip whose joined recording is gone (hatched, "Recording missing: <title>");
@@ -816,7 +817,8 @@ export const UI_MAP = {
     areas: {
       frameBox: { states: ["screenshot", "record"] },
       // One toolbar docked to the work area replaces the action bar, the record widget, the
-      // ratio bar and the hint pill (ADR 0056). Screen mode shows one per display. It is one
+      // ratio bar and the hint pill (features/screenshot-capture-flow). Screen mode shows one per
+      // display. It is one
       // compact row by default; Control alone expands it (NIW2-883). `screenshot`, `record` and
       // `screen` are the compact look, docked at the bottom; `boxAtBottom` is the compact row
       // docked at the top; the `*Expanded` states add the labels, switches and size readout.

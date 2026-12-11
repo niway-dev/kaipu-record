@@ -25,7 +25,7 @@ export interface EditorSelectionController {
   muteId: string | null;
   /** A webcam segment's id, or {@link WEBCAM_LAYER_SELECTION} for the global layout. */
   webcamId: string | null;
-  /** A floating image's id (ADR 0057). */
+  /** A floating image's id (features/video-editor-timeline). */
   mediaId: string | null;
   /** `id = null` clears the selection only if it currently is of that kind. */
   select(kind: SelectionKind, id: string | null): void;

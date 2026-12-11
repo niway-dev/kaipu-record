@@ -1,7 +1,8 @@
 /**
  * What the preview's consumers read from "the video": a structural subset of
  * `HTMLVideoElement`, so a plain element satisfies it (the Library's player, most tests) and so
- * does the `MediaSwitch`, which speaks AXIS seconds over one element per recording (ADR 0058).
+ * does the `MediaSwitch`, which speaks AXIS seconds over one element per recording
+ * (features/video-editor-timeline).
  *
  * `currentTime` here is always a second on the scene's source axis. For the opened recording
  * that is the element's own time; for a joined one the switch adds the recording's offset.

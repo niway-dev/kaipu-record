@@ -16,7 +16,7 @@
  * "estimate" mode runs the same pipeline on a few sampled frame pairs and reports an
  * approximate file size (FR 6).
  *
- * Webcam (ADR 0038): the same layer as the MP4, through the same composer; the webcam frame
+ * Webcam (features/webcam): the same layer as the MP4, through the same composer; the webcam frame
  * for each sampled time comes from a second Input opened only when the plan has a webcam.
  */
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from "mediabunny";
@@ -64,7 +64,8 @@ workerSelf.onmessage = (event: MessageEvent<GifStartMessage>) => {
 
 async function run(msg: GifStartMessage): Promise<void> {
   // One Input, sink and webcam per recording the plan's clips read, keyed by
-  // `SceneSource.id` (null = the opened recording), like the MP4 worker (ADR 0058).
+  // `SceneSource.id` (null = the opened recording), like the MP4 worker
+  // (features/video-editor-timeline).
   const joined = msg.joined ?? [];
   const inputs: Input[] = [];
   const webcams = new Map<string | null, WebcamSource>();

@@ -1,5 +1,5 @@
 /**
- * Easing curves for motion between two known states (camera sections, ADR 0039). Stateless:
+ * Easing curves for motion between two known states (camera sections, features/webcam). Stateless:
  * the same `t` always gives the same value, so scrubbing backwards matches playing forwards.
  *
  * WORKER-BUNDLE INVARIANT: pure and DOM-free, so the export worker can import it. It is

@@ -17,7 +17,7 @@ Transcription would plug in at six points: the mono 48 kHz AAC track in each rec
 
 **Branch caveat.** HEAD (`feature/niw2-782…`) and `origin/main` (e025db93) have diverged: 130 commits on HEAD that main lacks, 124 on main that HEAD lacks.
 
-- HEAD has the joined-recordings model (`source-axis.ts`, ADR 0058). Main has no `source-axis.ts`.
+- HEAD has the joined-recordings model (`source-axis.ts`, features/video-editor-timeline). Main has no `source-axis.ts`.
 - Main has the audio waveform (NIW2-775). HEAD has no `audio-peaks.ts` or `use-audio-peaks.ts`.
 - I cite waveform lines as `origin/main:`. The two will need reconciling.
 

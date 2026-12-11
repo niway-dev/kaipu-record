@@ -18,7 +18,7 @@ import { MEDIA_SCHEME, parseMediaUrl } from "@shared/media-url";
  * Privileged, streamable protocol for local vault media.
  *   kaipu-media://recording/<id>  → the video file (Range-aware, for seeking)
  *   kaipu-media://thumb/<id>      → the poster jpg
- *   kaipu-media://webcam/<id>     → the take's webcam track (Range-aware; ADR 0037)
+ *   kaipu-media://webcam/<id>     → the take's webcam track (Range-aware; features/webcam)
  * `registerMediaScheme()` must run BEFORE `app.whenReady`; `registerMediaProtocol()` after.
  */
 export { MEDIA_SCHEME };

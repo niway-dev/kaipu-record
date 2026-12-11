@@ -114,7 +114,7 @@ describe("recoverStrandedRecordings", () => {
     expect(result).toEqual({ recovered: [], discarded: 0, failed: [] });
   });
 
-  describe("a take with a webcam (ADR 0037)", () => {
+  describe("a take with a webcam (features/webcam)", () => {
     const sweep = () =>
       recoverStrandedRecordings({
         vaultDir,

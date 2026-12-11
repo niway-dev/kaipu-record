@@ -134,7 +134,7 @@ The user-facing word is **workspace**. "Vault" survives only in existing code id
   and a hint from the first launch. The cost is a little extra chrome for users who never add
   one; the hint is shown once and the tiles take one 36 px slot.
 - **A destination picker on every capture.** It adds a decision to every capture, and a wrong
-  click is the exact leak this exists to prevent. Quiet capture (ADR 0024) has no place to
+  click is the exact leak this exists to prevent. Quiet capture (the [screenshot capture flow](/features/screenshot-capture-flow/)) has no place to
   ask.
 - **A registry inside each folder only, no list in userData.** The app cannot discover folders
   it does not know. Something on the machine has to list them, and userData is where

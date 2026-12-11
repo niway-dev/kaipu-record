@@ -317,7 +317,8 @@ export interface AppSettings {
   microphone: { deviceId: string; label: string } | null;
   /**
    * The video editor's per-user view settings: which timeline lanes the Tracks popover
-   * hid (ADR 0050). View state only; the preview and the export never read it.
+   * hid (features/video-editor-timeline). View state only; the preview and the export never read
+   * it.
    */
   editor: EditorSettings;
   /**
@@ -675,12 +676,12 @@ export const IPC_CHANNELS = {
   /** NIW2-218: byte size of an open writer session's temp file (Small-file size check). */
   recordingStat: "recording:stat",
   /**
-   * The take records no (more) webcam file (ADR 0037): its camera did not open, was turned
+   * The take records no (more) webcam file (features/webcam): its camera did not open, was turned
    * off, unplugged, or its encoder failed. Main puts the camera bubble back in the capture.
    */
   recordingWebcamEnded: "recording:webcam-ended",
   /**
-   * Whether this OS can record the webcam as its own file (ADR 0037): only where the camera
+   * Whether this OS can record the webcam as its own file (features/webcam): only where the camera
    * bubble can leave the screen capture. False on Windows before 10 2004 and on Linux (the legacy path).
    */
   recordingWebcamTrackSupported: "recording:webcam-track-supported",
@@ -896,7 +897,7 @@ export interface RecordingFinalizeMeta {
    */
   capture?: RecordingCapture | null;
   /**
-   * The take's webcam file (ADR 0037): where its time 0 sits against the screen's, its size
+   * The take's webcam file (features/webcam): where its time 0 sits against the screen's, its size
    * and the bubble as recorded. Set only when the webcam session holds a usable file; absent
    * or null, a webcam part is discarded. Main sanitizes it before the sidecar stores it.
    */

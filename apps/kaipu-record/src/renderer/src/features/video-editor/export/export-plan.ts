@@ -19,7 +19,7 @@ export interface RenderClipSegment {
   kind: "clip";
   timelineStart: number;
   duration: number;
-  /** AXIS seconds (ADR 0058): the decoder wants `localRange`, not these. */
+  /** AXIS seconds (features/video-editor-timeline): the decoder wants `localRange`, not these. */
   sourceStart: number;
   sourceEnd: number;
   /** The recording the clip reads: null = the opened one, else the `SceneSource.id`. */
@@ -62,7 +62,7 @@ export interface ExportPlan {
    */
   audio: AudioEdits;
   /**
-   * The webcam layer (ADR 0038), or null for a recording without a webcam track. Not
+   * The webcam layer (features/webcam), or null for a recording without a webcam track. Not
    * filtered by visibility, like the camera path: its segments are source-anchored and
    * cheap, and the layer is decided per frame by `webcamAt`.
    */
@@ -70,7 +70,7 @@ export interface ExportPlan {
   /**
    * The recording's length in SOURCE seconds, when the caller knows it: the last camera
    * block's return to the default layout settles before it, in the preview and in the
-   * export alike (ADR 0039). Not a clip's end: a cut never moves a block. Absent means no
+   * export alike (features/webcam). Not a clip's end: a cut never moves a block. Absent means no
    * end is known, and the return keeps its whole duration.
    */
   sourceDurationSeconds?: number;

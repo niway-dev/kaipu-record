@@ -1,7 +1,8 @@
 import { catalog, type Step } from "../../types";
 import { nc } from "../not-capturable";
 
-// Every pick here ends with Escape (cancelled). The capture widget (ADR 0056) is one toolbar
+// Every pick here ends with Escape (cancelled). The capture widget
+// (features/screenshot-capture-flow) is one toolbar
 // docked to the work area; the states below show it per intent, with the box low, in Screen
 // mode, after a key toggle and while it counts down. It opens compact (one row of icon chips
 // with their keys); Control alone expands it and the choice is remembered per capture type, so

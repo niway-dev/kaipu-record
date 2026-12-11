@@ -1,5 +1,6 @@
 /**
- * Joined recordings in the MP4 export's media readers (ADR 0058). The plan, the loop in
+ * Joined recordings in the MP4 export's media readers (features/video-editor-timeline). The plan,
+ * the loop in
  * export-clip-frames.ts, the redactions, camera, cursor and overlays all speak AXIS seconds;
  * only a decoder wants its own file's local seconds. This module is the one place that
  * translates, in both directions: the decode range goes axis -> local (`clipSource`), and what

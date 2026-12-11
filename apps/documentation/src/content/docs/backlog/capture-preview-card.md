@@ -9,7 +9,7 @@ description: "NIW2-606: Capture and Copy both end in an image-first floating car
 > [PR #486](https://github.com/niway-dev/kaipu-record/pull/486). Unit tests pass and the real
 > component was screenshotted in a browser harness; it has not run inside Electron yet. Owner QA
 > pending. Design: [spec](/specs/2026-11-02-capture-preview-card-design/),
-> [ADR 0042](/architecture/decisions/0042-capture-ends-in-the-preview-card/), mockup
+> [screenshot capture flow](/features/screenshot-capture-flow/), mockup
 > [/mockups/capture-preview.html](/mockups/capture-preview.html). Parent: [screenshots](./screenshots).
 
 ## What the user sees

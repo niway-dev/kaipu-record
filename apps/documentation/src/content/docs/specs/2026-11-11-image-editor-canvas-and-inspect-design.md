@@ -230,7 +230,7 @@ Save: bake redactions into the assets, write assets and document, re-flatten `<i
 A baked redaction stays in the document as a locked item so it still draws, but its source
 pixels are gone.
 
-The quiet capture path (ADR 0042: capture and copy without opening the editor) writes only
+The quiet capture path (features/screenshot-capture-flow: capture and copy without opening the editor) writes only
 `<id>.png`; the document is created the first time the item is opened in the editor.
 
 **As built in M3 (NIW2-700).** Coordinates stay normalized to the base image until M6 adds a

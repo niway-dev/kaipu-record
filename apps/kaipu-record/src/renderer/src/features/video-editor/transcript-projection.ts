@@ -1,7 +1,7 @@
 /**
- * Transcript projection (NIW2-818, ADR 0065 point 4): maps the stored words of ONE recording
- * to every place they play in the edited timeline. The transcript panel and the SRT/VTT/TXT
- * exports read only the `WordOccurrence`s this returns, so they cannot disagree.
+ * Transcript projection (NIW2-818, desktop/local-transcription point 4): maps the stored words of
+ * ONE recording to every place they play in the edited timeline. The transcript panel and the
+ * SRT/VTT/TXT exports read only the `WordOccurrence`s this returns, so they cannot disagree.
  *
  * Builds on `LayoutEntry` through `sourceRangeToTimelineBlocks` (source-time.ts); the clip
  * mapping is never re-derived here. Units: stored words are integer ms of the recording's own
@@ -29,8 +29,8 @@
  *    `sourceEndMs` still copy the stored word.
  *  - Output is sorted by timeline `start`, ties by `sourceStartMs`, then by input order.
  *
- * Joined recordings: there is no shared source axis on this branch (ADR 0058 is not on main),
- * so one recording is projected at a time. When the layout also holds clips of another
+ * Joined recordings: one recording is projected at a time, and the shared source axis that
+ * features/video-editor-timeline describes is not applied here. When the layout also holds clips of another
  * recording, the caller passes `opts.itemIds`, the item ids of THIS recording's clips: a layout
  * entry whose `itemId` is not in the set is skipped. Without `itemIds` every clip is taken to
  * belong to this recording. No axis offset is applied; mutes are this recording's too.

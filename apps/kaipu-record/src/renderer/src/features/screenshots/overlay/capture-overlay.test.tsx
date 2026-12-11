@@ -2499,7 +2499,7 @@ describe("CaptureOverlay — a box under the minimum", () => {
   });
 });
 
-describe("CaptureOverlay — the countdown runs on the widget (ADR 0056)", () => {
+describe("CaptureOverlay — the countdown runs on the widget (features/screenshot-capture-flow)", () => {
   const area = { x: 100, y: 120, width: 640, height: 360 };
 
   /**

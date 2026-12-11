@@ -51,7 +51,7 @@ export interface LibraryVideo {
   export?: LocalRecording["export"];
   /** How the recording was captured (library label); null for older and cloud-only items. */
   capture?: RecordingCapture | null;
-  /** The take's webcam track (ADR 0037) while its file exists; null otherwise. */
+  /** The take's webcam track (features/webcam) while its file exists; null otherwise. */
   webcam?: LocalRecording["webcam"];
   /** A webcam recording whose thumbnail does not show the bubble yet (NIW2-845). */
   thumbnailNeedsWebcam?: LocalRecording["thumbnailNeedsWebcam"];

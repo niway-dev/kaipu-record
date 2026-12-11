@@ -70,7 +70,7 @@ export interface Sidecar {
   sourceTimeSeconds?: number | null;
   /**
    * The `SceneSource.id` of the joined copy the frame came from (null = the opened recording).
-   * Absent in a sidecar written before joined recordings (ADR 0058).
+   * Absent in a sidecar written before joined recordings (features/video-editor-timeline).
    */
   sourceSceneSourceId?: string | null;
   /**
@@ -114,7 +114,7 @@ export interface Sidecar {
   editorSavedAt?: number;
   /** New recordings: how the take was captured (library labels). Absent on older items. */
   capture?: RecordingCapture;
-  /** New recordings with the webcam on: the webcam file's offset and size (ADR 0037). */
+  /** New recordings with the webcam on: the webcam file's offset and size (features/webcam). */
   webcam?: WebcamTrackMeta;
   /**
    * The revision of the webcam composite the thumbnail carries (NIW2-845): set with the
@@ -314,7 +314,7 @@ export interface CompanionPaths {
   assetsDir: string;
   /** A screenshot's recognized-text cache (ADR 0055): moved and removed with the item. */
   textCache: string;
-  /** The take's webcam file (ADR 0037): moved and removed with the item like the others. */
+  /** The take's webcam file (features/webcam): moved and removed with the item like the others. */
   webcam: string;
   /**
    * The recording's local transcript (derived data, like a thumbnail): moved and removed with
@@ -498,7 +498,7 @@ export class LibraryVault {
     return join(this.metaDirectory(), `${id}.cursor.json`);
   }
 
-  /** The take's webcam, recorded as its own file beside the screen (ADR 0037). */
+  /** The take's webcam, recorded as its own file beside the screen (features/webcam). */
   webcamFilePath(id: string): string {
     return join(this.metaDirectory(), `${id}.webcam.mp4`);
   }

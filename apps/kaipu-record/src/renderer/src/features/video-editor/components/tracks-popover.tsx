@@ -39,7 +39,8 @@ export interface TracksPopoverProps {
 }
 
 /**
- * "Show tracks": one checkbox row per lane the recording can show (NIW2-665, ADR 0050).
+ * "Show tracks": one checkbox row per lane the recording can show (NIW2-665,
+ * features/video-editor-timeline).
  * Hiding a lane only changes what the timeline draws, so the panel says as much. Clips is
  * checked and cannot be toggled; Cursor activity sits under Zooms and cannot be toggled
  * while Zooms is hidden (its stored choice is kept, not changed). A menu of checkboxes:

@@ -510,7 +510,7 @@ export function registerRecordingHub(
     tempPath?: string;
     /**
      * Settles (never rejects) once the take's webcam session create has, when it asked for one
-     * (ADR 0037): the same id, so finalize and every end treat the pair as one take.
+     * (features/webcam): the same id, so finalize and every end treat the pair as one take.
      */
     webcamCreated?: Promise<void>;
     /** Settles (never rejects) once its finalize and cursor-track write have. */
@@ -585,11 +585,11 @@ export function registerRecordingHub(
   };
   /**
    * A take with the webcam on has a second writer session of kind "webcam" under the same id
-   * (ADR 0037). It joins the open recording take: its lease, its owner and its one lifecycle,
-   * so finalize waits for it and every end (`endTake`) releases or discards both files.
+   * (features/webcam). It joins the open recording take: its lease, its owner and its one
+   * lifecycle, so finalize waits for it and every end (`endTake`) releases or discards both files.
    */
   const createWebcam = async (sessionId: string): Promise<{ tempPath: string }> => {
-    // The bubble leaves the screen capture through content protection (ADR 0037). Where that
+    // The bubble leaves the screen capture through content protection (features/webcam). Where that
     // cannot exclude a window (Windows before 10 2004, Linux) it stays in the video, so a webcam
     // file would draw the face twice. The renderer asks first (`recordingWebcamTrackSupported`)
     // and never opens one there; this refusal only backs that up.
@@ -694,8 +694,8 @@ export function registerRecordingHub(
    * in the screen recording again. Before the take's capture starts, dropping the protection is
    * enough. Once it runs, a protected window on screen is replaced by a new one, unprotected,
    * at the same place: a running ScreenCaptureKit stream is known to record a window created
-   * after it started, while one that only drops its protection is unverified (spike rows 4/5,
-   * ADR 0037). A parked window (camera off) is replaced when the camera is turned on again.
+   * after it started, while one that only drops its protection is unverified (features/webcam,
+   * Decisions). A parked window (camera off) is replaced when the camera is turned on again.
    */
   function bubbleRejoinsCapture(sessionId: string): void {
     bubbleProtection.webcamEnded(sessionId);

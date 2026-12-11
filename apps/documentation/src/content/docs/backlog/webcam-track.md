@@ -11,9 +11,9 @@ description: "Proposal: the webcam stops being pixels of the screen capture. The
 > passed the main flows (face as its own layer under zoom, camera off and on mid-take, the
 > Library player); a packaged build and Windows are not checked yet.
 > Design: [Webcam track](/specs/2026-10-30-webcam-track-design/) · ADRs
-> [0037](/architecture/decisions/0037-webcam-is-its-own-track-and-the-bubble-is-excluded-from-capture/)
+> [webcam feature doc](/features/webcam/)
 > (track and exclusion) and
-> [0038](/architecture/decisions/0038-webcam-is-a-viewport-layer-composed-after-the-zoom-crop/)
+> [webcam feature doc](/features/webcam/)
 > (editor layer) · Linear [NIW2-565](https://linear.app/niway/issue/NIW2-565). Next: the editor timeline v2 design
 > (#469: camera sections with transitions, tracks on demand, media overlays).
 
@@ -51,7 +51,7 @@ The professional model (Screen Studio, Cap, Tella, Camtasia):
 
 | PR   | What it does                                                                                                                                              |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| #437 | Design: spec and ADRs 0037/0038                                                                                                                           |
+| #437 | Design: spec and features/webcam                                                                                                                          |
 | #441 | The recorder writes `.kaipu/<id>.webcam.mp4` on the screen's clock, offset on the sidecar                                                                 |
 | #442 | The vault pairs the webcam file with its recording and serves it to the editor                                                                            |
 | #443 | Scene model: a global layout plus source-anchored hide/override segments                                                                                  |
@@ -128,7 +128,7 @@ stands; plan B (native exclusion by window id) stays unscheduled.
   the screen on every take) shows that frame from 0:00, in the preview and in the export; a
   later start is a real late camera and stays hidden until its first frame
   (`WEBCAM_LEAD_IN_HOLD_SECONDS`, NIW2-845).
-- The spec and ADR 0037 still say "Share" for what is now the Prepare copy.
+- The spec and features/webcam still say "Share" for what is now the Prepare copy.
 - Camera sections with transitions, tracks on demand and media overlays: the
   [editor timeline v2](/specs/2026-10-31-editor-timeline-v2-design/) design (#469).
   [Camera-only clips](/backlog/camera-only-clips/) and

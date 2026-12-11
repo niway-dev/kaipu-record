@@ -1,5 +1,5 @@
 /**
- * The webcam layer in the preview (ADR 0038, spec § 6): a second <video> playing the
+ * The webcam layer in the preview (features/webcam, spec § 6): a second <video> playing the
  * recording's webcam file, drawn in PreviewStage's `webcam` slot — untransformed, so with a
  * zoom active the face stays in its corner — and kept in step with the main video.
  *
@@ -90,11 +90,12 @@ function safePause(video: HTMLVideoElement): void {
 interface WebcamSyncInput {
   /** The MAIN video: its frame clock drives the layer and its play/pause/rate the webcam's.
    *  With joined recordings it is the preview's `MediaSwitch`, and every time here is an
-   *  AXIS second (ADR 0058). */
+   *  AXIS second (features/video-editor-timeline). */
   videoRef: React.RefObject<PreviewMedia | null>;
   /** The opened recording's webcam URL; null when it was recorded without one. */
   src: string | null;
-  /** Webcam time 0 − screen time 0 (ADR 0037): webcam time = t − startOffsetMs / 1000. This is
+  /** Webcam time 0 − screen time 0 (features/webcam): webcam time = t − startOffsetMs / 1000. This
+   * is
    *  the OPENED recording's; a joined recording brings its own through `recordings`. */
   startOffsetMs: number;
   /**

@@ -1,5 +1,5 @@
 /**
- * Where the webcam layer sits in a frame (ADR 0038): the box the bubble occupies, in the
+ * Where the webcam layer sits in a frame (features/webcam): the box the bubble occupies, in the
  * OUTPUT frame's pixels, for a layout and the camera path's scale at that instant. The
  * preview turns it into percentages of its stage; the export composer will draw it as is.
  *
@@ -22,7 +22,7 @@ export interface WebcamRect {
   x: number;
   /** Top edge. */
   y: number;
-  /** The circle and the square are as wide as tall; the rectangle 3/4 as wide (ADR 0041). */
+  /** The circle and the square are as wide as tall; the rectangle 3/4 as wide (features/webcam). */
   width: number;
   height: number;
 }

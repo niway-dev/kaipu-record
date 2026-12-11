@@ -47,7 +47,8 @@ export function useRedactionEditing({
 }: {
   controller: VideoSceneController;
   layout: LayoutEntry[];
-  /** The source axis: a region is clamped to the range of the recording it is in (ADR 0058). */
+  /** The source axis: a region is clamped to the range of the recording it is in
+   * (features/video-editor-timeline). */
   axis: SourceAxis;
 }): RedactionEditing {
   const { scene } = controller;

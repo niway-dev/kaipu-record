@@ -9,7 +9,8 @@ import { PUBLISH_MS } from "../filmstrip-store";
 import { __resetFilmstripStoreForTests, getFilmstripStore } from "../filmstrip-service";
 import { TimelineStrip } from "./timeline-strip";
 
-// Two recordings, clips alternating A, B, A (ADR 0058): the opened recording is [0, 30], the
+// Two recordings, clips alternating A, B, A (features/video-editor-timeline): the opened recording
+// is [0, 30], the
 // joined one [3600, 3630].
 const joined: SceneSource = {
   id: "src-b",

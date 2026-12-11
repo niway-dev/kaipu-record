@@ -11,7 +11,7 @@ description: "Proposal: choose what a recording covers — a display, an area dr
 > [0030](/architecture/decisions/0030-recording-target-and-area-crop-in-the-compositor/) ·
 > Linear [NIW2-513](https://linear.app/niway/issue/NIW2-513/record-capture-modes-record-a-display-or-a-selected-area-through-the).
 > Fills the Record seat reserved by [screenshot modes v2](/specs/2026-10-17-screenshot-modes-v2-design/)
-> (decision 12) and ADR 0024.
+> (decision 12) and features/screenshot-capture-flow.
 
 ## What it adds
 
