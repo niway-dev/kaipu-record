@@ -103,6 +103,13 @@ describe("Hero overview", () => {
     expect(screen.getAllByRole("link", { name: /Download Kaipu for Mac/ })[0]).toBeTruthy();
   });
 
+  it("offers the Linux AppImage beside the Windows beta", () => {
+    renderWithProviders(<Hero />);
+    const link = screen.getByRole("link", { name: /Linux \(beta\)/ });
+    expect(link.getAttribute("href")).toBe(downloadUrls.linuxAppImage);
+    expect(link.getAttribute("data-placement")).toBe("hero");
+  });
+
   it("renders in Spanish", () => {
     renderWithProviders(<Hero />, "es");
     expect(heading()).toBe("De tu pantalla. Al mundo.");

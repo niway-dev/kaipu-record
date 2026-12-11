@@ -19,7 +19,13 @@ export const ANALYTICS_EVENTS = {
   signUpCompleted: "sign_up_completed",
 } as const;
 
-export type DownloadPlatform = "mac-arm64" | "mac-x64" | "windows";
+export type DownloadPlatform =
+  | "mac-arm64"
+  | "mac-x64"
+  | "windows"
+  | "linux-appimage"
+  | "linux-deb"
+  | "linux-rpm";
 export type DownloadPlacement =
   | "hero"
   | "sticky"
