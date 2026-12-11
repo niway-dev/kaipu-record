@@ -1,17 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const setEnabled = vi.fn();
+const killAll = vi.hoisted(() => vi.fn());
+// The raw recognizer the service wraps, and the dependencies it hands the warm-up.
+const rawRecognizer = vi.hoisted(() => ({ recognize: vi.fn() }));
+const warmUpDeps = vi.hoisted(() => ({
+  current: null as null | { scheduleIdle: (run: () => void) => void },
+}));
 
 vi.mock("electron", () => ({ app: { isPackaged: false, getAppPath: () => "/tmp" } }));
 vi.mock("./text-recognition", () => ({
-  createTextRecognizer: () => ({}),
+  createTextRecognizer: () => rawRecognizer,
   textRecognitionHelperPath: () => "/tmp/helper",
+}));
+vi.mock("./text-recognition/helper-process", () => ({
+  killAllTextRecognitionHelpers: killAll,
 }));
 vi.mock("./text-recognition/warm-up", () => ({
   WARM_UP_IDLE_DELAY_MS: 0,
   fileHelperPresent: () => true,
   withWarmUpGate: (raw: unknown) => raw,
   TextRecognitionWarmUp: class {
+    constructor(deps: { scheduleIdle: (run: () => void) => void }) {
+      warmUpDeps.current = deps;
+    }
     setEnabled = setEnabled;
     start = vi.fn();
   },
@@ -30,6 +42,9 @@ beforeEach(() => {
   vi.resetModules();
   vi.doUnmock("@shared/analytics");
   setEnabled.mockClear();
+  killAll.mockClear();
+  rawRecognizer.recognize.mockReset();
+  warmUpDeps.current = null;
 });
 
 describe("resolveImageTextEnabled", () => {
@@ -62,8 +77,9 @@ describe("resolveImageTextEnabled", () => {
   it("uses the platform default, elevated by Admin mode, before the renderer reports", async () => {
     const { resolveImageTextEnabled } = (await load()).service;
     const base = { override: undefined, reported: null } as const;
-    expect(resolveImageTextEnabled({ ...base, platform: "darwin" })).toBe(false);
-    expect(resolveImageTextEnabled({ ...base, platform: "darwin", adminMode: true })).toBe(true);
+    expect(resolveImageTextEnabled({ ...base, platform: "darwin" })).toBe(true);
+    expect(resolveImageTextEnabled({ ...base, platform: "linux" })).toBe(false);
+    expect(resolveImageTextEnabled({ ...base, platform: "linux", adminMode: true })).toBe(true);
     expect(resolveImageTextEnabled({ ...base, platform: "win32", adminMode: true })).toBe(true);
   });
 
@@ -135,5 +151,110 @@ describe("image-text warm-up state", () => {
     admin.setLaunchAdminMode(true);
     service.startTextRecognitionWarmUp();
     expect(setEnabled).toHaveBeenLastCalledWith(true);
+  });
+});
+
+describe("recognition queue", () => {
+  const png = new Uint8Array([1]);
+
+  it("runs one recognition at a time, in arrival order", async () => {
+    const { service } = await load();
+    const releases: Array<() => void> = [];
+    let running = 0;
+    let peak = 0;
+    const order: number[] = [];
+    rawRecognizer.recognize.mockImplementation(
+      (bytes: Uint8Array) =>
+        new Promise((resolve) => {
+          running += 1;
+          peak = Math.max(peak, running);
+          order.push(bytes[0]);
+          releases.push(() => {
+            running -= 1;
+            resolve([]);
+          });
+        }),
+    );
+    const { recognizer } = service.getTextRecognitionService();
+    const all = [1, 2, 3].map((n) => recognizer.recognize(new Uint8Array([n])));
+    await vi.waitFor(() => expect(releases).toHaveLength(1));
+    releases[0]();
+    await vi.waitFor(() => expect(releases).toHaveLength(2));
+    releases[1]();
+    await vi.waitFor(() => expect(releases).toHaveLength(3));
+    releases[2]();
+    await Promise.all(all);
+    expect(peak).toBe(1);
+    expect(order).toEqual([1, 2, 3]);
+  });
+
+  it("a failed recognition does not block the ones behind it", async () => {
+    const { service } = await load();
+    rawRecognizer.recognize.mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce([]);
+    const { recognizer } = service.getTextRecognitionService();
+    const first = recognizer.recognize(png);
+    const second = recognizer.recognize(png);
+    await expect(first).rejects.toThrow("boom");
+    await expect(second).resolves.toEqual([]);
+  });
+});
+
+describe("shutdownTextRecognitionService", () => {
+  it("starts no helper for a request queued before the quit", async () => {
+    const { service } = await load();
+    let release: () => void = () => {};
+    rawRecognizer.recognize.mockImplementationOnce(
+      () => new Promise((resolve) => (release = () => resolve("unavailable"))),
+    );
+    const { recognizer } = service.getTextRecognitionService();
+    const running = recognizer.recognize(new Uint8Array([1]));
+    const queued = [2, 3].map((n) => recognizer.recognize(new Uint8Array([n])));
+    await vi.waitFor(() => expect(rawRecognizer.recognize).toHaveBeenCalledTimes(1));
+
+    service.shutdownTextRecognitionService();
+    release();
+    await running;
+    await expect(Promise.all(queued)).resolves.toEqual(["unavailable", "unavailable"]);
+    expect(rawRecognizer.recognize).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels the pending warm-up, kills live helpers and drops the service", async () => {
+    vi.useFakeTimers();
+    try {
+      const { service } = await load();
+      const first = service.getTextRecognitionService();
+      const run = vi.fn();
+      warmUpDeps.current!.scheduleIdle(run);
+
+      service.shutdownTextRecognitionService();
+      expect(killAll).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(60_000);
+      expect(run).not.toHaveBeenCalled();
+      expect(service.getTextRecognitionService()).toBe(first);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("starts no helper for a request that arrives after the quit", async () => {
+    const { service } = await load();
+    service.shutdownTextRecognitionService();
+    const { recognizer } = service.getTextRecognitionService();
+    await expect(recognizer.recognize(new Uint8Array([1]))).resolves.toBe("unavailable");
+    expect(rawRecognizer.recognize).not.toHaveBeenCalled();
+  });
+
+  it("lets the warm-up run when nothing shut the service down", async () => {
+    vi.useFakeTimers();
+    try {
+      const { service } = await load();
+      service.getTextRecognitionService();
+      const run = vi.fn();
+      warmUpDeps.current!.scheduleIdle(run);
+      vi.advanceTimersByTime(1);
+      expect(run).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

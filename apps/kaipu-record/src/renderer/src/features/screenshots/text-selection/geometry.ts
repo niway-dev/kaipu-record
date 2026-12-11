@@ -1,4 +1,4 @@
-import { wordsOutsideRects, type RecognizedWord } from "@kaipu/domain/schemas";
+import { keepWords, wordsOutsideRects, type RecognizedWord } from "@kaipu/domain/schemas";
 import {
   baseFullRect,
   type Annotation,
@@ -84,7 +84,8 @@ export function selectableWords(
   const y0 = y * natural.h - CROP_EDGE_EPS_PX;
   const x1 = (x + w) * natural.w + CROP_EDGE_EPS_PX;
   const y1 = (y + h) * natural.h + CROP_EDGE_EPS_PX;
-  return uncovered.filter(
+  return keepWords(
+    uncovered,
     ({ rect }) => rect.x >= x0 && rect.y >= y0 && rect.x + rect.w <= x1 && rect.y + rect.h <= y1,
   );
 }
@@ -94,10 +95,10 @@ const CROP_EDGE_EPS_PX = 1e-3;
 
 /**
  * Where every redaction sits in base-image pixels, the way the save bakes it (same rounding:
- * out to whole pixels, clamped to the image). Locked redactions count too: they are already
- * part of the stored pixels. `basePlacement` is where the whole base asset sits (a resized
- * base); the redaction is measured against that rect, never the base's crop. An invalid
- * placement fails closed: the whole image counts as redacted, so no word is offered.
+ * out to whole pixels, clamped to the image). A locked redaction is skipped (ADR 0055).
+ * `basePlacement` is where the whole base asset sits (a resized base); the redaction is
+ * measured against that rect, never the base's crop. An invalid placement fails closed: the
+ * whole image counts as redacted, so no word is offered.
  */
 export function redactionRectsInPixels(
   annotations: readonly Annotation[],
@@ -113,7 +114,7 @@ export function redactionRectsInPixels(
   }
   const rects: PixelRect[] = [];
   for (const a of annotations) {
-    if (a.kind !== "blur") continue;
+    if (a.kind !== "blur" || a.locked) continue;
     // Base-local units; with no placement the rect is the unit square and these are `a.x`, ...
     const lx = (a.x - at.x) / at.w;
     const ly = (a.y - at.y) / at.h;

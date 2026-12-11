@@ -1,9 +1,22 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 
 /** Largest stdout a recognition backend may print; more is treated as a broken backend. */
 export const MAX_STDOUT_BYTES = 16 * 1024 * 1024;
 /** How much of stderr is kept for the "unavailable" log line, when a backend asks for it. */
 const MAX_STDERR_BYTES = 2048;
+
+const liveHelpers = new Set<ChildProcess>();
+
+export function killAllTextRecognitionHelpers(): void {
+  for (const child of liveHelpers) {
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      // Already gone.
+    }
+  }
+  liveHelpers.clear();
+}
 
 export interface HelperRunResult {
   ok: boolean;
@@ -63,14 +76,16 @@ export function runHelperProcess(options: HelperRunOptions): Promise<HelperRunRe
       });
       return;
     }
-    child.on("error", (error) =>
+    liveHelpers.add(child);
+    child.on("error", (error) => {
+      liveHelpers.delete(child!);
       finish({
         ok: false,
         stdout: "",
         reason: `spawn failed (${errorCode(error)})`,
         missing: errorCode(error) === "ENOENT",
-      }),
-    );
+      });
+    });
     child.stdout?.on("data", (chunk: Buffer) => {
       size += chunk.length;
       if (size > MAX_STDOUT_BYTES) {
@@ -85,9 +100,14 @@ export function runHelperProcess(options: HelperRunOptions): Promise<HelperRunRe
         stderr += chunk.toString("utf8").slice(0, MAX_STDERR_BYTES - stderr.length);
       }
     });
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
+      liveHelpers.delete(child!);
       if (code === 0) finish({ ok: true, stdout: Buffer.concat(chunks).toString("utf8") });
-      else finish({ ok: false, stdout: "", reason: withStderr(`exit code ${code}`) });
+      else {
+        // No exit code means the OS killed it (ADR 0055).
+        const how = signal ? `helper killed by signal ${signal}` : `exit code ${code}`;
+        finish({ ok: false, stdout: "", reason: withStderr(how) });
+      }
     });
     // A process that exits before reading stdin raises EPIPE; the exit code reports it.
     child.stdin?.on("error", () => {});

@@ -5,7 +5,7 @@ description: Select and copy the text inside a screenshot in the image editor, o
 
 # Image editor text recognition
 
-> **Status: 🟢 Ready to validate (prod review pending) — behind flag image-text, off by default. macOS validated in the real app; Windows built and checked on a CI runner only.**
+> **Status: 🟢 Ready to validate (prod review pending) — on by default on macOS (flag image-text), off on Windows and Linux. macOS validated in the real app; Windows built and checked on a CI runner only.**
 
 Design: [image editor canvas and inspect](../specs/2026-11-11-image-editor-canvas-and-inspect-design/),
 detail 5. Decision: [ADR 0055](../architecture/decisions/0055-text-recognition-is-a-port-served-by-the-os-engine-on-each-platform/).
@@ -88,10 +88,23 @@ With `image-text` off, the editor is unchanged.
    redaction is an ordinary `blur` annotation, so baking, the cache filter (step 5), undo and the
    style control need nothing new. Real-app proof: `verify/image-text-hide.verify.ts`.
 
+### Behavior decisions in the editor
+
+- **Redact does not re-ask after "unavailable".** Select text asks again after a failed read.
+  The Redact tool's one-click hide must not: it would re-run the recognition, and re-flash the
+  "unavailable" banner, on every click.
+- **The words on offer follow every crop.** A word is offered, counted and copied only if no
+  redaction of the session (saved or not) covers it and it lies inside the part of the base that
+  shows after the base's own crop, the canvas export frame and the classic crop. A redaction's
+  margin still stops at a word a crop hides, because the baked asset keeps its pixels.
+- **The "reading" shimmer covers the base image,** not the whole stage: with a moved, resized
+  or cropped base it is laid over the part of the stage the base shows.
+
 ## How to turn it on
 
-- **Released builds:** the PostHog feature flag `image-text` (and `image-canvas` for the canvas
-  editor).
+- **macOS:** on by default (`FLAG_PLATFORM_DEFAULTS`); only a Developer-page pin turns it off.
+- **Windows and Linux, released builds:** the PostHog feature flag `image-text` (and
+  `image-canvas` for the canvas editor).
 - **Local development:**
 
   ```bash

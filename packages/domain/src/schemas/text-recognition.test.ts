@@ -4,6 +4,7 @@ import {
   recognizedWordsSchema,
   textOfWords,
   wordsInReadingOrder,
+  keepWords,
   wordsOutsideRects,
   type RecognizedWord,
 } from "./text-recognition";
@@ -57,6 +58,40 @@ describe("wordsInReadingOrder", () => {
   });
 });
 
+describe("wordsInReadingOrder and split tokens", () => {
+  it("keeps the chunks of a token together when another word sits between them", () => {
+    const head = word("head", 0, 0);
+    const tail: RecognizedWord = { ...word("tail", 0, 20), continues: true };
+    const other = word("other", 0, 10);
+    const ordered = wordsInReadingOrder([head, tail, other]);
+    expect(textOfWords(ordered)).toBe("headtail other");
+  });
+});
+
+describe("keepWords", () => {
+  const head = word("head", 0, 10, 1);
+  const tail: RecognizedWord = { ...word("tail", 0, 11, 1), continues: true };
+  const prefix: RecognizedWord = {
+    ...word("prefix", 0, 0, 11),
+    rect: { x: 0, y: 20, w: 11, h: 10 },
+  };
+
+  it("keeps `continues` while the previous chunk is kept", () => {
+    expect(keepWords([head, tail], () => true)).toEqual([head, tail]);
+  });
+
+  it("makes a continuation whose head was dropped a word of its own, even when boxes touch", () => {
+    const kept = keepWords([prefix, head, tail], (w) => w !== head);
+    expect(kept.map((w) => w.continues)).toEqual([undefined, undefined]);
+    expect(textOfWords(kept)).toBe("prefix tail");
+  });
+
+  it("does the same through wordsOutsideRects", () => {
+    const kept = wordsOutsideRects([prefix, head, tail], [{ x: 10, y: 0, w: 0.5, h: 10 }]);
+    expect(textOfWords(kept)).toBe("prefix tail");
+  });
+});
+
 describe("textOfWords", () => {
   it("joins a line with spaces and lines with a newline", () => {
     expect(textOfWords([word("one", 0, 0), word("two", 0, 20), word("three", 1, 0)])).toBe(
@@ -66,6 +101,22 @@ describe("textOfWords", () => {
 
   it("is empty for no words", () => {
     expect(textOfWords([])).toBe("");
+  });
+
+  it("joins the chunks of one split token without a separator", () => {
+    const chunk = (text: string, x: number): RecognizedWord => ({
+      ...word(text, 0, x),
+      continues: true,
+    });
+    expect(
+      textOfWords([word("token=", 0, 0), chunk("abc", 10), chunk("def", 20), word("end", 0, 40)]),
+    ).toBe("token=abcdef end");
+  });
+
+  it("ignores `continues` on the first word of a line", () => {
+    expect(textOfWords([word("one", 0, 0), { ...word("two", 1, 0), continues: true }])).toBe(
+      "one\ntwo",
+    );
   });
 });
 

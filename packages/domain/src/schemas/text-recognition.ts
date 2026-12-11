@@ -21,6 +21,8 @@ export const recognizedWordSchema = z.object({
   line: z.number().int().nonnegative(),
   /** 0–1. */
   confidence: finite.min(0).max(1),
+  /** The word continues the previous word's token; a copy joins them without a space. */
+  continues: z.boolean().optional(),
 });
 export type RecognizedWord = z.infer<typeof recognizedWordSchema>;
 
@@ -43,26 +45,53 @@ function intersects(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
+/** The words that pass `keep`, in order; repairs `continues` where a chunk was dropped (ADR 0055). */
+export function keepWords(
+  words: RecognizedWord[],
+  keep: (word: RecognizedWord) => boolean,
+): RecognizedWord[] {
+  const out: RecognizedWord[] = [];
+  words.forEach((word, i) => {
+    if (!keep(word)) return;
+    if (word.continues && !(i > 0 && keep(words[i - 1]!))) {
+      const { continues: _continues, ...rest } = word;
+      out.push(rest);
+    } else out.push(word);
+  });
+  return out;
+}
+
 /** The words that touch none of `rects` (a redaction removes every word it intersects). */
 export function wordsOutsideRects(words: RecognizedWord[], rects: Rect[]): RecognizedWord[] {
   if (rects.length === 0) return words;
-  return words.filter((word) => !rects.some((rect) => intersects(word.rect, rect)));
+  return keepWords(words, (word) => !rects.some((rect) => intersects(word.rect, rect)));
 }
 
-/** Words in reading order: by line, then left to right. Returns a new array. */
+/** Words in reading order: by line, then left to right (ADR 0055 for split tokens). Returns a new array. */
 export function wordsInReadingOrder(words: RecognizedWord[]): RecognizedWord[] {
-  return [...words].sort((a, b) => a.line - b.line || a.rect.x - b.rect.x);
+  const keys: number[] = [];
+  words.forEach((word, i) => {
+    const joins = word.continues && i > 0 && words[i - 1]!.line === word.line;
+    keys.push(joins ? keys[i - 1]! : word.rect.x);
+  });
+  return words
+    .map((word, i) => ({ word, i }))
+    .sort((a, b) => a.word.line - b.word.line || keys[a.i]! - keys[b.i]! || a.i - b.i)
+    .map(({ word }) => word);
 }
 
 /**
- * The text of words already in reading order: words of a line joined by a space, lines by a
- * newline.
+ * The text of words already in reading order: words of a line joined by a space (none between
+ * the chunks of one split token), lines by a newline.
  */
 export function textOfWords(ordered: RecognizedWord[]): string {
   let out = "";
   let previous: RecognizedWord | undefined;
   for (const word of ordered) {
-    if (previous) out += word.line === previous.line ? " " : "\n";
+    if (previous) {
+      if (word.line !== previous.line) out += "\n";
+      else if (!word.continues) out += " ";
+    }
     out += word.text;
     previous = word;
   }

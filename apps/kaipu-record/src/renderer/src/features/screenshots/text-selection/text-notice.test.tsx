@@ -28,6 +28,25 @@ describe("TextNotice", () => {
     expect(screen.getByTestId("text-shimmer")).toBeInTheDocument();
   });
 
+  it("lays the shimmer over the box it is given, and over the whole stage without one", () => {
+    const { rerender } = render(<TextShimmer enabled loaded status="pending" />);
+    act(() => void vi.advanceTimersByTime(READING_NOTICE_DELAY_MS));
+    expect(screen.getByTestId("text-shimmer").getAttribute("style")).toBeNull();
+    rerender(
+      <TextShimmer
+        enabled
+        loaded
+        status="pending"
+        style={{ inset: "auto", left: "10%", top: "20%", width: "50%", height: "40%" }}
+      />,
+    );
+    const shimmer = screen.getByTestId("text-shimmer");
+    expect(shimmer.style.left).toBe("10%");
+    expect(shimmer.style.top).toBe("20%");
+    expect(shimmer.style.width).toBe("50%");
+    expect(shimmer.style.height).toBe("40%");
+  });
+
   it("never flashes for a result that arrives within 300 ms", () => {
     const { rerender } = render(<TextNotice {...props} status="pending" />);
     act(() => void vi.advanceTimersByTime(READING_NOTICE_DELAY_MS - 1));

@@ -5,6 +5,7 @@ import { launchAdminMode } from "../admin-mode";
 import { activeFlagOverrides } from "../flag-overrides";
 import { createTextRecognizer, textRecognitionHelperPath } from "./text-recognition";
 import { parseTextRecognitionOverride } from "./text-recognition/dev-override";
+import { killAllTextRecognitionHelpers } from "./text-recognition/helper-process";
 import {
   fileHelperPresent,
   TextRecognitionWarmUp,
@@ -12,23 +13,48 @@ import {
   withWarmUpGate,
 } from "./text-recognition/warm-up";
 
+function closable(recognizer: TextRecognizer, isClosed: () => boolean): TextRecognizer {
+  return {
+    recognize: async (png) => (isClosed() ? "unavailable" : recognizer.recognize(png)),
+  };
+}
+
 interface TextRecognitionService {
   /** What the editor's IPC uses: it waits for a running warm-up (never two cold helpers). */
   recognizer: TextRecognizer;
   warmUp: TextRecognitionWarmUp;
+  closed: boolean;
 }
 
 let service: TextRecognitionService | null = null;
+let shutDown = false;
+let warmUpTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Runs recognitions one at a time, in arrival order (ADR 0055). */
+function serialized(recognizer: TextRecognizer, isClosed: () => boolean): TextRecognizer {
+  let tail: Promise<unknown> = Promise.resolve();
+  return {
+    recognize(png) {
+      const next = tail.then(() => (isClosed() ? "unavailable" : recognizer.recognize(png)));
+      tail = next.catch(() => {});
+      return next;
+    },
+  };
+}
 
 /** One recognizer and one warm-up per process, so the gate sees every request. */
 export function getTextRecognitionService(): TextRecognitionService {
   if (service) return service;
   const appPath = app.isPackaged ? undefined : app.getAppPath();
-  const raw = createTextRecognizer({
-    resourcesPath: process.resourcesPath,
-    appPath,
-    isPackaged: app.isPackaged,
-  });
+  const isClosed = () => current.closed;
+  const raw = closable(
+    createTextRecognizer({
+      resourcesPath: process.resourcesPath,
+      appPath,
+      isPackaged: app.isPackaged,
+    }),
+    isClosed,
+  );
   const helperPath = textRecognitionHelperPath(process.resourcesPath, appPath);
   const warmUp = new TextRecognitionWarmUp({
     recognizer: raw,
@@ -38,10 +64,30 @@ export function getTextRecognitionService(): TextRecognitionService {
       parseTextRecognitionOverride(process.env.KAIPU_TEXT_RECOGNITION, {
         isPackaged: app.isPackaged,
       }).override !== null,
-    scheduleIdle: (run) => void setTimeout(run, WARM_UP_IDLE_DELAY_MS).unref(),
+    scheduleIdle: (run) => {
+      warmUpTimer = setTimeout(() => {
+        warmUpTimer = null;
+        run();
+      }, WARM_UP_IDLE_DELAY_MS);
+      warmUpTimer.unref();
+    },
   });
-  service = { recognizer: withWarmUpGate(raw, warmUp), warmUp };
-  return service;
+  const current: TextRecognitionService = {
+    recognizer: serialized(withWarmUpGate(raw, warmUp), isClosed),
+    warmUp,
+    closed: shutDown,
+  };
+  service = current;
+  return current;
+}
+
+/** On quit: cancels the pending warm-up and ends any running helper; a service built later starts closed. */
+export function shutdownTextRecognitionService(): void {
+  if (warmUpTimer) clearTimeout(warmUpTimer);
+  warmUpTimer = null;
+  shutDown = true;
+  if (service) service.closed = true;
+  killAllTextRecognitionHelpers();
 }
 
 /** The renderer's last report; `null` until it reports. Kept so clearing an override restores it. */

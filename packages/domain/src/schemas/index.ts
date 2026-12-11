@@ -82,6 +82,7 @@ export {
   recognizedWordSchema,
   recognizedWordsSchema,
   MAX_RECOGNIZED_WORDS,
+  keepWords,
   wordsOutsideRects,
   wordsInReadingOrder,
   textOfWords,

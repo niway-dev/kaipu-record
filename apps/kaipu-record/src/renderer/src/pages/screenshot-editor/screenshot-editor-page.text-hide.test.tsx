@@ -299,6 +299,21 @@ describe("text hide — without text", () => {
     expect(shapes()).toHaveLength(1);
   });
 
+  it("unavailable: picking Redact does not ask again, while Select text still does", async () => {
+    recognize.mockResolvedValue({ status: "unavailable" });
+    mountPaste();
+    await loadImage();
+    await waitFor(() => expect(recognize).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    pickRedact();
+    fireEvent.click(screen.getByRole("button", { name: "Box" }));
+    pickRedact();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(recognize).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Select text" }));
+    await waitFor(() => expect(recognize).toHaveBeenCalledTimes(2));
+  });
+
   it("the classic editor (no canvas) offers no text targets: its blur is not a redaction", async () => {
     flags = { "image-text": true };
     mountPaste();

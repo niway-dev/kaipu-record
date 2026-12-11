@@ -34,7 +34,7 @@ type Settings = Awaited<ReturnType<typeof window.electronAPI.getSettings>>;
 let base: Settings;
 // The launch set covers the first mount, before any window has subscribed to pushes.
 function pinClassicEditor(): void {
-  const classic = { "image-canvas": false, "image-inspect": false };
+  const classic = { "image-canvas": false, "image-inspect": false, "image-text": false };
   (window.electronAPI as { flagOverrides: object }).flagOverrides = classic;
   pushFlagOverrides(classic);
 }

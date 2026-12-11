@@ -15,10 +15,36 @@ func fail(_ message: String) -> Never {
 }
 
 struct Rect: Codable { var x: Double; var y: Double; var w: Double; var h: Double }
-struct Word: Codable { var text: String; var rect: Rect; var line: Int; var confidence: Float }
+struct Word: Codable { var text: String; var rect: Rect; var line: Int; var confidence: Float; var continues: Bool? = nil }
 struct Output: Codable { var version: Int; var width: Int; var height: Int; var words: [Word] }
 
 func clamp(_ value: Double, _ low: Double, _ high: Double) -> Double { min(max(value, low), high) }
+
+// Schema limits and why long tokens are split: ADR 0055.
+let maxWordUnits = 512
+let maxWords = 20_000
+
+/// Cuts `token` into pieces of at most `maxUnits` UTF-16 units, on Unicode scalar boundaries so a
+/// surrogate pair is never split. Each piece carries its UTF-16 start and end offset in `token`.
+func splitToken(_ token: String, maxUnits: Int) -> [(text: String, start: Int, end: Int)] {
+    var pieces: [(text: String, start: Int, end: Int)] = []
+    var piece = String.UnicodeScalarView()
+    var pieceStart = 0, units = 0, offset = 0
+    for scalar in token.unicodeScalars {
+        let n = scalar.value > 0xFFFF ? 2 : 1
+        if units + n > maxUnits {
+            pieces.append((String(piece), pieceStart, offset))
+            piece = String.UnicodeScalarView()
+            pieceStart = offset
+            units = 0
+        }
+        piece.append(scalar)
+        units += n
+        offset += n
+    }
+    if units > 0 { pieces.append((String(piece), pieceStart, offset)) }
+    return pieces
+}
 
 @main struct Main {
     static func main() {
@@ -51,10 +77,11 @@ func clamp(_ value: Double, _ low: Double, _ high: Double) -> Double { min(max(v
 
         var words: [Word] = []
         for (line, observation) in (request.results ?? []).enumerated() {
+            if words.count >= maxWords { break }
             guard let candidate = observation.topCandidates(1).first else { continue }
             let s = candidate.string
             var index = s.startIndex
-            while index < s.endIndex {
+            while index < s.endIndex, words.count < maxWords {
                 while index < s.endIndex, s[index].isWhitespace { index = s.index(after: index) }
                 if index == s.endIndex { break }
                 var end = index
@@ -67,9 +94,25 @@ func clamp(_ value: Double, _ low: Double, _ high: Double) -> Double { min(max(v
                 let x1 = clamp((b.maxX * W).rounded(), 0, W)
                 let y0 = clamp(((1 - b.maxY) * H).rounded(), 0, H)
                 let y1 = clamp(((1 - b.minY) * H).rounded(), 0, H)
-                words.append(Word(text: String(s[range]),
-                                  rect: Rect(x: x0, y: y0, w: x1 - x0, h: y1 - y0),
-                                  line: line, confidence: min(max(candidate.confidence, 0), 1)))
+                let token = String(s[range])
+                let confidence = min(max(candidate.confidence, 0), 1)
+                let len = token.utf16.count
+                if len <= maxWordUnits {
+                    words.append(Word(text: token,
+                                      rect: Rect(x: x0, y: y0, w: x1 - x0, h: y1 - y0),
+                                      line: line, confidence: confidence))
+                    continue
+                }
+                let boxW = x1 - x0
+                for piece in splitToken(token, maxUnits: maxWordUnits) {
+                    if words.count >= maxWords { break }
+                    let px0 = Double(Int((x0 + boxW * Double(piece.start) / Double(len)).rounded()))
+                    let px1 = Double(Int((x0 + boxW * Double(piece.end) / Double(len)).rounded()))
+                    words.append(Word(text: piece.text,
+                                      rect: Rect(x: px0, y: y0, w: max(1.0, px1 - px0), h: y1 - y0),
+                                      line: line, confidence: confidence,
+                                      continues: piece.start > 0 ? true : nil))
+                }
             }
         }
         let out = Output(version: 1, width: width, height: height, words: words)

@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { RecognizedWord } from "@kaipu/domain/schemas";
+import { textOfWords, type RecognizedWord } from "@kaipu/domain/schemas";
 import type { Annotation } from "../annotations/scene";
-import { nearestWord, redactionRectsInPixels, wordBoxNorm, wordRange } from "./geometry";
+import {
+  nearestWord,
+  redactionRectsInPixels,
+  selectableWords,
+  wordBoxNorm,
+  wordRange,
+} from "./geometry";
 
 const word = (text: string, x: number, y: number, w = 100, h = 20): RecognizedWord => ({
   text,
@@ -86,8 +92,11 @@ describe("redactionRectsInPixels", () => {
     ).toEqual([{ x: 0, y: 100, w: 1000, h: 51 }]);
   });
 
-  it("counts a locked redaction too", () => {
-    expect(redactionRectsInPixels([blur({ locked: true })], NATURAL)).toHaveLength(1);
+  it("skips locked blurs so moved base keeps innocent words", () => {
+    expect(redactionRectsInPixels([blur({ locked: true })], NATURAL)).toEqual([]);
+    expect(
+      redactionRectsInPixels([blur({ locked: true }), blur({ x: 0.5, w: 0.1 })], NATURAL),
+    ).toHaveLength(1);
   });
 
   it("is empty for an image of unknown size", () => {
@@ -110,5 +119,16 @@ describe("redactionRectsInPixels", () => {
     expect(redactionRectsInPixels([blur()], NATURAL, { x: 0, y: 0, scale: 0 })).toEqual([
       { x: 0, y: 0, w: 1000, h: 500 },
     ]);
+  });
+});
+
+describe("selectableWords and split tokens", () => {
+  it("copies a continuation whose head the crop cut off as a word of its own", () => {
+    const prefix = word("prefix", 110, 0, 20);
+    const head = word("head", 50, 0, 50);
+    const tail = { ...word("tail", 100, 0, 50), continues: true };
+    const crop = { x: 0.1, y: 0, w: 0.9, h: 1 };
+    const words = selectableWords([prefix, head, tail], [], NATURAL, undefined, crop);
+    expect(textOfWords(words)).toBe("prefix tail");
   });
 });

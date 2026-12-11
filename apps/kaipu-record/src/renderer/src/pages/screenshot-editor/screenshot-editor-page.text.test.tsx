@@ -5,6 +5,8 @@ import { dismissToast, getToasts } from "@renderer/ui/toast-store";
 import type { ImageSource } from "@renderer/features/screenshots/image-source";
 import type { RecognizedWord } from "@shared/types/text-recognition";
 import type { CanvasReadResult } from "@shared/types/screenshot-canvas";
+import { buildCanvasDoc } from "@renderer/features/screenshots/annotations/canvas-doc";
+import type { Scene } from "@renderer/features/screenshots/annotations";
 import { ScreenshotEditor, ScreenshotEditorPage } from "./screenshot-editor-page";
 
 // Text recognition (NIW2-705) is behind `image-text`; each test picks its flags.
@@ -446,5 +448,40 @@ describe("text recognition — save payload", () => {
     await loadImage();
     await save();
     expect(sentMeta()).not.toHaveProperty("text");
+  });
+});
+
+describe("text recognition — what shows after the crops", () => {
+  /** Reopens a saved canvas document of the 400 px base with these scene fields. */
+  const reopenWith = (fields: Partial<Scene>) => {
+    const doc = buildCanvasDoc(
+      {
+        beautify: { bg: "none", padding: 0, radius: 0, shadow: 0 } as Scene["beautify"],
+        annotations: [],
+        ...fields,
+      },
+      { pixelWidth: 400, pixelHeight: 400 },
+    );
+    // A PNG signature and one byte: enough for the reader's PNG check.
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9]).buffer;
+    window.electronAPI.readScreenshotCanvas = vi.fn(async () => ({
+      docJson: JSON.stringify(doc),
+      assets: { base: png },
+    })) as never as (id: string) => Promise<CanvasReadResult>;
+    mountLocal();
+  };
+
+  it("counts and offers only the words inside the export frame", async () => {
+    // The frame (base-normalized, as in a scene) is the top-left quarter, only HELLO and SECOND lie fully inside it.
+    reopenWith({ exportFrame: { x: 0, y: 0, w: 0.5, h: 0.5 } });
+    await openToolWith(2);
+  });
+
+  it("offers no word when the export frame leaves no text inside it", async () => {
+    reopenWith({ exportFrame: { x: 0, y: 0, w: 0.05, h: 0.05 } });
+    await loadImage();
+    pickText();
+    expect(await screen.findByText("No text found")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Select all" })).toBeNull();
   });
 });

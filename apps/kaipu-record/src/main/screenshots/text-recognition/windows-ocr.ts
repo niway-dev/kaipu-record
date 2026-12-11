@@ -19,6 +19,7 @@ import { z } from "zod";
 import { recognizedWordsSchema } from "@kaipu/domain/schemas";
 import type { RecognizedWord, TextRecognizer } from "@kaipu/domain/schemas";
 import { runHelperProcess } from "./helper-process";
+import { splitLongWords } from "./split-long-words";
 
 /**
  * PowerShell start, the WinRT type load and the first OCR on a machine. Not measured on a
@@ -222,7 +223,7 @@ export class WindowsOcrTextRecognizer implements TextRecognizer {
       } catch {
         return unavailable("output is not JSON");
       }
-      const parsed = scriptOutputSchema.safeParse(json);
+      const parsed = scriptOutputSchema.safeParse(splitLongWords(json));
       if (!parsed.success) return unavailable("output does not match the schema");
       return parsed.data.words;
     } catch (error) {

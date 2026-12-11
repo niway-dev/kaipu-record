@@ -40,6 +40,8 @@ exec bash "$ROOT/scripts/with-env.sh" --env prod --path /kaipu-record -- bash -c
   set -euo pipefail
   # 1) build renderer + main with electron-vite (includes typecheck)
   npm run build
+  # Stop before notarization if the OCR helper is missing (ADR 0055).
+  test -x resources/native/kaipu-text-recognition || { echo "missing kaipu-text-recognition helper" >&2; exit 1; }
   # 2) package + sign (+ notarize + staple when the APPLE_API_* vars are set)
   npx electron-builder --mac --publish never
 '

@@ -28,6 +28,7 @@ describe("flag model", () => {
     expect(flagDefault("native-cursor-capture")).toBe(true);
     expect(flagDefault("image-canvas")).toBe(false);
     expect(flagDefault("image-inspect")).toBe(false);
+    // `image-text` is on by default on macOS only; the platform-less default stays off.
     expect(flagDefault("image-text")).toBe(false);
     expect(flagDefault("timeline-levels")).toBe(false);
     expect(flagDefault("zoom-filmstrip")).toBe(false);
@@ -318,7 +319,8 @@ describe("flagDefault", () => {
           name === "native-cursor-capture" ||
           ((name === "capture-while-recording" ||
             name === "image-canvas" ||
-            name === "image-inspect") &&
+            name === "image-inspect" ||
+            name === "image-text") &&
             platform === "darwin");
         expect(flagDefault(name, platform)).toBe(onByDefault);
       }
@@ -390,14 +392,32 @@ describe("image-inspect default", () => {
   });
 });
 
+describe("image-text default", () => {
+  it("image-text defaults true only on darwin", () => {
+    expect(flagDefault("image-text", "darwin")).toBe(true);
+    expect(flagDefault("image-text", "win32")).toBe(false);
+    expect(flagDefault("image-text", "linux")).toBe(false);
+    expect(flagDefault("image-text", "freebsd")).toBe(false);
+    expect(flagDefault("image-text", undefined)).toBe(false);
+    expect(releaseFlagsFor("darwin")).not.toContain("image-text");
+    expect(releaseFlagsFor("win32")).toContain("image-text");
+  });
+});
+
 describe("isReleaseFlag and releaseFlagsFor", () => {
   it("pins today's release list on every platform, and leaves a shipped flag out", () => {
-    const releaseList = ["image-text", "timeline-levels", "zoom-filmstrip"].sort();
+    const releaseList = ["timeline-levels", "zoom-filmstrip"].sort();
     for (const platform of PLATFORMS) {
       expect([...releaseFlagsFor(platform)].sort()).toEqual(
         platform === "darwin"
           ? releaseList
-          : [...releaseList, "capture-while-recording", "image-canvas", "image-inspect"].sort(),
+          : [
+              ...releaseList,
+              "capture-while-recording",
+              "image-canvas",
+              "image-inspect",
+              "image-text",
+            ].sort(),
       );
       expect(isReleaseFlag("native-cursor-capture", platform)).toBe(false);
     }
@@ -419,7 +439,8 @@ describe("FLAG_PLATFORM_DEFAULTS", () => {
       if (
         name === "capture-while-recording" ||
         name === "image-canvas" ||
-        name === "image-inspect"
+        name === "image-inspect" ||
+        name === "image-text"
       ) {
         expect(FLAG_PLATFORM_DEFAULTS[name]).toEqual({ default: false, darwin: true });
       } else if (name !== "native-cursor-capture") {

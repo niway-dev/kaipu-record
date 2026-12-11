@@ -582,88 +582,13 @@ function ScreenshotEditorBody({
     h: imgRef.current?.naturalHeight || doc?.pixelHeight || source.height || 0,
   });
   const [natural, setNatural] = useState<PixelSize | null>(null);
-  // The words a person can select: those no redaction of this session (saved or not) covers
-  // and that lie inside the part of the base that shows (a cropped-out word is never offered).
-  const visibleWords = useMemo(() => {
-    if (recognized.status !== "ready" || !natural || natural.w <= 0 || natural.h <= 0) return [];
-    return selectableWords(
-      recognized.words,
-      scene.annotations,
-      natural,
-      scene.basePlacement,
-      scene.baseCrop,
-    );
-  }, [recognized, natural, scene.annotations, scene.basePlacement, scene.baseCrop]);
-  // The same words with the crop ignored: a redaction's margin must still stop at a word the
-  // crop hides, because the baked asset keeps that word's pixels.
-  const marginWords = useMemo(() => {
-    if (recognized.status !== "ready" || !natural || natural.w <= 0 || natural.h <= 0) return [];
-    return selectableWords(recognized.words, scene.annotations, natural, scene.basePlacement);
-  }, [recognized, natural, scene.annotations, scene.basePlacement]);
-  const textSelection = useTextSelection(visibleWords);
   const textActive = textEnabled && tools.tool === "selectText";
   // The redact tool hides recognized lines in one click (NIW2-706), canvas mode only.
   const hideActive = textEnabled && canvasMode && tools.tool === "blur";
   useEffect(() => {
-    if (textActive || hideActive) setTextPicks((n) => n + 1);
+    const settledUnavailable = recognizedRef.current.status === "unavailable";
+    if (textActive || (hideActive && !settledUnavailable)) setTextPicks((n) => n + 1);
   }, [textActive, hideActive]);
-  // Leaving the tool drops the selection: a highlight nobody can see must not be copied.
-  const { clear: clearTextSelection } = textSelection;
-  useEffect(() => {
-    if (!textActive) clearTextSelection();
-  }, [textActive, clearTextSelection]);
-  const copyText = async (): Promise<void> => {
-    const value = textSelection.text;
-    if (!value) return;
-    try {
-      await navigator.clipboard.writeText(value);
-      showToast({
-        message: t("textCopied"),
-        detail: t("textCopiedLines", { count: distinctLineCount(textSelection.selected) }),
-      });
-    } catch (error) {
-      reportError(t("textCopyError"), error, { context: { phase: "copy-text" } });
-    }
-  };
-  useTextSelectionKeys({
-    active: textActive,
-    hasSelection: textSelection.selected.length > 0,
-    onCopy: () => void copyText(),
-    onSelectAll: textSelection.selectAll,
-  });
-  const textLayer = useMemo<TextLayerModel | undefined>(
-    () =>
-      textEnabled && natural && natural.w > 0 && natural.h > 0
-        ? {
-            words: textSelection.ordered,
-            marginWords,
-            natural,
-            basePlacement: scene.basePlacement,
-            selected: textSelection.selectedSet,
-            select: textSelection.select,
-            clear: textSelection.clear,
-          }
-        : undefined,
-    [
-      textEnabled,
-      natural,
-      scene.basePlacement,
-      marginWords,
-      textSelection.ordered,
-      textSelection.selectedSet,
-      textSelection.select,
-      textSelection.clear,
-    ],
-  );
-  const textTool: TextToolStatus | undefined = textEnabled
-    ? {
-        status: recognized.status,
-        wordCount: visibleWords.length,
-        selectedCount: textSelection.selected.length,
-        onCopy: () => void copyText(),
-        onSelectAll: textSelection.selectAll,
-      }
-    : undefined;
   // The auto actions come from the capture's own policy (the copy mode of the workspace it
   // started in, bound when it started, ADR 0034). The editor never reads the setting for a
   // capture, so a switch or a Settings edit between the shot and the editor neither copies
@@ -1017,10 +942,29 @@ function ScreenshotEditorBody({
   // and Esc would do nothing while the frame stays and silently comes back with the content.
   // It reads as the full frame (what the export really uses) and Reset / Esc clear it.
   const frameHidden = canvasGeom != null && scene.exportFrame != null && !exportFrameCrop;
+  const shimmerStyle = useMemo<React.CSSProperties | undefined>(() => {
+    if (!scene.basePlacement && !scene.baseCrop) return undefined;
+    try {
+      const { x, y, w, h } = baseVisibleRect(geomBase);
+      return {
+        inset: "auto",
+        left: `${x * 100}%`,
+        top: `${y * 100}%`,
+        width: `${w * 100}%`,
+        height: `${h * 100}%`,
+      };
+    } catch {
+      return undefined;
+    }
+  }, [geomBase, scene.basePlacement, scene.baseCrop]);
   // Inspect mode (NIW2-699). Off = no button, no key, no listener, no decode.
   const inspectEnabled = useFlag("image-inspect");
   const paddingPx = scene.beautify.state.padding;
-  const shownMetrics = useShotMetrics(imgRef, inspectEnabled && !canvasMode, imageReady);
+  const shownMetrics = useShotMetrics(
+    imgRef,
+    (inspectEnabled || textEnabled) && !canvasMode,
+    imageReady,
+  );
   const shownW = shownMetrics?.w ?? 0;
   const shownH = shownMetrics?.h ?? 0;
   const inspectCrop = useMemo(
@@ -1046,6 +990,79 @@ function ScreenshotEditorBody({
       shownH,
     ],
   );
+  const visibleWords = useMemo(() => {
+    if (recognized.status !== "ready" || !natural || natural.w <= 0 || natural.h <= 0) return [];
+    if (inspectCrop && (inspectCrop.w <= 0 || inspectCrop.h <= 0)) return [];
+    return selectableWords(
+      recognized.words,
+      scene.annotations,
+      natural,
+      scene.basePlacement,
+      inspectCrop,
+    );
+  }, [recognized, natural, scene.annotations, scene.basePlacement, inspectCrop]);
+  const marginWords = useMemo(() => {
+    if (recognized.status !== "ready" || !natural || natural.w <= 0 || natural.h <= 0) return [];
+    return selectableWords(recognized.words, scene.annotations, natural, scene.basePlacement);
+  }, [recognized, natural, scene.annotations, scene.basePlacement]);
+  const textSelection = useTextSelection(visibleWords);
+  // Leaving the tool drops the selection: a highlight nobody can see must not be copied.
+  const { clear: clearTextSelection } = textSelection;
+  useEffect(() => {
+    if (!textActive) clearTextSelection();
+  }, [textActive, clearTextSelection]);
+  const copyText = async (): Promise<void> => {
+    const value = textSelection.text;
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      showToast({
+        message: t("textCopied"),
+        detail: t("textCopiedLines", { count: distinctLineCount(textSelection.selected) }),
+      });
+    } catch (error) {
+      reportError(t("textCopyError"), error, { context: { phase: "copy-text" } });
+    }
+  };
+  useTextSelectionKeys({
+    active: textActive,
+    hasSelection: textSelection.selected.length > 0,
+    onCopy: () => void copyText(),
+    onSelectAll: textSelection.selectAll,
+  });
+  const textLayer = useMemo<TextLayerModel | undefined>(
+    () =>
+      textEnabled && natural && natural.w > 0 && natural.h > 0
+        ? {
+            words: textSelection.ordered,
+            marginWords,
+            natural,
+            basePlacement: scene.basePlacement,
+            selected: textSelection.selectedSet,
+            select: textSelection.select,
+            clear: textSelection.clear,
+          }
+        : undefined,
+    [
+      textEnabled,
+      natural,
+      scene.basePlacement,
+      marginWords,
+      textSelection.ordered,
+      textSelection.selectedSet,
+      textSelection.select,
+      textSelection.clear,
+    ],
+  );
+  const textTool: TextToolStatus | undefined = textEnabled
+    ? {
+        status: recognized.status,
+        wordCount: visibleWords.length,
+        selectedCount: textSelection.selected.length,
+        onCopy: () => void copyText(),
+        onSelectAll: textSelection.selectAll,
+      }
+    : undefined;
   const occludedNormRects = useMemo(
     () =>
       occludedBaseNormRects(
@@ -2440,6 +2457,7 @@ function ScreenshotEditorBody({
                     enabled={textEnabled}
                     loaded={image != null}
                     status={recognized.status}
+                    {...(shimmerStyle ? { style: shimmerStyle } : {})}
                   />
                   {inspectEnabled && (
                     <LocateOverlay
