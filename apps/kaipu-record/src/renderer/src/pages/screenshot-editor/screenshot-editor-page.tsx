@@ -786,6 +786,9 @@ function ScreenshotEditorBody({
   // successful save clears it.
   const isFreshCapture = source.kind !== "local";
   const [dirty, setDirty] = useState(isFreshCapture);
+  // The same fact, current the moment it changes rather than at the next render: the navigation
+  // guard and the exit flushes read it between a save landing and React rendering that.
+  const dirtyRef = useRef(dirty);
   // `beautify.state`/`annotations`/`crop` are stable per-scene-state refs (they
   // only change on an actual edit — see useEditorScene), so this fires exactly
   // when the scene changes. Skip the initial run so a clean re-opened shot isn't
@@ -812,6 +815,7 @@ function ScreenshotEditorBody({
       return;
     }
     sceneRevision.current += 1;
+    dirtyRef.current = true;
     setDirty(true);
   }, [
     scene.beautify.state,
@@ -834,16 +838,26 @@ function ScreenshotEditorBody({
   // capture — all go through the router) while there are unsaved changes. A shot that
   // is in the vault saves its edits and then leaves (see `autosaveEdits`); only an
   // image the vault has never seen asks before it is lost.
-  // Discard deletes the auto-saved item and leaves. The blocker reads `dirty` from the
-  // render it was called in, so navigating in the same tick as `setDirty(false)` would
-  // still be blocked after an edit; instead, flip `discarding`, let the blocker lift on
-  // re-render, and navigate from the effect below.
+  // Discard deletes the auto-saved item and leaves. The guard reads `discarding` as of the last
+  // render, so navigating in the same tick as `setDiscarding(true)` would still be blocked;
+  // instead, flip `discarding`, let the guard lift on re-render, and navigate from the effect
+  // below.
   const [discarding, setDiscarding] = useState(false);
   // A crop window the user moved lives only in `cropSessionRef` until `finishCrop` commits it,
   // and a keyboard navigation (⌘⇧1, ⌘⌃V) fires no pointerdown to end the session. So an open
   // session whose window moved holds the navigation too, even on an otherwise clean shot.
-  const cropPending = cropSession !== null && !sameWindow(cropSession.win, cropSession.start);
-  const blocker = useBlocker((dirty || cropPending) && !discarding);
+  // A predicate over refs, not a render-time boolean: the router asks it SYNCHRONOUSLY inside
+  // `navigate()`, which a workspace switch calls right after its flush saved the shot and before
+  // React has rendered `dirty = false` (the video editor's guard does the same).
+  const discardingRef = useRef(discarding);
+  discardingRef.current = discarding;
+  const cropWindowMoved = (): boolean => {
+    const s = cropSessionRef.current;
+    return s !== null && !sameWindow(s.win, s.start);
+  };
+  const blocker = useBlocker(
+    () => (dirtyRef.current || cropWindowMoved()) && !discardingRef.current,
+  );
   useEffect(() => {
     if (discarding) navigate(ROUTES.record);
   }, [discarding, navigate]);
@@ -1537,7 +1551,10 @@ function ScreenshotEditorBody({
         if (latest.current.draft === draftAtStart) captureTitle.adopt(saved.title);
         // Clean only if no edit landed during the save; otherwise the edit is still
         // unsaved and the autosave / leave guard must see it.
-        if (sceneRevision.current === revision) setDirty(false);
+        if (sceneRevision.current === revision) {
+          dirtyRef.current = false;
+          setDirty(false);
+        }
         if (opts.autoOnOpen) {
           autoSavedId.current = saved.id;
           setAutoSaved(true);
@@ -1758,8 +1775,9 @@ function ScreenshotEditorBody({
    * A save or copy already running just delays it: the queue runs it afterwards.
    */
   const autosaveEdits = async (): Promise<boolean> => {
-    if (!savedId || !imageReady) return false;
-    return (await persist({ overwriteId: savedId, silent: true, manual: true })) !== null;
+    const id = savedIdRef.current;
+    if (!id || !imageReady) return false;
+    return (await persist({ overwriteId: id, silent: true, manual: true })) !== null;
   };
 
   // Save the edits a moment after the last one, so closing the window loses at most that.
@@ -1800,14 +1818,13 @@ function ScreenshotEditorBody({
   // window and a workspace switch. A crop window still being edited is committed first and the
   // save waits for that commit to render. False when there was nothing to write or it failed.
   const flushEdits = async (): Promise<boolean> => {
-    if (!dirtyRef.current && !cropPendingRef.current) return false;
+    // A shot the vault has never seen has nothing to save over: the leave guard asks about it,
+    // and an open crop must stay open if the user keeps editing.
+    if (!savedIdRef.current) return false;
+    if (!dirtyRef.current && !cropWindowMoved()) return false;
     await settled(finishCrop());
     return autosaveEdits();
   };
-  const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
-  const cropPendingRef = useRef(cropPending);
-  cropPendingRef.current = cropPending;
   const flushEditsRef = useRef(flushEdits);
   flushEditsRef.current = flushEdits;
   // Closing the window: the debounce timer dies with the page, so the edit made in the last

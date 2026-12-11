@@ -29,6 +29,15 @@ const arrow: Annotation = {
 };
 
 describe("followBase", () => {
+  it("leaves a locked blur over an added image where it is: it is baked into that image", () => {
+    const overAdded: BlurAnnotation = { ...locked, id: "o", x: 1.3, y: 0.4 };
+    // The centre (1.4, 0.45) is off the base (0.1..1.1 by 0.2..1.2).
+    expect(followBase([overAdded], from, to)).toBeNull();
+    const out = followBase([overAdded, locked], from, to)!;
+    expect(out[0]).toBe(overAdded);
+    expect((out[1] as BlurAnnotation).x).toBeCloseTo(0.9);
+  });
+
   it("carries a locked blur with the asset pixels it covers", () => {
     const out = followBase([locked], from, to)!;
     const moved = out[0] as BlurAnnotation;

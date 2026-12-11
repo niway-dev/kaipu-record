@@ -7,7 +7,7 @@ import type { CanvasReadResult } from "@shared/types/screenshot-canvas";
 import { buildCanvasDoc } from "@renderer/features/screenshots/annotations/canvas-doc";
 import type { Scene } from "@renderer/features/screenshots/annotations";
 import { ScreenshotEditor } from "./screenshot-editor-page";
-import { switchFlushers } from "@renderer/features/workspaces/prepare-switch";
+import { prepareForSwitch, switchFlushers } from "@renderer/features/workspaces/prepare-switch";
 
 // Exits that skip the router guard (closing the window, a workspace switch) and the exports that
 // follow a crop: each must write what the stage shows, and a save must leave the shot clean.
@@ -122,10 +122,11 @@ async function open(view: Partial<Scene>) {
   readCanvas.mockResolvedValue(stored(view));
   const router = createMemoryRouter(
     [
-      { path: "/editor/:id", element: <ScreenshotEditor source={LOCAL} /> },
+      { path: "/editor/image/:id", element: <ScreenshotEditor source={LOCAL} /> },
       { path: "/", element: <div>capture</div> },
+      { path: "/editor", element: <div>editor home</div> },
     ],
-    { initialEntries: ["/editor/shot-1"] },
+    { initialEntries: ["/editor/image/shot-1"] },
   );
   render(<RouterProvider router={router} />);
   fireEvent.load(await screen.findByRole("img"));
@@ -268,6 +269,25 @@ describe("Save right after a crop", () => {
     if (overwrite) fireEvent.click(overwrite);
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     await new Promise((r) => setTimeout(r, 1200));
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a workspace switch through the router", () => {
+  it("saves once, then leaves: the guard does not see the shot as dirty again", async () => {
+    const save = vi.fn(async () => saved);
+    window.electronAPI.saveScreenshot = save as never;
+    const router = await open({});
+    await cropBaseToTopLeftQuarter();
+    fireEvent.keyDown(window, { key: "Enter" });
+    await waitFor(() => expect(label()).toHaveTextContent("200 × 200 px"));
+    let ready = false;
+    await act(async () => {
+      ready = await prepareForSwitch(router, switchFlushers());
+    });
+    expect(ready).toBe(true);
+    expect(save).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByText("editor home")).toBeInTheDocument());
     expect(save).toHaveBeenCalledTimes(1);
   });
 });
