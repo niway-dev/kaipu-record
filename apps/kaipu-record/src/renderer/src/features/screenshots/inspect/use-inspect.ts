@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { useTranslations } from "@kaipu/i18n";
 import { reportError } from "@renderer/features/analytics";
 import type { ResolvedImage } from "@renderer/features/screenshots/image-source";
+import type { CropRect } from "@renderer/features/screenshots/annotations/scene";
 import { formatCaptured, formatColor, type ColorFormat, type Rgba } from "./color";
 import type { PickedColor } from "@shared/image-inspect-settings";
 import { inspectKeyAction } from "./inspect-keys";
@@ -123,8 +124,12 @@ export interface InspectController {
     ctrlKey: boolean;
     metaKey: boolean;
   }): boolean;
-  /** Pin the run under the cursor. False when no run is shown. */
-  pin(): boolean;
+  /**
+   * Pin the run under the cursor. With the click's own coordinates it re-samples there first, as
+   * `pick` does: the run is published once per animation frame, so it can lag a fast click.
+   * False when no run is shown.
+   */
+  pin(point?: { clientX: number; clientY: number }): boolean;
   /**
    * Pick the pixel under the cursor into the Color box (NIW2-911): the previous pick goes to
    * the recents. False when the pointer is not on an image pixel.
@@ -150,6 +155,12 @@ interface Options {
   /** The base's crop and placement (per-image crop): pixels map through them, hidden ones read as none. */
   baseCrop?: BaseView["baseCrop"];
   basePlacement?: BaseView["basePlacement"];
+  /**
+   * The parts of the base asset (0-1 of the asset) that something opaque sits over: an added
+   * image, a redaction not yet baked in. A pointer there reads as none instead of leaking the
+   * base pixel underneath.
+   */
+  occludedNormRects?: readonly CropRect[];
   /** Called when Inspect turns on (the page selects the Select tool). */
   onEnter?: () => void;
   /** A click while a run is shown: the page adds it as a `measure` annotation. */
@@ -214,6 +225,7 @@ export function useInspect({
   imgRef,
   baseCrop,
   basePlacement,
+  occludedNormRects,
   onEnter,
   onPin,
 }: Options): InspectController {
@@ -249,6 +261,8 @@ export function useInspect({
   onPinRef.current = onPin;
   const viewRef = useRef<BaseView>({});
   viewRef.current = { baseCrop, basePlacement };
+  const occludedRef = useRef<readonly CropRect[]>([]);
+  occludedRef.current = occludedNormRects ?? [];
 
   const activeRef = useRef(false);
   const alive = useRef(true);
@@ -401,7 +415,17 @@ export function useInspect({
     // only the part that shows.
     const win = visiblePixelWindow(buf, view.baseCrop);
     const color = px && sampleAt(buf, px.x, px.y, win);
-    if (!px || !color) {
+    // Something opaque is drawn over this base pixel: reading it would leak what the user cannot see.
+    const hidden =
+      px !== null &&
+      occludedRef.current.some(
+        (r) =>
+          px.x >= r.x * buf.width &&
+          px.x < (r.x + r.w) * buf.width &&
+          px.y >= r.y * buf.height &&
+          px.y < (r.y + r.h) * buf.height,
+      );
+    if (!px || !color || hidden) {
       publish(null);
       setLoupe(null);
       setEmpty({ clientX: pointer.clientX, clientY: pointer.clientY });
@@ -471,7 +495,8 @@ export function useInspect({
 
   const setActive = useCallback(
     (next: boolean): void => {
-      if (!enabled || next === activeRef.current) return;
+      // Turning off always works, so a flag that turns off mid-session can still shut Inspect.
+      if ((!enabled && next) || next === activeRef.current) return;
       activeRef.current = next;
       setActiveState(next);
       if (next) {
@@ -497,6 +522,11 @@ export function useInspect({
   );
 
   const toggle = useCallback(() => setActive(!activeRef.current), [setActive]);
+
+  // The flag turned off mid-session: leave Inspect, so no layer, key or readout outlives it.
+  useEffect(() => {
+    if (!enabled) setActive(false);
+  }, [enabled, setActive]);
 
   const setRuler = useCallback(
     (axis: RulerAxis | null): void => {
@@ -554,7 +584,12 @@ export function useInspect({
     [setTolerance],
   );
 
-  const pin = useCallback((): boolean => {
+  const pin = useCallback((point?: { clientX: number; clientY: number }): boolean => {
+    // Re-sample at the click's own coordinates before reading the run (see `pick`).
+    if (point && activeRef.current) {
+      lastPointer.current = { clientX: point.clientX, clientY: point.clientY };
+      flushRef.current();
+    }
     const current = runRef.current;
     const buf = bufferRef.current;
     if (!activeRef.current || !current || !buf) return false;
@@ -664,9 +699,10 @@ export function useInspect({
   }, [enabled, canvasMode, setActive, setRuler, setShift]);
 
   // The base was cropped or resized under a resting pointer: no pointer event fires, so re-sample.
+  // Same when an image or redaction lands on a resting pointer.
   useEffect(() => {
     if (activeRef.current && lastPointer.current) scheduleFlush();
-  }, [baseCrop, basePlacement, scheduleFlush]);
+  }, [baseCrop, basePlacement, occludedNormRects, scheduleFlush]);
 
   // A different image invalidates everything decoded from the old one.
   const displayUrl = image?.displayUrl;

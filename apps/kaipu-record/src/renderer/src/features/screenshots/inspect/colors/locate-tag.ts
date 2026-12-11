@@ -1,3 +1,4 @@
+import type { PixelWindow } from "../pixel-buffer";
 import type { AreaBounds, ColorAnalysis, LocateTarget } from "./histogram";
 
 /** The color a located target stands for: a group's swatch, or the exact value. */
@@ -26,16 +27,34 @@ const SIDE_MARGIN = 10;
 
 /**
  * The tag sits under the largest area of the located color, centered on it; an area that
- * reaches the bottom of the image gets the tag above it instead, so it stays on the image.
+ * reaches the bottom of what shows gets the tag above it instead, so it stays on the image.
  * The tag has a fixed size on screen, so only its anchor is in image terms.
+ *
+ * `window` is the part of the asset that shows (a crop hides the rest, and the tag's parent
+ * clips to it): the room below and the side margins are measured against it, and the anchor
+ * stays inside it. The result is still a percentage of the whole `width` x `height`, because
+ * the tag is positioned over the whole asset. A window with no area counts as no window.
  */
-export function tagPlacement(bounds: AreaBounds, width: number, height: number): TagPlacement {
-  const center = ((bounds.x + bounds.w / 2) / width) * 100;
+export function tagPlacement(
+  bounds: AreaBounds,
+  width: number,
+  height: number,
+  window?: PixelWindow,
+): TagPlacement {
+  const win =
+    window && window.x1 > window.x0 && window.y1 > window.y0
+      ? window
+      : { x0: 0, y0: 0, x1: width, y1: height };
+  const winW = win.x1 - win.x0;
+  const winH = win.y1 - win.y0;
+  const margin = (SIDE_MARGIN / 100) * winW;
+  const center = bounds.x + bounds.w / 2;
   const bottom = bounds.y + bounds.h;
-  const above = bottom / height > ROOM_BELOW;
+  const above = (bottom - win.y0) / winH > ROOM_BELOW;
+  const anchor = Math.min(win.y1, Math.max(win.y0, above ? bounds.y : bottom));
   return {
-    left: Math.min(100 - SIDE_MARGIN, Math.max(SIDE_MARGIN, center)),
-    top: ((above ? bounds.y : bottom) / height) * 100,
+    left: (Math.min(win.x1 - margin, Math.max(win.x0 + margin, center)) / width) * 100,
+    top: (anchor / height) * 100,
     above,
   };
 }

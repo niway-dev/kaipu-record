@@ -248,6 +248,8 @@ describe("InspectLayer click", () => {
     render(<InspectLayer inspect={controller({ hover: hoverAt(100, 100), pin, pick })} />);
     click(screen.getByTestId("inspect-layer"));
     expect(pin).toHaveBeenCalledTimes(1);
+    // The click's own coordinates go with it, so the pinned run is the one under the click.
+    expect(pin).toHaveBeenCalledWith({ clientX: 100, clientY: 100 });
     expect(pick).not.toHaveBeenCalled();
   });
 

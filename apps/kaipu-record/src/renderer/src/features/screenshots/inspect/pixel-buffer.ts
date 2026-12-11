@@ -3,6 +3,7 @@
  * The decoders are the only place that touches a canvas, so tests mock them and the rest of
  * the feature stays DOM-free.
  */
+import type { Annotation, BasePlacement, CropRect } from "../annotations/scene";
 import { p3ToSrgb, type Rgba } from "./color";
 
 export interface PixelBuffer {
@@ -55,6 +56,103 @@ export function visiblePixelWindow(
     x1: end(crop.x + crop.w, buf.width),
     y1: end(crop.y + crop.h, buf.height),
   };
+}
+
+const isRealWindow = (c: CropRect): boolean =>
+  [c.x, c.y, c.w, c.h].every(Number.isFinite) && c.w > 0 && c.h > 0;
+
+const EMPTY_CROP: CropRect = { x: 0, y: 0, w: 0, h: 0 };
+
+/**
+ * The window of the base asset (0-1 of the asset) that the page's crops leave visible: the base's
+ * own crop, narrowed by the canvas export frame or, in the classic editor, by the crop of the
+ * padded frame. Inspect reads pixels only inside it, so Colors, the ruler and the loupe never
+ * see what the export drops.
+ *
+ * `undefined` = the whole asset shows. A zero rect = nothing shows (the crops do not overlap, or
+ * one of them is not a real window): it is fail-closed, like `visiblePixelWindow`.
+ */
+export function computeInspectCrop(input: {
+  canvasMode: boolean;
+  baseCrop?: CropRect;
+  basePlacement?: BasePlacement;
+  /** Canvas mode: the export frame in world units. Pass `undefined` while it is hidden. */
+  exportFrame?: CropRect;
+  /** Classic mode: the crop of the padded frame, 0-1 of that frame. */
+  classicCrop?: CropRect;
+  /** The frame's padding, in the same display px as `imageSize`. */
+  paddingPx: number;
+  /** The laid-out image in display px; `null` before it is laid out. */
+  imageSize: { w: number; h: number } | null;
+}): CropRect | undefined {
+  const { baseCrop } = input;
+  let frame: CropRect | undefined;
+  if (input.canvasMode && input.exportFrame) {
+    // World units -> 0-1 of the whole asset, through where the asset sits.
+    const p = input.basePlacement ?? { x: 0, y: 0, scale: 1 };
+    const f = input.exportFrame;
+    frame =
+      isRealWindow(f) && [p.x, p.y, p.scale].every(Number.isFinite) && p.scale > 0
+        ? { x: (f.x - p.x) / p.scale, y: (f.y - p.y) / p.scale, w: f.w / p.scale, h: f.h / p.scale }
+        : EMPTY_CROP;
+  } else if (!input.canvasMode && input.classicCrop) {
+    const c = input.classicCrop;
+    const size = input.imageSize;
+    if (!isRealWindow(c)) frame = EMPTY_CROP;
+    else if (!size || size.w <= 0 || size.h <= 0) frame = c;
+    else {
+      // The crop windows the frame (padding included): take the padding off to land on the image.
+      const frameW = size.w + 2 * input.paddingPx;
+      const frameH = size.h + 2 * input.paddingPx;
+      frame = {
+        x: (c.x * frameW - input.paddingPx) / size.w,
+        y: (c.y * frameH - input.paddingPx) / size.h,
+        w: (c.w * frameW) / size.w,
+        h: (c.h * frameH) / size.h,
+      };
+    }
+  }
+  if (baseCrop && !isRealWindow(baseCrop)) return EMPTY_CROP;
+  if (!frame) return baseCrop;
+  // Intersect with the part of the asset that shows without the frame.
+  const base = baseCrop ?? { x: 0, y: 0, w: 1, h: 1 };
+  const x1 = Math.max(base.x, frame.x);
+  const y1 = Math.max(base.y, frame.y);
+  const x2 = Math.min(base.x + base.w, frame.x + frame.w);
+  const y2 = Math.min(base.y + base.h, frame.y + frame.h);
+  if (!(x2 - x1 > WINDOW_EDGE_EPS) || !(y2 - y1 > WINDOW_EDGE_EPS)) return EMPTY_CROP;
+  const out = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  const coversAsset =
+    out.x <= WINDOW_EDGE_EPS &&
+    out.y <= WINDOW_EDGE_EPS &&
+    out.x + out.w >= 1 - WINDOW_EDGE_EPS &&
+    out.y + out.h >= 1 - WINDOW_EDGE_EPS;
+  return coversAsset ? undefined : out;
+}
+
+/**
+ * The parts of the base asset (0-1 of the asset) that something opaque sits over, so the pixel
+ * under the pointer there is not the pixel the user sees: added images, and redactions that were
+ * not baked into the asset yet. A locked redaction is already in the pixels, so it reads as
+ * what it shows. Drawn marks (arrows, boxes, text) do not hide pixels enough to count.
+ */
+export function occludedBaseNormRects(
+  annotations: readonly Annotation[],
+  baseRect: { x: number; y: number; w: number; h: number },
+): CropRect[] {
+  if (![baseRect.x, baseRect.y, baseRect.w, baseRect.h].every(Number.isFinite)) return [];
+  if (baseRect.w <= 0 || baseRect.h <= 0) return [];
+  const out: CropRect[] = [];
+  for (const a of annotations) {
+    if (!(a.kind === "image" || (a.kind === "blur" && !a.locked))) continue;
+    const x1 = Math.max(0, (a.x - baseRect.x) / baseRect.w);
+    const y1 = Math.max(0, (a.y - baseRect.y) / baseRect.h);
+    const x2 = Math.min(1, (a.x + a.w - baseRect.x) / baseRect.w);
+    const y2 = Math.min(1, (a.y + a.h - baseRect.y) / baseRect.h);
+    if (!(x2 > x1) || !(y2 > y1)) continue;
+    out.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1 });
+  }
+  return out;
 }
 
 export function sampleAt(

@@ -4,8 +4,10 @@ import {
   assetClientRect,
   clientToBasePixel,
   clientToImagePixel,
+  computeInspectCrop,
   isPointVisible,
   loupePixels,
+  occludedBaseNormRects,
   readProbe,
   sampleAt,
   visiblePixelWindow,
@@ -270,5 +272,170 @@ describe("the visible pixel window of a cropped base (NIW2-876, AC2)", () => {
     expect(at(20)).toEqual({ x: 2, y: 0 }); // first visible pixel
     expect(at(69)).toEqual({ x: 6, y: 0 }); // last visible pixel
     expect(at(70)).toBeNull(); // first pixel after the window (x = 7)
+  });
+});
+
+describe("computeInspectCrop", () => {
+  const canvas = { canvasMode: true, paddingPx: 0, imageSize: null } as const;
+
+  it("is undefined for a base nobody cropped", () => {
+    expect(computeInspectCrop({ ...canvas })).toBeUndefined();
+    expect(
+      computeInspectCrop({ canvasMode: false, paddingPx: 24, imageSize: null }),
+    ).toBeUndefined();
+  });
+
+  it("keeps the base's own crop when no frame is set", () => {
+    const baseCrop = { x: 0.1, y: 0.2, w: 0.5, h: 0.5 };
+    expect(computeInspectCrop({ ...canvas, baseCrop })).toEqual(baseCrop);
+  });
+
+  it("is undefined when the export frame covers the whole base", () => {
+    expect(
+      computeInspectCrop({ ...canvas, exportFrame: { x: -0.5, y: -0.5, w: 2, h: 2 } }),
+    ).toBeUndefined();
+  });
+
+  it("clips the base to an export frame that lies over part of it", () => {
+    const crop = computeInspectCrop({ ...canvas, exportFrame: { x: 0.25, y: 0, w: 0.5, h: 2 } });
+    expect(crop).toEqual({ x: 0.25, y: 0, w: 0.5, h: 1 });
+  });
+
+  it("maps the export frame through the base's placement", () => {
+    // The whole asset sits at x 1..2 of the world, at scale 1: a frame over 1.5..2.5 shows its right half.
+    const crop = computeInspectCrop({
+      ...canvas,
+      basePlacement: { x: 1, y: 0, scale: 1 },
+      exportFrame: { x: 1.5, y: -1, w: 1, h: 3 },
+    });
+    expect(crop).toEqual({ x: 0.5, y: 0, w: 0.5, h: 1 });
+  });
+
+  it("intersects the base's crop with the export frame", () => {
+    const crop = computeInspectCrop({
+      ...canvas,
+      baseCrop: { x: 0, y: 0, w: 0.5, h: 1 },
+      exportFrame: { x: 0.25, y: 0, w: 0.75, h: 1 },
+    });
+    expect(crop?.x).toBeCloseTo(0.25);
+    expect(crop?.w).toBeCloseTo(0.25);
+    expect(crop?.y).toBe(0);
+    expect(crop?.h).toBe(1);
+  });
+
+  it("is an empty crop when the export frame misses the base", () => {
+    expect(computeInspectCrop({ ...canvas, exportFrame: { x: 2, y: 0, w: 1, h: 1 } })).toEqual({
+      x: 0,
+      y: 0,
+      w: 0,
+      h: 0,
+    });
+  });
+
+  it("is an empty crop for a frame or crop that is not a real window", () => {
+    const empty = { x: 0, y: 0, w: 0, h: 0 };
+    expect(computeInspectCrop({ ...canvas, exportFrame: { x: 0, y: 0, w: 0, h: 1 } })).toEqual(
+      empty,
+    );
+    expect(computeInspectCrop({ ...canvas, baseCrop: { x: 0, y: 0, w: -1, h: 1 } })).toEqual(empty);
+    expect(
+      computeInspectCrop({
+        canvasMode: false,
+        classicCrop: { x: 0, y: 0, w: Number.NaN, h: 1 },
+        paddingPx: 0,
+        imageSize: null,
+      }),
+    ).toEqual(empty);
+  });
+
+  it("projects a classic crop of the padded frame onto the image", () => {
+    // A 200 x 100 image with 20 px of padding: the frame is 240 x 140. A crop from x 20 to 120 of
+    // the frame (1/12 .. 6/12 wide) starts at the image's left edge and ends half way across it.
+    const crop = computeInspectCrop({
+      canvasMode: false,
+      classicCrop: { x: 20 / 240, y: 0, w: 100 / 240, h: 1 },
+      paddingPx: 20,
+      imageSize: { w: 200, h: 100 },
+    });
+    expect(crop?.x).toBeCloseTo(0);
+    expect(crop?.w).toBeCloseTo(0.5);
+    expect(crop?.y).toBeCloseTo(0);
+    expect(crop?.h).toBe(1);
+  });
+
+  it("reads a classic crop as a crop of the image while the image is not laid out", () => {
+    const classicCrop = { x: 0.1, y: 0.1, w: 0.5, h: 0.5 };
+    expect(
+      computeInspectCrop({ canvasMode: false, classicCrop, paddingPx: 20, imageSize: null }),
+    ).toEqual(classicCrop);
+  });
+
+  it("ignores a classic crop in canvas mode and an export frame in classic mode", () => {
+    expect(
+      computeInspectCrop({ ...canvas, classicCrop: { x: 0.5, y: 0.5, w: 0.5, h: 0.5 } }),
+    ).toBeUndefined();
+    expect(
+      computeInspectCrop({
+        canvasMode: false,
+        exportFrame: { x: 0.5, y: 0.5, w: 0.5, h: 0.5 },
+        paddingPx: 0,
+        imageSize: null,
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe("occludedBaseNormRects", () => {
+  const baseRect = { x: 0, y: 0, w: 1, h: 1 };
+  const image = {
+    id: "i",
+    kind: "image" as const,
+    assetId: "a",
+    x: 0.25,
+    y: 0.25,
+    w: 0.5,
+    h: 0.5,
+    pixelWidth: 10,
+    pixelHeight: 10,
+  };
+  const blur = { id: "b", kind: "blur" as const, x: 0, y: 0, w: 0.5, h: 0.5 };
+
+  it("lists added images and unlocked redactions, and nothing that is only drawn", () => {
+    const arrow = {
+      id: "ar",
+      kind: "arrow" as const,
+      x1: 0,
+      y1: 0,
+      x2: 1,
+      y2: 1,
+      color: "#f00",
+      stroke: 2,
+      seed: 1,
+    };
+    const rects = occludedBaseNormRects(
+      [image, blur, { ...blur, id: "locked", locked: true }, arrow],
+      baseRect,
+    );
+    expect(rects).toEqual([
+      { x: 0.25, y: 0.25, w: 0.5, h: 0.5 },
+      { x: 0, y: 0, w: 0.5, h: 0.5 },
+    ]);
+  });
+
+  it("maps world coordinates into the base asset through its placement", () => {
+    const rects = occludedBaseNormRects([blur], { x: 0, y: 0, w: 2, h: 2 });
+    expect(rects).toEqual([{ x: 0, y: 0, w: 0.25, h: 0.25 }]);
+  });
+
+  it("clips a rect that sticks out past the asset and drops one that is fully outside", () => {
+    const out = { ...image, id: "out", x: 5, y: 5 };
+    const over = { ...image, id: "over", x: 0.75, y: -0.25 };
+    expect(occludedBaseNormRects([out, over], baseRect)).toEqual([
+      { x: 0.75, y: 0, w: 0.25, h: 0.25 },
+    ]);
+  });
+
+  it("is empty for a base that is not a real rect", () => {
+    expect(occludedBaseNormRects([image], { x: 0, y: 0, w: 0, h: 1 })).toEqual([]);
   });
 });
