@@ -56,7 +56,7 @@ Ventana principal          Ventanas secundarias
 | `native-cursor-capture`   | `true`                       | deleted 2026-11-12 | Cursor-free macOS capture with an editable cursor in the editor, for Screen, Frame and Window ([NIW2-660](https://linear.app/niway/issue/NIW2-660)).                                                         |
 | `capture-while-recording` | macOS: on / Win & Linux: off | owner devices only | Screenshots during a take, macOS only (NIW2-688). The default is per platform (`FLAG_PLATFORM_DEFAULTS`).                                                                                                    |
 | `image-canvas`            | macOS: on / Win & Linux: off | owner devices only | Image editor canvas (NIW2-698). The default is per platform (`FLAG_PLATFORM_DEFAULTS`); on macOS only a Developer-page pin turns it off.                                                                     |
-| `image-inspect`           | `false`                      | owner devices only | Image editor Inspect mode (NIW2-699).                                                                                                                                                                        |
+| `image-inspect`           | macOS: on / Win & Linux: off | owner devices only | Image editor Inspect mode (NIW2-699). The default is per platform (`FLAG_PLATFORM_DEFAULTS`); on macOS only a Developer-page pin turns it off.                                                               |
 | `image-text`              | `false`                      | owner devices only | Text recognition in the image editor, macOS only (NIW2-705).                                                                                                                                                 |
 | `timeline-levels`         | `false`                      | owner devices only | Add from Library… in the video editor's Captures panel (NIW2-772); with it on, the button opens the Add from Library modal, whose destination chooser can add the image over the video (NIW2-771, NIW2-829). |
 | `zoom-filmstrip`          | `false`                      | not created yet    | The video editor's Clips and Webcam filmstrips decode a frame of each tile's own time when the timeline is zoomed in (NIW2-844). The PostHog flag is the owner's to create.                                  |
@@ -137,8 +137,9 @@ launch variable is ignored there too.
 - The "LOCAL ENV · FLAGS OVERRIDDEN" badge shows while any flag is pinned, by either route.
 - **Reads that are not reactive:** a toggle reaches every window at once, but a component that
   reads a flag once keeps that value. The recorder asks for `native-cursor-capture` at the start
-  of a take, and the screenshot editor fixes `image-canvas`, `image-inspect` and `image-text` when
-  it opens: an editor that is already open keeps its old value until you reopen it.
+  of a take, and the screenshot editor fixes `image-canvas` and `image-text` when it opens: an
+  editor that is already open keeps its old value until you reopen it. `image-inspect` is the
+  exception: it follows the flag live, and Inspect closes when the flag turns off.
 
 ### Comportamiento offline
 
