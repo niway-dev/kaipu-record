@@ -66,7 +66,7 @@ export interface ComposeWebcamThumbnailInput {
 
 /**
  * A recording's thumbnail with the webcam bubble drawn over the screen frame (NIW2-845).
- * Since features/webcam the bubble is excluded from the screen capture and recorded as its own
+ * As features/webcam describes, the bubble is excluded from the screen capture and recorded as its own
  * file, so the poster alone cannot tell the owner the take used the webcam.
  *
  * The screen frame is the existing thumbnail, kept at its size; the face is the webcam

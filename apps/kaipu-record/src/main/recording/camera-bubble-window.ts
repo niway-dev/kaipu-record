@@ -45,7 +45,7 @@ import {
  * During a take that records a webcam file, turning the camera off parks the window instead
  * (`park`): hidden, still protected, its renderer releasing the camera. Turning it on again
  * shows the same native window, which the running capture already leaves out; a new window
- * would not be (features/webcam § camera toggled mid-take). Outside such a take the window is
+ * would not be (features/webcam, Decisions). Outside such a take the window is
  * destroyed, so the device is released whatever the renderer does.
  *
  * On macOS it is a `panel` and joins full-screen Spaces with

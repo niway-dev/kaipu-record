@@ -917,7 +917,7 @@ function forwardLiveSettings(
   let micOn = input.microphoneDeviceId !== null;
   // Turning the camera off mid-take releases the camera and keeps the webcam file running on
   // the take's clock (a gap, hidden by the editor); turning it on again feeds the same file
-  // (features/webcam § camera toggled mid-take). Where the engine cannot (the countdown, no relay),
+  // (features/webcam, Decisions). Where the engine cannot (the countdown, no relay),
   // off ends the file there, as before: turned on again, the take records no second webcam
   // file, the engine reports the end (`onWebcamEnded`) and main leaves the bubble in the
   // screen capture, so the face is recorded there.

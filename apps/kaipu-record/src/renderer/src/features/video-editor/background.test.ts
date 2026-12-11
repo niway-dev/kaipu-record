@@ -420,7 +420,7 @@ describe("backgroundFrame is unchanged at every ordinary output size (review C1)
 describe("background.ts stays worker-safe", () => {
   // The export worker bundles this module and the screenshot editor's table it reads
   // (spec decision 12). Neither may import React or touch the DOM at module scope, or the
-  // preload-style failure of features/webcam's bundle rule returns: a worker that cannot load.
+  // preload-style failure that the bundle rule in features/webcam guards against returns: a worker that cannot load.
   const files = [
     resolve(__dirname, "background.ts"),
     resolve(__dirname, "../screenshots/beautify/backgrounds.ts"),

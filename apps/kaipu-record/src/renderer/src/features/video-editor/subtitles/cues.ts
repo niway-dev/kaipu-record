@@ -2,7 +2,7 @@ import type { WordOccurrence } from "../transcript-occurrence";
 
 /**
  * Subtitle cues, rebuilt from the words that survive the edit (NIW2-818,
- * desktop/local-transcription point 5).
+ * desktop/local-transcription, source-time projection).
  * Cues are never cut from stored sentences: a deleted, muted or repeated stretch changes which
  * words arrive here, and the cues follow.
  *

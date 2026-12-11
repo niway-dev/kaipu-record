@@ -162,9 +162,8 @@ export interface EngineHandle extends LiveAudioControls, LiveWebcamControls {
 }
 
 /**
- * The camera turned off and on again while the webcam file records (features/webcam § camera
- * toggled
- * mid-take). Off releases the camera and keeps the file going on the take's clock, holding its
+ * The camera turned off and on again while the webcam file records (features/webcam,
+ * Decisions). Off releases the camera and keeps the file going on the take's clock, holding its
  * last frame; on opens the camera again and feeds the same file. Only a take that has begun
  * and encodes through a relay (`webcam-relay.ts`) can do it; elsewhere the caller ends the
  * file instead (`endWebcam`), as before.

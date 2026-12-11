@@ -142,7 +142,7 @@ describe("dragZoomEdge in a joined recording (features/video-editor-timeline)", 
 
 describe("applySensitivityToRecordings", () => {
   it("for one recording at offset 0, is what applySensitivity did before joins", () => {
-    // The pre-features/video-editor-timeline body of applySensitivity, written out so the new path
+    // The body applySensitivity had before joins, written out so the new path
     // is compared with
     // the old formula and not with itself.
     const before = replaceAutoSegments(withZoom.zoomSegments, detectZoomSegments(TRACK, 20, 60));

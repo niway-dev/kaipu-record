@@ -2508,7 +2508,7 @@ describe("recording hub — the webcam writer session (features/webcam)", () => 
 });
 
 /**
- * The camera toggled mid-take (features/webcam § camera toggled mid-take): a running screen capture
+ * The camera toggled mid-take (features/webcam, Decisions): a running screen capture
  * leaves out only the windows that were on screen when it started, so during a take that
  * records a webcam file the bubble is parked, not destroyed, and comes back as the same window.
  */

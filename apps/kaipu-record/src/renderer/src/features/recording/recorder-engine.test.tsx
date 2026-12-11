@@ -1738,7 +1738,7 @@ describe("webcam", () => {
 });
 
 /**
- * The camera turned off and on mid-take (features/webcam § camera toggled mid-take): the encoder
+ * The camera turned off and on mid-take (features/webcam, Decisions): the encoder
  * reads
  * a relay track, so a new camera track feeds the same webcam file on the same clock.
  */

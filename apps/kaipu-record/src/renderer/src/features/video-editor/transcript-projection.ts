@@ -30,9 +30,8 @@
  *    `sourceEndMs` still copy the stored word.
  *  - Output is sorted by timeline `start`, ties by `sourceStartMs`, then by input order.
  *
- * Joined recordings: there is no shared source axis on this branch (features/video-editor-timeline
- * is not on main),
- * so one recording is projected at a time. When the layout also holds clips of another
+ * Joined recordings: one recording is projected at a time, and the shared source axis that
+ * features/video-editor-timeline describes is not applied here. When the layout also holds clips of another
  * recording, the caller passes `opts.itemIds`, the item ids of THIS recording's clips: a layout
  * entry whose `itemId` is not in the set is skipped. Without `itemIds` every clip is taken to
  * belong to this recording. No axis offset is applied; mutes are this recording's too.
