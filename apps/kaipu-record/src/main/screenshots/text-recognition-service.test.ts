@@ -200,6 +200,24 @@ describe("recognition queue", () => {
 });
 
 describe("shutdownTextRecognitionService", () => {
+  it("starts no helper for a request queued before the quit", async () => {
+    const { service } = await load();
+    let release: () => void = () => {};
+    rawRecognizer.recognize.mockImplementationOnce(
+      () => new Promise((resolve) => (release = () => resolve("unavailable"))),
+    );
+    const { recognizer } = service.getTextRecognitionService();
+    const running = recognizer.recognize(new Uint8Array([1]));
+    const queued = [2, 3].map((n) => recognizer.recognize(new Uint8Array([n])));
+    await vi.waitFor(() => expect(rawRecognizer.recognize).toHaveBeenCalledTimes(1));
+
+    service.shutdownTextRecognitionService();
+    release();
+    await running;
+    await expect(Promise.all(queued)).resolves.toEqual(["unavailable", "unavailable"]);
+    expect(rawRecognizer.recognize).toHaveBeenCalledTimes(1);
+  });
+
   it("cancels the pending warm-up, kills live helpers and drops the service", async () => {
     vi.useFakeTimers();
     try {

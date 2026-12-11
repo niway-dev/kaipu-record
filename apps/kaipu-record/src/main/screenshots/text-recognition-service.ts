@@ -13,10 +13,19 @@ import {
   withWarmUpGate,
 } from "./text-recognition/warm-up";
 
+/** After shutdown a recognizer answers "unavailable" and starts no helper: queued work must not outlive the quit. */
+function closable(recognizer: TextRecognizer, isClosed: () => boolean): TextRecognizer {
+  return {
+    recognize: async (png) => (isClosed() ? "unavailable" : recognizer.recognize(png)),
+  };
+}
+
 interface TextRecognitionService {
   /** What the editor's IPC uses: it waits for a running warm-up (never two cold helpers). */
   recognizer: TextRecognizer;
   warmUp: TextRecognitionWarmUp;
+  /** Set by `shutdownTextRecognitionService`; this service starts no helper after it. */
+  closed: boolean;
 }
 
 let service: TextRecognitionService | null = null;
@@ -27,11 +36,11 @@ let warmUpTimer: ReturnType<typeof setTimeout> | null = null;
  * Vision model, so a burst of screenshots must not start a burst of processes. A failed
  * request never blocks the ones behind it.
  */
-function serialized(recognizer: TextRecognizer): TextRecognizer {
+function serialized(recognizer: TextRecognizer, isClosed: () => boolean): TextRecognizer {
   let tail: Promise<unknown> = Promise.resolve();
   return {
     recognize(png) {
-      const next = tail.then(() => recognizer.recognize(png));
+      const next = tail.then(() => (isClosed() ? "unavailable" : recognizer.recognize(png)));
       tail = next.catch(() => {});
       return next;
     },
@@ -42,11 +51,15 @@ function serialized(recognizer: TextRecognizer): TextRecognizer {
 export function getTextRecognitionService(): TextRecognitionService {
   if (service) return service;
   const appPath = app.isPackaged ? undefined : app.getAppPath();
-  const raw = createTextRecognizer({
-    resourcesPath: process.resourcesPath,
-    appPath,
-    isPackaged: app.isPackaged,
-  });
+  const isClosed = () => current.closed;
+  const raw = closable(
+    createTextRecognizer({
+      resourcesPath: process.resourcesPath,
+      appPath,
+      isPackaged: app.isPackaged,
+    }),
+    isClosed,
+  );
   const helperPath = textRecognitionHelperPath(process.resourcesPath, appPath);
   const warmUp = new TextRecognitionWarmUp({
     recognizer: raw,
@@ -64,14 +77,20 @@ export function getTextRecognitionService(): TextRecognitionService {
       warmUpTimer.unref();
     },
   });
-  service = { recognizer: serialized(withWarmUpGate(raw, warmUp)), warmUp };
-  return service;
+  const current: TextRecognitionService = {
+    recognizer: serialized(withWarmUpGate(raw, warmUp), isClosed),
+    warmUp,
+    closed: false,
+  };
+  service = current;
+  return current;
 }
 
 /** On quit: cancels the pending warm-up, ends any running helper and drops the service. */
 export function shutdownTextRecognitionService(): void {
   if (warmUpTimer) clearTimeout(warmUpTimer);
   warmUpTimer = null;
+  if (service) service.closed = true;
   killAllTextRecognitionHelpers();
   service = null;
 }
