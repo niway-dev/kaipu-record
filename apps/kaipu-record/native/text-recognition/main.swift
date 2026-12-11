@@ -15,14 +15,12 @@ func fail(_ message: String) -> Never {
 }
 
 struct Rect: Codable { var x: Double; var y: Double; var w: Double; var h: Double }
-struct Word: Codable { var text: String; var rect: Rect; var line: Int; var confidence: Float }
+struct Word: Codable { var text: String; var rect: Rect; var line: Int; var confidence: Float; var continues: Bool? = nil }
 struct Output: Codable { var version: Int; var width: Int; var height: Int; var words: [Word] }
 
 func clamp(_ value: Double, _ low: Double, _ high: Double) -> Double { min(max(value, low), high) }
 
-// The schema in @kaipu/domain rejects a word longer than 512 UTF-16 units and a list longer
-// than 20 000 words, and one rejected word fails the whole image. A longer token (a JWT, a
-// base64 blob, a CJK line without spaces) is cut into chunks the schema accepts.
+// Schema limits and why long tokens are split: ADR 0055.
 let maxWordUnits = 512
 let maxWords = 20_000
 
@@ -105,7 +103,6 @@ func splitToken(_ token: String, maxUnits: Int) -> [(text: String, start: Int, e
                                       line: line, confidence: confidence))
                     continue
                 }
-                // Spread the box over the pieces by their share of the token's UTF-16 length.
                 let boxW = x1 - x0
                 for piece in splitToken(token, maxUnits: maxWordUnits) {
                     if words.count >= maxWords { break }
@@ -113,7 +110,8 @@ func splitToken(_ token: String, maxUnits: Int) -> [(text: String, start: Int, e
                     let px1 = Double(Int((x0 + boxW * Double(piece.end) / Double(len)).rounded()))
                     words.append(Word(text: piece.text,
                                       rect: Rect(x: px0, y: y0, w: max(1.0, px1 - px0), h: y1 - y0),
-                                      line: line, confidence: confidence))
+                                      line: line, confidence: confidence,
+                                      continues: piece.start > 0 ? true : nil))
                 }
             }
         }

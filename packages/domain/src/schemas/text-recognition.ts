@@ -21,6 +21,8 @@ export const recognizedWordSchema = z.object({
   line: z.number().int().nonnegative(),
   /** 0–1. */
   confidence: finite.min(0).max(1),
+  /** The word continues the previous word's token; a copy joins them without a space. */
+  continues: z.boolean().optional(),
 });
 export type RecognizedWord = z.infer<typeof recognizedWordSchema>;
 
@@ -55,14 +57,17 @@ export function wordsInReadingOrder(words: RecognizedWord[]): RecognizedWord[] {
 }
 
 /**
- * The text of words already in reading order: words of a line joined by a space, lines by a
- * newline.
+ * The text of words already in reading order: words of a line joined by a space (none between
+ * the chunks of one split token), lines by a newline.
  */
 export function textOfWords(ordered: RecognizedWord[]): string {
   let out = "";
   let previous: RecognizedWord | undefined;
   for (const word of ordered) {
-    if (previous) out += word.line === previous.line ? " " : "\n";
+    if (previous) {
+      if (word.line !== previous.line) out += "\n";
+      else if (!word.continues) out += " ";
+    }
     out += word.text;
     previous = word;
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recognizedWordsSchema } from "@kaipu/domain/schemas";
+import { recognizedWordsSchema, textOfWords } from "@kaipu/domain/schemas";
 import { MAX_WORD_CHARS, splitLongWords } from "./split-long-words";
 
 const word = (text: string, rect = { x: 100, y: 10, w: 1200, h: 20 }) => ({
@@ -8,7 +8,8 @@ const word = (text: string, rect = { x: 100, y: 10, w: 1200, h: 20 }) => ({
   line: 0,
   confidence: 0.9,
 });
-const wordsOf = (json: unknown) => (json as { words: ReturnType<typeof word>[] }).words;
+const wordsOf = (json: unknown) =>
+  (json as { words: Array<ReturnType<typeof word> & { continues?: boolean }> }).words;
 
 describe("splitLongWords", () => {
   it("splits a 1200-char token into 512 + 512 + 176 chunks laid across its box", () => {
@@ -17,6 +18,15 @@ describe("splitLongWords", () => {
     expect(out.map((w) => w.rect.x)).toEqual([100, 612, 1124]);
     expect(out.every((w) => w.rect.y === 10 && w.rect.h === 20 && w.line === 0)).toBe(true);
     expect(recognizedWordsSchema.safeParse(out).success).toBe(true);
+  });
+
+  it("marks every chunk after the first as continuing the token, so a copy joins them", () => {
+    const out = wordsOf(
+      splitLongWords({ version: 1, words: [word("a".repeat(1200)), word("short")] }),
+    );
+    expect(out.map((w) => w.continues)).toEqual([undefined, true, true, undefined]);
+    expect(recognizedWordsSchema.safeParse(out).success).toBe(true);
+    expect(textOfWords(out)).toBe(`${"a".repeat(1200)} short`);
   });
 
   it("never cuts a surrogate pair", () => {

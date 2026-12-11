@@ -67,6 +67,22 @@ describe("textOfWords", () => {
   it("is empty for no words", () => {
     expect(textOfWords([])).toBe("");
   });
+
+  it("joins the chunks of one split token without a separator", () => {
+    const chunk = (text: string, x: number): RecognizedWord => ({
+      ...word(text, 0, x),
+      continues: true,
+    });
+    expect(
+      textOfWords([word("token=", 0, 0), chunk("abc", 10), chunk("def", 20), word("end", 0, 40)]),
+    ).toBe("token=abcdef end");
+  });
+
+  it("ignores `continues` on the first word of a line", () => {
+    expect(textOfWords([word("one", 0, 0), { ...word("two", 1, 0), continues: true }])).toBe(
+      "one\ntwo",
+    );
+  });
 });
 
 describe("recognizedWordsSchema", () => {

@@ -1,9 +1,7 @@
 import { MAX_RECOGNIZED_WORDS } from "@kaipu/domain/schemas";
 
-/** The schema's cap on `word.text` (UTF-16 code units); a longer token is split before parsing. */
 export const MAX_WORD_CHARS = 512;
 
-/** Splits `text` into chunks of at most `MAX_WORD_CHARS` code units, never inside a surrogate pair. */
 function chunkBounds(text: string): Array<[number, number]> {
   const bounds: Array<[number, number]> = [];
   let start = 0;
@@ -39,12 +37,7 @@ function isSplittable(word: unknown): word is {
   );
 }
 
-/**
- * Makes a helper's JSON fit the schema where the helper can only be wrong about size: a token
- * longer than the schema allows (a JWT, a base64 blob, a CJK line) is split into proportional
- * chunks, and the list is capped. Everything else is passed through untouched, so a malformed
- * entry still fails the schema and the whole run reads as "unavailable". Never throws.
- */
+/** Splits tokens the schema rejects for size and caps the list; see ADR 0055. Never throws. */
 export function splitLongWords(json: unknown): unknown {
   if (!json || typeof json !== "object") return json;
   const raw = json as { words?: unknown };
@@ -64,6 +57,7 @@ export function splitLongWords(json: unknown): unknown {
         ...entry,
         text: entry.text.slice(start, end),
         rect: { x: x0, y, w: Math.max(1, x1 - x0), h },
+        ...(start > 0 && { continues: true }),
       });
     }
     if (words.length >= MAX_RECOGNIZED_WORDS) break;
