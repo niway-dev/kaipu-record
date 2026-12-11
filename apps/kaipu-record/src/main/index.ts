@@ -1171,7 +1171,13 @@ app.whenReady().then(async () => {
   // Recording engine: disk writer, control-bar window, state relay.
   hub = registerRecordingHub(
     () => mainWindow,
-    (activity) => setTrayRecording(activity.active),
+    (activity) => {
+      setTrayRecording(activity.active);
+      // A card already on screen when a take (or its countdown) begins would keep buttons that
+      // do nothing: it goes away, the toast tells a `taken` card apart. `hub` is assigned by
+      // now (this runs on activity changes, after registration).
+      captureToast?.recordingChanged((hub?.isActive() || hub?.isPending()) ?? false);
+    },
     setTrayCountdown,
     nativeTransport,
   );
