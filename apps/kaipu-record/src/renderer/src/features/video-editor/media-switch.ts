@@ -167,12 +167,13 @@ export class MediaSwitch implements PreviewMedia {
     if (previous && previous !== element) this.unbind(previous);
     if (element === null) {
       const wasPlaying = previous ? !previous.paused : false;
+      const wasMuted = previous ? previous.muted : undefined;
       this.elements.delete(key);
       if (previous === this.shown) this.shown = null;
       if (previous === this.pendingShow) this.pendingShow = null;
       // Only a key that held an element can have left the screen; a key that never had one is
       // a silent clock and keeps running.
-      if (previous && key === this.active) this.fallBack(wasPlaying);
+      if (previous && key === this.active) this.fallBack(wasPlaying, wasMuted);
       return;
     }
     if (previous === element) return;
@@ -414,7 +415,7 @@ export class MediaSwitch implements PreviewMedia {
   }
 
   /** The shown recording went away: the opened one takes the screen back. */
-  private fallBack(wasPlayingBefore?: boolean): void {
+  private fallBack(wasPlayingBefore?: boolean, wasMutedBefore?: boolean): void {
     if (this.active === null) {
       this.shown = this.elements.get(null) ?? null;
       this.applyVisibility();
@@ -423,11 +424,14 @@ export class MediaSwitch implements PreviewMedia {
     const previousKey = this.active;
     const previous = this.medium(previousKey);
     const wasPlaying = wasPlayingBefore ?? !previous.paused;
+    const wasMuted = wasMutedBefore ?? previous.muted;
     previous.pause();
     // A recording that has left the scene keeps no clock behind.
     if (!this.elements.has(previousKey)) this.clocks.delete(previousKey);
     this.active = null;
     const opened = this.medium(null);
+    // The opened recording was the silent standby; it takes the sound settings back before it plays.
+    opened.muted = wasMuted;
     if (wasPlaying) void opened.play().catch(() => {});
     this.shown = this.elements.get(null) ?? null;
     this.pendingShow = null;
