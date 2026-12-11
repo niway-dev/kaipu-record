@@ -1,0 +1,36 @@
+/** Pure helpers for scripts/check-release-workflow.ts, split out so they can be tested. */
+
+/** The code of one workflow line: no `name:` line, no comment, no leading `run:`. */
+const commandOf = (line: string): string | null => {
+  if (/^\s*(?:-\s*)?name:/.test(line)) return null;
+  const code = line.replace(/\s#.*$/, "");
+  if (/^\s*#/.test(code)) return null;
+  return code
+    .replace(/^\s*(?:-\s*)?run:\s*[|>]?[-+]?\s*/, "")
+    .replace(/^\s+/, "")
+    .trim();
+};
+
+/**
+ * True when a job body runs `bash <script>`. A step's `name:`, a comment, and a command that only
+ * prints the text (`echo "bash <script>"`) mention the script without running it.
+ */
+export const runsScript = (body: string[], script: string): boolean => {
+  const invocation = new RegExp(`\\bbash\\s+${script.replace(/[.]/g, "\\.")}(?![\\w.-])`);
+  return body.some((line) => {
+    const command = commandOf(line);
+    return command !== null && !/^(?:echo|printf)\b/.test(command) && invocation.test(command);
+  });
+};
+
+/**
+ * True when a job body compares the rebuild stamp and then fails the job. Generating the expected
+ * stamp alone proves nothing: the comparison and its `exit 1` are what reject a missing rebuild.
+ */
+export const comparesStamp = (body: string[]): boolean => {
+  const compare = body.findIndex((line) => {
+    const command = commandOf(line);
+    return command !== null && /\[\s+"\$BUILT_FOR"\s+!=\s+"\$EXPECTED"\s+\]/.test(command);
+  });
+  return compare !== -1 && body.slice(compare + 1).some((line) => /^\s*exit 1\b/.test(line));
+};

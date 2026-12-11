@@ -39,7 +39,7 @@
     "format": "oxfmt --write .",
     "format:tracked": "git ls-files | grep -E '\\.(ts|tsx|js|jsx|json|jsonc|md|mdx)$' | xargs oxfmt --write",
     "check": "bun run lint && bun run format",
-    "check-workflows": "bun scripts/check-workflow-eligibility.ts && bun scripts/check-release-workflow.ts",
+    "check-workflows": "bun scripts/check-workflow-eligibility.ts && bun scripts/check-release-workflow.ts && bun test scripts/release-workflow-checks.test.ts",
     "verify": "bun run check-workflows && bun run lint && oxfmt --check . && bun run build --filter='@kaipu/*' && bun run check-types && bun run test",
     "verify:release": "bash scripts/verify-release.sh",
     "verify:local": "bun scripts/check-adr-numbers.ts && bun run lint && oxfmt --check . && bun run build --filter='@kaipu/*' && bun run check-types",

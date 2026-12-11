@@ -13,15 +13,14 @@
  * pins what makes `publish` safe: the tag-only `if:` gate, `needs` on every build job, and
  * every uploaded artifact (bar diagnostics) being downloaded under the same name.
  *
- * It also pins the one step a build job can silently lose: `npmRebuild: false` means packaging
- * never compiles the patched `uiohook-napi`, so every `build-*` job must run
- * `scripts/rebuild-native.sh` and then compare the stamp with `scripts/native-deps-stamp.sh`.
- * A job that drops either still builds, and ships the unpatched hook with its start() deadlock.
+ * It also requires every `build-*` job to rebuild the patched native dependency and check its
+ * stamp (CLAUDE.md, "Native dependencies: no install scripts").
  *
  * Run: bun scripts/check-release-workflow.ts [path-to-workflow]
  */
 
 import { readFileSync } from "node:fs";
+import { comparesStamp, runsScript } from "./release-workflow-checks";
 
 const WORKFLOW = process.argv[2] ?? ".github/workflows/release-desktop.yml";
 const PUBLISHER_JOB = "publish";
@@ -42,19 +41,6 @@ const REQUIRED_NEEDS = ["build-mac", "build-win", "build-linux"];
 const BUILD_JOB = /^build-/;
 /** What every build job must run (ADR 0023; the native-dependencies pattern in CLAUDE.md). */
 const REQUIRED_BUILD_STEPS = ["scripts/rebuild-native.sh", "scripts/native-deps-stamp.sh"];
-
-/**
- * True when a job body runs `bash <script>`. A step's `name:`, a full-line comment and a trailing
- * `# ...` comment may all mention the script without running it, so none of them count.
- */
-const runsScript = (body: string[], script: string): boolean =>
-  body.some((line) => {
-    if (/^\s*(?:-\s*)?name:/.test(line)) return false;
-    const code = line.replace(/\s#.*$/, "");
-    return (
-      !/^\s*#/.test(code) && new RegExp(`\\bbash\\s+${script.replace(/[.]/g, "\\.")}\\b`).test(code)
-    );
-  });
 
 const releaseStepsByJob = new Map<string, number>();
 const jobLines = new Map<string, string[]>();
@@ -106,8 +92,6 @@ for (const required of REQUIRED_NEEDS) {
   }
 }
 
-// Every build job rebuilds the patched native dependency and checks the stamp that proves it.
-// A dropped step still produces an installer, so nothing but this check would notice.
 for (const [job, body] of jobLines) {
   if (!BUILD_JOB.test(job)) continue;
   for (const step of REQUIRED_BUILD_STEPS) {
@@ -116,6 +100,11 @@ for (const [job, body] of jobLines) {
         `job '${job}' must run ${step}: npmRebuild is false, so without it the installer ships the unpatched uiohook-napi`,
       );
     }
+  }
+  if (!comparesStamp(body)) {
+    failures.push(
+      `job '${job}' must compare the rebuild stamp ("$BUILT_FOR" != "$EXPECTED") and exit 1 on a mismatch`,
+    );
   }
 }
 for (const required of REQUIRED_NEEDS) {
