@@ -48,8 +48,7 @@ export function isTrackHidden(key: TrackKey, hidden: readonly TrackKey[]): boole
 
 /**
  * The trigger's `n/m`: the rows the timeline draws, over the rows this recording has
- * (features/video-editor-timeline). Goes through `isTrackHidden`, so Cursor activity is
- * not counted
+ * (features/video-editor-timeline). Goes through `isTrackHidden`, so Cursor activity is not counted
  * while Zooms is hidden even though its stored choice (and its checkbox) stays as it was.
  */
 export function visibleCount(

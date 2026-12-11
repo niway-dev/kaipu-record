@@ -1,8 +1,7 @@
 /**
  * The pure logic behind a zoom-aware filmstrip (features/zoom-aware-filmstrip): where frames are
- * kept, which
- * time slots still need one, and which stored frame a tile shows. No DOM, no decoding and
- * no mediabunny, so it runs in the renderer, in a worker and under test alike.
+ * kept, which time slots still need one, and which stored frame a tile shows. No DOM, no decoding
+ * and no mediabunny, so it runs in the renderer, in a worker and under test alike.
  *
  * Every time here is in the media file's OWN time (a frame's true timestamp), never in
  * timeline time: cuts, moves and joins therefore never invalidate a stored frame, and only

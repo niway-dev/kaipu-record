@@ -1,6 +1,6 @@
 /**
  * Keeping the preview's second <video> (the webcam file) in step with the main one
- * (features/webcam § consequences). Pure: the WebcamLayer reads the elements and applies the
+ * (features/webcam, Decisions). Pure: the WebcamLayer reads the elements and applies the
  * verdict, so the rule is testable without media.
  *
  * Offset semantics (features/webcam): `startOffsetMs = webcamT0 − screenT0`. A webcam that started

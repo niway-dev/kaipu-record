@@ -1225,11 +1225,10 @@ async function stopRecording(): Promise<void> {
 
 /**
  * The webcam entry finalize sends (features/webcam): where the webcam file's time 0 sits against
- * the
- * screen's, both read from the same renderer clock. Null without a usable webcam file, which
- * makes main discard its part. Both timestamps resolve within ~1 frame of the start (3 s at
- * most, then "estimated"), so this never holds the save up past that; one the live wait gave
- * up on is read again after the stop (`startTimesAfterStop`), and is exact if it filled late.
+ * the screen's, both read from the same renderer clock. Null without a usable webcam file, which
+ * makes main discard its part. Both timestamps resolve within ~1 frame of the start (3 s at most,
+ * then "estimated"), so this never holds the save up past that; one the live wait gave up on is
+ * read again after the stop (`startTimesAfterStop`), and is exact if it filled late.
  */
 async function webcamFinalizeMeta(
   handle: EngineHandle,

@@ -1,8 +1,7 @@
 /**
  * Transcript projection (NIW2-818, desktop/local-transcription point 4): maps the stored words of
- * ONE recording
- * to every place they play in the edited timeline. The transcript panel and the SRT/VTT/TXT
- * exports read only the `WordOccurrence`s this returns, so they cannot disagree.
+ * ONE recording to every place they play in the edited timeline. The transcript panel and the
+ * SRT/VTT/TXT exports read only the `WordOccurrence`s this returns, so they cannot disagree.
  *
  * Builds on `LayoutEntry` through `sourceRangeToTimelineBlocks` (source-time.ts); the clip
  * mapping is never re-derived here. Units: stored words are integer ms of the recording's own

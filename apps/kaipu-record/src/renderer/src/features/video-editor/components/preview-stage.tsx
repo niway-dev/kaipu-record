@@ -110,9 +110,9 @@ export function PreviewStage({
     return () => observer.disconnect();
   }, []);
   // One `<video>` per recording behind ONE switch that speaks axis seconds
-  // (features/video-editor-timeline): the
-  // playback hook, the frame clock and the layers keep reading `playback.videoRef` as if it were
-  // a single element. The switch is published before paint and withdrawn on unmount.
+  // (features/video-editor-timeline): the playback hook, the frame clock and the layers keep
+  // reading `playback.videoRef` as if it were a single element. The switch is published before
+  // paint and withdrawn on unmount.
   const [mediaSwitch] = useState(() => new MediaSwitch());
   useLayoutEffect(() => {
     const ref = playback.videoRef;

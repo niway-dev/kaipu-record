@@ -586,8 +586,7 @@ export function registerRecordingHub(
   /**
    * A take with the webcam on has a second writer session of kind "webcam" under the same id
    * (features/webcam). It joins the open recording take: its lease, its owner and its one
-   * lifecycle,
-   * so finalize waits for it and every end (`endTake`) releases or discards both files.
+   * lifecycle, so finalize waits for it and every end (`endTake`) releases or discards both files.
    */
   const createWebcam = async (sessionId: string): Promise<{ tempPath: string }> => {
     // The bubble leaves the screen capture through content protection (features/webcam). Where that
@@ -695,8 +694,8 @@ export function registerRecordingHub(
    * in the screen recording again. Before the take's capture starts, dropping the protection is
    * enough. Once it runs, a protected window on screen is replaced by a new one, unprotected,
    * at the same place: a running ScreenCaptureKit stream is known to record a window created
-   * after it started, while one that only drops its protection is unverified (spike rows 4/5,
-   * features/webcam). A parked window (camera off) is replaced when the camera is turned on again.
+   * after it started, while one that only drops its protection is unverified (features/webcam,
+   * Decisions). A parked window (camera off) is replaced when the camera is turned on again.
    */
   function bubbleRejoinsCapture(sessionId: string): void {
     bubbleProtection.webcamEnded(sessionId);

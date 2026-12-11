@@ -1,9 +1,8 @@
 /**
  * Which media files the Clips and Webcam rows draw from, for the zoom-aware filmstrip
- * (features/zoom-aware-filmstrip,
- * layer 3). Pure: the page hands in what it already knows (the opened recording, the joined ones,
- * the webcam files and the 24 frames each has decoded) and gets the controller's inputs and the
- * lanes' file maps back.
+ * (features/zoom-aware-filmstrip, layer 3). Pure: the page hands in what it already knows (the
+ * opened recording, the joined ones, the webcam files and the 24 frames each has decoded) and gets
+ * the controller's inputs and the lanes' file maps back.
  *
  * A clip's recording is `clipRecordings.get(itemId)`; without joined recordings that map is null
  * and every clip belongs to the opened recording (`sourceId` null).

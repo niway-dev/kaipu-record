@@ -88,8 +88,7 @@ export interface LocalRecording {
   /**
    * True while a webcam recording's thumbnail is still the bare screen frame (NIW2-845): the
    * recorder excludes the bubble from the screen capture (features/webcam), so the Library
-   * composites
-   * it in and writes the result back through `writeWebcamThumbnail`. False once it did;
+   * composites it in and writes the result back through `writeWebcamThumbnail`. False once it did;
    * absent for recordings without a webcam file.
    */
   thumbnailNeedsWebcam?: boolean;

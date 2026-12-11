@@ -558,15 +558,13 @@ export function VideoEditorLoader({ source }: { source: VideoEditorSource }): Re
               loadedIds.add(assetId);
             }
             if (cancelled) return;
-            // Drop slide items whose asset wasn't returned (e.g. file was deleted on
-            // disk) rather than leaving broken references that the worker can't render.
-            // Floating images (features/video-editor-timeline) go the same way: one whose asset is
-            // gone is dropped,
-            // and a scene that had none keeps no `media` key.
-            // A saved layer survives when a joined recording (features/video-editor-timeline) has a
-            // webcam although
-            // the opened one does not: its meta is read here, before the editor exists, so
-            // the layer is never stripped for want of metas the editor loads later.
+            // Drop slide items whose asset wasn't returned (e.g. file was deleted on disk) rather
+            // than leaving broken references that the worker can't render. Floating images
+            // (features/video-editor-timeline) go the same way: one whose asset is gone is dropped,
+            // and a scene that had none keeps no `media` key. A saved layer survives when a joined
+            // recording (features/video-editor-timeline) has a webcam although the opened one does
+            // not: its meta is read here, before the editor exists, so the layer is never stripped
+            // for want of metas the editor loads later.
             const joinedHasWebcam = await anyJoinedHasWebcam(session.scene.sources);
             if (cancelled) return;
             const filteredScene: VideoScene = dropMediaWithoutAsset(

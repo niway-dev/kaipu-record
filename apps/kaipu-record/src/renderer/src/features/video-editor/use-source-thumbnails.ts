@@ -147,9 +147,8 @@ export interface RecordingStripRequest {
   durationSeconds: number;
   /**
    * Set for a companion file (a joined recording's webcam, features/webcam): its frames are
-   * reported at
-   * the recording's OWN time (0 to its duration) with this offset added, like
-   * {@link useCompanionThumbnails}, and `covered` says where the file has footage.
+   * reported at the recording's OWN time (0 to its duration) with this offset added, like {@link
+   * useCompanionThumbnails}, and `covered` says where the file has footage.
    */
   companionOffsetSeconds?: number;
 }

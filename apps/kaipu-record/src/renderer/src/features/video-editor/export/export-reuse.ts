@@ -77,15 +77,14 @@ export const ZOOM_COMPOSE_REVISION = "zoom8-continuous-follow";
  * `parseSession` — gives the same fingerprint as the in-memory scene that was exported.
  */
 export function editFingerprint(scene: VideoScene, editableCursor = false): string {
-  // The background is part of the edit only when one is drawn (ADR 0051): with `none` its
-  // stored padding, radius and shadow are never drawn, so a plain scene hashes exactly as it
-  // did before the key existed and its old exports stay reusable. With one, the field is
-  // hashed and the fingerprint carries the composer revision that first drew it, so an
-  // export made before then (which has no frame around the picture) is never offered.
-  // Joined recordings (features/video-editor-timeline) are hashed by what the export reads: which
-  // Library recording,
-  // where on the axis and how long. The scene-local id, the title and the capture size are not,
-  // so renaming a recording never invalidates an export; a scene without joins hashes as before.
+  // The background is part of the edit only when one is drawn (ADR 0051): with `none` its stored
+  // padding, radius and shadow are never drawn, so a plain scene hashes exactly as it did before
+  // the key existed and its old exports stay reusable. With one, the field is hashed and the
+  // fingerprint carries the composer revision that first drew it, so an export made before then
+  // (which has no frame around the picture) is never offered. Joined recordings
+  // (features/video-editor-timeline) are hashed by what the export reads: which Library recording,
+  // where on the axis and how long. The scene-local id, the title and the capture size are not, so
+  // renaming a recording never invalidates an export; a scene without joins hashes as before.
   const zoomed = scene.zoomSegments.length > 0;
   const { background, sources, motionBlur, ...saved } =
     parseSession(serializeSession(scene))?.scene ?? scene;

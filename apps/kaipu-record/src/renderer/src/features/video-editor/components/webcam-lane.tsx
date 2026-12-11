@@ -1,13 +1,13 @@
 /**
  * Webcam lane (features/webcam, camera parts): EVERY stretch of the recording is drawn,
- * source-anchored
- * like the zoom lane, whose patterns it follows. The default position fills the gaps as dashed
- * "original" stretches that cannot be selected; a part is an accent block with a small frame
- * showing where the camera is, its name and how it arrives (a light wedge as long as its slide,
- * or a thin bar for a cut); a hidden range is striped with an eye-off icon. Clicking a part or a
- * hidden range selects it; the selected one shows an edge handle only where its real start/end
- * is visible, and edge drags report SOURCE time (null over a slide) with the start/move/end
- * phase contract. Deleting goes through the inspector or the Delete key, like every other lane.
+ * source-anchored like the zoom lane, whose patterns it follows. The default position fills the
+ * gaps as dashed "original" stretches that cannot be selected; a part is an accent block with a
+ * small frame showing where the camera is, its name and how it arrives (a light wedge as long as
+ * its slide, or a thin bar for a cut); a hidden range is striped with an eye-off icon. Clicking a
+ * part or a hidden range selects it; the selected one shows an edge handle only where its real
+ * start/end is visible, and edge drags report SOURCE time (null over a slide) with the
+ * start/move/end phase contract. Deleting goes through the inspector or the Delete key, like every
+ * other lane.
  *
  * Every stretch is drawn as wide as it lasts (spec decision 12): a part never borrows width
  * from what follows it. Below 3 px a part is drawn 3 px so it never vanishes; what does not fit

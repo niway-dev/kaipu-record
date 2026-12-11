@@ -148,7 +148,7 @@ export class CameraBubbleWindow {
    * created first), the change is in effect for that capture. Called while a capture already
    * runs (the webcam file ended mid-take: the bubble must come back into the recording), it
    * is best effort: whether a running ScreenCaptureKit stream picks up a window that drops
-   * its protection is unverified (spike rows 4/5, features/webcam).
+   * its protection is unverified (features/webcam, Decisions).
    */
   applyProtection(): void {
     if (!this.window || this.window.isDestroyed()) return;

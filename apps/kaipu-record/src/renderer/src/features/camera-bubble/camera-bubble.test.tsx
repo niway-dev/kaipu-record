@@ -505,8 +505,7 @@ describe("gripDragSize", () => {
 
 /**
  * A camera turned off mid-take parks the bubble window (main hides it, features/webcam): the
- * preview
- * must release the camera itself then, so the in-use light goes off, and reopen it when the
+ * preview must release the camera itself then, so the in-use light goes off, and reopen it when the
  * camera comes back on.
  */
 describe("CameraBubble — the Camera toggle", () => {

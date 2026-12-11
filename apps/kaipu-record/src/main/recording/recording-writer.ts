@@ -139,8 +139,7 @@ export class RecordingWriter {
    * never truncate a partial another one left behind.
    *
    * `kind` "webcam" opens the take's second session, for its webcam file (features/webcam): beside
-   * the
-   * open screen session's part, as `webcamPartFor(<screen part>)`, bound to the same folder.
+   * the open screen session's part, as `webcamPartFor(<screen part>)`, bound to the same folder.
    */
   async create(
     sessionId: string,

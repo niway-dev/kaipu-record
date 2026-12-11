@@ -3,12 +3,11 @@
  * the OUTPUT canvas after the camera path's crop and, for fixed-canvas presets, after the
  * framer, so the zoom moves the content under it and Fill never crops it.
  *
- * The geometry is the preview's own (`webcam-layout.ts`): `webcamStateAt` picks the layout
- * in force at the frame's source time and the slide in progress (features/webcam),
- * `webcamStateRect`
- * places it in the output frame with the camera path's scale for "shrink during zoom", and
- * `webcamSourceRect` is the window of the
- * webcam image that the preview's `object-fit: cover` + `framingTransform` shows.
+ * The geometry is the preview's own (`webcam-layout.ts`): `webcamStateAt` picks the layout in force
+ * at the frame's source time and the slide in progress (features/webcam), `webcamStateRect` places
+ * it in the output frame with the camera path's scale for "shrink during zoom", and
+ * `webcamSourceRect` is the window of the webcam image that the preview's `object-fit: cover` +
+ * `framingTransform` shows.
  *
  *   shadow (the shape filled, shadowed) → clip(shape) → (mirror) → drawImage(window → box)
  *

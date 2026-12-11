@@ -1738,9 +1738,8 @@ describe("webcam", () => {
 });
 
 /**
- * The camera turned off and on mid-take (features/webcam, Decisions): the encoder
- * reads
- * a relay track, so a new camera track feeds the same webcam file on the same clock.
+ * The camera turned off and on mid-take (features/webcam, Decisions): the encoder reads a relay
+ * track, so a new camera track feeds the same webcam file on the same clock.
  */
 describe("webcam: the camera turned off and on mid-take", () => {
   const webcam = { deviceId: "cam-1", lines: 720 };
