@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recognizedWordsSchema, textOfWords } from "@kaipu/domain/schemas";
+import { recognizedWordsSchema, textOfWords, wordsInReadingOrder } from "@kaipu/domain/schemas";
 import { MAX_WORD_CHARS, splitLongWords } from "./split-long-words";
 
 const word = (text: string, rect = { x: 100, y: 10, w: 1200, h: 20 }) => ({
@@ -27,6 +27,14 @@ describe("splitLongWords", () => {
     expect(out.map((w) => w.continues)).toEqual([undefined, true, true, undefined]);
     expect(recognizedWordsSchema.safeParse(out).success).toBe(true);
     expect(textOfWords(out)).toBe(`${"a".repeat(1200)} short`);
+  });
+
+  it("keeps a token intact through sorting and copying when its box is one pixel wide", () => {
+    const token = "a".repeat(1025);
+    const out = wordsOf(
+      splitLongWords({ version: 1, words: [word(token, { x: 100, y: 10, w: 1, h: 20 })] }),
+    );
+    expect(textOfWords(wordsInReadingOrder(out as never))).toBe(token);
   });
 
   it("never cuts a surrogate pair", () => {

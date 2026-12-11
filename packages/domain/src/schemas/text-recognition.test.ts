@@ -58,6 +58,16 @@ describe("wordsInReadingOrder", () => {
   });
 });
 
+describe("wordsInReadingOrder and split tokens", () => {
+  it("keeps the chunks of a token together when another word sits between them", () => {
+    const head = word("head", 0, 0);
+    const tail: RecognizedWord = { ...word("tail", 0, 20), continues: true };
+    const other = word("other", 0, 10);
+    const ordered = wordsInReadingOrder([head, tail, other]);
+    expect(textOfWords(ordered)).toBe("headtail other");
+  });
+});
+
 describe("keepWords", () => {
   const head = word("head", 0, 10, 1);
   const tail: RecognizedWord = { ...word("tail", 0, 11, 1), continues: true };

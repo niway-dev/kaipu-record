@@ -70,9 +70,20 @@ export function wordsOutsideRects(words: RecognizedWord[], rects: Rect[]): Recog
   return keepWords(words, (word) => !rects.some((rect) => intersects(word.rect, rect)));
 }
 
-/** Words in reading order: by line, then left to right. Returns a new array. */
+/**
+ * Words in reading order: by line, then left to right. The chunks of a split token sort by
+ * their head's position, so another word never lands between them. Returns a new array.
+ */
 export function wordsInReadingOrder(words: RecognizedWord[]): RecognizedWord[] {
-  return [...words].sort((a, b) => a.line - b.line || a.rect.x - b.rect.x);
+  const keys: number[] = [];
+  words.forEach((word, i) => {
+    const joins = word.continues && i > 0 && words[i - 1]!.line === word.line;
+    keys.push(joins ? keys[i - 1]! : word.rect.x);
+  });
+  return words
+    .map((word, i) => ({ word, i }))
+    .sort((a, b) => a.word.line - b.word.line || keys[a.i]! - keys[b.i]! || a.i - b.i)
+    .map(({ word }) => word);
 }
 
 /**
