@@ -57,6 +57,7 @@ import {
   type CropTarget,
 } from "./image-crop";
 import { followRadiusSource, imageActionState } from "./image-actions";
+import { followBase } from "./follow-base";
 import { useRedactionTile } from "./redaction-preview";
 import { handleCursor, handlesFor, hitHandle, resizeAnnotation, type HandleId } from "./handles";
 import type { EditorScene } from "./use-editor-scene";
@@ -732,13 +733,22 @@ function AnnotationLayerImpl({
   // Ends a base resize or move: one `basePlacement` commit (one undo step) with the last placement
   // shown, or none when the pointer came back to where it began; the preview is dropped either way.
   const baseLiveRef = useRef<NonNullable<BaseFields["basePlacement"]> | null>(null);
-  const commitBaseLive = (): void => {
+  // `from` is the base's rect when the gesture began: the locked redactions baked into its pixels
+  // follow it to the new placement in that same commit, so one undo step puts both back.
+  const commitBaseLive = (from: NormalizedRect): void => {
     // Close the interaction first: the scene did not change during it (undo and redo were
     // no-ops), so this pushes nothing, and the commit below is the one history step.
     scene.endInteract();
     const placement = baseLiveRef.current;
     baseLiveRef.current = null;
-    if (placement) scene.commitBase({ basePlacement: placement });
+    if (placement) {
+      const annotations = followBase(
+        scene.annotations,
+        from,
+        baseFullRect({ basePlacement: placement }),
+      );
+      scene.commitBase({ basePlacement: placement, ...(annotations ? { annotations } : {}) });
+    }
     onLiveBase?.(null);
   };
 
@@ -748,7 +758,7 @@ function AnnotationLayerImpl({
     setGesturing(false);
     if (!d || d.mode === "select-text" || d.mode === "crop-window") return;
     if (d.mode === "resize-base" || d.mode === "move-base") {
-      commitBaseLive();
+      commitBaseLive(baseFullRect(d.orig));
       return;
     }
     if (d.mode === "move" || d.mode === "resize") {
@@ -802,7 +812,7 @@ function AnnotationLayerImpl({
     drag.current = null;
     setGesturing(false);
     if (d?.mode === "move" || d?.mode === "resize") commitLive();
-    if (d?.mode === "resize-base" || d?.mode === "move-base") commitBaseLive();
+    if (d?.mode === "resize-base" || d?.mode === "move-base") commitBaseLive(baseFullRect(d.orig));
     setDraft(null);
   };
 
@@ -854,10 +864,19 @@ function AnnotationLayerImpl({
           a.id === live.id ? ({ ...a, ...live.patch } as Annotation) : a,
         )
       : scene.annotations;
+    // While the base is dragged or resized the locked redactions baked into it travel with it:
+    // `base` here is the live placement the page hands back, `drag.current.orig` where it began.
+    const d = drag.current;
+    const moving = d?.mode === "move-base" || d?.mode === "resize-base" ? d : null;
+    const followed = moving
+      ? followBase(base, baseFullRect(moving.orig), baseFullRect({ basePlacement }))
+      : null;
+    const placed = followed ?? base;
     return croppingImageId
-      ? base.map((a) => (a.id === croppingImageId && a.kind === "image" ? wholeImage(a) : a))
-      : base;
-  }, [scene.annotations, live, croppingImageId]);
+      ? placed.map((a) => (a.id === croppingImageId && a.kind === "image" ? wholeImage(a) : a))
+      : placed;
+    // `basePlacement` is the live placement while a base gesture is in flight.
+  }, [scene.annotations, live, croppingImageId, basePlacement]);
   // Tell the editor what is on screen while a drag is in flight (see `onLive`).
   const inFlight = draft != null || live != null;
   useEffect(() => {

@@ -38,8 +38,10 @@ export interface EditorScene {
   /**
    * Write the base's crop, own radius or placement as one undoable change (per-image crop,
    * unit 4). A key set to undefined is removed, so a base back to "whole" writes nothing.
+   * `annotations` replaces the list in the same step: moving the base carries its locked
+   * redactions along, and undo must put both back at once.
    */
-  commitBase(patch: Partial<Pick<Scene, "baseCrop" | "baseRadius" | "basePlacement">>): void;
+  commitBase(patch: BasePatch): void;
   /** Set the export frame as one undoable change (Reset/Esc, or a crop drag release). */
   setExportFrame(frame: CropRect | undefined): void;
   /** Step the history; false when it did nothing (empty history, or a drag is open). */
@@ -161,7 +163,7 @@ export function useEditorScene(
   );
 
   const commitBase = useCallback(
-    (patch: Partial<Pick<Scene, "baseCrop" | "baseRadius" | "basePlacement">>) => {
+    (patch: BasePatch) => {
       const next: Scene = { ...sceneRef.current, ...patch };
       // An undefined value is no field: the scene and the document never carry a dead key.
       for (const key of ["baseCrop", "baseRadius", "basePlacement"] as const) {
@@ -225,4 +227,7 @@ export function useEditorScene(
     canUndo: past.length > 0,
     canRedo: future.length > 0,
   };
-}
+} /** What `commitBase` writes: the base's own fields, and optionally the annotations that follow it. */
+export type BasePatch = Partial<Pick<Scene, "baseCrop" | "baseRadius" | "basePlacement">> & {
+  annotations?: Annotation[];
+};
