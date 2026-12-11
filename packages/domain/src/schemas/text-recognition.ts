@@ -56,9 +56,12 @@ export function wordsInReadingOrder(words: RecognizedWord[]): RecognizedWord[] {
   return [...words].sort((a, b) => a.line - b.line || a.rect.x - b.rect.x);
 }
 
-/** Chunks of one split token lie edge to edge; a filtered-out head leaves a gap or another word. */
+/**
+ * Chunks of one split token lie edge to edge on whole pixels (each chunk starts where the last
+ * ends), so a gap or overlap means the head was filtered out.
+ */
 function touches(previous: RecognizedWord, word: RecognizedWord): boolean {
-  return Math.abs(word.rect.x - (previous.rect.x + previous.rect.w)) <= 1;
+  return Math.abs(word.rect.x - (previous.rect.x + previous.rect.w)) < 1e-6;
 }
 
 /**

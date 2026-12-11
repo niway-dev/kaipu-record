@@ -83,6 +83,15 @@ describe("textOfWords", () => {
     expect(textOfWords([word("prefix", 0, 0), continuation])).toBe("prefix tail");
   });
 
+  it("separates a continuation one pixel past the word before it", () => {
+    const before: RecognizedWord = { ...word("prefix", 0, 0), rect: { x: 0, y: 0, w: 10, h: 10 } };
+    const continuation: RecognizedWord = {
+      ...word("tail", 0, 11, 1),
+      continues: true,
+    };
+    expect(textOfWords([before, continuation])).toBe("prefix tail");
+  });
+
   it("ignores `continues` on the first word of a line", () => {
     expect(textOfWords([word("one", 0, 0), { ...word("two", 1, 0), continues: true }])).toBe(
       "one\ntwo",
