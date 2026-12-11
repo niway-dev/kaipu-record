@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -118,6 +118,53 @@ describe("screenshot canvas storage", () => {
     expect((await readdir(meta)).sort()).toEqual(
       [`${first.id}.assets`, `${first.id}.canvas.json`, `${first.id}.json`].sort(),
     );
+  });
+
+  describe("freshness against the flat PNG", () => {
+    const ageCanvas = async (id: string, seconds: number): Promise<void> => {
+      const when = new Date(Date.now() - seconds * 1000);
+      await utimes(join(meta, `${id}.canvas.json`), when, when);
+    };
+
+    it("does not resurrect a document that a later flag-off flat overwrite superseded", async () => {
+      const first = await saveScreenshotToVault(Buffer.from("png"), {
+        title: "Shot",
+        canvas: { docJson: doc("base"), assets: [{ assetId: "base", png: bytes("unredacted") }] },
+      });
+      // The canvas was saved a while ago; a classic editor (no canvas, no clearCanvas) then
+      // burned an edit into the flat PNG.
+      await ageCanvas(first.id, 60);
+      await saveScreenshotToVault(Buffer.from("flat-redacted"), {
+        title: "Shot",
+        overwriteId: first.id,
+        overwriteAssetId: first.assetId,
+      });
+      expect(await readCanvas(vault, first.id)).toBeNull();
+    });
+
+    it("still restores a document saved together with its PNG, even when read at once", async () => {
+      const first = await saveScreenshotToVault(Buffer.from("png"), {
+        title: "Shot",
+        canvas: { docJson: doc("a"), assets: [{ assetId: "a", png: bytes("x") }] },
+      });
+      expect((await readCanvas(vault, first.id))?.docJson).toBe(doc("a"));
+      const next = await saveScreenshotToVault(Buffer.from("png2"), {
+        title: "Shot",
+        overwriteId: first.id,
+        overwriteAssetId: first.assetId,
+        canvas: { docJson: doc("b"), assets: [{ assetId: "b", png: bytes("y") }] },
+      });
+      expect((await readCanvas(vault, next.id))?.docJson).toBe(doc("b"));
+    });
+
+    it("restores a document that is older than its PNG by less than the clock tolerance", async () => {
+      const first = await saveScreenshotToVault(Buffer.from("png"), {
+        title: "Shot",
+        canvas: { docJson: doc("a"), assets: [{ assetId: "a", png: bytes("x") }] },
+      });
+      await ageCanvas(first.id, 0.5);
+      expect((await readCanvas(vault, first.id))?.docJson).toBe(doc("a"));
+    });
   });
 
   it("an invalid asset id skips the canvas part and removes an existing document", async () => {
