@@ -181,6 +181,98 @@ describe("dragging the base with the select tool (AC9)", () => {
     expect(JSON.stringify(scene.annotations)).toBe(before);
   });
 
+  describe("a reopened shot with a locked redaction", () => {
+    // The redaction is baked into the base's pixels: it has to follow them. Illustrative numbers:
+    // it covers (0.2..0.4) of the base, which is dragged 0.2 of its width to the right.
+    const lockedBlur: BlurAnnotation = {
+      id: "lk",
+      kind: "blur",
+      x: 0.2,
+      y: 0.2,
+      w: 0.2,
+      h: 0.2,
+      locked: true,
+    };
+    const drag = (layer: HTMLElement) => {
+      // (80, 80) is on the base only: the locked blur ends at 40 px.
+      fireEvent.pointerDown(layer, { clientX: 80, clientY: 80 });
+      fireEvent.pointerMove(layer, { clientX: 100, clientY: 80 });
+    };
+
+    it("moves with the base in the same commit, so one undo step reverts both", () => {
+      const scene = sceneOf([lockedBlur, blur]);
+      const { layer } = mount(scene);
+      drag(layer);
+      fireEvent.pointerUp(layer);
+      expect(scene.commitBase).toHaveBeenCalledTimes(1);
+      const patch = committed(scene);
+      expect(patch.basePlacement.x).toBeCloseTo(0.2);
+      const [movedLock, plain] = patch.annotations as BlurAnnotation[];
+      expect(movedLock.x).toBeCloseTo(0.4);
+      expect(movedLock.y).toBeCloseTo(0.2);
+      expect(movedLock.w).toBeCloseTo(0.2);
+      expect(plain).toBe(blur);
+      expect(scene.commitAnnotation).not.toHaveBeenCalled();
+    });
+
+    it("scales with the base when it is resized from a corner", () => {
+      const scene = sceneOf([lockedBlur], BASE_IMAGE_ID);
+      const { layer } = mount(scene);
+      fireEvent.pointerDown(layer, { clientX: 100, clientY: 100 });
+      fireEvent.pointerMove(layer, { clientX: 50, clientY: 50 });
+      fireEvent.pointerUp(layer);
+      const patch = committed(scene);
+      expect(patch.basePlacement.scale).toBeCloseTo(0.5);
+      const [shrunk] = patch.annotations as BlurAnnotation[];
+      expect(shrunk.x).toBeCloseTo(0.1);
+      expect(shrunk.w).toBeCloseTo(0.1);
+    });
+
+    it("still commits the move when the gesture ends without a pointer-up", () => {
+      const scene = sceneOf([lockedBlur]);
+      const { layer } = mount(scene);
+      drag(layer);
+      fireEvent.pointerCancel(layer);
+      expect((committed(scene).annotations as BlurAnnotation[])[0]!.x).toBeCloseTo(0.4);
+    });
+
+    it("follows the base live, so the preview never shows it off its pixels", () => {
+      const scene = sceneOf([lockedBlur]);
+      const { layer, rerender, onLiveBase } = mount(scene);
+      drag(layer);
+      // The page applies the live placement and hands it back as the layer's base.
+      rerender(
+        <AnnotationLayer
+          scene={scene}
+          tools={tools()}
+          src=""
+          canvas
+          canvasMode
+          imageUrls={URLS}
+          natural={{ w: 200, h: 200 }}
+          onEnterCrop={vi.fn()}
+          onResetCrop={vi.fn()}
+          onImageRadius={vi.fn()}
+          onLiveBase={onLiveBase}
+          base={lastLive(onLiveBase)}
+        />,
+      );
+      const rect = screen
+        .getByTestId("locked-redaction")
+        .querySelector('clipPath[id^="lock-clip-"] rect')!;
+      // 0.4 of the 100 px layer.
+      expect(Number(rect.getAttribute("x"))).toBeCloseTo(40);
+    });
+
+    it("leaves the scene's own locked redaction untouched while the drag is only a preview", () => {
+      const scene = sceneOf([lockedBlur]);
+      const { layer } = mount(scene);
+      drag(layer);
+      expect(scene.annotations[0]).toBe(lockedBlur);
+      expect(scene.commitBase).not.toHaveBeenCalled();
+    });
+  });
+
   it("owns the history for the drag and closes it once, so one undo step undoes it all", () => {
     const scene = sceneOf([]);
     const { layer } = mount(scene);

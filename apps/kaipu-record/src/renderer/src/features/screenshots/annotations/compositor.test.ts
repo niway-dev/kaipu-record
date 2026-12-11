@@ -221,7 +221,7 @@ describe("compositor canvas mode", () => {
         { id: "r", kind: "blur", x: 0, y: 0, w: 0.5, h: 0.5, style: "solid", locked },
       ]);
       const svg = buildSvg(s, { ...geom, extents: ZERO });
-      const copy = svg.indexOf(`<g clip-path="url(#bclip-r)"><use href="#shot"/>`);
+      const copy = svg.indexOf(`<g clip-path="url(#bclip-r)">`);
       expect(copy, `locked ${locked}`).toBeGreaterThan(svg.indexOf("secret"));
     }
   });
@@ -567,13 +567,25 @@ describe("compositor image annotations (canvas mode)", () => {
     const above = buildSvg(scene([second, blur]), g);
     expect(above).toContain(`<clipPath id="bclip-z">`);
     expect(above).toContain(
-      `<g clip-path="url(#bclip-z)"><use href="#shot"/><defs><clipPath id="ic-a9-under-z">`,
+      `<g clip-path="url(#bbase-z)"><use href="#shot"/></g><defs><clipPath id="ic-a9-under-z">`,
     );
     const below = buildSvg(scene([blur, second]), g);
-    expect(below).toContain(`<g clip-path="url(#bclip-z)"><use href="#shot"/></g>`);
+    expect(below).toContain(`<g clip-path="url(#bbase-z)"><use href="#shot"/></g></g>`);
     expect(below).not.toContain("-under-z");
     // Never a filter: the pixels are already baked.
     expect(above).not.toContain("feGaussianBlur");
+  });
+
+  it("clips the base redrawn under a redaction to the base's rounded corners, never square ones", () => {
+    const blur: Annotation = { id: "z", kind: "blur", x: 0, y: 0, w: 0.2, h: 0.2 };
+    const rounded = buildSvg(scene([blur]), g);
+    expect(rounded).toMatch(/<clipPath id="bbase-z"><rect [^>]*rx="12"\/><\/clipPath>/);
+    const own = buildSvg({ ...scene([blur]), baseRadius: 30 }, g);
+    expect(own).toMatch(/<clipPath id="bbase-z"><rect [^>]*rx="30"\/><\/clipPath>/);
+    // A square, uncropped base keeps the plain redraw it always had.
+    const square = buildSvg({ ...scene([blur]), baseRadius: 0 }, g);
+    expect(square).not.toContain("bbase-z");
+    expect(square).toContain(`<g clip-path="url(#bclip-z)"><use href="#shot"/></g>`);
   });
 });
 

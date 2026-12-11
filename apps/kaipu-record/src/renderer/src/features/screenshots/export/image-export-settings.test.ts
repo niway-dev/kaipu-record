@@ -192,11 +192,17 @@ describe("format helpers", () => {
     expect(mimeTypeFor("webp")).toBe("image/webp");
   });
 
-  it("tells the person about the white only for JPEG with no background", () => {
+  it("tells the person about the white for JPEG: a background still rounds its corners", () => {
     expect(flattensTransparency("jpeg", "none")).toBe(true);
-    expect(flattensTransparency("jpeg", "dark")).toBe(false);
+    expect(flattensTransparency("jpeg", "dark")).toBe(true);
+    expect(flattensTransparency("jpeg", "dark", 0)).toBe(true);
+    expect(flattensTransparency("jpeg", "dark", 12)).toBe(true);
+  });
+
+  it("stays quiet for formats with alpha", () => {
     expect(flattensTransparency("png", "none")).toBe(false);
     expect(flattensTransparency("webp", "none")).toBe(false);
+    expect(flattensTransparency("png", "dark", 12)).toBe(false);
   });
 });
 

@@ -818,6 +818,38 @@ describe("AnnotationLayer — added images (NIW2-703)", () => {
       expect(rect.getAttribute("width")).toBe("50");
     });
 
+    it("a redaction over a rounded base is clipped to the base's corners, not painted square", () => {
+      tileMock.mockImplementation((url: string) => (url === "blob:base" ? baseTile : null));
+      const corner: BlurAnnotation = { ...baseBlur, x: 0, y: 0 };
+      const locked: BlurAnnotation = { ...corner, id: "u3", locked: true };
+      for (const a of [corner, locked]) {
+        const { container, unmount } = renderImageLayer(makeScene([a], null), makeTools(), {
+          canvasMode: true,
+          src: "blob:base",
+          natural: { w: 400, h: 400 },
+          // 40 source px on a 400 px asset shown at 100 px: 10 layer px.
+          base: { baseRadius: 40 },
+        });
+        const rect = container.querySelector('clipPath[id^="base-clip-"] rect')!;
+        expect(rect, a.id).not.toBeNull();
+        expect(rect.getAttribute("rx"), a.id).toBe("10");
+        // The clip covers the whole base: nothing is cropped out.
+        expect(rect.getAttribute("width"), a.id).toBe("100");
+        unmount();
+      }
+    });
+
+    it("a redaction over a square, uncropped base needs no clip", () => {
+      tileMock.mockImplementation((url: string) => (url === "blob:base" ? baseTile : null));
+      const { container } = renderImageLayer(makeScene([baseBlur], null), makeTools(), {
+        canvasMode: true,
+        src: "blob:base",
+        natural: { w: 400, h: 400 },
+        base: { baseRadius: 0 },
+      });
+      expect(container.querySelector('clipPath[id^="base-clip-"]')).toBeNull();
+    });
+
     it("a blur below an image draws the base's tile under the image", () => {
       tileMock.mockImplementation(baseTileOnly);
       const { container } = renderImageLayer(makeScene([blur, image], null), makeTools(), {

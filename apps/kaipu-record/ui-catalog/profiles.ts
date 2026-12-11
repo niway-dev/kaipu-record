@@ -152,6 +152,12 @@ export const PROFILES = {
     seed: "demo",
     flags: { "zoom-filmstrip": true },
   },
+  "image-editor-classic": {
+    description:
+      "The image editor's classic side: image-canvas, image-inspect and image-text pinned off (image-canvas defaults on for macOS, so the default profile no longer shows the classic editor there).",
+    seed: "demo",
+    flags: { "image-canvas": false, "image-inspect": false, "image-text": false },
+  },
   "image-canvas": {
     description:
       "Flag image-canvas forced on: the image editor's content-box canvas, pan, zoom and export frame.",
@@ -248,7 +254,7 @@ export const PROFILES = {
     description:
       "Flag image-inspect forced on: the image editor's Inspect mode (loupe, live colour, format bar).",
     seed: "demo",
-    flags: { "image-inspect": true },
+    flags: { "image-inspect": true, "image-canvas": false },
     colorsScreenshots: true,
     inspectShots: true,
   },

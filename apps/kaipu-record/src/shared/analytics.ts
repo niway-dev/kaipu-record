@@ -45,8 +45,8 @@ export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   // Screenshots during a take (macOS only): on by default on macOS, off elsewhere until it is
   // validated there.
   "capture-while-recording": { default: false, darwin: true },
-  // Image editor canvas (NIW2-698): off until owner QA.
-  "image-canvas": { default: false },
+  // Image editor canvas (NIW2-698). See desktop/analytics-and-flags.
+  "image-canvas": { default: false, darwin: true },
   // Image editor Inspect mode (NIW2-699): off until owner QA.
   "image-inspect": { default: false },
   // Text recognition in the image editor, macOS only for now (NIW2-705): off until owner QA.

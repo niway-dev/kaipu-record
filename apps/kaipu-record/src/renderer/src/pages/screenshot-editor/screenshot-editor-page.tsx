@@ -1,4 +1,12 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { Navigate, useBlocker, useLocation, useNavigate } from "react-router-dom";
 import {
   Check,
@@ -179,6 +187,7 @@ import {
 import { detectKeyPlatform } from "@renderer/features/screenshots/overlay/overlay-keys";
 import { useToolShortcuts } from "@renderer/features/screenshots/toolbar/use-tool-shortcuts";
 import { isMaintenanceError } from "@renderer/features/library/vault-errors";
+import { registerSwitchFlush } from "@renderer/features/workspaces/prepare-switch";
 import { showToast } from "@renderer/ui/toast-store";
 import { ItemWorkspaceChip } from "@renderer/features/workspaces/move/item-workspace-chip";
 import styles from "./screenshot-editor-page.module.css";
@@ -340,8 +349,14 @@ export function ScreenshotEditor({
     };
   }, [needsRead, localId]);
   if (needsRead && loaded?.id !== localId) return <></>;
+  const onDocImageError = (): void => {
+    if (localId === null || loaded?.load.status !== "loaded") return;
+    setLoaded({ id: localId, load: { status: "unreadable", keepStored: true } });
+  };
   return (
     <ScreenshotEditorBody
+      key={`${source.kind === "local" ? source.id : "capture"}:${loaded?.load.status ?? "none"}`}
+      onDocImageError={needsRead && loaded?.load.status === "loaded" ? onDocImageError : undefined}
       source={source}
       fresh={fresh}
       canvasMode={canvasMode}
@@ -357,9 +372,12 @@ function ScreenshotEditorBody({
   canvasMode,
   doc,
   reopen,
+  onDocImageError,
 }: {
   source: ImageSource;
   fresh: boolean;
+  /** Set while the body shows a stored document's base: called when that image cannot decode. */
+  onDocImageError?: () => void;
   canvasMode: boolean;
   /** The document a canvas-mode reopen found, or null (flat PNG, no annotations). */
   doc: LoadedCanvasDoc | null;
@@ -402,15 +420,26 @@ function ScreenshotEditorBody({
   const croppingId = cropSession?.id ?? null;
   const sceneLatest = useRef(scene);
   sceneLatest.current = scene;
-  const finishCrop = useCallback((): void => {
+  const finishCrop = useCallback((): boolean => {
     const s = cropSessionRef.current;
-    if (!s) return;
+    if (!s) return false;
     setCropSession(null);
-    if (sameWindow(s.win, s.start)) return;
+    if (sameWindow(s.win, s.start)) return false;
     const sc = sceneLatest.current;
     if (s.id === BASE_IMAGE_ID) sc.commitBase({ baseCrop: windowToCrop(s.full, s.win) });
     else sc.commitAnnotation(s.id, imageCropPatch(s, s.win));
+    return true;
   }, [setCropSession]);
+  // See ADR 0053, "Amendment, 2026-12-11".
+  const afterRender = useRef<Array<() => void>>([]);
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  const settled = (committed: boolean): Promise<void> => {
+    if (!committed) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      afterRender.current.push(resolve);
+      rerender();
+    });
+  };
   const onEnterCrop = useCallback(
     (id: string): void => {
       if (cropSessionRef.current) return;
@@ -547,6 +576,10 @@ function ScreenshotEditorBody({
     return () => {
       alive.current = false;
       clearExportCache();
+      // A job still waiting for a render that will never come must not hold the queue.
+      const waiting = afterRender.current;
+      afterRender.current = [];
+      for (const resolve of waiting) resolve();
     };
   }, []);
   // The vault id this editor is bound to: set when re-opening a saved shot, and
@@ -744,6 +777,9 @@ function ScreenshotEditorBody({
   // successful save clears it.
   const isFreshCapture = source.kind !== "local";
   const [dirty, setDirty] = useState(isFreshCapture);
+  // The same fact, current the moment it changes rather than at the next render: the navigation
+  // guard and the exit flushes read it between a save landing and React rendering that.
+  const dirtyRef = useRef(dirty);
   // `beautify.state`/`annotations`/`crop` are stable per-scene-state refs (they
   // only change on an actual edit — see useEditorScene), so this fires exactly
   // when the scene changes. Skip the initial run so a clean re-opened shot isn't
@@ -770,6 +806,7 @@ function ScreenshotEditorBody({
       return;
     }
     sceneRevision.current += 1;
+    dirtyRef.current = true;
     setDirty(true);
   }, [
     scene.beautify.state,
@@ -780,21 +817,33 @@ function ScreenshotEditorBody({
     scene.baseRadius,
     scene.basePlacement,
   ]);
+  // After the scene-change effect above (effects run in order), so a waiter sees the new revision.
+  useEffect(() => {
+    if (afterRender.current.length === 0) return;
+    const waiting = afterRender.current;
+    afterRender.current = [];
+    for (const resolve of waiting) resolve();
+  });
 
   // Hold in-app navigation (sidebar clicks, ⌘⌃V start-recording, ⌘⇧1 new
   // capture — all go through the router) while there are unsaved changes. A shot that
   // is in the vault saves its edits and then leaves (see `autosaveEdits`); only an
   // image the vault has never seen asks before it is lost.
-  // Discard deletes the auto-saved item and leaves. The blocker reads `dirty` from the
-  // render it was called in, so navigating in the same tick as `setDirty(false)` would
-  // still be blocked after an edit; instead, flip `discarding`, let the blocker lift on
-  // re-render, and navigate from the effect below.
+  // Discard deletes the auto-saved item and leaves. The guard reads `discarding` as of the last
+  // render, so navigating in the same tick as `setDiscarding(true)` would still be blocked;
+  // instead, flip `discarding`, let the guard lift on re-render, and navigate from the effect
+  // below.
   const [discarding, setDiscarding] = useState(false);
-  // A crop window the user moved lives only in `cropSessionRef` until `finishCrop` commits it,
-  // and a keyboard navigation (⌘⇧1, ⌘⌃V) fires no pointerdown to end the session. So an open
-  // session whose window moved holds the navigation too, even on an otherwise clean shot.
-  const cropPending = cropSession !== null && !sameWindow(cropSession.win, cropSession.start);
-  const blocker = useBlocker((dirty || cropPending) && !discarding);
+  // See ADR 0053, "Amendment, 2026-12-11".
+  const discardingRef = useRef(discarding);
+  discardingRef.current = discarding;
+  const cropWindowMoved = (): boolean => {
+    const s = cropSessionRef.current;
+    return s !== null && !sameWindow(s.win, s.start);
+  };
+  const blocker = useBlocker(
+    () => (dirtyRef.current || cropWindowMoved()) && !discardingRef.current,
+  );
   useEffect(() => {
     if (discarding) navigate(ROUTES.record);
   }, [discarding, navigate]);
@@ -1271,8 +1320,9 @@ function ScreenshotEditorBody({
   const copyToClipboard = (): Promise<boolean> => {
     if (!imageReady) return Promise.resolve(false);
     // A crop window still being edited is committed first, so the copy is what the stage shows.
-    finishCrop();
+    const ready = settled(finishCrop());
     return enqueue(async () => {
+      await ready;
       if (!alive.current) return false;
       try {
         await window.electronAPI.copyImageToClipboard(await exportAs("png", latest.current.scene));
@@ -1426,8 +1476,9 @@ function ScreenshotEditorBody({
   }): Promise<string | null> => {
     // An explicit save (not the quiet autosave, which must not end a crop session the user is
     // in) commits a crop window still being edited, so it saves what the stage shows.
-    if (!opts.silent) finishCrop();
+    const ready = opts.silent ? Promise.resolve() : settled(finishCrop());
     return enqueue(async () => {
+      await ready;
       if (!alive.current) return null;
       // An explicit save bakes the redactions in: it counts as having read the notice.
       if (!opts.silent && noticeOpenRef.current) acknowledgeNotice();
@@ -1461,8 +1512,8 @@ function ScreenshotEditorBody({
           ...(overwriteId !== undefined ? { overwriteAssetId: savedAssetIdRef.current } : {}),
           // The auto-save on open is not the user's work; every other save is.
           manual: opts.manual ?? !opts.silent,
-          // Flag off sends no `canvas` at all: the flat PNG stays the truth.
-          ...(canvas ? { canvas } : {}),
+          // See ADR 0053, "Amendment, 2026-12-11".
+          ...(canvas ? { canvas } : canvasMode ? { clearCanvas: true } : {}),
           // Only a canvas save with finished recognition: main then rewrites the text cache
           // with these words. Without it main deletes the cache, which is right whenever the
           // words are not known (flag off, still pending, unavailable).
@@ -1484,7 +1535,10 @@ function ScreenshotEditorBody({
         if (latest.current.draft === draftAtStart) captureTitle.adopt(saved.title);
         // Clean only if no edit landed during the save; otherwise the edit is still
         // unsaved and the autosave / leave guard must see it.
-        if (sceneRevision.current === revision) setDirty(false);
+        if (sceneRevision.current === revision) {
+          dirtyRef.current = false;
+          setDirty(false);
+        }
         if (opts.autoOnOpen) {
           autoSavedId.current = saved.id;
           setAutoSaved(true);
@@ -1531,8 +1585,9 @@ function ScreenshotEditorBody({
    */
   const onExportPdf = (): Promise<void> => {
     if (!imageReady) return Promise.resolve();
-    finishCrop();
+    const ready = settled(finishCrop());
     return enqueue(async () => {
+      await ready;
       if (!alive.current) return;
       try {
         const written = await window.electronAPI.exportScreenshotFile(
@@ -1571,7 +1626,15 @@ function ScreenshotEditorBody({
   const exportSceneKey = useMemo(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the deps are the point
-    [scene.beautify.state, scene.annotations, scene.crop, scene.exportFrame],
+    [
+      scene.beautify.state,
+      scene.annotations,
+      scene.crop,
+      scene.exportFrame,
+      scene.baseCrop,
+      scene.baseRadius,
+      scene.basePlacement,
+    ],
   );
   // The queued job and a Retry run after the click's render: they read the frame from this ref,
   // assigned in the same render as `latest.current.scene`, so the size always matches the scene.
@@ -1616,7 +1679,9 @@ function ScreenshotEditorBody({
   const onExportImage = (settings: ImageExportSettings): void => {
     if (!imageReady || !exportFrame) return;
     setExportOpen(false);
+    const ready = settled(finishCrop());
     void enqueue(async () => {
+      await ready;
       if (!alive.current) return;
       try {
         const frame = exportFrameRef.current;
@@ -1694,8 +1759,9 @@ function ScreenshotEditorBody({
    * A save or copy already running just delays it: the queue runs it afterwards.
    */
   const autosaveEdits = async (): Promise<boolean> => {
-    if (!savedId || !imageReady) return false;
-    return (await persist({ overwriteId: savedId, silent: true, manual: true })) !== null;
+    const id = savedIdRef.current;
+    if (!id || !imageReady) return false;
+    return (await persist({ overwriteId: id, silent: true, manual: true })) !== null;
   };
 
   // Save the edits a moment after the last one, so closing the window loses at most that.
@@ -1731,6 +1797,33 @@ function ScreenshotEditorBody({
     void autosaveEdits().then((saved) => (saved ? blocker.proceed() : blocker.reset()));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per blocked navigation
   }, [blocker.state, cropSession]);
+
+  const flushEdits = async (): Promise<boolean> => {
+    // A shot the vault has never seen has nothing to save over: the leave guard asks about it,
+    // and an open crop must stay open if the user keeps editing.
+    if (!savedIdRef.current) return false;
+    if (!dirtyRef.current && !cropWindowMoved()) return false;
+    await settled(finishCrop());
+    return autosaveEdits();
+  };
+  const flushEditsRef = useRef(flushEdits);
+  flushEditsRef.current = flushEdits;
+  // See ADR 0053, "Amendment, 2026-12-11".
+  useEffect(() => {
+    const onBeforeUnload = (): void => void flushEditsRef.current();
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
+  // See ADR 0053, "Amendment, 2026-12-11".
+  useEffect(
+    () =>
+      registerSwitchFlush(async () => {
+        await queueTail.current;
+        await flushEditsRef.current();
+        await queueTail.current;
+      }),
+    [],
+  );
 
   // Deletes only the item the auto-save on open created, never a save the user made.
   const onDiscardSaved = (): Promise<void> =>
@@ -2175,8 +2268,14 @@ function ScreenshotEditorBody({
               neededLimited={needed.limited}
               frame={exportFrame}
               bg={scene.beautify.state.bg}
+              radius={scene.beautify.state.radius}
               open={exportOpen}
-              onOpenChange={setExportOpen}
+              onOpenChange={(open) => {
+                // Opening measures the export: a crop window still being edited is committed
+                // first, so the size and the estimate describe what will be written.
+                if (open) finishCrop();
+                setExportOpen(open);
+              }}
               disabled={!imageReady}
               exportedName={exportedImageName}
               measure={measureImageExport}
@@ -2349,6 +2448,7 @@ function ScreenshotEditorBody({
               zoom={shownZoom}
               pan={canvasMode ? { x: viewport.view.panX, y: viewport.view.panY } : undefined}
               extents={canvasMode ? extents : undefined}
+              onImageError={onDocImageError}
               onImageLoad={() => {
                 setNatural(naturalNow());
                 setImageReady(true);

@@ -861,6 +861,8 @@ export interface KaipuElectronAPI {
       manual?: boolean;
       /** The editable document and assets stored beside the PNG (ADR 0053). */
       canvas?: CanvasSavePayload;
+      /** An overwrite without `canvas` that removes the stored document; otherwise it is kept. */
+      clearCanvas?: boolean;
       /** Recognized words for the assets in `canvas`, minus words under baked redactions. */
       text?: TextCacheSavePayload;
       /** A frame capture of a video: its asset id and the second on screen. New items only. */

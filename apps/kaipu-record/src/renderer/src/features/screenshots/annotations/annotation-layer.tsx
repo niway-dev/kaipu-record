@@ -57,6 +57,7 @@ import {
   type CropTarget,
 } from "./image-crop";
 import { followRadiusSource, imageActionState } from "./image-actions";
+import { followBase } from "./follow-base";
 import { useRedactionTile } from "./redaction-preview";
 import { handleCursor, handlesFor, hitHandle, resizeAnnotation, type HandleId } from "./handles";
 import type { EditorScene } from "./use-editor-scene";
@@ -732,13 +733,21 @@ function AnnotationLayerImpl({
   // Ends a base resize or move: one `basePlacement` commit (one undo step) with the last placement
   // shown, or none when the pointer came back to where it began; the preview is dropped either way.
   const baseLiveRef = useRef<NonNullable<BaseFields["basePlacement"]> | null>(null);
-  const commitBaseLive = (): void => {
+  // See ADR 0053, "Amendment, 2026-12-11".
+  const commitBaseLive = (from: NormalizedRect): void => {
     // Close the interaction first: the scene did not change during it (undo and redo were
     // no-ops), so this pushes nothing, and the commit below is the one history step.
     scene.endInteract();
     const placement = baseLiveRef.current;
     baseLiveRef.current = null;
-    if (placement) scene.commitBase({ basePlacement: placement });
+    if (placement) {
+      const annotations = followBase(
+        scene.annotations,
+        from,
+        baseFullRect({ basePlacement: placement }),
+      );
+      scene.commitBase({ basePlacement: placement, ...(annotations ? { annotations } : {}) });
+    }
     onLiveBase?.(null);
   };
 
@@ -748,7 +757,7 @@ function AnnotationLayerImpl({
     setGesturing(false);
     if (!d || d.mode === "select-text" || d.mode === "crop-window") return;
     if (d.mode === "resize-base" || d.mode === "move-base") {
-      commitBaseLive();
+      commitBaseLive(baseFullRect(d.orig));
       return;
     }
     if (d.mode === "move" || d.mode === "resize") {
@@ -802,7 +811,7 @@ function AnnotationLayerImpl({
     drag.current = null;
     setGesturing(false);
     if (d?.mode === "move" || d?.mode === "resize") commitLive();
-    if (d?.mode === "resize-base" || d?.mode === "move-base") commitBaseLive();
+    if (d?.mode === "resize-base" || d?.mode === "move-base") commitBaseLive(baseFullRect(d.orig));
     setDraft(null);
   };
 
@@ -854,10 +863,16 @@ function AnnotationLayerImpl({
           a.id === live.id ? ({ ...a, ...live.patch } as Annotation) : a,
         )
       : scene.annotations;
+    const d = drag.current;
+    const moving = d?.mode === "move-base" || d?.mode === "resize-base" ? d : null;
+    const followed = moving
+      ? followBase(base, baseFullRect(moving.orig), baseFullRect({ basePlacement }))
+      : null;
+    const placed = followed ?? base;
     return croppingImageId
-      ? base.map((a) => (a.id === croppingImageId && a.kind === "image" ? wholeImage(a) : a))
-      : base;
-  }, [scene.annotations, live, croppingImageId]);
+      ? placed.map((a) => (a.id === croppingImageId && a.kind === "image" ? wholeImage(a) : a))
+      : placed;
+  }, [scene.annotations, live, croppingImageId, basePlacement]);
   // Tell the editor what is on screen while a drag is in flight (see `onLive`).
   const inFlight = draft != null || live != null;
   useEffect(() => {
@@ -867,6 +882,9 @@ function AnnotationLayerImpl({
   // px (the layer's size IS the displayed shot). `state` is absent only in test doubles.
   const radius = scene.beautify.state?.radius ?? 0;
   const shadow = scene.beautify.state?.shadow ?? 0;
+  // See ADR 0053, "Amendment, 2026-12-11".
+  const baseDisplayRadius =
+    baseRadius !== undefined && naturalW > 0 ? (baseRadius * size.w) / naturalW : radius;
   // Every blur still to be baked, drafts included: each one previews on the images it
   // touches, as the save bakes it into them (see `bakeCanvasRedactions`).
   // Keyed on the blur draft only: any other draft changes on every pointer move, and a new
@@ -1003,6 +1021,7 @@ function AnnotationLayerImpl({
                 src={src}
                 canvasMode={canvasMode}
                 base={base}
+                baseRadius={baseDisplayRadius}
                 n={numbers.get(a.id)}
               />
               {canvasMode && a.kind === "blur" && (
@@ -1025,6 +1044,7 @@ function AnnotationLayerImpl({
               src={src}
               canvasMode={canvasMode}
               base={base}
+              baseRadius={baseDisplayRadius}
             />
             {canvasMode && draft.kind === "blur" && (
               <BlurOverImagesBelow blur={draft} below={shown} imageUrls={imageUrls} size={size} />
@@ -1395,6 +1415,7 @@ const Shape = React.memo(function Shape({
   src,
   canvasMode,
   base,
+  baseRadius,
   n,
 }: {
   a: Annotation;
@@ -1404,6 +1425,8 @@ const Shape = React.memo(function Shape({
   canvasMode: boolean;
   /** The base's crop and placement: a redaction previews against the WHOLE asset it sits on. */
   base: BaseFields;
+  /** The base's corner radius in layer px: a redaction over a rounded corner clips to it. */
+  baseRadius: number;
   /** The badge's number, for a `step` annotation (see `stepNumbers`). */
   n?: number;
 }): React.JSX.Element {
@@ -1481,7 +1504,16 @@ const Shape = React.memo(function Shape({
   }
 
   if (a.kind === "blur" && canvasMode) {
-    return <RedactionTile a={a} size={size} selected={selected} src={src} base={base} />;
+    return (
+      <RedactionTile
+        a={a}
+        size={size}
+        selected={selected}
+        src={src}
+        base={base}
+        baseRadius={baseRadius}
+      />
+    );
   }
 
   if (a.kind === "blur") {
@@ -1942,12 +1974,15 @@ function RedactionTile({
   selected,
   src,
   base,
+  baseRadius,
 }: {
   a: Extract<Annotation, { kind: "blur" }>;
   size: Size;
   selected: boolean;
   src: string;
   base: BaseFields;
+  /** The base's corner radius in layer px. */
+  baseRadius: number;
 }): React.JSX.Element | null {
   // In the WHOLE asset's local units, as `bakeCanvasRedactions` maps them (a resized base is
   // not the unit rect; a cropped-out part still previews the pixels the save bakes).
@@ -1967,8 +2002,8 @@ function RedactionTile({
   const by = a.y * size.h;
   // A cropped base shows only its window: a tile (or a locked blur's pixels) over a part that is
   // cropped out would float on nothing, so it is clipped to what the base shows (the export
-  // draws only that window).
-  const vis = base.baseCrop ? baseVisibleRect(base) : null;
+  // draws only that window). A rounded base is clipped to its corners the same way.
+  const vis = base.baseCrop || baseRadius > 0 ? baseVisibleRect(base) : null;
   const winClipId = `base-clip-${a.id}`;
   const inWindow = (content: React.ReactNode): React.ReactNode =>
     vis ? (
@@ -1979,6 +2014,7 @@ function RedactionTile({
             y={vis.y * size.h}
             width={vis.w * size.w}
             height={vis.h * size.h}
+            rx={baseRadius}
           />
         </clipPath>
         {content}

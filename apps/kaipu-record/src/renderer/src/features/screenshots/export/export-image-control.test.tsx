@@ -15,6 +15,7 @@ function renderControl(
       neededLimited={false}
       frame={{ w: 1000, h: 500 }}
       bg="dark"
+      radius={0}
       open
       onOpenChange={vi.fn()}
       disabled={false}
@@ -206,5 +207,19 @@ describe("ExportImageControl detail hint", () => {
     expect(toggle.getAttribute("aria-controls")).toBeNull();
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-controls")).toBe("export-advanced-body");
+  });
+});
+
+describe("ExportImageControl JPEG notice", () => {
+  const jpeg = withChange(settingsForPreset("recommended"), { format: "jpeg" });
+
+  it("warns that transparent corners become white over a background, even at slider 0", () => {
+    renderControl({ settings: jpeg, radius: 0 });
+    expect(screen.getByText("Transparent areas become white in JPEG.")).toBeTruthy();
+  });
+
+  it("stays quiet for PNG", () => {
+    renderControl({ settings: settingsForPreset("recommended"), radius: 12 });
+    expect(screen.queryByText("Transparent areas become white in JPEG.")).toBeNull();
   });
 });

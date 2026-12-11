@@ -3,6 +3,7 @@ import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dismissToast, getToasts } from "@renderer/ui/toast-store";
 import type { ImageSource } from "@renderer/features/screenshots/image-source";
+import { pushFlagOverrides } from "@renderer/test/flag-overrides-stub";
 import { ScreenshotEditorPage } from "./screenshot-editor-page";
 
 const exportScene = vi.hoisted(() => vi.fn());
@@ -31,7 +32,12 @@ const saved = (id: string, title = "Shot") => ({
 
 type Settings = Awaited<ReturnType<typeof window.electronAPI.getSettings>>;
 let base: Settings;
+function pinClassicEditor(): void {
+  (window.electronAPI as { flagOverrides: object }).flagOverrides = { "image-canvas": false };
+  pushFlagOverrides({ "image-canvas": false });
+}
 beforeEach(async () => {
+  pinClassicEditor();
   base = await window.electronAPI.getSettings();
   URL.createObjectURL = vi.fn(() => "blob:shot");
   URL.revokeObjectURL = vi.fn();
@@ -43,7 +49,11 @@ beforeEach(async () => {
   ) as never;
   window.electronAPI.copyImageToClipboard = vi.fn(async () => {});
 });
-afterEach(() => getToasts().forEach((x) => dismissToast(x.id)));
+afterEach(() => {
+  getToasts().forEach((x) => dismissToast(x.id));
+  (window.electronAPI as { flagOverrides: object }).flagOverrides = {};
+  pushFlagOverrides({});
+});
 
 function mount(source: ImageSource, getSettings?: () => Promise<Settings>) {
   window.electronAPI.getSettings =

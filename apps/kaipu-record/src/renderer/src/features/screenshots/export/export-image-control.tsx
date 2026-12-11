@@ -57,6 +57,8 @@ interface ExportImageControlProps {
   frame: { w: number; h: number } | null;
   /** The beautify background: JPEG over "None" has transparent areas to flatten. */
   bg: BackgroundId;
+  /** The beautify corner-radius slider: a rounded frame leaves transparent corners. */
+  radius: number;
   open: boolean;
   onOpenChange(open: boolean): void;
   disabled: boolean;
@@ -86,6 +88,7 @@ export function ExportImageControl({
   neededLimited,
   frame,
   bg,
+  radius,
   open,
   onOpenChange,
   disabled,
@@ -401,7 +404,7 @@ export function ExportImageControl({
               </span>
             </div>
 
-            {flattensTransparency(settings.format, bg) && (
+            {flattensTransparency(settings.format, bg, radius) && (
               <p {...uiArea("editorImage.exportJpegNotice")} className={styles.notice} role="note">
                 {t("exportJpegNotice")}
               </p>
