@@ -51,7 +51,7 @@ type Changes = Partial<Record<OverridableKey, unknown>>;
  * Per-workspace setting overrides (features/workspace-setting-overrides): the resolver's source of
  * truth for the active workspace, the writes behind `settings:set-override` / `resolve-pending`,
  * and the scoped read the Settings page uses. Folder files are read into a cache at the moments the
- * ADR names (a workspace added or activated, app start, each capture start), so the effective
+ * feature doc names (a workspace added or activated, app start, each capture start), so the effective
  * settings can be asked for synchronously from anywhere.
  */
 export class WorkspaceSettings {

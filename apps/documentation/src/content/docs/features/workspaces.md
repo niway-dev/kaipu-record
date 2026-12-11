@@ -76,7 +76,7 @@ and [moving items between workspaces](/features/moving-items-between-workspaces/
   stated.
 - **The list and the active id live in userData:** something on the machine must list the folders,
   and the old `vaultDirectory` already lives there. _Rejected:_ a registry only inside the folders.
-  _Reopen when:_ the list must follow the user to another machine (not stated beyond that).
+  _Reopen when:_ the list must follow the user to another machine.
 - **Exactly one workspace is active and new captures always land in it:** the other workspace is not
   loaded at all, which is stronger than a filter. _Rejected:_ one combined Library with a workspace
   filter (a cleared filter, a search that ignores it or one buggy query shows everything on a shared
@@ -85,16 +85,16 @@ and [moving items between workspaces](/features/moving-items-between-workspaces/
   users need to see two workspaces at once, or captures must be routed automatically by app, window
   or schedule.
 - **Visible from the first launch with one workspace:** the tile, chip and hint teach that workspaces
-  exist. _Rejected:_ hiding it until a second one exists. _Reopen when:_ not stated.
+  exist. _Rejected:_ hiding it until a second one exists.
 - **Item calls carry workspace and generation, and a switch is a transaction:** this makes "one
-  active workspace" true for an editor already open. _Rejected:_ a flag. _Reopen when:_ not stated.
+  active workspace" true for an editor already open. _Rejected:_ a flag.
 - **A capture is bound to a workspace when it starts:** a delayed toast click can never land in the
   new workspace. A quiet capture is copy-only, so its pixels are already on the clipboard when the
   bytes are dropped. _Rejected:_ resolving the folder when the action runs. _Reopen when:_ captures
   must be routed automatically.
 - **An unreachable workspace is unavailable, never replaced:** if the active one becomes unavailable,
   captures are refused with a message and do not fall back to another workspace. _Rejected:_ a
-  silent fallback, which would put work captures in a personal folder. _Reopen when:_ not stated.
+  silent fallback, which would put work captures in a personal folder.
 - **Workspaces share one app profile:** settings, the signed-in account and shortcuts stay together.
   _Rejected:_ a separate userData per workspace like browser profiles (splits those and needs a
   relaunch to switch). _Reopen when:_ a Kaipu Cloud account or shortcuts per workspace are wanted.

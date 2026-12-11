@@ -99,14 +99,14 @@ and "Fix all" runs one pass. Technical reference: [Library vault](/desktop/libra
   fails closed (`unreadable-orphan-run`). _Rejected:_ deleting, and a journal (its own crash windows).
 - **Ambiguous cases are listed, never fixed (duplicate `assetId`, two media files on one stem,
   overlapping companion paths, vault-owned record paths, unreadable records):** choosing is a guess
-  about intent. _Reopen when:_ not stated.
+  about intent.
 - **Maintenance refuses operations instead of queueing them:** a queued request would wake up holding a
   name the planner gave to another item. The flag is checked only at entry points.
 - **Placement never replaces, within a stated threat model:** no data loss against the app's own
   concurrency, a crash, an I/O error, or a file that exists or arrives before the no-replace step. Not
   covered: another process swapping a path between two calls (Node has no `renameat2`); there an
   identity merely observed is never authority to delete. File identity is device plus inode, read from
-  this operation's own handle. _Reopen when:_ not stated.
+  this operation's own handle.
 
 ## Gotchas
 

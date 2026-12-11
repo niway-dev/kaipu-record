@@ -85,11 +85,11 @@ verified. See [Workspaces](/features/workspaces/) for identity and the switch ga
   by a rolled-back move remain as unused tags, which is accepted over a dangling id.
 - **Keep the `assetId`:** the cloud link, lineage and the "same as cloud" comparison depend on it.
   _Rejected:_ a new `assetId` in the target (breaks all three and duplicates cloud bytes on the
-  next upload). _Reopen when:_ not stated.
+  next upload).
 - **A collision takes " (2)", never overwrites or asks, and tags remap by name:** an overwrite
   loses an item, a dialog for a rare case is friction, and tag ids are per workspace so a copied
   id could collide with another tag of the same name. _Rejected:_ overwrite, ask, copying tag
-  ids. _Reopen when:_ not stated.
+  ids.
 - **A group move is N single moves, not a transaction:** each item keeps its own lock, journal
   and healing, so every state is a valid library. The group is not journaled and does not resume;
   the user selects the rest again. _Reopen when:_ a group must resume or be all-or-nothing.
