@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FLAG_NAMES, flagDefault, releaseFlagsFor } from "@shared/analytics";
 
-/**
- * The platform the window reports unless a test launches it on another one. Not macOS: every
- * rollout flag is on there by default, so Admin mode has no release flag left to raise and these
- * tests would pass over an empty list.
- */
 const PLATFORM = "win32";
 const releaseFlags = releaseFlagsFor(PLATFORM);
+
+it("has release flags to raise on the test platform", () => {
+  expect(releaseFlags.length).toBeGreaterThan(0);
+});
 
 const posthog = vi.hoisted(() => ({
   init: vi.fn(),

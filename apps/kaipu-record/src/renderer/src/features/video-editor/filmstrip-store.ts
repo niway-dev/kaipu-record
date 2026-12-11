@@ -101,7 +101,6 @@ export class FilmstripStore {
     return this.empty.get(fileKey) ?? NO_SPANS;
   }
 
-  /** Remembers the spans a finished request found empty; tells the file's subscribers at once. */
   addEmptySpans(fileKey: string, spans: readonly TimeRange[]): void {
     if (spans.length === 0) return;
     const known = this.empty.get(fileKey) ?? NO_SPANS;

@@ -2124,7 +2124,6 @@ function VideoEditor({
                     sourceId: null,
                     url: mediaUrl("webcam", source.id),
                     companionOffset: webcamTrack.startOffsetMs / 1000,
-                    // Known before the legacy strip finishes, which the worker must not wait for.
                     duration: Math.max(
                       0,
                       source.durationSeconds - webcamTrack.startOffsetMs / 1000,

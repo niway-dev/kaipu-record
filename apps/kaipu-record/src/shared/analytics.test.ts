@@ -316,7 +316,6 @@ describe("flagDefault", () => {
     // Today every release flag is off, except the shipped flag and the darwin-on flags.
     for (const name of FLAG_NAMES) {
       for (const platform of PLATFORMS) {
-        // Every rollout flag is on by default on macOS and off everywhere else.
         const onByDefault = name === "native-cursor-capture" || platform === "darwin";
         expect(flagDefault(name, platform)).toBe(onByDefault);
       }
@@ -426,7 +425,6 @@ describe("zoom-filmstrip default", () => {
 
 describe("isReleaseFlag and releaseFlagsFor", () => {
   it("pins today's release list on every platform, and leaves a shipped flag out", () => {
-    // Every rollout flag is on by default on macOS, so Admin mode has nothing left to raise there.
     const offElsewhere = [
       "capture-while-recording",
       "image-canvas",

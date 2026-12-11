@@ -184,8 +184,6 @@ const originalLoadTrack = window.electronAPI.loadCursorTrack;
 const originalAcquire = window.electronAPI.acquireEditorSession;
 const originalFlagOverrides = window.electronAPI.flagOverrides;
 beforeEach(() => {
-  // The test setup reports macOS, where zoom-filmstrip is on and would start a real Worker that
-  // jsdom does not have. These counts are about the lanes, not the filmstrip: pin it off.
   (window.electronAPI as unknown as { flagOverrides: unknown }).flagOverrides = {
     "zoom-filmstrip": false,
   };

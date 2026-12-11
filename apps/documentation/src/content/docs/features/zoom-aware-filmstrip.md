@@ -44,6 +44,27 @@ Six defects found by audit are fixed with the default change:
   abandoned with a new worker, and a file whose request fails outright is not asked for again until
   a workspace reset.
 
+Decisions behind the code comments that point here:
+
+- **A tile the worker reported empty is judged by overlap, not containment (Z1).** The planner's
+  slot and the tile's span (centre ± half) are the same interval computed with different float
+  arithmetic, and the last slot is clamped to the file's end while the tile's span is not. A
+  neighbouring slot only touches the tile (overlap about 0), so it does not mark it.
+- **`data-filmstrip-own` is true when the tile shows a frame of its own time (Z1, Z5).** A
+  stand-in shown while the frame decodes, or after a decode failed, is not own time. Verify
+  scenarios and the UI catalog read it.
+- **`FilmstripTiles` compares only the count and the first and last tile (Z6).** The strip
+  re-renders on every scroll frame with fresh `tiles`, `binding` and `entry` objects, and the tiles
+  are fully determined by those three, so the comparison skips the work.
+- **A failed request blacklists its file until a workspace reset (Z6).** A retry storm on a corrupt
+  or missing file costs more than a transient failure that leaves the legacy 24-frame strip for the
+  session. A `prepare` error has no request in flight and blacklists nothing. A request that hangs
+  is asked for again after the other files, and given up on after two hangs in a row.
+- **The Webcam duration before its legacy strip lands is an upper bound (Z2).** The page knows the
+  screen length minus the offset, not the webcam file's own length. If the camera stopped early,
+  slots past its end come back as empty spans, and the duration changes once when the strip
+  reports the real one.
+
 ## Data and scheduling
 
 `filmstrip-lanes.ts` maps each visible lane and joined recording to its media file. Webcam time

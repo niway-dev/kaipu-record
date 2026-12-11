@@ -391,7 +391,6 @@ export function pickFrame<F extends { timestamp: number }>(
     centre,
   );
   if (inTile) return inTile;
-  // The latest frame at or before the tile's end: a frame exactly at it counts.
   let upTo = lowerBound(frames, tile.end);
   if (upTo < frames.length && frames[upTo].timestamp <= tile.end) upTo++;
   const before = Math.min(upTo, clipHi) - 1;

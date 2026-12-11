@@ -90,11 +90,7 @@ export interface FilmstripDoneMessage {
   frames: number;
   /** Slots with no frame inside them (a gap in the file). */
   skippedNoFrame: number;
-  /**
-   * The stretches of those slots, so the controller does not ask for them again: a tile narrower
-   * than the frame interval, or a still stretch of a variable-rate file, never gains a frame of
-   * its own. Left out when there are none.
-   */
+  /** The stretches of those slots, so they are not asked for again (Z1). Left out when empty. */
   noFrameSpans?: readonly TimeRange[];
   /** Slots whose exact decode would pass the packet cap (AC8): the tile keeps the nearest frame. */
   skippedOverCap: number;

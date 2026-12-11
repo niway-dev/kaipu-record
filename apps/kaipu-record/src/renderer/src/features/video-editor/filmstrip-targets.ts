@@ -150,9 +150,7 @@ function isOwnTime(
   if (frame.timestamp >= span.start && frame.timestamp <= span.end) return true;
   if (!emptySpans || !(span.end > 0) || frame.timestamp > span.end) return false;
   const from = Math.max(0, span.start);
-  // Overlap, not containment: the tile's span (centre ± half) and the planner's slot are the same
-  // interval computed with different float arithmetic, and the last slot is clamped to the file's
-  // end while the tile's span is not. A neighbouring slot only touches the tile (overlap ~0).
+  // Overlap, not containment (see the filmstrip doc, Z1).
   return emptySpans.some(
     (e) => Math.min(e.end, span.end) - Math.max(e.start, from) > EMPTY_OVERLAP_EPSILON,
   );

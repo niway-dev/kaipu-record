@@ -54,7 +54,6 @@ export function useFileFrames(fileKey: string | null): readonly StoredFrame[] {
   return useSyncExternalStore(subscribe, snapshot, noFrames);
 }
 
-/** The stretches of one file the decoder found no frame for (Z1); re-renders when a new one arrives. */
 export function useFileEmptySpans(fileKey: string | null): readonly TimeRange[] {
   const subscribe = useCallback(
     (listener: () => void) =>
@@ -95,7 +94,6 @@ const FilmstripTileImage = memo(function FilmstripTileImage({
   width: number;
 }): React.JSX.Element {
   const [shown, setShown] = useState({ url, timestamp });
-  // What is on screen, readable from the effect without making it depend on (and re-run for) it.
   const shownUrlRef = useRef(shown.url);
   const show = useCallback((next: { url: string; timestamp: number }) => {
     shownUrlRef.current = next.url;
@@ -116,8 +114,7 @@ const FilmstripTileImage = memo(function FilmstripTileImage({
         if (!cancelled) show({ url, timestamp });
       },
       () => {
-        // The image could not be decoded: its URL was revoked after the store evicted it, and the
-        // one on screen may be revoked too. Show the opening frame instead, once (Z5).
+        // Z5: see the filmstrip doc, "Hardening before the macOS default".
         if (!cancelled && fallbackUrl !== undefined && fallbackUrl !== shownUrlRef.current) {
           show({ url: fallbackUrl, timestamp: fallbackTimestamp });
         }
@@ -137,8 +134,7 @@ const FilmstripTileImage = memo(function FilmstripTileImage({
       draggable={false}
       data-filmstrip-frame={shown.timestamp.toFixed(3)}
       data-filmstrip-span={`${spanStart.toFixed(3)},${spanEnd.toFixed(3)}`}
-      // AC1/AC2: the tile shows a frame of its own time. A verify scenario and the UI catalog read
-      // it. A stand-in on screen while the frame decodes, or after it failed, is not.
+      // Own time (Z1): see the filmstrip doc.
       data-filmstrip-own={shown.url === url && ownTime}
     />
   );
@@ -156,9 +152,7 @@ export interface FilmstripTilesProps {
 }
 
 /**
- * True when a render would draw the same tiles. The strip re-renders on every scroll frame with a
- * fresh `tiles` array and fresh `binding` and `entry` objects; the tiles are fully determined by
- * the count and the first and last tile, so comparing those skips the work (Z6).
+ * True when a render would draw the same tiles (Z6: see the filmstrip doc).
  */
 export function areFilmstripTilesEqual(a: FilmstripTilesProps, b: FilmstripTilesProps): boolean {
   if (a.className !== b.className || a.legacy !== b.legacy) return false;

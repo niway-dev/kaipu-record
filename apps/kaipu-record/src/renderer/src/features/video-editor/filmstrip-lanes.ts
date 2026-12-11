@@ -27,11 +27,7 @@ export interface WebcamFile {
   url: string;
   companionOffset: number;
   strip: CompanionThumbnails | undefined;
-  /**
-   * The webcam file's own length in seconds, when the page knows it before the legacy strip has
-   * finished: the strip's covered range stays null until all of its thumbnails are decoded, and
-   * the worker must not wait for that (Z2).
-   */
+  /** The webcam file's length in seconds before the legacy strip reports it (Z2: see the filmstrip doc). */
   duration?: number;
 }
 
@@ -56,11 +52,7 @@ function entriesOf(
   );
 }
 
-/**
- * True while something else needs the video decoder (AC6): the preview plays, an export runs, a
- * GIF estimate decodes frames, or a still capture grabs one. The filmstrip worker asks for nothing
- * and lets go of its file until this is false again.
- */
+/** True while something else needs the video decoder (AC6, Z4: see the filmstrip doc). */
 export function filmstripPaused(input: {
   playing: boolean;
   videoExporting: boolean;
