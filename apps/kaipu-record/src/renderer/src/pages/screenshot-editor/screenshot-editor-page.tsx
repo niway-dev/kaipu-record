@@ -433,7 +433,7 @@ function ScreenshotEditorBody({
     else sc.commitAnnotation(s.id, imageCropPatch(s, s.win));
     return true;
   }, [setCropSession]);
-  // See features/image-editor-canvas, How it works: `settled` after a crop.
+  // See features/image-editor-canvas, How it works, item 3.
   const afterRender = useRef<Array<() => void>>([]);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const settled = (committed: boolean): Promise<void> => {
@@ -715,7 +715,7 @@ function ScreenshotEditorBody({
   // instead, flip `discarding`, let the guard lift on re-render, and navigate from the effect
   // below.
   const [discarding, setDiscarding] = useState(false);
-  // See features/image-editor-canvas, How it works: leave guard.
+  // See features/image-editor-canvas, How it works, item 8.
   const discardingRef = useRef(discarding);
   discardingRef.current = discarding;
   const cropWindowMoved = (): boolean => {
@@ -1567,7 +1567,7 @@ function ScreenshotEditorBody({
           ...(overwriteId !== undefined ? { overwriteAssetId: savedAssetIdRef.current } : {}),
           // The auto-save on open is not the user's work; every other save is.
           manual: opts.manual ?? !opts.silent,
-          // See features/image-editor-canvas, How it works: clearing a stored document.
+          // See features/image-editor-canvas, How it works, item 5.
           ...(canvas ? { canvas } : canvasMode ? { clearCanvas: true } : {}),
           // Only a canvas save with finished recognition: main then rewrites the text cache
           // with these words. Without it main deletes the cache, which is right whenever the
@@ -1863,13 +1863,13 @@ function ScreenshotEditorBody({
   };
   const flushEditsRef = useRef(flushEdits);
   flushEditsRef.current = flushEdits;
-  // See features/image-editor-canvas, How it works: leave guard.
+  // See features/image-editor-canvas, How it works, item 8.
   useEffect(() => {
     const onBeforeUnload = (): void => void flushEditsRef.current();
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, []);
-  // See features/image-editor-canvas, How it works: leave guard.
+  // See features/image-editor-canvas, How it works, item 8.
   useEffect(
     () =>
       registerSwitchFlush(async () => {

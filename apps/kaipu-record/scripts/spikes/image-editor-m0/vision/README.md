@@ -7,7 +7,7 @@ stdout pipe, 60 s kill timeout (the app would use a shorter one)) and measures w
 
 Targets (features/image-text-recognition-warm-up): under 1.5 s on a 1920x1080 image and on a Retina screenshot, measured warm.
 The cold case (the model compiling on the Neural Engine) took 13.5 s on the Mac mini and is
-treated separately in the ADR.
+recorded in the Decisions and Gotchas of that doc.
 
 - `make-text-fixtures.swift`: 1920x1080 (1x) and 3024x1964 (2x) UI-like screenshots plus ground-truth words.
 - `text-recognition-spike.swift`: the helper (`--level accurate|fast`, `--no-language-correction`).

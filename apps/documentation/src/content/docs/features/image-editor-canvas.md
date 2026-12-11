@@ -43,8 +43,10 @@ design is in the [canvas and Inspect spec](/specs/2026-11-11-image-editor-canvas
 7. Reopen has three outcomes (`reopen/canvas-load.ts`): `loaded`, `absent` (a plain shot) and
    `unreadable`, which opens the PNG as one image. An I/O failure sets `keepStored`; an unreadable
    base keeps the stored document too, since it may be intact.
-8. Leaving is guarded by a predicate over refs, so a moved crop window holds the navigation; a
-   workspace switch flushes the save first. `beforeunload` fires the pending write but cannot await it.
+8. Leaving is guarded by a predicate over refs, not a render-time boolean: the router asks it inside
+   `navigate()`, before React renders a saved shot as clean, and a moved crop window lives only in a ref.
+   A workspace switch flushes the save first. `beforeunload` fires the pending write but cannot await it
+   and must not call `preventDefault` (the browser's own prompt), so a moved crop can be lost at close.
 9. Inspect decodes each image once into a pixel buffer in the renderer. It reads only what the export
    keeps, so pixels outside the export frame read as nothing.
 
@@ -107,11 +109,9 @@ Defaults per platform: [analytics and flags](/desktop/analytics-and-flags/).
 
 ## Gotchas
 
-- **(Not built)** Reset edits and keeping the unredacted original; both contradict destructive redaction.
-- **(Not built)** A close handshake from main: a crop window moved but not committed can be lost on close.
 - **(Not built)** A freshness check of the document against the PNG on reopen: a flag-off save over a
   shot with a document leaves the older document, and a later canvas reopen restores it.
-- **(Not built)** Per-save asset ids: a crash between assets and document can leave the old document over newer pixels.
+- **(Not built)** A close handshake from main (a moved crop is lost at close) and per-save asset ids (a crash between assets and document can leave the old document over newer pixels).
 - **(Not built)** Cloud sync of the document: the cloud carries only `<id>.png`, so a shot downloaded
   elsewhere is flat. See [re-editable screenshots](/backlog/screenshot-scene-doc/) and
   [text recognition](/backlog/image-editor-text-recognition/).
