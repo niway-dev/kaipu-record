@@ -5,7 +5,7 @@ description: Second iteration of the screenshot modes. Area is folded into Frame
 
 # Screenshot modes v2 — design
 
-> **Superseded in part (2026-11-13):** [ADR 0056](/architecture/decisions/0056-the-capture-widget-docks-to-the-work-area-not-to-the-selection/)
+> **Superseded in part (2026-11-13):** [screenshot capture flow](/features/screenshot-capture-flow/)
 > replaces the action bar, the recording panel, the ratio bar and the hint pill that this design places next to the selection with one
 > [capture widget docked to the work area](/specs/2026-11-13-capture-widget-one-toolbar-design/)
 > ([NIW2-751](https://linear.app/niway/issue/NIW2-751)). The overlay mechanics, the geometry and the modes below still hold.
@@ -13,7 +13,7 @@ description: Second iteration of the screenshot modes. Area is folded into Frame
 **Status: 🟡 In progress · 2026-10-18.** Implementation on `feat/screenshot-modes-v2` (tasks 1–7 done, PR pending); macOS and Windows QA pending. Window mode shipped behind `WINDOW_MODE_ENABLED = false` (owner found it buggy on 2026-10-18); Frame and Screen are live. Iterates on the
 [capture modes design](/specs/2026-10-15-screenshot-capture-modes-design/) that shipped in
 desktop 0.12.0 (PR #306). Where the two differ this one wins; that spec keeps the contract,
-the geometry and the overlay mechanics that stay. ADR: [0024](/architecture/decisions/0024-window-mode-and-quiet-capture/)
+the geometry and the overlay mechanics that stay. ADR: [screenshot capture flow](/features/screenshot-capture-flow/)
 amends [0022](/architecture/decisions/0022-screenshot-capture-native-where-the-os-has-it/).
 Design file: Claude Design "Kaipu Screenshot Modes v2" (states Page, Windows, Recording, Tray,
 Overlay · Frame, Window, Screen, Copied). Linear: one parent ("Screenshot modes v2") with one
@@ -68,7 +68,7 @@ The editor opens only when someone still has to decide what to do with the shot.
    (`MAC_WINDOW_LIST_TIMEOUT_MS` 2 s, `WINDOWS_WINDOW_LIST_TIMEOUT_MS` 6 s), so a slow but working
    cold start is not thrown away. If the list takes more than 800 ms on the first Windows build,
    replace the script with a native module behind the same `WindowLister` port (the escape hatch
-   ADR 0024 names).
+   features/screenshot-capture-flow names).
 2. **Window titles on macOS.** `kCGWindowName` of other apps is only filled with Screen
    Recording permission, which the app has, but the listing runs in a child `osascript` process
    and TCC attribution to the parent app is unverified. The label falls back to the owner name
@@ -163,7 +163,7 @@ cancelled`), `OverlayState` (`hoverDisplayId`, `frameDisplayId`).
 - **macOS `screencapture`** (checked with `screencapture -h` on this machine, 2026-10-17):
   `-w` only window selection, `-W` start in window selection, `-l <windowid>` capture that
   window, `-o` no shadow, `-R` rect, `-x` silent. `-l` is what this design uses; `-w` is the
-  rejected alternative (ADR 0024).
+  rejected alternative (features/screenshot-capture-flow).
 - **`CGWindowListCopyWindowInfo`** through JavaScript for Automation returns id, owner, name,
   bounds and layer for every on-screen window with no native code. Probe on this Mac,
   2026-10-17: `ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(…)))` listed the

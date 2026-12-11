@@ -8,7 +8,7 @@ description: Capture can show a preview or open the editor; Copy confirms briefl
 > Status: 🟢 Ready to validate — follows PR #486. Native desktop QA pending.
 
 The owner-approved follow-up separates the intent to copy from the intent to capture.
-[ADR 0043](/architecture/decisions/0043-capture-destination-and-quiet-copy/) records the decision.
+[screenshot capture flow](/features/screenshot-capture-flow/) records the decision.
 
 ## Acceptance criteria
 

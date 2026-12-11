@@ -10,9 +10,9 @@ description: Design for taking the webcam out of the screen pixels. The recorder
 editor layer, export, Share, bubble content protection). Owner QA is pending, including the
 exclusion matrix of section 3.5. Linear:
 [NIW2-565](https://linear.app/niway/issue/NIW2-565). ADRs:
-[0037](/architecture/decisions/0037-webcam-is-its-own-track-and-the-bubble-is-excluded-from-capture/)
+[webcam feature doc](/features/webcam/)
 (capture, storage, exclusion) and
-[0038](/architecture/decisions/0038-webcam-is-a-viewport-layer-composed-after-the-zoom-crop/)
+[webcam feature doc](/features/webcam/)
 (editor model and composition), both new. Builds on the video editor v2 plans
 ([02 cursor track](/plans/video-editor-v2/02-cursor-track-capture-and-persistence/),
 [09 preview compositing](/plans/video-editor-v2/09-preview-compositing/),
@@ -85,7 +85,7 @@ Defaulted on 2026-10-30; each is taken as written unless its "revisit if" trigge
    session refuses it today. Revisit when cloud plan 03 uploads the webcam as an auxiliary
    object of the asset.
 7. **Webcam turned on or off mid-take.** Revised after owner QA (2026-10-30, pending owner QA
-   of the fix; ADR 0037 decision 6). In a take that records a webcam file, turning the camera
+   of the fix; features/webcam). In a take that records a webcam file, turning the camera
    off hides (parks) the bubble window instead of destroying it, stops both camera streams and
    keeps the webcam file running on the same clock; turning it on again shows the same window
    and feeds the same file. Each off period lands in the sidecar as `webcam.gaps` (screen ms)
@@ -116,7 +116,7 @@ Defaulted on 2026-10-30; each is taken as written unless its "revisit if" trigge
 - Camera-only, split-screen and fullscreen-webcam scenes (Cap `SceneMode`, Screen Studio
   "dynamic layouts"); animated transitions between layouts.
   _Reopened 2026-10-31 at the owner's request: transitions are designed in
-  [editor timeline v2](/specs/2026-10-31-editor-timeline-v2-design/) (ADR 0039); camera-only
+  [editor timeline v2](/specs/2026-10-31-editor-timeline-v2-design/) (features/webcam); camera-only
   clips are on the [backlog](/backlog/camera-only-clips/)._
 - Background blur or removal; shadows beyond a flat drop shadow.
 - Audio on the webcam file (the microphone is already on the screen file).
@@ -343,7 +343,7 @@ capture starts.
 ### 3.3 Plan B — native ScreenCaptureKit capture that excludes the bubble (recorded, not scheduled)
 
 Recorded so the fallback is not rediscovered; no work is planned for it. Only if task 0 fails on
-a supported macOS does it become a separate ticket, and ADR 0037 is amended then. A native module behind the engine's source seam
+a supported macOS does it become a separate ticket, and features/webcam is amended then. A native module behind the engine's source seam
 (`acquireScreen` in `recorder-engine.ts` becomes a provider: Chromium capture today, native
 capture when the module is present) that builds the display filter with
 `SCContentFilter(display:excludingWindows:)` from the bubble's native window id
@@ -362,7 +362,7 @@ Rules it must follow, by construction:
 - It reopens the precedent of [ADR 0022](/architecture/decisions/0022-screenshot-capture-native-where-the-os-has-it/)
   and [ADR 0030](/architecture/decisions/0030-recording-target-and-area-crop-in-the-compositor/),
   which both rejected a native capture binding for the recorder ("two platform bindings with
-  their own Electron ABI rebuilds"). ADR 0037 names this: Plan B is the escape hatch those ADRs
+  their own Electron ABI rebuilds"). features/webcam names this: Plan B is the escape hatch those ADRs
   kept, taken for a reason they did not foresee (window exclusion, not cropping), macOS only,
   and the Windows path stays Chromium with `WDA_EXCLUDEFROMCAPTURE`.
 - Plan B gets its own ADR amendment and its own ticket when, and only when, task 0 selects it.
@@ -370,7 +370,7 @@ Rules it must follow, by construction:
 ### 3.4 Rejected: hide the bubble during the take
 
 Reliable exclusion for free, but the owner rejected it: the point of the bubble is to see the
-framing while recording, and the screen must still be recorded correctly. Recorded in ADR 0037
+framing while recording, and the screen must still be recorded correctly. Recorded in features/webcam
 as a rejected alternative so it is not proposed again.
 
 ### 3.5 Task 0 — the exclusion spike
@@ -612,7 +612,7 @@ Each PR ends with a "How to test it yourself" section; the manual steps below ar
    in the output in its corner; Vertical Fill and Square Fit keep it whole; GIF matches the MP4.
 6. **Share composes the webcam** (section 7 Share). Test yourself: Share from the library; the
    file has the bubble; Share again reuses it ("already exported"); edit and Share does not.
-7. **Docs and statuses**: this spec to 🟢, ADR 0037/0038 statuses, hub page, backlog row.
+7. **Docs and statuses**: this spec to 🟢, features/webcam statuses, hub page, backlog row.
 
 ## 11. Sources
 

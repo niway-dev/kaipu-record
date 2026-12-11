@@ -7,7 +7,7 @@ description: "The screenshot action bar, the recording panel, the ratio bar and 
 
 > **Status: 🟢 Ready to validate** — branch `feature/niw2-751-capture-widget-one-toolbar-docked-to-the` (2026-11-13).
 > Design: [spec](/specs/2026-11-13-capture-widget-one-toolbar-design/) and
-> [ADR 0056](/architecture/decisions/0056-the-capture-widget-docks-to-the-work-area-not-to-the-selection/).
+> [screenshot capture flow](/features/screenshot-capture-flow/).
 > Tracker: [NIW2-751](https://linear.app/niway/issue/NIW2-751).
 
 ## What shipped

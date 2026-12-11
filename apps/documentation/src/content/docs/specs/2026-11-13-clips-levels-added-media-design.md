@@ -11,8 +11,8 @@ Proposed and not started. Owner decisions taken in chat on 2026-11-13 over a ske
 timelines; the owner approved the design on 2026-11-14 with the defaults of open questions 1 and 4,
 and Add to timeline hidden in 0.19.0. Ticket:
 [NIW2-770](https://linear.app/niway/issue/NIW2-770/video-editor-clips-becomes-a-section-with-levels-added-images-and).
-ADR: [0057](/architecture/decisions/0057-clips-is-one-section-with-levels-a-sequence-below-floating-items-above/)
-(new; supersedes part of [0040](/architecture/decisions/0040-typed-tracks-on-demand-and-stackable-media-lanes/)).
+ADR: [video editor timeline feature doc](/features/video-editor-timeline/)
+(new; supersedes part of [video editor timeline feature doc](/features/video-editor-timeline/)).
 
 ## Summary (one minute)
 
@@ -179,7 +179,7 @@ interface VideoScene {
   clamped below the end of the timeline: at the very end `entryAt` returns the last entry and
   the anchor would be that clip's `sourceEnd`, which the half-open rule rejects. Dragging
   the left edge rewrites the anchor and the duration together; the right edge only the duration.
-- **Box.** The same coordinate space as the webcam layer (ADR 0038, 0051): the picture, not the
+- **Box.** The same coordinate space as the webcam layer (features/webcam, ADR 0051): the picture, not the
   padded output. Height is `width × naturalHeight / naturalWidth` in picture pixels. "Fitted"
   is the largest box with that aspect inside the picture, centred.
 - **Row.** Sort placed items by `z`; `row = 1 + max(row of the lower-z items it overlaps in
@@ -198,7 +198,7 @@ webcam.
 
 With a fixed-canvas framing preset (Vertical, Square) the export canvas is not the preview's
 picture: the preview never shows the preset, so a box is a share of the OUTPUT frame there, bars
-included, the way the webcam is placed (ADR 0038). The image keeps its own aspect, so a `Full`
+included, the way the webcam is placed (features/webcam). The image keeps its own aspect, so a `Full`
 image still spans the output's width. A composer test pins this; it has not been compared against
 a preview, because the preview cannot show the preset.
 
@@ -209,7 +209,7 @@ a preview, because the preview cannot show the preset.
    a floating image. Behind `timeline-levels`.
 2. **A second video in the sequence.** Each joined recording gets its own range on the scene's
    source axis, so clips and source anchors need no source id
-   ([ADR 0058](/architecture/decisions/0058-joined-recordings-share-one-source-axis-each-on-its-own-range/));
+   ([video editor timeline feature doc](/features/video-editor-timeline/));
    the preview and the export open more than one recording; zooms, privacy, mutes, cursor and
    webcam are scoped to their source; an image added to the sequence through the Add from Library
    chooser (see "Choosing the destination") is a 5 s slide; fade through the background between
@@ -259,9 +259,9 @@ that follows it, so a join that lands in the meantime does not move the slide.
 
 ## 4. What the parked design keeps and loses
 
-Kept from the [timeline v2 design](/specs/2026-10-31-editor-timeline-v2-design/) and ADR 0040:
+Kept from the [timeline v2 design](/specs/2026-10-31-editor-timeline-v2-design/) and features/video-editor-timeline:
 the draw order, viewport-layer placement, per-source audio, the two-videos limit, Library-only
 sources. Replaced: separate Overlay lanes, timeline anchoring, "a drop that overlaps goes to a new
 lane" as stored state, one 5 s image default for every image (now 10 s floating, 5 s in the
-sequence), and transitions as a non-goal. Still parked and untouched: camera sections (ADR 0039)
-and `removedTracks` (see ADR 0050).
+sequence), and transitions as a non-goal. Still parked and untouched: camera sections (features/webcam)
+and `removedTracks` (see features/video-editor-timeline).

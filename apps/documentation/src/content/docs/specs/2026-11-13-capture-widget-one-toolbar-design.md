@@ -6,7 +6,7 @@ description: One toolbar, docked to the bottom of the display's work area, repla
 # Capture widget: one toolbar docked to the work area
 
 Status: 🟢 Ready to validate. Tracker: [NIW2-751](https://linear.app/niway/issue/NIW2-751/capture-widget-one-toolbar-docked-to-the-bottom-of-the-work-area-for).
-Decision record: [ADR 0056](/architecture/decisions/0056-the-capture-widget-docks-to-the-work-area-not-to-the-selection/).
+Decision record: [screenshot capture flow](/features/screenshot-capture-flow/).
 The owner chose direction A ("Dock fijo") of the commissioned mock on 2026-11-13.
 
 ## Summary

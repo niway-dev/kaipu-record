@@ -7,8 +7,8 @@ description: "NIW2-606: after a screenshot, Kaipu stays out of the way. Capture 
 
 **Status: 🟢 Ready to validate · 2026-11-02.** Implemented on `design/niw2-606-capture-preview` (PR [#486](https://github.com/niway-dev/kaipu-record/pull/486)); unit tests pass and the real card was screenshotted in a browser harness, but it has not run inside Electron yet. Owner QA pending. Ticket
 [NIW2-606](https://linear.app/niway/issue/NIW2-606). ADR:
-[0042](/architecture/decisions/0042-capture-ends-in-the-preview-card/), which supersedes
-decision 4 of [0024](/architecture/decisions/0024-window-mode-and-quiet-capture/). Mockup:
+[screenshot capture flow](/features/screenshot-capture-flow/), which supersedes
+decision 4 of [screenshot capture flow](/features/screenshot-capture-flow/). Mockup:
 [/mockups/capture-preview.html](/mockups/capture-preview.html) (illustrative, hand-written with
 the app's tokens).
 
@@ -162,7 +162,7 @@ on the image before the hover, because in Kaipu saving and copying already happe
 
 ## References
 
-- [ADR 0024](/architecture/decisions/0024-window-mode-and-quiet-capture/) — quiet capture and the
+- [screenshot capture flow](/features/screenshot-capture-flow/) — quiet capture and the
   toast window.
 - [Capture flow fixes](/backlog/capture-flow-fixes/) — the 2026-10-20 decision this reverses.
 - [ADR 0029](/architecture/decisions/0029-floating-windows-never-change-the-activation-policy/) —
@@ -171,7 +171,7 @@ on the image before the hover, because in Kaipu saving and copying already happe
   `after-capture-policy.ts`, `capture-handler.ts`;
   `apps/kaipu-record/src/renderer/src/features/screenshots/toast/`.
 
-## Destination preference and explicit Copy (ADR 0043)
+## Destination preference and explicit Copy (features/screenshot-capture-flow)
 
 Capture uses the preview by default, or opens the editor when that destination is selected.
 Explicit Copy overrides the preference: after both save and copy succeed, it keeps the same

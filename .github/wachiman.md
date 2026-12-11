@@ -12,9 +12,10 @@
 - No `postinstall` or other install scripts, and no hand-edited generated `.env` files (values
   come from Infisical).
 - Documentation lives in `apps/documentation/src/content/docs/`, in English: a new feature gets a
-  doc, and an ADR is append-only (status changes, history is not rewritten). A missing doc is a
-  note.
+  doc in `features/`, and its non-obvious choices are bullets in that doc's `## Decisions`, edited
+  in place (git holds the history). Legacy ADRs are migrated into feature docs and deleted once
+  absorbed; do not flag a deleted ADR. A missing doc is a note.
 
 Accepted decision records (ADRs) live in `apps/documentation/src/content/docs/architecture/decisions/`,
 not in `docs/adr/`; the index is `apps/documentation/src/content/docs/architecture/decisions/index.mdx`.
-A change that contradicts an accepted ADR without superseding it is a "note" with category `adr`.
+A change that contradicts an accepted ADR, or a feature doc's `## Decisions` bullet, without rewriting it is a "note" with category `adr`.

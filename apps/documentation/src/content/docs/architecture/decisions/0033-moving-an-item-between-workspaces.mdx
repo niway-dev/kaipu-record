@@ -31,15 +31,15 @@ exports.
 
 An item is more than its media file. In a vault today (`library-vault.ts`, `video-edit-session.ts`):
 
-| File                                           | What it holds                                                           |
-| ---------------------------------------------- | ----------------------------------------------------------------------- |
-| `<id>.mp4` / `.webm` / `.png` / `.gif`         | the media; its stem is the local id, and listing keys on these files    |
-| `.kaipu/<id>.json`                             | the sidecar: `assetId`, title, tags, capture labels, hash cache, stamps |
-| `.kaipu/<id>.jpg`                              | the thumbnail (videos and GIFs; a screenshot is its own thumbnail)      |
-| `.kaipu/<id>.cursor.json`                      | the cursor track behind auto-zoom                                       |
-| `.kaipu/<id>.edit.json`, `<id>.edit.meta.json` | the video edit project and its freshness stamp                          |
-| `.kaipu/<id>.assets/`                          | slide images the edit project references                                |
-| `.kaipu/<id>.webcam.mp4`                       | the take's webcam track (ADR 0037, added after this ADR was written)    |
+| File                                           | What it holds                                                               |
+| ---------------------------------------------- | --------------------------------------------------------------------------- |
+| `<id>.mp4` / `.webm` / `.png` / `.gif`         | the media; its stem is the local id, and listing keys on these files        |
+| `.kaipu/<id>.json`                             | the sidecar: `assetId`, title, tags, capture labels, hash cache, stamps     |
+| `.kaipu/<id>.jpg`                              | the thumbnail (videos and GIFs; a screenshot is its own thumbnail)          |
+| `.kaipu/<id>.cursor.json`                      | the cursor track behind auto-zoom                                           |
+| `.kaipu/<id>.edit.json`, `<id>.edit.meta.json` | the video edit project and its freshness stamp                              |
+| `.kaipu/<id>.assets/`                          | slide images the edit project references                                    |
+| `.kaipu/<id>.webcam.mp4`                       | the take's webcam track (features/webcam, added after this ADR was written) |
 
 Two traps come from the code. First, `describe()` mints a new `assetId` for a media file whose
 sidecar has none (`library-vault.ts:185-214`). A media file that lands before its sidecar
@@ -66,7 +66,7 @@ Three more traps are about things that run **beside** the move:
 
 1. **What moves.** The media file, the sidecar, the thumbnail, the cursor track, the edit
    project (`.edit.json`, `.edit.meta.json`, `.assets/`) and the webcam track
-   (`.webcam.mp4`, amended 2026-11-01: ADR 0037 added it after this list was written; across
+   (`.webcam.mp4`, amended 2026-11-01: features/webcam added it after this list was written; across
    volumes it is verified by sha256 like the media, since it is as large as a take). Drag copies and staging files never
    move, wherever they live (`.kaipu/drag/` and `.kaipu/tmp/`, or the userData scratch folder of
    a synced workspace, decision 13). The item's drag artifacts are **deleted from the source**

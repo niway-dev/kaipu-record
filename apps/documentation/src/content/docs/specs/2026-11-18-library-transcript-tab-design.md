@@ -23,7 +23,7 @@ tab when the job ends.
 
 The detail page plays the untouched recording, so the panel gets a one-clip layout where
 timeline time equals source time: the projection of
-[ADR 0065](/architecture/decisions/0065-a-transcript-is-stored-per-recording-in-source-time-and-projected-through-the-edit/)
+[local transcription doc](/desktop/local-transcription/)
 is reused as it is, with no edits to apply.
 
 ### Decisions

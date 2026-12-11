@@ -272,7 +272,7 @@ These are starting points, not the boundary:
 ## Reference material
 
 - [Spec](/specs/2026-11-16-zoom-aware-filmstrip-design/)
-- [True-timestamp, keyframe-first decision](/architecture/decisions/0064-timeline-thumbnails-are-stored-by-true-timestamp-and-decoded-keyframe-first/)
+- [True-timestamp, keyframe-first decision](/features/zoom-aware-filmstrip/)
 - [Reference and reproduction](/features/zoom-aware-filmstrip/)
 - Parent activity: <t3-thread://v2/7923ee08-dbd5-4418-9181-369b24f34c19/088b1fc4-5e8b-43ed-85c8-53b5a8d2d9d9>
 

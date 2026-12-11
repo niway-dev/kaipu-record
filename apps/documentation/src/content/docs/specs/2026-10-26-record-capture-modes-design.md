@@ -5,7 +5,7 @@ description: Design for choosing what a recording covers the way screenshots alr
 
 # Record capture modes — design
 
-> **Superseded in part (2026-11-13):** [ADR 0056](/architecture/decisions/0056-the-capture-widget-docks-to-the-work-area-not-to-the-selection/)
+> **Superseded in part (2026-11-13):** [screenshot capture flow](/features/screenshot-capture-flow/)
 > replaces the action bar, the recording panel, the ratio bar and the hint pill that this design places next to the selection with one
 > [capture widget docked to the work area](/specs/2026-11-13-capture-widget-one-toolbar-design/)
 > ([NIW2-751](https://linear.app/niway/issue/NIW2-751)). The overlay mechanics, the geometry and the modes below still hold.
@@ -16,7 +16,7 @@ description: Design for choosing what a recording covers the way screenshots alr
 [screenshot modes v2](/specs/2026-10-17-screenshot-modes-v2-design/), whose decision 12 reserved
 the Record seat this design fills. ADRs: [0030](/architecture/decisions/0030-recording-target-and-area-crop-in-the-compositor/)
 (new) alongside [0022](/architecture/decisions/0022-screenshot-capture-native-where-the-os-has-it/),
-[0024](/architecture/decisions/0024-window-mode-and-quiet-capture/) and
+[screenshot capture flow](/features/screenshot-capture-flow/) and
 [0029](/architecture/decisions/0029-floating-windows-never-change-the-activation-policy/), which
 stand, except that 0030 amends 0024's non-goal "recording through the overlay". Design file: Claude Design project "kaipu-recorder", file "Kaipu Record Modes" (produced
 from the brief in section 7; the designer answered with a different model, see the task 5
@@ -50,7 +50,7 @@ it.
 | #   | Decision                                                                                                                                                                                                                                                                                                                                                                                                 | Why                                                                                                                                                                                                                                                                                                                                                                          | ADR         |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | 1   | A recording has a **target**: `{ kind: "display", displayId }`, `{ kind: "area", displayId, rect }` or `{ kind: "window", sourceId }`. It travels in `RecordingStartInfo` and `RecordingSettings`; the current mode (`screen`, `area`, `window`) is a persisted setting like `screenshotMode`.                                                                                                           | `sourceId` alone cannot say "this rectangle". One typed value lets main, the engine, the cursor tracker and the bubble agree on what is recorded.                                                                                                                                                                                                                            | 0030 (new)  |
-| 2   | **The picker is the capture overlay, opened with an intent** (`capture` today, `record` new). The action bar carries Capture and Record in both intents; the intent decides which one Enter fires and which is drawn primary. In `record` intent Enter is **Use selection** (back to the widget with the target set), **Record** starts the countdown at once, and the pill hides Window while disabled. | ADR 0024 decision 5: one "this display or this selection" picker. The owner wants to switch between shooting and recording without leaving the overlay. Setting the target without recording lets the user adjust camera and audio first.                                                                                                                                    | reuses 0024 |
+| 2   | **The picker is the capture overlay, opened with an intent** (`capture` today, `record` new). The action bar carries Capture and Record in both intents; the intent decides which one Enter fires and which is drawn primary. In `record` intent Enter is **Use selection** (back to the widget with the target set), **Record** starts the countdown at once, and the pill hides Window while disabled. | features/screenshot-capture-flow: one "this display or this selection" picker. The owner wants to switch between shooting and recording without leaving the overlay. Setting the target without recording lets the user adjust camera and audio first.                                                                                                                       | reuses 0024 |
 | 3   | **An area is cropped in the recording compositor from a full-display capture.** The source rectangle is `cropForDisplay(trackSize, display, rect)`; the output size is `fitToCap(cropWidth, cropHeight, capHeight)` with even dimensions. With an area target the compositor always runs.                                                                                                                | Chromium's Region Capture crops tab captures only, never screen or window. A native crop (ScreenCaptureKit, Windows.Graphics.Capture) would be two platform modules for a `drawImage` source rectangle. The compositor already runs on every MacBook because native size never matches the cap. The owner's condition is one implementation that works on macOS and Windows. | 0030 (new)  |
 | 4   | **A recording shade** covers the recorded display while an area records: clear inside the rectangle with a 1.5 px border, dark outside, click-through (`setIgnoreMouseEvents(true)`), content-protected, a `panel` with the ADR 0029 flag on macOS. It is shown after the countdown and hidden at stop; pause keeps it. Other displays are untouched.                                                    | The owner: "what is inside is visible, outside is a black overlay". The user must know where the pixels end; the shade must never be in the video (content protection) and never block the apps being recorded (click-through).                                                                                                                                              | reuses 0029 |
 | 5   | **The cursor sidecar is normalized to the recorded rectangle.** `CursorTrack.display` keeps the rectangle's DIP size and the display's scale factor; a new optional `region: { displayId, x, y }` records where on the display it was. The editor does not change.                                                                                                                                       | The zoom detector measures pointer pauses against `track.display`'s diagonal and the camera path moves in that space; a track normalized to the whole display would zoom at the wrong place in an area recording.                                                                                                                                                            | 0030 (new)  |
@@ -109,7 +109,7 @@ the overlay's placeholder shows it; see the
 minimum": a larger size the area cannot hold is shrunk to what fits instead of hiding the
 bubble.
 
-_Superseded by [ADR 0037](/architecture/decisions/0037-webcam-is-its-own-track-and-the-bubble-is-excluded-from-capture/)
+_Superseded by [webcam feature doc](/features/webcam/)
 (2026-10-30, proposed, not implemented)._ The premise of decision 6 — "the bubble is recorded as
 part of the screen (no content protection)" — is reversed by the
 [webcam track design](/specs/2026-10-30-webcam-track-design/): the webcam becomes its own
@@ -330,7 +330,7 @@ no watermark are needed.
   - `capture`: **Capture** (Enter, primary) · Copy (⌘C / Ctrl+C) · Cancel (Esc). No Record button
     and no R key: the P / V intent switch at the left of the bar already turns the same
     selection into a recording, so a Record button would duplicate it and compete with Capture.
-    (Owner decision after the first build; it supersedes the Record seat ADR 0024 reserved.)
+    (Owner decision after the first build; it supersedes the Record seat features/screenshot-capture-flow reserved.)
   - `record`: **Use selection** (Enter, primary) · Record (R) · Capture (click only) · Cancel (Esc).
 - The Screen card gets the same bar in place of its "Record this display · soon" label.
 - The pill lists `ENABLED_CAPTURE_MODES` as today; in `record` intent the Frame box starts from
@@ -498,4 +498,4 @@ Tasks 1–4 are independent of the design file; task 5 waits for it.
   [MDN](https://developer.mozilla.org/en-US/docs/Web/API/BrowserCaptureMediaStreamTrack/cropTo):
   why the crop is ours.
 - In the repo: the capture geometry module and its tests, the recording compositor, the overlay
-  action bar with the reserved Record seat, ADR 0022, 0024 and 0029.
+  action bar with the reserved Record seat, ADR 0022, features/screenshot-capture-flow and ADR 0029.

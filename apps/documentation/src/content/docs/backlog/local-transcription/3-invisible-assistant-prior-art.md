@@ -21,18 +21,18 @@ Parakeet v3 (int8) runs as a child process, sherpa-onnx's offline websocket serv
 - **Why a child process:** `sherpa-onnx-node` throws "External buffers are not allowed" inside Electron 44.1.1. `utilityProcess` runs the same Node, so it fails too (`sherpa-process.ts:12-17`, ADR 0017).
 - **Launch:**
   - The app spawns the binary with stderr piped (`sherpa-process.ts:180-185`).
-  - It sets `DYLD_LIBRARY_PATH` to the `lib/` directory. The binary also finds `libonnxruntime.dylib` through its `@loader_path/../lib` rpath (`:182-184`, ADR 0024).
+  - It sets `DYLD_LIBRARY_PATH` to the `lib/` directory. The binary also finds `libonnxruntime.dylib` through its `@loader_path/../lib` rpath (`:182-184`, features/screenshot-capture-flow).
   - There is no `/health` endpoint. Readiness is a real decode of 100 ms of silence over websocket, probed every 250 ms, with a 60 s timeout (`:57,132-171,177`).
   - A malformed payload kills the server process (`:24-26`).
   - Shutdown is SIGTERM, then SIGKILL after 3 s (`:245-251`).
   - An orphan record written at spawn lets a later launch reap a ~1.2 GB leftover child (`:208-223`).
-- **Packaging (ADR 0024):**
+- **Packaging (features/screenshot-capture-flow):**
   - Executables ship in `extraResources` at `Contents/Resources/engines/`, signed and notarized with the app. Weights are downloaded.
   - `apps/desktop/scripts/stage-engines.sh` copies only the server and one dylib (44 MB total with llama-server). It refuses non-arm64 files and writes `engines/manifest.json` with SHA-256s.
   - CI builds the engines inside `release-desktop.yml`. The release is arm64 only.
-  - Engines are signed with `entitlements.mac.inherit.plist`, which dropped `com.apple.security.inherit` because the app is not sandboxed (ADR 0024 amendment).
+  - Engines are signed with `entitlements.mac.inherit.plist`, which dropped `com.apple.security.inherit` because the app is not sandboxed (features/screenshot-capture-flow amendment).
   - The locator checks bundled resources first, then `userData/runtimes/sherpa-onnx/v1.13.8` (`sherpa-process.ts:64-69`).
-- **Known gap:** the sherpa-onnx archive itself has no pinned checksum (`setup-local-sherpa.sh:17-19`, ADR 0024 "Still open").
+- **Known gap:** the sherpa-onnx archive itself has no pinned checksum (`setup-local-sherpa.sh:17-19`, features/screenshot-capture-flow "Still open").
 - **Model files:**
   - They are downloaded, not bundled, to `<userData>/models/parakeet/parakeet-tdt-0.6b-v3-int8/` (`sherpa-process.ts:85-87`).
   - The pinned source is Hugging Face `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8` at revision `2bda32ec…` (`apps/desktop/src/shared/models/parakeet-catalog.json`).

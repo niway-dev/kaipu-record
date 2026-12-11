@@ -5,15 +5,15 @@ description: Design for the video editor's second timeline. Typed tracks appear 
 
 # Editor timeline v2 — design
 
-**Status: ⏸ Parked · 2026-11-06** (owner decision; the [editor transport, Tracks popover, speed, zoom and backgrounds design](/specs/2026-11-06-editor-transport-tracks-backgrounds-design/) and [ADR 0050](/architecture/decisions/0050-track-visibility-is-view-state-hidden-lanes-keep-their-edits/) take lane visibility and Activity-inside-Zooms; resuming this spec reopens 0050 before `removedTracks` returns). Originally: **🔵 Proposed · 2026-10-31.** Owner decisions taken on 2026-10-31 in the design
+**Status: ⏸ Parked · 2026-11-06** (owner decision; the [editor transport, Tracks popover, speed, zoom and backgrounds design](/specs/2026-11-06-editor-transport-tracks-backgrounds-design/) and [video editor timeline feature doc](/features/video-editor-timeline/) take lane visibility and Activity-inside-Zooms; resuming this spec reopens 0050 before `removedTracks` returns). Originally: **🔵 Proposed · 2026-10-31.** Owner decisions taken on 2026-10-31 in the design
 conversation over the "Kaipu Timeline v2" Claude Design mock; nothing is implemented. No Linear
 ticket (the workspace is at its free issue limit). ADRs:
-[0039](/architecture/decisions/0039-camera-sections-with-eased-transitions/) (camera sections
+[webcam feature doc](/features/webcam/) (camera sections
 and transitions, new; extends 0038) and
-[0040](/architecture/decisions/0040-typed-tracks-on-demand-and-stackable-media-lanes/) (typed
+[video editor timeline feature doc](/features/video-editor-timeline/) (typed
 tracks on demand, media lanes, per-source audio, new). Builds on the
 [webcam track design](/specs/2026-10-30-webcam-track-design/) and its
-[ADR 0038](/architecture/decisions/0038-webcam-is-a-viewport-layer-composed-after-the-zoom-crop/),
+[webcam feature doc](/features/webcam/),
 and reuses the import and drop path of the editor compose design
 ([PR #279](https://github.com/niway-dev/kaipu-record/pull/279), open, with its ADR 0018).
 Backlog: [background music](/backlog/background-music/) and
@@ -74,11 +74,11 @@ to the backlog.
 | 17  | **Export decoding**: one mediabunny `Input` per video item, opened when its span starts and disposed when it ends, decoded in lockstep on timeline time; frame filling (`fillWebcamGap`) extends to any animated layer: a visible video item, a camera transition or a fade. Inputs read by range (`UrlSource`) per the compose spec's decision 6; until its spike passes, phase D does not start.                                                                                                                                        | Bounded memory: never all overlays in RAM at once. The screen capture is change-driven, so without filling a transition over a still screen would jump in one frame.                                                                                    | reuses 0018 spike (PR #279), 0040 |
 | 18  | **The session stays version 1**: `transition`, `removedTracks` and `mediaLanes` are additive; absent means today's behaviour. No migration step runs.                                                                                                                                                                                                                                                                                                                                                                                     | The same rule that added `zoomSegments` and `webcam` (session.ts header). Older builds ignore the keys.                                                                                                                                                 | reuses 0038                       |
 | 19  | **Export reuse**: `WEBCAM_COMPOSE_REVISION` goes `wc1 → wc2` (fades and transitions change how existing hidden segments draw), and the whole-recording fingerprint carries it too (`whole:wc2:<hash>`); a scene with media lanes adds `md1` to its edit fingerprint.                                                                                                                                                                                                                                                                      | An export made by the old composer must not be reused for a scene the new one draws differently; Share's seeded gaps are hidden segments, so Share is affected too.                                                                                     | reuses 0038                       |
-| 20  | **Background music and camera-only clips are backlog pages only**; no decisions here.                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Owner decision 7. Music builds on phase D's mixing; camera-only clips reopen ADR 0038's "camera as the subject" condition and need their own design.                                                                                                    | —                                 |
+| 20  | **Background music and camera-only clips are backlog pages only**; no decisions here.                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Owner decision 7. Music builds on phase D's mixing; camera-only clips reopen features/webcam's "camera as the subject" condition and need their own design.                                                                                             | —                                 |
 
 What this extends or reopens:
 
-- **ADR 0038** keeps its viewport-layer model; [ADR 0039](/architecture/decisions/0039-camera-sections-with-eased-transitions/)
+- **features/webcam** keeps its viewport-layer model; [webcam feature doc](/features/webcam/)
   amends its decision 2 (an override now changes only position and size and carries a
   transition) and lifts its non-goal "animated layout transitions". 0038's Status line notes
   the amendment.
@@ -132,7 +132,7 @@ Defaulted on 2026-10-31; each stands as written unless its "revisit if" triggers
 - "Swap: my recording on top" (the recording as a small window over a full-frame overlay).
 - Transitions, keyframes, masks, rotation, crop or blend modes on media items; overlay chroma
   key.
-- A generic timeline where any item goes on any lane (rejected, ADR 0040).
+- A generic timeline where any item goes on any lane (rejected, features/video-editor-timeline).
 - Framing per camera section, shape or mirror per section (owner decision 1).
 - Privacy regions over media items (open question 6).
 - Volume per item, audio fades, ducking, waveform editing, muted ranges inside overlay audio.

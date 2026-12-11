@@ -24,7 +24,7 @@ bottom-right from 5:00 to 10:00, many times per video, with a motion that slides
 "juguetón", not a blink.
 
 The repository already decided most of this in the
-[camera-sections ADR](/architecture/decisions/0039-camera-sections-with-eased-transitions/)
+[camera-sections ADR](/features/webcam/)
 (Proposed since 2026-10-31, nothing implemented), and the code already stores camera segments
 with their own position. This design takes the smallest part of that ADR the owner can test and
 keep using: a block on the Camera lane that changes the position, and a slide at its start.

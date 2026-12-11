@@ -11,10 +11,10 @@ the [cursor-free capture backlog page](/backlog/cursor-sprite-capture/) (editabl
 ADRs: [0047](/architecture/decisions/0047-native-capture-crops-at-the-source-streams-window-geometry-and-drops-the-bubble-fallback/)
 (new, this design), [0030](/architecture/decisions/0030-recording-target-and-area-crop-in-the-compositor/)
 (area crop in the compositor: unchanged for Chromium, bypassed under native),
-[0037](/architecture/decisions/0037-webcam-is-its-own-track-and-the-bubble-is-excluded-from-capture/)
+[webcam feature doc](/features/webcam/)
 (webcam file and bubble exclusion: amended for the native transport),
-[0038](/architecture/decisions/0038-webcam-is-a-viewport-layer-composed-after-the-zoom-crop/)
-and [0041](/architecture/decisions/0041-camera-shape-is-circle-square-or-portrait-with-a-corner-radius/)
+[webcam feature doc](/features/webcam/)
+and [webcam feature doc](/features/webcam/)
 (editor layer: unchanged). Plan:
 [native cursor for every source](/plans/2026-11-05-native-cursor-all-sources/).
 
