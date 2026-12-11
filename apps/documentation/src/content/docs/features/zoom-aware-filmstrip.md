@@ -59,7 +59,9 @@ Decisions behind the code comments that point here:
 - **A failed request blacklists its file until a workspace reset (Z6).** A retry storm on a corrupt
   or missing file costs more than a transient failure that leaves the legacy 24-frame strip for the
   session. A `prepare` error has no request in flight and blacklists nothing. A request that hangs
-  is asked for again after the other files, and given up on after two hangs in a row.
+  is asked for again after the other files, and given up on after two hangs in a row. The 10 s
+  timeout and the limit of two were chosen, not measured against slow decodes on a Mac; tune
+  `JOB_TIMEOUT_MS` or `MAX_HANGS` if real files trip them.
 - **The Webcam duration before its legacy strip lands is an upper bound (Z2).** The page knows the
   screen length minus the offset, not the webcam file's own length. If the camera stopped early,
   slots past its end come back as empty spans, and the duration changes once when the strip

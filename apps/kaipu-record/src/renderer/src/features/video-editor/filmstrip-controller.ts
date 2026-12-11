@@ -148,7 +148,7 @@ export class FilmstripController {
   private disposed = false;
   private restTimer: unknown = null;
   private watchdog: unknown = null;
-  /** Files whose last request failed outright (a 404, a corrupt file): not asked for again until a reset. */
+  /** Files not asked for again until a reset: a failed request, or two hangs in a row (see the filmstrip doc, "A failed request blacklists its file"). */
   private readonly failedUrls = new Set<string>();
   /** Consecutive hangs per file; a frame or a `done` from the file clears it. */
   private readonly hangs = new Map<string, number>();
@@ -182,7 +182,7 @@ export class FilmstripController {
   /** The files of the visible lanes (hidden lanes are left out by the caller). */
   setTargets(targets: readonly FilmstripTarget[]): void {
     const previous = this.targets;
-    // Z2: always keep the newest objects, restart the wait only for a change that moves a slot.
+    // See the filmstrip doc, Z2.
     this.targets = targets;
     if (this.prewarm && !this.worker && !this.paused && !this.disposed) {
       const first = targets.find(
@@ -216,7 +216,7 @@ export class FilmstripController {
       this.clearWatchdog();
       this.queue = [];
       this.inFlight = null;
-      // Z4: late frames of the requests that were running are dropped.
+      // See the filmstrip doc, Z4.
       this.minAcceptedId = this.nextRequestId;
       this.worker?.postMessage({ type: "close" });
     } else {
@@ -291,8 +291,7 @@ export class FilmstripController {
       if (this.disposed || this.inFlight?.requestId !== requestId) return;
       const { fileKey } = this.inFlight;
       console.warn("[filmstrip] a thumbnail request hung; starting a new worker");
-      // The decode may only have been slow: ask again, after the other files, and give up on a
-      // file that hangs twice in a row (a frame or `done` from it clears the count).
+      // See the filmstrip doc, "A failed request blacklists its file".
       const hangs = (this.hangs.get(fileKey) ?? 0) + 1;
       this.hangs.set(fileKey, hangs);
       if (hangs >= MAX_HANGS) this.failedUrls.add(fileKey);
@@ -326,7 +325,6 @@ export class FilmstripController {
     const shown = visibleRange(view);
     if (shown.end <= shown.start) return [];
 
-    // One request per file, even for a recording joined twice (Z6).
     interface Merged {
       target: FilmstripTarget;
       byKey: Map<string, Slot>;
@@ -403,7 +401,6 @@ export class FilmstripController {
       if (near.length > 0) onScreen.push({ ...base, slots: near });
       if (far.length > 0) around.push({ ...base, slots: far });
     }
-    // The margins start with the file the worker has open (Z6).
     const openFile = onScreen.at(-1)?.target.fileKey;
     if (openFile !== undefined) {
       around.sort(
