@@ -1017,17 +1017,9 @@ function ScreenshotEditorBody({
   // and Esc would do nothing while the frame stays and silently comes back with the content.
   // It reads as the full frame (what the export really uses) and Reset / Esc clear it.
   const frameHidden = canvasGeom != null && scene.exportFrame != null && !exportFrameCrop;
-  // Inspect mode (NIW2-699). Off = no button, no key, no listener, no decode: the editor is
-  // exactly what it was. Unlike `canvasMode` it is reactive: it never changes what a shot
-  // stores, and `useInspect` leaves Inspect when the flag turns off.
+  // Inspect mode (NIW2-699). Off = no button, no key, no listener, no decode.
   const inspectEnabled = useFlag("image-inspect");
-  // The part of the base asset that shows after every crop (the base's own, the canvas export
-  // frame, the classic crop): Colors, the loupe and the ruler read only inside it. In classic
-  // mode the crop windows the padded frame, so the padding and the laid-out image size (both
-  // in display px) are needed to land it on the image.
   const paddingPx = scene.beautify.state.padding;
-  // The laid-out image, observed so a window resize or a side panel opening re-projects the
-  // crop (0 until it has a layout). Canvas mode has its own metrics and needs none of this.
   const shownMetrics = useShotMetrics(imgRef, inspectEnabled && !canvasMode, imageReady);
   const shownW = shownMetrics?.w ?? 0;
   const shownH = shownMetrics?.h ?? 0;
@@ -1037,7 +1029,6 @@ function ScreenshotEditorBody({
         canvasMode,
         ...(scene.baseCrop ? { baseCrop: scene.baseCrop } : {}),
         ...(scene.basePlacement ? { basePlacement: scene.basePlacement } : {}),
-        // A frame that lies outside the content box exports the whole frame (`frameHidden`).
         ...(scene.exportFrame && !frameHidden ? { exportFrame: scene.exportFrame } : {}),
         ...(scene.crop ? { classicCrop: scene.crop } : {}),
         paddingPx,
@@ -1055,7 +1046,6 @@ function ScreenshotEditorBody({
       shownH,
     ],
   );
-  // What lies over base pixels (added images, redactions not baked in yet): Inspect reads none there.
   const occludedNormRects = useMemo(
     () =>
       occludedBaseNormRects(
@@ -1101,7 +1091,6 @@ function ScreenshotEditorBody({
     () => (inspect.buffer ? visiblePixelWindow(inspect.buffer, inspectCrop) : undefined),
     [inspect.buffer, inspectCrop],
   );
-  // A crop that leaves nothing of the base counts no colors (`window` alone would count it all).
   const anythingShows =
     !!colorsWindow && colorsWindow.x1 > colorsWindow.x0 && colorsWindow.y1 > colorsWindow.y0;
   const colors = useColors({

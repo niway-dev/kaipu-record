@@ -125,11 +125,7 @@ export interface InspectController {
     ctrlKey: boolean;
     metaKey: boolean;
   }): boolean;
-  /**
-   * Pin the run under the cursor. With the click's own coordinates it re-samples there first, as
-   * `pick` does: the run is published once per animation frame, so it can lag a fast click.
-   * False when no run is shown.
-   */
+  /** Pin the run under the cursor, re-sampled at `point` first. False when no run is shown. */
   pin(point?: { clientX: number; clientY: number }): boolean;
   /**
    * Pick the pixel under the cursor into the Color box (NIW2-911): the previous pick goes to
@@ -156,11 +152,7 @@ interface Options {
   /** The base's crop and placement (per-image crop): pixels map through them, hidden ones read as none. */
   baseCrop?: BaseView["baseCrop"];
   basePlacement?: BaseView["basePlacement"];
-  /**
-   * The parts of the base asset (0-1 of the asset) that something opaque sits over: an added
-   * image, a redaction not yet baked in. A pointer there reads as none instead of leaking the
-   * base pixel underneath.
-   */
+  /** Base regions (0-1 of the asset) under an added image or unlocked redaction: read as none. */
   occludedNormRects?: readonly CropRect[];
   /** Called when Inspect turns on (the page selects the Select tool). */
   onEnter?: () => void;
@@ -416,7 +408,6 @@ export function useInspect({
     // only the part that shows.
     const win = visiblePixelWindow(buf, view.baseCrop);
     const color = px && sampleAt(buf, px.x, px.y, win);
-    // Something opaque is drawn over this base pixel: reading it would leak what the user cannot see.
     const covered = hiddenPixels(occludedRef.current, buf);
     const hidden = px !== null && !!covered?.(px.x, px.y);
     if (!px || !color || hidden) {
@@ -491,7 +482,6 @@ export function useInspect({
 
   const setActive = useCallback(
     (next: boolean): void => {
-      // Turning off always works, so a flag that turns off mid-session can still shut Inspect.
       if ((!enabled && next) || next === activeRef.current) return;
       activeRef.current = next;
       setActiveState(next);
@@ -519,7 +509,6 @@ export function useInspect({
 
   const toggle = useCallback(() => setActive(!activeRef.current), [setActive]);
 
-  // The flag turned off mid-session: leave Inspect, so no layer, key or readout outlives it.
   useEffect(() => {
     if (!enabled) setActive(false);
   }, [enabled, setActive]);
@@ -581,7 +570,6 @@ export function useInspect({
   );
 
   const pin = useCallback((point?: { clientX: number; clientY: number }): boolean => {
-    // Re-sample at the click's own coordinates before reading the run (see `pick`).
     if (point && activeRef.current) {
       lastPointer.current = { clientX: point.clientX, clientY: point.clientY };
       flushRef.current();
@@ -695,7 +683,6 @@ export function useInspect({
   }, [enabled, canvasMode, setActive, setRuler, setShift]);
 
   // The base was cropped or resized under a resting pointer: no pointer event fires, so re-sample.
-  // Same when an image or redaction lands on a resting pointer.
   useEffect(() => {
     if (activeRef.current && lastPointer.current) scheduleFlush();
   }, [baseCrop, basePlacement, occludedNormRects, scheduleFlush]);

@@ -87,9 +87,6 @@ function walk(
  * leaves it, and `outer` finds nothing beyond its edge, as at the image's own edge. Without it
  * the whole image counts.
  *
- * `hidden` marks pixels something opaque is drawn over: like the window's edge, a run starts
- * outside them and stops at them.
- *
  * `outer`: the outer size (the `Shift` modifier). From each edge of the run, the next pixel
  * outward seeds a second scan, and the result reaches the far end of those neighboring runs:
  * inside a button with a 1 px border, the inner run is the fill and the outer one includes

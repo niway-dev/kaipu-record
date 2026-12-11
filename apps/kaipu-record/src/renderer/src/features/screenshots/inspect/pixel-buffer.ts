@@ -64,13 +64,9 @@ const isRealWindow = (c: CropRect): boolean =>
 const EMPTY_CROP: CropRect = { x: 0, y: 0, w: 0, h: 0 };
 
 /**
- * The window of the base asset (0-1 of the asset) that the page's crops leave visible: the base's
- * own crop, narrowed by the canvas export frame or, in the classic editor, by the crop of the
- * padded frame. Inspect reads pixels only inside it, so Colors, the ruler and the loupe never
- * see what the export drops.
- *
- * `undefined` = the whole asset shows. A zero rect = nothing shows (the crops do not overlap, or
- * one of them is not a real window): it is fail-closed, like `visiblePixelWindow`.
+ * The window of the base asset (0-1 of the asset) that the page's crops leave visible.
+ * `undefined` = the whole asset shows; a zero rect = nothing shows (fail closed). See the
+ * Inspect decisions in `backlog/image-editor-inspect`.
  */
 export function computeInspectCrop(input: {
   canvasMode: boolean;
@@ -80,15 +76,12 @@ export function computeInspectCrop(input: {
   exportFrame?: CropRect;
   /** Classic mode: the crop of the padded frame, 0-1 of that frame. */
   classicCrop?: CropRect;
-  /** The frame's padding, in the same display px as `imageSize`. */
   paddingPx: number;
-  /** The laid-out image in display px; `null` before it is laid out. */
   imageSize: { w: number; h: number } | null;
 }): CropRect | undefined {
   const { baseCrop } = input;
   let frame: CropRect | undefined;
   if (input.canvasMode && input.exportFrame) {
-    // World units -> 0-1 of the whole asset, through where the asset sits.
     const p = input.basePlacement ?? { x: 0, y: 0, scale: 1 };
     const f = input.exportFrame;
     frame =
@@ -99,11 +92,8 @@ export function computeInspectCrop(input: {
     const c = input.classicCrop;
     const size = input.imageSize;
     if (!isRealWindow(c)) frame = EMPTY_CROP;
-    // Without a laid-out image the padding cannot be taken off: read nothing rather than a
-    // band shifted by the padding. With no padding the crop is already the image's.
     else if (!size || size.w <= 0 || size.h <= 0) frame = input.paddingPx > 0 ? EMPTY_CROP : c;
     else {
-      // The crop windows the frame (padding included): take the padding off to land on the image.
       const frameW = size.w + 2 * input.paddingPx;
       const frameH = size.h + 2 * input.paddingPx;
       frame = {
@@ -116,7 +106,6 @@ export function computeInspectCrop(input: {
   }
   if (baseCrop && !isRealWindow(baseCrop)) return EMPTY_CROP;
   if (!frame) return baseCrop;
-  // Intersect with the part of the asset that shows without the frame.
   const base = baseCrop ?? { x: 0, y: 0, w: 1, h: 1 };
   const x1 = Math.max(base.x, frame.x);
   const y1 = Math.max(base.y, frame.y);
@@ -132,12 +121,7 @@ export function computeInspectCrop(input: {
   return coversAsset ? undefined : out;
 }
 
-/**
- * The parts of the base asset (0-1 of the asset) that something opaque sits over, so the pixel
- * under the pointer there is not the pixel the user sees: added images, and redactions that were
- * not baked into the asset yet. A locked redaction is already in the pixels, so it reads as
- * what it shows. Drawn marks (arrows, boxes, text) do not hide pixels enough to count.
- */
+/** The parts of the base asset (0-1 of the asset) that an added image or an unlocked redaction covers. */
 export function occludedBaseNormRects(
   annotations: readonly Annotation[],
   baseRect: { x: number; y: number; w: number; h: number },
@@ -157,13 +141,8 @@ export function occludedBaseNormRects(
   return out;
 }
 
-/** True for a base pixel that something opaque is drawn over. */
 export type PixelHidden = (x: number, y: number) => boolean;
 
-/**
- * The pixels under `rects` (0-1 of the asset). A pixel the rect only partly covers counts as
- * covered: the edge rounds toward hiding, the way `visiblePixelWindow` rounds toward showing.
- */
 export function hiddenPixels(
   rects: readonly CropRect[],
   buf: { width: number; height: number },

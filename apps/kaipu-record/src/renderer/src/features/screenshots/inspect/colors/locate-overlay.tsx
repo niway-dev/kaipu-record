@@ -27,7 +27,6 @@ export function LocateOverlay({
   image: LocatedImage | null;
   label?: string | null;
   base?: { visible: NormalizedRect; crop?: CropRect };
-  /** The pixels of the asset that show: the tag flips and stays inside them. */
   win?: PixelWindow | null;
 }): React.JSX.Element | null {
   const ref = useRef<HTMLCanvasElement | null>(null);

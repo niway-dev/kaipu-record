@@ -32,7 +32,6 @@ const saved = (id: string, title = "Shot") => ({
 
 type Settings = Awaited<ReturnType<typeof window.electronAPI.getSettings>>;
 let base: Settings;
-// These are the classic editor's assertions; image-canvas and image-inspect default on for macOS.
 // The launch set covers the first mount, before any window has subscribed to pushes.
 function pinClassicEditor(): void {
   const classic = { "image-canvas": false, "image-inspect": false };
