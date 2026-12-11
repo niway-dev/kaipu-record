@@ -134,6 +134,9 @@ export function frameForTile(input: {
   return { frame, span, ownTime: isOwnTime(frame, span, emptySpans) };
 }
 
+/** Seconds of overlap below which two adjacent spans are only touching. */
+const EMPTY_OVERLAP_EPSILON = 1e-6;
+
 /**
  * True when `frame` is the frame of the tile's own time: inside its span, or the one displayed
  * there because the decoder reported the span empty (a tile narrower than the frame interval, a
@@ -147,5 +150,10 @@ function isOwnTime(
   if (frame.timestamp >= span.start && frame.timestamp <= span.end) return true;
   if (!emptySpans || !(span.end > 0) || frame.timestamp > span.end) return false;
   const from = Math.max(0, span.start);
-  return emptySpans.some((e) => e.start <= from && e.end >= span.end);
+  // Overlap, not containment: the tile's span (centre ± half) and the planner's slot are the same
+  // interval computed with different float arithmetic, and the last slot is clamped to the file's
+  // end while the tile's span is not. A neighbouring slot only touches the tile (overlap ~0).
+  return emptySpans.some(
+    (e) => Math.min(e.end, span.end) - Math.max(e.start, from) > EMPTY_OVERLAP_EPSILON,
+  );
 }

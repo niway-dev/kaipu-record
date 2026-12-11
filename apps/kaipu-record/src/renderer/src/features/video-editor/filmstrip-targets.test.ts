@@ -177,6 +177,29 @@ describe("frameForTile", () => {
     expect(later?.ownTime).toBe(false);
   });
 
+  it("Z1: ownTime survives float noise, a clamped last slot and a touching neighbour", () => {
+    const entry = clip({ sourceStart: 0, sourceEnd: 20 });
+    const narrow = { index: 0, left: 0, width: 0.001, sourceTime: 9.75 };
+    const frames = [{ timestamp: 9.733, url: "before" }];
+    const span = frameForTile({ frames, tile: narrow, entry, fileOffset: 0 })!.span;
+    // The planner's slot is the same interval to within an ulp or two, not bit-identical.
+    const slot = { start: span.start + 1e-12, end: span.end - 1e-12 };
+    expect(
+      frameForTile({ frames, tile: narrow, entry, fileOffset: 0, emptySpans: [slot] })?.ownTime,
+    ).toBe(true);
+    // The last slot is clamped to the file's end while the tile's span runs past it.
+    const clamped = { start: span.start, end: span.end - 0.005 };
+    expect(
+      frameForTile({ frames, tile: narrow, entry, fileOffset: 0, emptySpans: [clamped] })?.ownTime,
+    ).toBe(true);
+    // A neighbouring slot that only touches the tile does not make it empty.
+    const neighbour = { start: span.end, end: span.end + 0.02 };
+    expect(
+      frameForTile({ frames, tile: narrow, entry, fileOffset: 0, emptySpans: [neighbour] })
+        ?.ownTime,
+    ).toBe(false);
+  });
+
   it("tileSpanInFile is the tile's stretch of the clip around its centre", () => {
     const entry = clip({ sourceStart: 100, sourceEnd: 200 });
     expect(tileSpanInFile(tile(0, 4, entry), entry, 100)).toEqual({ start: 0, end: 25 });
