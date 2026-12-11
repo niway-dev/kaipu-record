@@ -71,7 +71,6 @@ describe("wordsInReadingOrder and split tokens", () => {
 describe("keepWords", () => {
   const head = word("head", 0, 10, 1);
   const tail: RecognizedWord = { ...word("tail", 0, 11, 1), continues: true };
-  // Its box ends where the head's begins but sits lower, so a redaction hits only the head.
   const prefix: RecognizedWord = {
     ...word("prefix", 0, 0, 11),
     rect: { x: 0, y: 20, w: 11, h: 10 },

@@ -128,7 +128,9 @@ The reasons, so the code can stay free of them:
   `splitLongWords` (main, for either backend) cut a longer token into proportional chunks, never
   inside a surrogate pair, and mark each chunk after the first `continues`, so a copy joins them
   without a space. A filter that drops a chunk (`keepWords`: a redaction, a crop) clears
-  `continues` on the chunk after it, so a copy never glues a continuation to another word.
+  `continues` on the chunk after it, so a copy never glues a continuation to another word, and
+  reading order sorts the chunks of a token by their head's position, so no other word lands
+  between them.
   Only size errors are repaired; every other malformed entry still fails the
   schema and the run reads as "unavailable". Both sides split because main cannot trust a helper
   it did not build (the Windows script has no split).

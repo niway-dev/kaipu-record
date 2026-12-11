@@ -45,10 +45,7 @@ function intersects(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-/**
- * The words of `words` that pass `keep`, in order. A word that continues a token whose previous
- * chunk was dropped starts a word of its own, so a copy never glues it to another word.
- */
+/** The words that pass `keep`, in order; repairs `continues` where a chunk was dropped (ADR 0055). */
 export function keepWords(
   words: RecognizedWord[],
   keep: (word: RecognizedWord) => boolean,
@@ -70,10 +67,7 @@ export function wordsOutsideRects(words: RecognizedWord[], rects: Rect[]): Recog
   return keepWords(words, (word) => !rects.some((rect) => intersects(word.rect, rect)));
 }
 
-/**
- * Words in reading order: by line, then left to right. The chunks of a split token sort by
- * their head's position, so another word never lands between them. Returns a new array.
- */
+/** Words in reading order: by line, then left to right (ADR 0055 for split tokens). Returns a new array. */
 export function wordsInReadingOrder(words: RecognizedWord[]): RecognizedWord[] {
   const keys: number[] = [];
   words.forEach((word, i) => {
