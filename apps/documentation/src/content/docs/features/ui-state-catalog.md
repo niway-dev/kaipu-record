@@ -53,8 +53,8 @@ recount step: [CI/CD pipelines](/deployment/ci-cd-pipelines/); design:
 
 ## Contracts
 
-- **`ui-map.ts` holds literals only:** it imports `./routes`, `./analytics` and `./types/ipc` as types and
-  nothing from `@kaipu/*`, which the preload bundle externalizes (a black window);
+- **`ui-map.ts` holds literals only:** it imports `ROUTES` from `./routes` and types from `./analytics` and
+  `./types/ipc`, and nothing from `@kaipu/*`, which the preload bundle externalizes (a black window);
   `ui-map.test.ts` pins it.
 - **The `uiArea()` argument is a plain string literal**, so the coverage test can scan it.
 - **The map is never read by app logic**, so it cannot change behaviour. `WINDOW_TARGETS` in `main.tsx` is a
