@@ -15,7 +15,7 @@ function renderControl(
       neededLimited={false}
       frame={{ w: 1000, h: 500 }}
       bg="dark"
-      frameRadius={0}
+      radius={0}
       open
       onOpenChange={vi.fn()}
       disabled={false}
@@ -213,13 +213,13 @@ describe("ExportImageControl detail hint", () => {
 describe("ExportImageControl JPEG notice", () => {
   const jpeg = withChange(settingsForPreset("recommended"), { format: "jpeg" });
 
-  it("warns that transparent corners become white when the frame is rounded over a background", () => {
-    renderControl({ settings: jpeg, frameRadius: 12 });
+  it("warns that transparent corners become white over a background, even at slider 0", () => {
+    renderControl({ settings: jpeg, radius: 0 });
     expect(screen.getByText("Transparent areas become white in JPEG.")).toBeTruthy();
   });
 
-  it("stays quiet for a JPEG with a square frame over a background", () => {
-    renderControl({ settings: jpeg, frameRadius: 0 });
+  it("stays quiet for PNG", () => {
+    renderControl({ settings: settingsForPreset("recommended"), radius: 12 });
     expect(screen.queryByText("Transparent areas become white in JPEG.")).toBeNull();
   });
 });

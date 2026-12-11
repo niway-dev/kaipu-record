@@ -32,11 +32,12 @@ const saved = (id: string, title = "Shot") => ({
 
 type Settings = Awaited<ReturnType<typeof window.electronAPI.getSettings>>;
 let base: Settings;
-beforeEach(async () => {
-  // These are the classic editor's assertions; image-canvas defaults on for macOS. The launch
-  // set covers the first mount, before any window has subscribed to pushes.
+function pinClassicEditor(): void {
   (window.electronAPI as { flagOverrides: object }).flagOverrides = { "image-canvas": false };
   pushFlagOverrides({ "image-canvas": false });
+}
+beforeEach(async () => {
+  pinClassicEditor();
   base = await window.electronAPI.getSettings();
   URL.createObjectURL = vi.fn(() => "blob:shot");
   URL.revokeObjectURL = vi.fn();

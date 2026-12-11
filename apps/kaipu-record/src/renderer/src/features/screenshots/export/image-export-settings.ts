@@ -1,6 +1,6 @@
 import { clampRasterScale } from "../annotations/compositor";
 import type { Annotation, BasePlacement } from "../annotations/scene";
-import type { BackgroundId } from "../beautify/backgrounds";
+import { frameRadius, type BackgroundId } from "../beautify/backgrounds";
 
 /**
  * The raster formats the Export popover writes (NIW2-852). PDF has its own button and its own
@@ -110,21 +110,17 @@ export function extensionFor(format: ImageFormat): "png" | "jpg" | "webp" {
   return format === "jpeg" ? "jpg" : format;
 }
 
+export const FLATTEN_COLOR = "#ffffff";
+
 /**
  * JPEG has no alpha. A canvas encodes transparent pixels as black, so a JPEG is always painted
  * over white first; this says whether the person should be told that matters: only when the
  * export has transparent areas to flatten: the background is "None", or a rounded frame leaves
- * transparent corners over any background. `frameRadius` is the frame's effective outer radius
- * (`frameRadius(bg, radius)`), not the slider: any background rounds at least 8px.
+ * transparent corners over any background. `radius` is the beautify slider; the frame's own
+ * outer radius is derived from it, as the compositor does.
  */
-export const FLATTEN_COLOR = "#ffffff";
-
-export function flattensTransparency(
-  format: ImageFormat,
-  bg: BackgroundId,
-  frameRadius = 0,
-): boolean {
-  return format === "jpeg" && (bg === "none" || frameRadius > 0);
+export function flattensTransparency(format: ImageFormat, bg: BackgroundId, radius = 0): boolean {
+  return format === "jpeg" && (bg === "none" || frameRadius(bg, radius) > 0);
 }
 
 /** Round to whole px, never below 1. */
