@@ -243,8 +243,8 @@ A unit test that builds the recording hub must mock `./click-hook`, as
 `recording-hub.test.ts` does. Unmocked, a test that starts a cursor track starts
 the real native tap; on the Linux CI runner (no display) libuiohook prints
 `XOpenDisplay failure!` and kills the Vitest worker. Every test still passes, but
-the run fails with `Worker exited unexpectedly`, and only on desktop release PRs,
-the only ones that run the desktop suite.
+the run fails with `Worker exited unexpectedly`. Feature PRs skip the desktop
+suite, so they never show it.
 
 ## Common Commands
 
