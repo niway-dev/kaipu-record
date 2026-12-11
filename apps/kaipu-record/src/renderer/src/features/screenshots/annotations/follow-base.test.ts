@@ -50,7 +50,6 @@ describe("followBase", () => {
       pixelWidth: 10,
       pixelHeight: 10,
     };
-    // The blur's centre (0.4, 0.45) is on the base and inside the image, which sits above it.
     expect(followBase([image, locked], from, to)).toBeNull();
   });
 

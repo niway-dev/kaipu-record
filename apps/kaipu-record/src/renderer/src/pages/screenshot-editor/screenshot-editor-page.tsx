@@ -420,7 +420,6 @@ function ScreenshotEditorBody({
   const croppingId = cropSession?.id ?? null;
   const sceneLatest = useRef(scene);
   sceneLatest.current = scene;
-  // Ends the session; true when it wrote a crop. See ADR 0053, "Amendment, 2026-12-11".
   const finishCrop = useCallback((): boolean => {
     const s = cropSessionRef.current;
     if (!s) return false;
@@ -1799,7 +1798,6 @@ function ScreenshotEditorBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per blocked navigation
   }, [blocker.state, cropSession]);
 
-  // Writes what is pending for the exits that skip the router guard. See ADR 0053, "Amendment, 2026-12-11".
   const flushEdits = async (): Promise<boolean> => {
     // A shot the vault has never seen has nothing to save over: the leave guard asks about it,
     // and an open crop must stay open if the user keeps editing.

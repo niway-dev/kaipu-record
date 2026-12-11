@@ -14,7 +14,6 @@ export function followBase(
   from: NormalizedRect,
   to: NormalizedRect,
 ): Annotation[] | null {
-  // Added images sit above the base: a redaction whose centre is on one is baked into that image.
   const images = annotations.filter((a): a is ImageAnnotation => a.kind === "image");
   const inside = (r: NormalizedRect, cx: number, cy: number): boolean =>
     cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h;
