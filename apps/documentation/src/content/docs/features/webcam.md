@@ -30,7 +30,8 @@ fixed after the take.
 3. The bubble window is content-protected from creation, so the OS capture excludes it while it
    stays visible. The camera check script (`bun run webcam-track:check`) reports the offset.
 4. The editor seeds a global layout from the recorded one: shape, size, corner, position, mirror,
-   framing, shrink-during-zoom and shadow. Segments (hidden, or a "part" that overrides position)
+   framing, shrink-during-zoom and shadow. Shrink-during-zoom starts off (scale 1); the Camera panel
+   checkbox turns it on at 0.7. Segments (hidden, or a "part" that overrides position)
    are anchored in source seconds and follow cuts.
 5. One composer draws the layer last, after the zoom crop and after the framer, for the MP4 and GIF
    workers alike. The preview draws it above the content and below the chrome, as a second video
@@ -66,7 +67,7 @@ fixed after the take.
   leaves out only windows that were on screen when it started, so a window created mid-take was
   captured. Both camera streams are released so the in-use light goes off, and the file holds its
   last frame. A camera that cannot reopen ends the file and the notice says the face went into the
-  screen. The native capture path has no such fallback. _Reopen when:_ a hidden-then-shown window is
+  screen. The native capture path has no such fallback ([native capture crops at the source](/architecture/decisions/0047-native-capture-crops-at-the-source-streams-window-geometry-and-drops-the-bubble-fallback/)). _Reopen when:_ a hidden-then-shown window is
   seen leaking into the capture.
 - **The camera is a viewport layer, not content:** drawn after the zoom crop so the face stays where
   the user put it, and after the framer so Fill never crops it. _Rejected:_ content-pinned like

@@ -12,10 +12,8 @@ ADRs: [0047](/architecture/decisions/0047-native-capture-crops-at-the-source-str
 (new, this design), [0030](/architecture/decisions/0030-recording-target-and-area-crop-in-the-compositor/)
 (area crop in the compositor: unchanged for Chromium, bypassed under native),
 [webcam feature doc](/features/webcam/)
-(webcam file and bubble exclusion: amended for the native transport),
-[webcam feature doc](/features/webcam/)
-and [webcam feature doc](/features/webcam/)
-(editor layer: unchanged). Plan:
+(webcam file and bubble exclusion: amended for the native transport; editor layer and camera
+shape: unchanged). Plan:
 [native cursor for every source](/plans/2026-11-05-native-cursor-all-sources/).
 
 Vocabulary: **native** is the ScreenCaptureKit/VideoToolbox helper

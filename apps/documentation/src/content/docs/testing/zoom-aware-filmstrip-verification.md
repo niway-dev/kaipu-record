@@ -3,9 +3,7 @@ title: "Testing: zoom-aware filmstrip verification"
 description: "Measured results, limits and reproduction fixtures for the zoom-aware filmstrip on the Mac mini verifier."
 ---
 
-# Zoom-aware filmstrip verification and limits
-
-### Review correction status (2026-11-17)
+## Review correction status (2026-11-17)
 
 The historical measurements later in this section describe `b01cf0cf`, before the CodeRabbit fixes.
 The five claims reviewed at `99da38cf` were reproduced locally before fixing them:
@@ -144,7 +142,7 @@ The scenario assigns the Webcam a positive five-second offset. The first zoom in
 120 ms rest delay; worker/file preparation occurs earlier, at editor opening. In the final
 acceptance run, the worker was created and preparation sent at page time 980 ms, and the file
 opened at 1,087.8 ms (107.8 ms including worker startup and opening). This is separate from the
-458 ms first-zoom result; it is not an unprepared-worker cold-start claim.
+first-zoom results in the tables above; it is not an unprepared-worker cold-start claim.
 
 ## Reproduce review-only fixtures
 
