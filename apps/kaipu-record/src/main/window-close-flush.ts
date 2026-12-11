@@ -77,11 +77,7 @@ export class CloseFlush {
     });
   }
 
-  /**
-   * The user cancelled the quit or the close this flush was held for: its continuation must not
-   * run when the flush ends (it would quit again without a new request). The flush itself stays
-   * shared; a request made after the cancel starts its own continuation.
-   */
+  /** The quit or close this flush was held for was cancelled: its continuation must not run (ADR 0053). */
   cancel(): void {
     this.generation += 1;
     this.beginning = false;

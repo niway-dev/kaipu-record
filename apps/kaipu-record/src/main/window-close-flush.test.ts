@@ -99,7 +99,6 @@ describe("CloseFlush", () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(outcomes).toEqual([]);
 
-      // A later close starts afresh: the cancelled quit leaves nothing behind.
       closeFlush.begin(window as never, { quit: false }, (o) => outcomes.push(o));
       closeFlush.answer(window.sent[1]!.payload.requestId);
       await vi.advanceTimersByTimeAsync(0);

@@ -231,7 +231,7 @@ describe("the close handshake from main", () => {
     expect(released).toBe(true);
   });
 
-  it("does not release the close while an edit made during the final save is unwritten", async () => {
+  it("does not release the close while an edit made during any save is unwritten", async () => {
     const finishers: Array<(value: typeof saved) => void> = [];
     const save = vi.fn(
       () =>
@@ -244,17 +244,20 @@ describe("the close handshake from main", () => {
     await cropBaseToTopLeftQuarter();
     let released = false;
     const closing = flushForClose(switchFlushers()).then(() => (released = true));
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(1), FAR_BEFORE_DEBOUNCE);
 
-    // The user crops further while the first save is still exporting.
-    fireEvent.doubleClick(surface(), { clientX: 50, clientY: 50 });
-    await screen.findByTestId("crop-window");
-    drag([100, 100], [50, 50]);
-    finishers[0](saved);
-
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(2), FAR_BEFORE_DEBOUNCE);
+    // An edit lands during each of the first three saves, so the fourth is the one that is clean.
+    let from = 100;
+    for (let n = 1; n <= 3; n += 1) {
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(n), FAR_BEFORE_DEBOUNCE);
+      fireEvent.doubleClick(surface(), { clientX: from / 2, clientY: from / 2 });
+      await screen.findByTestId("crop-window");
+      drag([from, from], [from / 2, from / 2]);
+      from /= 2;
+      finishers[n - 1](saved);
+    }
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(4), FAR_BEFORE_DEBOUNCE);
     expect(released).toBe(false);
-    finishers[1](saved);
+    finishers[3](saved);
     await closing;
     expect(released).toBe(true);
   });
