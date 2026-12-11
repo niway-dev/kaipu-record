@@ -17,6 +17,8 @@ export const CLOSE_FLUSH_TIMEOUT_MS = 4000;
  */
 export class CloseFlush {
   private readonly requests: PrepareRequests;
+  private inFlight = false;
+  private quitWanted = false;
 
   constructor(
     channel: string,
@@ -35,5 +37,27 @@ export class CloseFlush {
     if (!answered) {
       console.warn(`close: the renderer did not finish saving within ${this.timeoutMs} ms`);
     }
+  }
+
+  /**
+   * Starts the flush behind a close or a quit, one at a time. A second close, or a quit, that
+   * arrives while it is in flight does not send a second request (two saves racing each other):
+   * it joins the one in flight, and a quit among them makes the single continuation a quit,
+   * which closes the window itself. `onFlushed` runs once, after the flush settled.
+   */
+  begin(
+    window: PrepareWindow,
+    { quit }: { quit: boolean },
+    onFlushed: (outcome: "close" | "quit") => void,
+  ): void {
+    if (quit) this.quitWanted = true;
+    if (this.inFlight) return;
+    this.inFlight = true;
+    void this.flush(window).then(() => {
+      this.inFlight = false;
+      const quitting = this.quitWanted;
+      this.quitWanted = false;
+      onFlushed(quitting ? "quit" : "close");
+    });
   }
 }

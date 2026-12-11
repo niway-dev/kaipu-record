@@ -35,6 +35,8 @@ export function closeAction({
 export interface CloseFlushContext extends CloseContext {
   /** The renderer already saved for this close (or quit): the re-close that follows goes through. */
   flushed: boolean;
+  /** The page has come up: before that no editor can be open, and nothing would answer. */
+  rendererReady: boolean;
 }
 
 /**
@@ -42,8 +44,27 @@ export interface CloseFlushContext extends CloseContext {
  * close the window needs it: a hide to the tray keeps the page, and its pending save, alive.
  * A close a guard took over comes back through the guard's own re-close, which asks again.
  */
-export function shouldFlushBeforeClose({ flushed, ...context }: CloseFlushContext): boolean {
-  return !flushed && !context.guardTookOver && closeAction(context) === "close";
+export function shouldFlushBeforeClose({
+  flushed,
+  rendererReady,
+  ...context
+}: CloseFlushContext): boolean {
+  return rendererReady && !flushed && !context.guardTookOver && closeAction(context) === "close";
+}
+
+/**
+ * Whether a quit that passed the recording and export guards holds for the renderer's save.
+ * Unlike a close, a quit does not hide to the tray, so it always has something to flush; only a
+ * page that never came up (a quit during start-up) has nothing that could answer.
+ */
+export function shouldFlushBeforeQuit({
+  flushed,
+  rendererReady,
+}: {
+  flushed: boolean;
+  rendererReady: boolean;
+}): boolean {
+  return rendererReady && !flushed;
 }
 
 /** Whether the app quits once its last window is closed. */

@@ -49,6 +49,48 @@ describe("CloseFlush", () => {
     expect(window.sent).toEqual([]);
   });
 
+  describe("begin", () => {
+    it("starts one flush however many closes and quits arrive while it is in flight", async () => {
+      const closeFlush = new CloseFlush("close-flush", 3000);
+      const window = new FakeWindow();
+      const outcomes: string[] = [];
+      closeFlush.begin(window as never, { quit: false }, (o) => outcomes.push(o));
+      closeFlush.begin(window as never, { quit: false }, (o) => outcomes.push(o));
+      closeFlush.begin(window as never, { quit: true }, (o) => outcomes.push(o));
+
+      expect(window.sent).toHaveLength(1);
+      closeFlush.answer(window.sent[0]!.payload.requestId);
+      await vi.advanceTimersByTimeAsync(0);
+      // One continuation, and it is the quit: the quit closes the window itself.
+      expect(outcomes).toEqual(["quit"]);
+    });
+
+    it("continues with a plain close when no quit was asked", async () => {
+      const closeFlush = new CloseFlush("close-flush", 3000);
+      const window = new FakeWindow();
+      const outcomes: string[] = [];
+      closeFlush.begin(window as never, { quit: false }, (o) => outcomes.push(o));
+      closeFlush.answer(window.sent[0]!.payload.requestId);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(outcomes).toEqual(["close"]);
+    });
+
+    it("forgets a quit once it was served, and flushes again for a later close", async () => {
+      const closeFlush = new CloseFlush("close-flush", 3000);
+      const window = new FakeWindow();
+      const outcomes: string[] = [];
+      closeFlush.begin(window as never, { quit: true }, (o) => outcomes.push(o));
+      closeFlush.answer(window.sent[0]!.payload.requestId);
+      await vi.advanceTimersByTimeAsync(0);
+
+      closeFlush.begin(window as never, { quit: false }, (o) => outcomes.push(o));
+      expect(window.sent).toHaveLength(2);
+      closeFlush.answer(window.sent[1]!.payload.requestId);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(outcomes).toEqual(["quit", "close"]);
+    });
+  });
+
   it("is bounded: the timeout is a few seconds, not a hang", () => {
     expect(CLOSE_FLUSH_TIMEOUT_MS).toBeGreaterThanOrEqual(1000);
     expect(CLOSE_FLUSH_TIMEOUT_MS).toBeLessThanOrEqual(10_000);

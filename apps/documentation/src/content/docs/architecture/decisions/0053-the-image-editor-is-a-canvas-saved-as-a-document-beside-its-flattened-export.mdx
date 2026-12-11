@@ -189,6 +189,10 @@ needed these rules, which the code points here for.
   the flat PNG: a PNG written more than two seconds after the document means a classic editor
   changed the pixels, and the document reads as absent (the editor opens the flat PNG). The next
   canvas save replaces the stale document and its assets.
+  A rename keeps the document's modified time when it copies it, so renaming does not make a
+  stale document look fresh. A move to another volume copies the document and the PNG a moment
+  apart and stamps both with the copy time, so a document that was already stale there reads as
+  fresh again: a known limit of comparing times, accepted until a move preserves them.
 - **An unreadable base.** A stored base that passes the PNG signature check but cannot be decoded
   (a truncated file) would leave the editor disabled. The editor falls back to the flattened PNG,
   as for any unreadable document, and keeps the stored document (it may be intact). The body is

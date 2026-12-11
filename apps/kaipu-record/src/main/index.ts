@@ -155,6 +155,7 @@ import {
   isQuitShortcut,
   secondInstanceAction,
   shouldFlushBeforeClose,
+  shouldFlushBeforeQuit,
   shouldQuitOnAllWindowsClosed,
   shouldShowTrayHint,
 } from "./window-close-policy";
@@ -198,6 +199,25 @@ let isQuitting = false;
 /** The renderer wrote its pending saves for the close (or quit) in flight, so the re-close
  *  that follows goes through instead of asking again. Cleared once that close ended. */
 let closeFlushed = false;
+/**
+ * Holds a close or a quit for the renderer's save, once at a time, then goes on: a close closes
+ * the window again (now flushed), a quit quits again. A quit that arrives while a close's flush
+ * is in flight becomes the continuation, so the save is never raced by a second request and the
+ * quit teardown runs once.
+ */
+function flushThenContinue(window: BrowserWindow, options: { quit: boolean }): void {
+  closeFlush.begin(window, options, (outcome) => {
+    if (outcome === "quit") {
+      closeFlushed = true;
+      app.quit();
+      return;
+    }
+    // A window that went away meanwhile already reset the flag in `closed`: leave it be.
+    if (window.isDestroyed()) return;
+    closeFlushed = true;
+    window.close();
+  });
+}
 /** Holds a window close or a quit until the open editors saved what they still hold. */
 const closeFlush = new CloseFlush(IPC_CHANNELS.windowCloseFlush);
 ipcMain.on(IPC_CHANNELS.windowCloseFlushResult, (_event, result: { requestId?: unknown }) => {
@@ -519,14 +539,11 @@ function createWindow(showOnReady = true): void {
         isQuitting,
         guardTookOver,
         flushed: closeFlushed,
+        rendererReady,
       })
     ) {
       event.preventDefault();
-      void closeFlush.flush(window).then(() => {
-        if (window.isDestroyed()) return;
-        closeFlushed = true;
-        window.close();
-      });
+      flushThenContinue(window, { quit: false });
       return;
     }
     handleMainWindowClose(
@@ -1524,6 +1541,8 @@ app.on("before-quit", (event) => {
     });
     if (choice !== 1) {
       cancelRelaunchRequest();
+      // The quit ends here: the flush it ran for does not stand for the next close or quit.
+      closeFlushed = false;
       return;
     }
     quittingWithRecording = true;
@@ -1554,6 +1573,7 @@ app.on("before-quit", (event) => {
     });
     if (choice !== 1) {
       cancelRelaunchRequest();
+      closeFlushed = false;
       return;
     }
     quittingWithExport = true;
@@ -1563,13 +1583,13 @@ app.on("before-quit", (event) => {
 
   // The same flush as a window close, once the guards agreed: the quit closes the window
   // right after, and the editor's pending edits must be written first. Quit again after it.
-  if (!closeFlushed && mainWindow && !mainWindow.isDestroyed()) {
+  if (
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    shouldFlushBeforeQuit({ flushed: closeFlushed, rendererReady })
+  ) {
     event.preventDefault();
-    const window = mainWindow;
-    void closeFlush.flush(window).then(() => {
-      closeFlushed = true;
-      app.quit();
-    });
+    flushThenContinue(mainWindow, { quit: true });
     return;
   }
 

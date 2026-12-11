@@ -5,6 +5,7 @@ import {
   isQuitShortcut,
   secondInstanceAction,
   shouldFlushBeforeClose,
+  shouldFlushBeforeQuit,
   shouldQuitOnAllWindowsClosed,
   shouldShowTrayHint,
 } from "./window-close-policy";
@@ -178,6 +179,7 @@ describe("shouldFlushBeforeClose", () => {
     isQuitting: false,
     guardTookOver: false,
     flushed: false,
+    rendererReady: true,
   };
 
   it("flushes the editor before a close that will really close the window", () => {
@@ -199,5 +201,20 @@ describe("shouldFlushBeforeClose", () => {
 
   it("flushes only once per close: the re-close after the flush goes through", () => {
     expect(shouldFlushBeforeClose({ ...base, flushed: true })).toBe(false);
+  });
+
+  it("does not wait on a page that has not come up: nothing there can answer", () => {
+    expect(shouldFlushBeforeClose({ ...base, rendererReady: false })).toBe(false);
+  });
+});
+
+describe("shouldFlushBeforeQuit", () => {
+  it("flushes a quit once, when the page is up", () => {
+    expect(shouldFlushBeforeQuit({ flushed: false, rendererReady: true })).toBe(true);
+    expect(shouldFlushBeforeQuit({ flushed: true, rendererReady: true })).toBe(false);
+  });
+
+  it("does not hold a quit for a page that has not come up", () => {
+    expect(shouldFlushBeforeQuit({ flushed: false, rendererReady: false })).toBe(false);
   });
 });
