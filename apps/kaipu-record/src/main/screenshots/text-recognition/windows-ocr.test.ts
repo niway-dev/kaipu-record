@@ -82,11 +82,15 @@ it("is unavailable, with the script's error in the log, when it exits non-zero",
   expect(String(warn.mock.calls[0]?.[0])).toContain("The image cannot be decoded");
 });
 
-it("names the signal when the OS kills the script, so a blocked helper is not a bare exit code", async () => {
-  const recognizer = await fakePowerShell(`process.kill(process.pid, "SIGKILL");`);
-  expect(await recognizer.recognize(png)).toBe("unavailable");
-  expect(String(warn.mock.calls[0]?.[0])).toContain("helper killed by signal SIGKILL");
-});
+// Windows has no signals: a killed process reports exit code 1.
+it.skipIf(process.platform === "win32")(
+  "names the signal when the OS kills the script, so a blocked helper is not a bare exit code",
+  async () => {
+    const recognizer = await fakePowerShell(`process.kill(process.pid, "SIGKILL");`);
+    expect(await recognizer.recognize(png)).toBe("unavailable");
+    expect(String(warn.mock.calls[0]?.[0])).toContain("helper killed by signal SIGKILL");
+  },
+);
 
 it("is unavailable when the output is not JSON, off-schema, or another version", async () => {
   for (const body of [

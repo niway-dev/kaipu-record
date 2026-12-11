@@ -12,8 +12,11 @@ const run = (script: string, timeoutMs = 10_000) =>
     keepStderr: true,
   });
 
+// Windows has no signals: a killed process reports exit code 1, so the signal tests skip there.
+const posixOnly = it.skipIf(process.platform === "win32");
+
 describe("runHelperProcess", () => {
-  it("reports the signal that ended the helper, not a null exit code", async () => {
+  posixOnly("reports the signal that ended the helper, not a null exit code", async () => {
     const result = await run(`process.kill(process.pid, "SIGKILL")`);
     expect(result.ok).toBe(false);
     expect(result.reason).toBe("helper killed by signal SIGKILL");
@@ -24,7 +27,7 @@ describe("runHelperProcess", () => {
     expect(result.reason).toBe("exit code 2: bad image");
   });
 
-  it("killAllTextRecognitionHelpers ends every running helper", async () => {
+  posixOnly("killAllTextRecognitionHelpers ends every running helper", async () => {
     const pending = [run(`setInterval(() => {}, 1000)`), run(`setInterval(() => {}, 1000)`)];
     await new Promise((resolve) => setTimeout(resolve, 300));
     killAllTextRecognitionHelpers();
