@@ -11,3 +11,4 @@ export type {
   PurgeJob,
 } from "./cloud-asset.repository";
 export type { IManualPlanGrantRepository } from "./manual-plan-grant.repository";
+export type { IWorkspaceDirectoryRepository } from "./workspace-directory.repository";
