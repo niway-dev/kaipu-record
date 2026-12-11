@@ -1,4 +1,12 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { Navigate, useBlocker, useLocation, useNavigate } from "react-router-dom";
 import {
   Check,
@@ -179,6 +187,7 @@ import {
 import { detectKeyPlatform } from "@renderer/features/screenshots/overlay/overlay-keys";
 import { useToolShortcuts } from "@renderer/features/screenshots/toolbar/use-tool-shortcuts";
 import { isMaintenanceError } from "@renderer/features/library/vault-errors";
+import { registerSwitchFlush } from "@renderer/features/workspaces/prepare-switch";
 import { showToast } from "@renderer/ui/toast-store";
 import { ItemWorkspaceChip } from "@renderer/features/workspaces/move/item-workspace-chip";
 import styles from "./screenshot-editor-page.module.css";
@@ -340,8 +349,18 @@ export function ScreenshotEditor({
     };
   }, [needsRead, localId]);
   if (needsRead && loaded?.id !== localId) return <></>;
+  // The stored base passed the PNG signature check but cannot be decoded (a truncated file): the
+  // editor would stay disabled for good. Fall back to the flattened PNG, like any unreadable
+  // document, and keep the stored one (it may be intact).
+  const onDocImageError = (): void => {
+    if (localId === null || loaded?.load.status !== "loaded") return;
+    setLoaded({ id: localId, load: { status: "unreadable", keepStored: true } });
+  };
   return (
     <ScreenshotEditorBody
+      // A fresh body per load outcome: its scene and image are initial state.
+      key={`${source.kind === "local" ? source.id : "capture"}:${loaded?.load.status ?? "none"}`}
+      onDocImageError={needsRead && loaded?.load.status === "loaded" ? onDocImageError : undefined}
       source={source}
       fresh={fresh}
       canvasMode={canvasMode}
@@ -357,9 +376,12 @@ function ScreenshotEditorBody({
   canvasMode,
   doc,
   reopen,
+  onDocImageError,
 }: {
   source: ImageSource;
   fresh: boolean;
+  /** Set while the body shows a stored document's base: called when that image cannot decode. */
+  onDocImageError?: () => void;
   canvasMode: boolean;
   /** The document a canvas-mode reopen found, or null (flat PNG, no annotations). */
   doc: LoadedCanvasDoc | null;
@@ -402,15 +424,31 @@ function ScreenshotEditorBody({
   const croppingId = cropSession?.id ?? null;
   const sceneLatest = useRef(scene);
   sceneLatest.current = scene;
-  const finishCrop = useCallback((): void => {
+  // Ends the session. True when it wrote a crop into the scene: that write reaches `latest` only
+  // after the next render, so a caller that is about to read the scene waits on `settled`.
+  const finishCrop = useCallback((): boolean => {
     const s = cropSessionRef.current;
-    if (!s) return;
+    if (!s) return false;
     setCropSession(null);
-    if (sameWindow(s.win, s.start)) return;
+    if (sameWindow(s.win, s.start)) return false;
     const sc = sceneLatest.current;
     if (s.id === BASE_IMAGE_ID) sc.commitBase({ baseCrop: windowToCrop(s.full, s.win) });
     else sc.commitAnnotation(s.id, imageCropPatch(s, s.win));
+    return true;
   }, [setCropSession]);
+  // Callers that must read the scene right after `finishCrop()` wait here: it resolves once the
+  // commit has rendered AND the scene-change effect has bumped the revision, so a queued job
+  // reads the cropped scene and a save's "no edit landed meanwhile" check counts the crop in.
+  const afterRender = useRef<Array<() => void>>([]);
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  const settled = (committed: boolean): Promise<void> => {
+    if (!committed) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      afterRender.current.push(resolve);
+      // A commit that changes nothing renders nothing: make sure a pass runs.
+      rerender();
+    });
+  };
   const onEnterCrop = useCallback(
     (id: string): void => {
       if (cropSessionRef.current) return;
@@ -547,6 +585,10 @@ function ScreenshotEditorBody({
     return () => {
       alive.current = false;
       clearExportCache();
+      // A job still waiting for a render that will never come must not hold the queue.
+      const waiting = afterRender.current;
+      afterRender.current = [];
+      for (const resolve of waiting) resolve();
     };
   }, []);
   // The vault id this editor is bound to: set when re-opening a saved shot, and
@@ -780,6 +822,13 @@ function ScreenshotEditorBody({
     scene.baseRadius,
     scene.basePlacement,
   ]);
+  // After the scene-change effect above (effects run in order), so a waiter sees the new revision.
+  useEffect(() => {
+    if (afterRender.current.length === 0) return;
+    const waiting = afterRender.current;
+    afterRender.current = [];
+    for (const resolve of waiting) resolve();
+  });
 
   // Hold in-app navigation (sidebar clicks, ⌘⌃V start-recording, ⌘⇧1 new
   // capture — all go through the router) while there are unsaved changes. A shot that
@@ -1271,8 +1320,9 @@ function ScreenshotEditorBody({
   const copyToClipboard = (): Promise<boolean> => {
     if (!imageReady) return Promise.resolve(false);
     // A crop window still being edited is committed first, so the copy is what the stage shows.
-    finishCrop();
+    const ready = settled(finishCrop());
     return enqueue(async () => {
+      await ready;
       if (!alive.current) return false;
       try {
         await window.electronAPI.copyImageToClipboard(await exportAs("png", latest.current.scene));
@@ -1426,8 +1476,9 @@ function ScreenshotEditorBody({
   }): Promise<string | null> => {
     // An explicit save (not the quiet autosave, which must not end a crop session the user is
     // in) commits a crop window still being edited, so it saves what the stage shows.
-    if (!opts.silent) finishCrop();
+    const ready = opts.silent ? Promise.resolve() : settled(finishCrop());
     return enqueue(async () => {
+      await ready;
       if (!alive.current) return null;
       // An explicit save bakes the redactions in: it counts as having read the notice.
       if (!opts.silent && noticeOpenRef.current) acknowledgeNotice();
@@ -1533,8 +1584,9 @@ function ScreenshotEditorBody({
    */
   const onExportPdf = (): Promise<void> => {
     if (!imageReady) return Promise.resolve();
-    finishCrop();
+    const ready = settled(finishCrop());
     return enqueue(async () => {
+      await ready;
       if (!alive.current) return;
       try {
         const written = await window.electronAPI.exportScreenshotFile(
@@ -1573,7 +1625,15 @@ function ScreenshotEditorBody({
   const exportSceneKey = useMemo(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the deps are the point
-    [scene.beautify.state, scene.annotations, scene.crop, scene.exportFrame],
+    [
+      scene.beautify.state,
+      scene.annotations,
+      scene.crop,
+      scene.exportFrame,
+      scene.baseCrop,
+      scene.baseRadius,
+      scene.basePlacement,
+    ],
   );
   // The queued job and a Retry run after the click's render: they read the frame from this ref,
   // assigned in the same render as `latest.current.scene`, so the size always matches the scene.
@@ -1618,7 +1678,9 @@ function ScreenshotEditorBody({
   const onExportImage = (settings: ImageExportSettings): void => {
     if (!imageReady || !exportFrame) return;
     setExportOpen(false);
+    const ready = settled(finishCrop());
     void enqueue(async () => {
+      await ready;
       if (!alive.current) return;
       try {
         const frame = exportFrameRef.current;
@@ -1733,6 +1795,41 @@ function ScreenshotEditorBody({
     void autosaveEdits().then((saved) => (saved ? blocker.proceed() : blocker.reset()));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per blocked navigation
   }, [blocker.state, cropSession]);
+
+  // Writes what is pending, for the exits that do not go through the router guard: closing the
+  // window and a workspace switch. A crop window still being edited is committed first and the
+  // save waits for that commit to render. False when there was nothing to write or it failed.
+  const flushEdits = async (): Promise<boolean> => {
+    if (!dirtyRef.current && !cropPendingRef.current) return false;
+    await settled(finishCrop());
+    return autosaveEdits();
+  };
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const cropPendingRef = useRef(cropPending);
+  cropPendingRef.current = cropPending;
+  const flushEditsRef = useRef(flushEdits);
+  flushEditsRef.current = flushEdits;
+  // Closing the window: the debounce timer dies with the page, so the edit made in the last
+  // moments is fired now. `beforeunload` cannot await, and it must not `preventDefault` (that
+  // would raise the browser's own prompt): the write is best effort, like the video editor's.
+  useEffect(() => {
+    const onBeforeUnload = (): void => void flushEditsRef.current();
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
+  // A workspace switch writes the pending edit first, while this editor is still open and its
+  // workspace still active. A rename still moving the file is drained first, then the save runs
+  // under the id it produced, and the guard sees a saved shot.
+  useEffect(
+    () =>
+      registerSwitchFlush(async () => {
+        await queueTail.current;
+        await flushEditsRef.current();
+        await queueTail.current;
+      }),
+    [],
+  );
 
   // Deletes only the item the auto-save on open created, never a save the user made.
   const onDiscardSaved = (): Promise<void> =>
@@ -2179,7 +2276,12 @@ function ScreenshotEditorBody({
               bg={scene.beautify.state.bg}
               frameRadius={scene.beautify.state.radius}
               open={exportOpen}
-              onOpenChange={setExportOpen}
+              onOpenChange={(open) => {
+                // Opening measures the export: a crop window still being edited is committed
+                // first, so the size and the estimate describe what will be written.
+                if (open) finishCrop();
+                setExportOpen(open);
+              }}
               disabled={!imageReady}
               exportedName={exportedImageName}
               measure={measureImageExport}
@@ -2352,6 +2454,7 @@ function ScreenshotEditorBody({
               zoom={shownZoom}
               pan={canvasMode ? { x: viewport.view.panX, y: viewport.view.panY } : undefined}
               extents={canvasMode ? extents : undefined}
+              onImageError={onDocImageError}
               onImageLoad={() => {
                 setNatural(naturalNow());
                 setImageReady(true);

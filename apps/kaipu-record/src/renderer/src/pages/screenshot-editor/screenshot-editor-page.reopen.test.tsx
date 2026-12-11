@@ -149,6 +149,19 @@ describe("ScreenshotEditor — reopen notices (image-canvas)", () => {
     expect(await screen.findByText(/^Opened as a flat image\./)).toBeInTheDocument();
   });
 
+  it("a stored base that passes the PNG signature but cannot decode opens the flat image and says so", async () => {
+    readCanvas.mockResolvedValue(stored(docJson));
+    statCanvas.mockResolvedValue({ savedAt: SAVED_AT });
+    mountLocal();
+    const img = await screen.findByRole("img");
+    expect(img.getAttribute("src")).toBe("blob:asset");
+    // A truncated PNG: the browser raises `error`, never `load`.
+    fireEvent.error(img);
+    expect(await screen.findByText(/^Opened as a flat image\./)).toBeInTheDocument();
+    expect(screen.queryByText("Reopened with everything editable")).toBeNull();
+    expect(screen.getByRole("img").getAttribute("src")).not.toBe("blob:asset");
+  });
+
   it("a plain screenshot (no document) shows neither notice", async () => {
     readCanvas.mockResolvedValue(null);
     statCanvas.mockResolvedValue(null);

@@ -56,6 +56,7 @@ export function BeautifiedFrame({
   windowChip,
   onWindowDoubleClick,
   onImageLoad,
+  onImageError,
 }: {
   src: string;
   beautify: BeautifyState;
@@ -109,6 +110,8 @@ export function BeautifiedFrame({
   onWindowDoubleClick?: () => void;
   /** Fires once the shot has loaded and laid out (export needs its displayed size). */
   onImageLoad?: () => void;
+  /** Fires when the shot cannot be decoded (a truncated or corrupt file). */
+  onImageError?: () => void;
 }): React.JSX.Element {
   const t = useTranslations("screenshots");
   const frameRef = useRef<HTMLDivElement>(null);
@@ -211,6 +214,7 @@ export function BeautifiedFrame({
               : { borderRadius: `${beautify.radius}px`, boxShadow: shadowCss(beautify.shadow) }
           }
           onLoad={onImageLoad}
+          onError={onImageError}
         />
         {base && (
           <div
@@ -229,6 +233,7 @@ export function BeautifiedFrame({
               src={src}
               alt=""
               draggable={false}
+              onError={onImageError}
               className={styles.baseViewImage}
               style={{
                 left: `${-((base.crop?.x ?? 0) / (base.crop?.w ?? 1)) * 100}%`,

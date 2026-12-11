@@ -195,6 +195,29 @@ describe("ScreenshotEditorPage — Export popover (image-canvas)", () => {
     expect(exportImage.mock.calls[0][0]).toMatchObject({ format: "webp", maxSide: 1920 });
   });
 
+  it("an open popover measures again after an edit that only changes the base's crop", async () => {
+    imageCanvas = true;
+    mount(PASTE);
+    await loadImage();
+    const surface = screen.getByTestId("canvas-hit-surface");
+    fireEvent.doubleClick(surface, { clientX: 100, clientY: 100 });
+    await screen.findByTestId("crop-window");
+    fireEvent.pointerDown(surface, { clientX: 200, clientY: 200, button: 0 });
+    fireEvent.pointerMove(surface, { clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(surface, { clientX: 100, clientY: 100 });
+    fireEvent.keyDown(window, { key: "Enter" });
+    await waitFor(() =>
+      expect(screen.getByTestId("export-box-label")).toHaveTextContent("200 × 200"),
+    );
+    openPopover();
+    fireEvent.click(radio("For web"));
+    await screen.findByText("≈ 2.0 KB");
+    expect(exportImage).toHaveBeenCalledTimes(1);
+    // Undo takes the crop back: nothing but the base's crop changed.
+    fireEvent.keyDown(window, { key: "z", metaKey: true });
+    await waitFor(() => expect(exportImage).toHaveBeenCalledTimes(2));
+  });
+
   it("exports with the chosen settings, names the file by format and remembers them", async () => {
     imageCanvas = true;
     const out = encoded("webp");
