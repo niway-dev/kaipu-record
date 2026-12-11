@@ -91,6 +91,36 @@ describe("CloseFlush", () => {
     });
   });
 
+  describe("settle", () => {
+    it("joins a flush already in flight instead of sending a second request", async () => {
+      const closeFlush = new CloseFlush("close-flush", 3000);
+      const window = new FakeWindow();
+      closeFlush.begin(window as never, { quit: false }, () => {});
+      let settled = false;
+      const joined = closeFlush.settle(window as never).then(() => (settled = true));
+      const again = closeFlush.settle(window as never);
+
+      expect(window.sent).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toBe(false);
+      closeFlush.answer(window.sent[0]!.payload.requestId);
+      await Promise.all([joined, again]);
+      expect(settled).toBe(true);
+    });
+
+    it("starts a new flush once the last one settled", async () => {
+      const closeFlush = new CloseFlush("close-flush", 3000);
+      const window = new FakeWindow();
+      const first = closeFlush.settle(window as never);
+      closeFlush.answer(window.sent[0]!.payload.requestId);
+      await first;
+      const second = closeFlush.settle(window as never);
+      expect(window.sent).toHaveLength(2);
+      closeFlush.answer(window.sent[1]!.payload.requestId);
+      await second;
+    });
+  });
+
   it("is bounded: the timeout is a few seconds, not a hang", () => {
     expect(CLOSE_FLUSH_TIMEOUT_MS).toBeGreaterThanOrEqual(1000);
     expect(CLOSE_FLUSH_TIMEOUT_MS).toBeLessThanOrEqual(10_000);

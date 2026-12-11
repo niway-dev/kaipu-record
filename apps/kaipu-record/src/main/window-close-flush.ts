@@ -17,7 +17,8 @@ export const CLOSE_FLUSH_TIMEOUT_MS = 4000;
  */
 export class CloseFlush {
   private readonly requests: PrepareRequests;
-  private inFlight = false;
+  private shared: Promise<void> | null = null;
+  private beginning = false;
   private quitWanted = false;
 
   constructor(
@@ -40,6 +41,18 @@ export class CloseFlush {
   }
 
   /**
+   * Resolves once the renderer saved (or the timeout passed), sending at most one request at a
+   * time: a caller that arrives while one is in flight (a second Restart click, an update
+   * install during a close) waits for that one. Never rejects.
+   */
+  settle(window: PrepareWindow): Promise<void> {
+    this.shared ??= this.flush(window).finally(() => {
+      this.shared = null;
+    });
+    return this.shared;
+  }
+
+  /**
    * Starts the flush behind a close or a quit, one at a time. A second close, or a quit, that
    * arrives while it is in flight does not send a second request (two saves racing each other):
    * it joins the one in flight, and a quit among them makes the single continuation a quit,
@@ -51,10 +64,10 @@ export class CloseFlush {
     onFlushed: (outcome: "close" | "quit") => void,
   ): void {
     if (quit) this.quitWanted = true;
-    if (this.inFlight) return;
-    this.inFlight = true;
-    void this.flush(window).then(() => {
-      this.inFlight = false;
+    if (this.beginning) return;
+    this.beginning = true;
+    void this.settle(window).then(() => {
+      this.beginning = false;
       const quitting = this.quitWanted;
       this.quitWanted = false;
       onFlushed(quitting ? "quit" : "close");

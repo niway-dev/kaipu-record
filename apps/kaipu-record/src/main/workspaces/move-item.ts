@@ -400,7 +400,7 @@ async function moveLocked(request: MoveRequest, deps: MoverDeps): Promise<MoveOu
       console.error("move: could not refresh the moved item's caches", error),
     );
 
-    // The canvas document's age next to its image is data; a copy stamped both with the copy time.
+    // The canvas document keeps its age next to its image (ADR 0053).
     await keepCanvasDocAge(
       from.companionPaths(id),
       to.companionPaths(newId),
@@ -568,13 +568,7 @@ async function stampMovedMedia(
   }
 }
 
-/**
- * A screenshot's canvas document is stale when its flat image is clearly newer (ADR 0053), so the
- * gap between the two is what the freshness check reads. A copy gives both the copy time, a gap
- * of however long the media copy and its hash took: a fresh document could then read as stale,
- * or a stale one as fresh. The document gets the image's new time minus the gap it had.
- * A link keeps both times, and the target already matches.
- */
+/** The document gets the image's new time minus the gap it had (ADR 0053); a link already matches. */
 async function keepCanvasDocAge(
   fromPaths: CompanionPaths,
   toPaths: CompanionPaths,

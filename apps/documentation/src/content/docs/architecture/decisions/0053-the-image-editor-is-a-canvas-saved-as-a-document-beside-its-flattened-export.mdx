@@ -185,8 +185,8 @@ needed these rules, which the code points here for.
   does not freeze the window: the person can still cancel a quit elsewhere. One flush runs at a
   time: a second close, or a quit, that arrives while it is in flight joins it, and a quit among
   them is the single continuation (it closes the window itself), so two saves never race and the
-  quit teardown runs once. The "Restart" button of the updater saves first and then quits with the
-  flag set, so `quitAndInstall` is never held and re-issued by a plain `app.quit()`. Not confirmed
+  quit teardown runs once. The "Restart" button of the updater joins that same flush (a second click or a close in flight
+  does not send another request), saves first and then quits with the flag set, so `quitAndInstall` is never held and re-issued by a plain `app.quit()`. Not confirmed
   on a packaged build: that the updater installs through this path on macOS and Windows.
 - **Clearing the document.** A flag-off editor sends no `canvas` and leaves a stored document
   alone: an editor that never read it must not wipe its layers. Only a canvas editor that has

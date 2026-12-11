@@ -1416,9 +1416,7 @@ app.whenReady().then(async () => {
   ipcMain.handle(IPC_CHANNELS.updateGetStatus, () => getUpdateStatus());
   ipcMain.handle(IPC_CHANNELS.updateCheck, () => checkForUpdatesNow());
   ipcMain.on(IPC_CHANNELS.updateInstall, () => {
-    // `quitAndInstall` quits through `before-quit`: a quit held there and re-issued by
-    // `app.quit()` is not the updater's own quit, so the editor saves first and that quit then
-    // passes straight through.
+    // Save first, then let `quitAndInstall`'s own quit pass `before-quit` (ADR 0053).
     void (async () => {
       const window = mainWindow;
       if (
@@ -1426,10 +1424,10 @@ app.whenReady().then(async () => {
         !window.isDestroyed() &&
         shouldFlushBeforeQuit({ flushed: closeFlushed, rendererReady })
       ) {
-        await closeFlush.flush(window);
+        await closeFlush.settle(window);
         closeFlushed = true;
       }
-      // Nothing quit (no update ready): the flag must not outlive this, or a later close skips its save.
+      // No update was ready: nothing quit, so the flag must not outlive this (ADR 0053).
       if (!installDownloadedUpdate()) closeFlushed = false;
     })();
   });

@@ -258,9 +258,7 @@ describe("moveItem — across volumes (EXDEV)", () => {
         base + offsetSeconds,
         base + offsetSeconds,
       );
-      // The copy of the image gets the copy time, not its old one; the document must follow it
-      // with the same gap, or the freshness check reads a valid document as stale (and drops its
-      // layers) or a stale one as valid.
+      // The copy of the image gets the copy time; the document keeps its gap to it (ADR 0053).
       await moveItem({ source: src, target: dst, id: item.id }, deps({ fs: { link: exdev } }));
       const media = await stat(join(dst.directory, "Demo.mp4"));
       const doc = await stat(join(dst.directory, ".kaipu", "Demo.canvas.json"));
