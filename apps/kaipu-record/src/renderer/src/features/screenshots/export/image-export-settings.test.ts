@@ -198,6 +198,12 @@ describe("format helpers", () => {
     expect(flattensTransparency("png", "none")).toBe(false);
     expect(flattensTransparency("webp", "none")).toBe(false);
   });
+
+  it("also tells the person when a rounded frame leaves transparent corners over a background", () => {
+    expect(flattensTransparency("jpeg", "dark", 12)).toBe(true);
+    expect(flattensTransparency("jpeg", "dark", 0)).toBe(false);
+    expect(flattensTransparency("png", "dark", 12)).toBe(false);
+  });
 });
 
 describe("sanitizeSettings", () => {

@@ -2175,6 +2175,7 @@ function ScreenshotEditorBody({
               neededLimited={needed.limited}
               frame={exportFrame}
               bg={scene.beautify.state.bg}
+              frameRadius={scene.beautify.state.radius}
               open={exportOpen}
               onOpenChange={setExportOpen}
               disabled={!imageReady}

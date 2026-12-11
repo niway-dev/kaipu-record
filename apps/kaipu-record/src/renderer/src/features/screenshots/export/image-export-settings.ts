@@ -113,12 +113,17 @@ export function extensionFor(format: ImageFormat): "png" | "jpg" | "webp" {
 /**
  * JPEG has no alpha. A canvas encodes transparent pixels as black, so a JPEG is always painted
  * over white first; this says whether the person should be told that matters: only when the
- * export's background is "None", the one case that has transparent areas to flatten.
+ * export has transparent areas to flatten: the background is "None", or a rounded frame leaves
+ * transparent corners over any background.
  */
 export const FLATTEN_COLOR = "#ffffff";
 
-export function flattensTransparency(format: ImageFormat, bg: BackgroundId): boolean {
-  return format === "jpeg" && bg === "none";
+export function flattensTransparency(
+  format: ImageFormat,
+  bg: BackgroundId,
+  frameRadius = 0,
+): boolean {
+  return format === "jpeg" && (bg === "none" || frameRadius > 0);
 }
 
 /** Round to whole px, never below 1. */
