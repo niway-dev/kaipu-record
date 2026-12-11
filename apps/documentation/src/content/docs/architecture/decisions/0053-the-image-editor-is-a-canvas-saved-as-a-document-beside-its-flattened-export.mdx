@@ -185,7 +185,7 @@ needed these rules, which the code points here for.
   does not freeze the window: the person can still cancel a quit elsewhere. One flush runs at a
   time: a second close, or a quit, that arrives while it is in flight joins it, and a quit among
   them is the single continuation (it closes the window itself), so two saves never race and the
-  quit teardown runs once. The "Restart" button of the updater joins that same flush (a second click or a close in flight
+  quit teardown runs once. Cancelling a quit at the recording or export warning drops that pending continuation, so a flush that ends later does not quit again. The screenshot editor's flusher saves again while an edit landed during the previous save (three passes at most). The "Restart" button of the updater joins that same flush (a second click or a close in flight
   does not send another request), saves first and then quits with the flag set, so `quitAndInstall` is never held and re-issued by a plain `app.quit()`. Not confirmed
   on a packaged build: that the updater installs through this path on macOS and Windows.
 - **Clearing the document.** A flag-off editor sends no `canvas` and leaves a stored document

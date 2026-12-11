@@ -206,6 +206,8 @@ const ZOOM_STEP = 0.25;
 const FEEDBACK_MS = 2600;
 /** How long after the last edit a shot in the vault saves it. */
 const AUTOSAVE_DEBOUNCE_MS = 800;
+/** Most saves a close or a switch waits for: one per edit that landed during the previous save. */
+const FLUSH_PASSES = 3;
 
 /** The editor's transient success indicator. */
 type Feedback =
@@ -1874,9 +1876,14 @@ function ScreenshotEditorBody({
   useEffect(
     () =>
       registerSwitchFlush(async () => {
-        await queueTail.current;
-        await flushEditsRef.current();
-        await queueTail.current;
+        // An edit made while a save exports is still unwritten when it ends: go again until a
+        // pass finds nothing to write, a few passes at most (main bounds the wait too).
+        for (let pass = 0; pass < FLUSH_PASSES; pass += 1) {
+          await queueTail.current;
+          const wrote = await flushEditsRef.current();
+          await queueTail.current;
+          if (!wrote) return;
+        }
       }),
     [],
   );

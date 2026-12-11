@@ -20,6 +20,7 @@ export class CloseFlush {
   private shared: Promise<void> | null = null;
   private beginning = false;
   private quitWanted = false;
+  private generation = 0;
 
   constructor(
     channel: string,
@@ -66,11 +67,24 @@ export class CloseFlush {
     if (quit) this.quitWanted = true;
     if (this.beginning) return;
     this.beginning = true;
+    const generation = this.generation;
     void this.settle(window).then(() => {
+      if (generation !== this.generation) return;
       this.beginning = false;
       const quitting = this.quitWanted;
       this.quitWanted = false;
       onFlushed(quitting ? "quit" : "close");
     });
+  }
+
+  /**
+   * The user cancelled the quit or the close this flush was held for: its continuation must not
+   * run when the flush ends (it would quit again without a new request). The flush itself stays
+   * shared; a request made after the cancel starts its own continuation.
+   */
+  cancel(): void {
+    this.generation += 1;
+    this.beginning = false;
+    this.quitWanted = false;
   }
 }

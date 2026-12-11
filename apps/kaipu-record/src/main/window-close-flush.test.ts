@@ -89,6 +89,35 @@ describe("CloseFlush", () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(outcomes).toEqual(["quit", "close"]);
     });
+    it("drops the continuation of a quit that was cancelled while the flush was in flight", async () => {
+      const closeFlush = new CloseFlush("close-flush", 3000);
+      const window = new FakeWindow();
+      const outcomes: string[] = [];
+      closeFlush.begin(window as never, { quit: true }, (o) => outcomes.push(o));
+      closeFlush.cancel();
+      closeFlush.answer(window.sent[0]!.payload.requestId);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(outcomes).toEqual([]);
+
+      // A later close starts afresh: the cancelled quit leaves nothing behind.
+      closeFlush.begin(window as never, { quit: false }, (o) => outcomes.push(o));
+      closeFlush.answer(window.sent[1]!.payload.requestId);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(outcomes).toEqual(["close"]);
+    });
+
+    it("keeps a request made after the cancel while the old flush is still in flight", async () => {
+      const closeFlush = new CloseFlush("close-flush", 3000);
+      const window = new FakeWindow();
+      const outcomes: string[] = [];
+      closeFlush.begin(window as never, { quit: true }, (o) => outcomes.push(o));
+      closeFlush.cancel();
+      closeFlush.begin(window as never, { quit: false }, (o) => outcomes.push(o));
+      expect(window.sent).toHaveLength(1);
+      closeFlush.answer(window.sent[0]!.payload.requestId);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(outcomes).toEqual(["close"]);
+    });
   });
 
   describe("settle", () => {

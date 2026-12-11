@@ -1550,6 +1550,7 @@ app.on("before-quit", (event) => {
       cancelRelaunchRequest();
       // The quit ends here: the flush it ran for does not stand for the next close or quit.
       closeFlushed = false;
+      closeFlush.cancel();
       return;
     }
     quittingWithRecording = true;
@@ -1581,6 +1582,7 @@ app.on("before-quit", (event) => {
     if (choice !== 1) {
       cancelRelaunchRequest();
       closeFlushed = false;
+      closeFlush.cancel();
       return;
     }
     quittingWithExport = true;

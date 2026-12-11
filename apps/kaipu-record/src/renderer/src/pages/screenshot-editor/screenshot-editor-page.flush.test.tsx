@@ -231,6 +231,34 @@ describe("the close handshake from main", () => {
     expect(released).toBe(true);
   });
 
+  it("does not release the close while an edit made during the final save is unwritten", async () => {
+    const finishers: Array<(value: typeof saved) => void> = [];
+    const save = vi.fn(
+      () =>
+        new Promise<typeof saved>((resolve) => {
+          finishers.push(resolve);
+        }),
+    );
+    window.electronAPI.saveScreenshot = save as never;
+    await open({});
+    await cropBaseToTopLeftQuarter();
+    let released = false;
+    const closing = flushForClose(switchFlushers()).then(() => (released = true));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1), FAR_BEFORE_DEBOUNCE);
+
+    // The user crops further while the first save is still exporting.
+    fireEvent.doubleClick(surface(), { clientX: 50, clientY: 50 });
+    await screen.findByTestId("crop-window");
+    drag([100, 100], [50, 50]);
+    finishers[0](saved);
+
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2), FAR_BEFORE_DEBOUNCE);
+    expect(released).toBe(false);
+    finishers[1](saved);
+    await closing;
+    expect(released).toBe(true);
+  });
+
   it("holds the close for an edit still inside the autosave debounce", async () => {
     const save = vi.fn(async () => saved);
     window.electronAPI.saveScreenshot = save as never;
