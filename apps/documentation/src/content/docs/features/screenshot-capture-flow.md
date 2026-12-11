@@ -64,6 +64,15 @@ main window stays hidden unless the user asks for it.
 - **Expanded or compact is remembered per capture type:** recording needs labels and switches more
   often than a screenshot. _Rejected:_ one shared choice, which moved the toolbar on every switch.
   _Reopen when:_ the owner wants it shared.
+- **Record keeps a seat in the action bar:** the overlay is the one "this display or this selection"
+  picker, and recording reuses it. _Rejected:_ a second picker for recording. _Reopen when:_ recording
+  needs a choice the overlay cannot offer.
+- **Frame shows a ratio menu and Screen a read-only display chip:** the area is chosen on the canvas,
+  so the toolbar carries only what the canvas cannot. _Reopen when:_ a mode needs a control the
+  canvas cannot hold.
+- **The entrance follows the dock edge:** a toolbar docked at the bottom rises with a slight bounce,
+  one docked at the top drops in, and a jump to the other edge does not replay it. Reduced motion
+  turns it off. _Reopen when:_ the motion is reported as distracting.
 - **Expanded is always one row and degrades by width:** it drops the disabled Window chip, then the
   size readout, shortens names, drops the On/Off words, and last falls back to the compact look; the
   saved choice stays expanded. _Rejected:_ wrapping, which pushed the primary button to a second row,

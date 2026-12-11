@@ -3,6 +3,8 @@ title: "Testing: zoom-aware filmstrip verification"
 description: "Measured results, limits and reproduction fixtures for the zoom-aware filmstrip on the Mac mini verifier."
 ---
 
+Layer and AC numbers below refer to the [design spec](/specs/2026-11-16-zoom-aware-filmstrip-design/).
+
 ## Review correction status (2026-11-17)
 
 The historical measurements later in this section describe `b01cf0cf`, before the CodeRabbit fixes.
@@ -67,12 +69,11 @@ run; extracted fault-injection tests remain its evidence. The nine verifier regr
 
 **Limits retained:** the historical larger stress failure remains 594.2 ms at its slowest warm
 jump (`layer-3/stress-final.json`), and was not rerun here. Historical memory observations below
-are not current-head memory guarantees. Wachiman exhausted its weekly quota and supplies no
-independent clean review. No actual camera recording or Windows validation was added.
+are not current-head memory guarantees. No actual camera recording or Windows validation was added.
 
 Measurements below were observed on 2026-11-17 on the Mac mini, with the production decoder
 path unchanged from layer 2. Code: `b01cf0cfc60f99b23728b12f1c32d1c70056b892`.
-The NIW2-807 log ended `chain done`; no other Electron test/export was active during these runs.
+The NIW2-807 logs ended `DONE`/`ALLDONE` (the `chain done` marker was not located, see above); no other Electron test/export was active during these runs.
 Before the memory run, system memory was 75% free and 2.8 GB of swap remained allocated.
 
 | Workload                                                                                   | Observation                                                                                                                                       | Artifact under `~/kaipu-evidence/niw2-844/` on the mini  |

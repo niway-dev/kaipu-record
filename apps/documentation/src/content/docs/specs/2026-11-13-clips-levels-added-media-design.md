@@ -11,8 +11,8 @@ Proposed and not started. Owner decisions taken in chat on 2026-11-13 over a ske
 timelines; the owner approved the design on 2026-11-14 with the defaults of open questions 1 and 4,
 and Add to timeline hidden in 0.19.0. Ticket:
 [NIW2-770](https://linear.app/niway/issue/NIW2-770/video-editor-clips-becomes-a-section-with-levels-added-images-and).
-ADR: [video editor timeline feature doc](/features/video-editor-timeline/)
-(new; supersedes part of [video editor timeline feature doc](/features/video-editor-timeline/)).
+Feature doc: [video editor timeline feature doc](/features/video-editor-timeline/)
+(it absorbs this design and the earlier lane-visibility decisions).
 
 ## Summary (one minute)
 
@@ -26,20 +26,20 @@ stacking order and a fade in and out. A floating item is tied to the footage und
 it stays over the same moment when the sequence changes. It is built in three stages, and stage 1
 (floating images, behind a release flag) is the first thing to try.
 
-| #   | Decision                                                                                                                                                | Why                                                                                                                | ADR         |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------- |
-| 1   | Reuse the parked timeline v2 design where it serves: draw order, per-source audio mixed at export, at most two visible videos, sources from the Library | Already decided by the owner on 2026-10-31 and still right                                                         | reuses 0040 |
-| 2   | One Clips section with levels; no separate Overlay lanes                                                                                                | The owner's sketch: added items are objects like clips                                                             | 0057 (new)  |
-| 3   | The bottom level is a gapless sequence that pushes; the recording is never placed freely                                                                | Joins work with no new concept, and no empty seconds reach the export by accident                                  | 0057        |
-| 4   | Upper levels float: a box in the frame, a stored stacking order `z`, both items drawn when they overlap                                                 | Owner: "depends on the size … also define a z-index"                                                               | 0057        |
-| 5   | A floating item is anchored to the footage under its start                                                                                              | A join shifts the recording; a timeline-anchored item would end up over another moment                             | 0057        |
-| 6   | Timeline rows are computed from time overlap and `z`; never stored                                                                                      | "If both fit on one level, use one", without packing ever changing what is in front                                | 0057        |
-| 7   | Effects in order: fade in/out per floating item, fade through the background between sequence items, true crossfade last                                | Each step needs more of the engine than the one before                                                             | 0057        |
-| 8   | An image defaults to 10 s floating and 5 s in the sequence                                                                                              | Over narration 10 s reads well; 10 s of silent still does not                                                      | 0057        |
-| 9   | An added video's sound is on by default, mute per item, no volume                                                                                       | Owner took the default                                                                                             | reuses 0040 |
-| 10  | Sources: the Library first; a file from disk, copied into the workspace, later                                                                          | Owner took the default; matches the compose design ([PR #279](https://github.com/niway-dev/kaipu-record/pull/279)) | reuses 0040 |
-| 11  | Until stage 1 is accepted, **Add to timeline** and every way to create a floating item sit behind the release flag `timeline-levels`, off by default    | The owner does not want the current behaviour in desktop 0.19.0                                                    | reuses 0049 |
-| 12  | Delivery in three stages: floating images; a second video in the sequence; floating videos with sound and the crossfade                                 | Stage 1 needs no second decoder and replaces the behaviour the owner rejected                                      | —           |
+| #   | Decision                                                                                                                                                | Why                                                                                                                | ADR                 |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------- |
+| 1   | Reuse the parked timeline v2 design where it serves: draw order, per-source audio mixed at export, at most two visible videos, sources from the Library | Already decided by the owner on 2026-10-31 and still right                                                         | reuses timeline doc |
+| 2   | One Clips section with levels; no separate Overlay lanes                                                                                                | The owner's sketch: added items are objects like clips                                                             | timeline doc (new)  |
+| 3   | The bottom level is a gapless sequence that pushes; the recording is never placed freely                                                                | Joins work with no new concept, and no empty seconds reach the export by accident                                  | timeline doc        |
+| 4   | Upper levels float: a box in the frame, a stored stacking order `z`, both items drawn when they overlap                                                 | Owner: "depends on the size … also define a z-index"                                                               | timeline doc        |
+| 5   | A floating item is anchored to the footage under its start                                                                                              | A join shifts the recording; a timeline-anchored item would end up over another moment                             | timeline doc        |
+| 6   | Timeline rows are computed from time overlap and `z`; never stored                                                                                      | "If both fit on one level, use one", without packing ever changing what is in front                                | timeline doc        |
+| 7   | Effects in order: fade in/out per floating item, fade through the background between sequence items, true crossfade last                                | Each step needs more of the engine than the one before                                                             | timeline doc        |
+| 8   | An image defaults to 10 s floating and 5 s in the sequence                                                                                              | Over narration 10 s reads well; 10 s of silent still does not                                                      | timeline doc        |
+| 9   | An added video's sound is on by default, mute per item, no volume                                                                                       | Owner took the default                                                                                             | reuses timeline doc |
+| 10  | Sources: the Library first; a file from disk, copied into the workspace, later                                                                          | Owner took the default; matches the compose design ([PR #279](https://github.com/niway-dev/kaipu-record/pull/279)) | reuses timeline doc |
+| 11  | Until stage 1 is accepted, **Add to timeline** and every way to create a floating item sit behind the release flag `timeline-levels`, off by default    | The owner does not want the current behaviour in desktop 0.19.0                                                    | reuses 0049         |
+| 12  | Delivery in three stages: floating images; a second video in the sequence; floating videos with sound and the crossfade                                 | Stage 1 needs no second decoder and replaces the behaviour the owner rejected                                      | —                   |
 
 ## Open questions
 
@@ -259,9 +259,9 @@ that follows it, so a join that lands in the meantime does not move the slide.
 
 ## 4. What the parked design keeps and loses
 
-Kept from the [timeline v2 design](/specs/2026-10-31-editor-timeline-v2-design/) and features/video-editor-timeline:
+Kept from the [timeline v2 design](/specs/2026-10-31-editor-timeline-v2-design/) and [video editor timeline feature doc](/features/video-editor-timeline/):
 the draw order, viewport-layer placement, per-source audio, the two-videos limit, Library-only
 sources. Replaced: separate Overlay lanes, timeline anchoring, "a drop that overlaps goes to a new
 lane" as stored state, one 5 s image default for every image (now 10 s floating, 5 s in the
 sequence), and transitions as a non-goal. Still parked and untouched: camera sections (features/webcam)
-and `removedTracks` (see features/video-editor-timeline).
+and `removedTracks` (see [video editor timeline feature doc](/features/video-editor-timeline/)).

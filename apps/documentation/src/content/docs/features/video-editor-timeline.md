@@ -37,7 +37,7 @@ other recordings can be joined to the opened one, so one editing session can spa
    starting at 0, and each join gets a stored offset. Clips, zooms, privacy, mutes, webcam
    segments and anchors stay plain numbers on that axis.
 7. Only media readers translate: the video element, the export decoder, cursor and click data and
-   the webcam file ask one pure function in `timeline.ts` which recording an axis time falls in and
+   the webcam file ask one pure function in `source-axis.ts` (`resolveAt`) which recording an axis time falls in and
    the local second inside it. Preview and export share it.
 
 ## Modes & flags
