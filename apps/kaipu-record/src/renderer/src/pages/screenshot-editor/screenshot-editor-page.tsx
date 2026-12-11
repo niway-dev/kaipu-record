@@ -589,10 +589,10 @@ function ScreenshotEditorBody({
     const settledUnavailable = recognizedRef.current.status === "unavailable";
     if (textActive || (hideActive && !settledUnavailable)) setTextPicks((n) => n + 1);
   }, [textActive, hideActive]);
-  // The auto actions come from the capture's own policy (the copy mode of the workspace it
-  // started in, bound when it started, ADR 0034). The editor never reads the setting for a
-  // capture, so a switch or a Settings edit between the shot and the editor neither copies
-  // nor skips the copy. Only a fresh capture has auto actions at all (`openKind`); one with
+  // The auto actions come from the capture's own policy (the copy mode of the workspace it started
+  // in, bound when it started, features/workspace-setting-overrides). The editor never reads the
+  // setting for a capture, so a switch or a Settings edit between the shot and the editor neither
+  // copies nor skips the copy. Only a fresh capture has auto actions at all (`openKind`); one with
   // no policy (its settings were unreadable) copies nothing.
   const autoActionsRef = useRef<AutoActions | null>(null);
   if (autoActionsRef.current === null) {
@@ -2222,7 +2222,7 @@ function ScreenshotEditorBody({
       ref={pageRef}
       className={styles.editor}
     >
-      {/* "IN · Work ▾" once the shot is saved in a workspace (ADR 0033). */}
+      {/* "IN · Work ▾" once the shot is saved in a workspace (features/moving-items-between-workspaces). */}
       <ItemWorkspaceChip assetId={savedId ? (savedAssetIdRef.current ?? null) : null} />
       <div
         {...uiArea("editorImage.toolbar")}

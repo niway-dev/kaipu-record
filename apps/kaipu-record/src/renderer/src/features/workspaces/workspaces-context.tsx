@@ -66,10 +66,10 @@ export interface CreateForMove {
 const WorkspacesContext = createContext<Workspaces | null>(null);
 
 /**
- * The window's view of the workspace registry (ADR 0032): listed on mount and replaced by
- * every `workspaces:changed`, which main sends after a switch, an add, a remove, or a lock
- * change (a take starting or ending). Mounted above the routes, so it survives the remount
- * a switch causes.
+ * The window's view of the workspace registry (features/workspaces): listed on mount and replaced
+ * by every `workspaces:changed`, which main sends after a switch, an add, a remove, or a lock
+ * change (a take starting or ending). Mounted above the routes, so it survives the remount a switch
+ * causes.
  */
 export function WorkspacesProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const t = useTranslations("workspaces");

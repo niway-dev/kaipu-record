@@ -170,9 +170,9 @@ export async function saveSession(id: string, payload: SavePayload): Promise<voi
 }
 
 /**
- * `saveSession` under the item's lock (ADR 0033, decision 12): the JSON, the assets and the
- * prune pass are one critical section against a move of the same item. A save that waited
- * behind a move finds no media here any more and writes nothing (`ItemMovedError`), so it
+ * `saveSession` under the item's lock (features/moving-items-between-workspaces): the JSON, the
+ * assets and the prune pass are one critical section against a move of the same item. A save that
+ * waited behind a move finds no media here any more and writes nothing (`ItemMovedError`), so it
  * can never recreate source assets or leave a partial project.
  */
 export function saveSessionLocked(
@@ -243,7 +243,7 @@ export async function deleteVideoEditSession(id: string): Promise<void> {
 // ── IPC registration ──────────────────────────────────────────────────────────
 
 export function registerVideoEditSessionHandlers(): void {
-  // Item-scoped: stamped with the workspace (ADR 0032). A save that reaches main after a
+  // Item-scoped: stamped with the workspace (features/workspaces). A save that reaches main after a
   // switch is refused, so it can never write the session into the other workspace.
   // Entry points (maintenance mode, NIW2-561): a refused save keeps its pending state in
   // the editor, which retries on `library:maintenance-ended`.

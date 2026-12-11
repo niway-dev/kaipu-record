@@ -2,8 +2,8 @@ import { useSyncExternalStore } from "react";
 import type { ReconcileFixResult, ReconcileScanResult } from "@shared/types/library-reconcile";
 
 /**
- * "Check and fix files" (NIW2-561, ADR 0036) in the renderer: the last scan, the dialog and
- * the Fix all run. Main does the work; this only asks and shows. One store per window.
+ * "Check and fix files" (NIW2-561, features/library-file-names) in the renderer: the last scan, the
+ * dialog and the Fix all run. Main does the work; this only asks and shows. One store per window.
  */
 export type ReconcileRun =
   | { phase: "idle" }

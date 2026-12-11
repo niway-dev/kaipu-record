@@ -66,9 +66,9 @@ interface CaptureHandlerDeps {
    */
   rememberMode(mode: CaptureMode): void;
   /**
-   * The effective copy preference of the active workspace. Read ONCE, when the capture
-   * starts, and bound to it as its policy (ADR 0034, decision 4): a switch or a Settings
-   * edit while the overlay is open changes nothing about this capture.
+   * The effective copy preference of the active workspace. Read ONCE, when the capture starts, and
+   * bound to it as its policy (features/workspace-setting-overrides): a switch or a Settings edit
+   * while the overlay is open changes nothing about this capture.
    */
   settings(): { copy: ScreenshotCopyMode; afterCapture?: ScreenshotAfterCapture };
   /**
@@ -78,7 +78,7 @@ interface CaptureHandlerDeps {
    */
   saveToVault(png: Buffer, title: string, workspaceId?: string): Promise<SavedScreenshotRef>;
   /**
-   * The active workspace, read once when the capture starts (ADR 0032, decision 9): the
+   * The active workspace, read once when the capture starts (features/workspaces): the
    * retained bytes, the toast and its Save carry it. Optional for handlers built without it.
    */
   workspace?(): CaptureWorkspace;

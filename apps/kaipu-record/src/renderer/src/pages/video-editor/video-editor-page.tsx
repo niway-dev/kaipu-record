@@ -623,7 +623,7 @@ export function VideoEditorLoader({ source }: { source: VideoEditorSource }): Re
 
   return (
     <>
-      {/* "IN · Work ▾": where the recording belongs, and Move to (ADR 0033). */}
+      {/* "IN · Work ▾": where the recording belongs, and Move to (features/moving-items-between-workspaces). */}
       <ItemWorkspaceChip assetId={resolved.source.assetId} />
       <VideoEditor
         source={resolved.source}
@@ -815,7 +815,7 @@ function VideoEditor({
   // in-app navigation.
   const autosave = useSessionAutosave(source.id, scene, controller.interacting, assetStoreRef);
   // A workspace switch writes the pending edit first, while this editor is still open and
-  // its workspace still active (ADR 0032, decision 7); the leave guard below then sees it saved.
+  // its workspace still active (features/workspaces); the leave guard below then sees it saved.
   const flushAutosave = autosave.flush;
   useEffect(() => registerSwitchFlush(flushAutosave), [flushAutosave]);
   // Blocks in-app navigation (e.g. the sidebar) while an edit has NOT reached the
@@ -1648,7 +1648,8 @@ function VideoEditor({
         ? saved.localSeconds
         : (frame.sourceSeconds ?? frame.timelineSeconds);
       await window.electronAPI.saveScreenshot(frame.png, {
-        // The title becomes the file name (ADR 0035): compact time, nothing a name refuses.
+        // The title becomes the file name (features/library-file-names): compact time, nothing a
+        // name refuses.
         title: t("captureTitle", { title: source.title, time: captureTitleTime(titleSeconds) }),
         manual: false,
         source: {

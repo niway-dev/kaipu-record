@@ -78,8 +78,8 @@ export async function saveScreenshotToVault(
   const now = Date.now();
   let id: string;
   if (meta.overwriteId === undefined) {
-    // The file name follows the title (ADR 0035); the stub sidecar reserves it, so two
-    // shots in the same second get ` (2)` instead of overwriting each other.
+    // The file name follows the title (features/library-file-names); the stub sidecar reserves it,
+    // so two shots in the same second get ` (2)` instead of overwriting each other.
     const reservation = await vault.reserve({
       kind: "screenshot",
       title: meta.title,
@@ -156,7 +156,7 @@ export async function saveScreenshotToVault(
 }
 
 /**
- * A capture's save, bound to the workspace the capture started in (ADR 0032, decision 9):
+ * A capture's save, bound to the workspace the capture started in (features/workspaces):
  * it writes only while that workspace is the active one, and only if its folder is
  * connected. Otherwise it throws and writes nothing, anywhere. `null` binds it to the
  * active workspace now.

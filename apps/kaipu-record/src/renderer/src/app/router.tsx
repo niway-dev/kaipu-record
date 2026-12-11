@@ -105,7 +105,7 @@ const router = createHashRouter([
               { path: "screenshots", element: <ScreenshotsSettingsPage /> },
               { path: "transcription", element: <TranscriptionSettingsPage /> },
               { path: "workspaces", element: <WorkspacesSettingsPage /> },
-              // The page was "Files" before workspaces (ADR 0032).
+              // The page was "Files" before workspaces (features/workspaces).
               { path: "files", element: <Navigate to="../workspaces" replace /> },
               { path: "app", element: <AppSettingsPage /> },
               ...(import.meta.env.DEV
@@ -123,12 +123,13 @@ const router = createHashRouter([
 
 export function AppRouter(): React.JSX.Element {
   // This window's part of a workspace switch: flush editors, let their leave guards ask
-  // about unsaved work, close what holds an item (ADR 0032, decision 7).
+  // about unsaved work, close what holds an item (features/workspaces).
   useEffect(
     () => window.electronAPI.workspaces.onPrepare(() => prepareForSwitch(router, switchFlushers())),
     [],
   );
-  // "Move to" from an editor closes it the same way first (ADR 0033, decision 12).
+  // "Move to" from an editor closes it the same way first
+  // (features/moving-items-between-workspaces).
   useEffect(() => registerItemPageCloser(() => prepareForSwitch(router, switchFlushers())), []);
   return <RouterProvider router={router} />;
 }

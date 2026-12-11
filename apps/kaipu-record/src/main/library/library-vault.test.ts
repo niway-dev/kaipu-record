@@ -348,7 +348,7 @@ describe("LibraryVault", () => {
       });
     });
 
-    it("rename moves the webcam file with the item, still paired (ADR 0035)", async () => {
+    it("rename moves the webcam file with the item, still paired (features/library-file-names)", async () => {
       await writeRecording("rec");
       await writeSidecar("rec", { assetId: "asset-rec", webcam: webcamMeta });
       await writeWebcamFile("rec");

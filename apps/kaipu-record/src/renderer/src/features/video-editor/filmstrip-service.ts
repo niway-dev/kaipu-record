@@ -19,7 +19,8 @@ export function getFilmstripStore(): FilmstripStore {
   });
   store = created;
   // Media of another workspace must never show in this one. `onChanged` fires after a switch
-  // completes; the editor itself is closed before it (ADR 0032), so this runs with none mounted.
+  // completes; the editor itself is closed before it (features/workspaces), so this runs with none
+  // mounted.
   window.electronAPI?.workspaces?.onChanged?.(() => created.clear());
   return created;
 }

@@ -12,8 +12,9 @@ import {
 import { useMoveUi } from "./move-store";
 
 /**
- * "This recording has 2 exports in Work. Move them too?" (ADR 0033, decision 15): Move all 3
- * (primary) or Move only the recording. Mounted once, beside the workspaces provider.
+ * "This recording has 2 exports in Work. Move them too?"
+ * (features/moving-items-between-workspaces): Move all 3 (primary) or Move only the recording.
+ * Mounted once, beside the workspaces provider.
  */
 export function MoveExportsDialogHost(): React.JSX.Element | null {
   const t = useTranslations("move");

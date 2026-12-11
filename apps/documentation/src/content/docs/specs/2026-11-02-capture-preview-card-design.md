@@ -64,7 +64,7 @@ None blocking. Two the owner may want to revisit after using it:
    It stays `focusable: false` and `showInactive()`.
 3. **The card lands in the next screenshot.** `beforeCapture` must still dismiss it first.
 4. **Copy on a saved shot copies the wrong image or nothing.** The file may have been renamed
-   (ADR 0035) or the workspace switched since; Copy reads by vault id at press time and reports a
+   ([library file names](/features/library-file-names/)) or the workspace switched since; Copy reads by vault id at press time and reports a
    failure instead of copying stale bytes.
 5. **Copy on a copy-only card after its bytes were freed** (a new capture started): the press does
    nothing visible instead of throwing.

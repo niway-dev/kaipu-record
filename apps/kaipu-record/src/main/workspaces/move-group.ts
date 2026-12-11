@@ -20,9 +20,9 @@ export interface GroupOptions {
 }
 
 /**
- * A group move (ADR 0033, decision 14): N single moves, one after another in the order given
- * (the order on screen), never in parallel. A failure does not stop the rest; Stop lets the
- * move in flight finish and starts no further one. Not a transaction and not journaled: each
+ * A group move (features/moving-items-between-workspaces): N single moves, one after another in the
+ * order given (the order on screen), never in parallel. A failure does not stop the rest; Stop lets
+ * the move in flight finish and starts no further one. Not a transaction and not journaled: each
  * single move is crash-safe on its own.
  */
 export async function runMoveGroup(

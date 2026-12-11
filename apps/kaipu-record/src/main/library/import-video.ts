@@ -126,11 +126,11 @@ async function copyDurably(source: string, target: string): Promise<void> {
 }
 
 /**
- * Reserve a free id through the vault and place the staged copy under it. The vault's
- * `reserve` takes the stem under its names lock and writes a stub record (ADR 0035), so two
- * imports — or an import and a capture — in the same second never pick the same name. The
- * copy is placed without replacing anything, and every failure gives back only what this
- * import made: the reservation, or the placed file and the reservation.
+ * Reserve a free id through the vault and place the staged copy under it. The vault's `reserve`
+ * takes the stem under its names lock and writes a stub record (features/library-file-names), so
+ * two imports — or an import and a capture — in the same second never pick the same name. The copy
+ * is placed without replacing anything, and every failure gives back only what this import made:
+ * the reservation, or the placed file and the reservation.
  */
 async function commitImport(
   vault: LibraryVault,

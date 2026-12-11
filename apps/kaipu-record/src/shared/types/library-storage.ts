@@ -14,8 +14,8 @@ export type MetadataIssue = "unreadable" | "corrupt";
  */
 export interface LocalRecording {
   /**
-   * The filename without extension. Local-only handle that changes when the item is
-   * renamed (ADR 0035): use it for the current render and IPC call, never persist it —
+   * The filename without extension. Local-only handle that changes when the item is renamed
+   * (features/library-file-names): use it for the current render and IPC call, never persist it —
    * `assetId` is the identity for anything that outlives that.
    */
   id: string;

@@ -6,9 +6,9 @@ import type { UiAreaProps } from "@renderer/lib/ui-area";
 
 /**
  * One settings page: title, subtitle, then its titled sections. `scope` says whether the page's
- * settings change with the workspace (ADR 0034): a per-workspace page names whose values it
- * shows, says what the folder's own settings are doing, and counts what differs from the
- * default for the `keys` it holds.
+ * settings change with the workspace (features/workspace-setting-overrides): a per-workspace page
+ * names whose values it shows, says what the folder's own settings are doing, and counts what
+ * differs from the default for the `keys` it holds.
  */
 export function SettingsPanel({
   title,

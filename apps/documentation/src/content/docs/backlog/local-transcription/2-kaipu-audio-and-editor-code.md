@@ -280,4 +280,4 @@ Transcription would plug in at six points: the mono 48 kHz AAC track in each rec
 9. **Soft subtitles are `wvtt` only.** mediabunny cannot write `mov_text`. How Apple players treat `wvtt` in MP4 is outside this repo, and I did not check it.
 10. **One export at a time, and captions force worker changes.** The worker has no layout, so cues must be pre-mapped to timeline time in the renderer. A transcript edited after an edit-session change must remap or invalidate.
 11. **Speed is preview-only, but a reorder can show the same source second twice.** Highlighting the current word needs the playhead's source time. `timelineTimeAtSource` returns the first piece on a reorder.
-12. **Workspace switching.** The sidecar and caches are per workspace (ADR 0032). The transcript read and write must go through `scopedInvoke` and the item lock (`withItemLock`, used in `video-edit-session.ts`).
+12. **Workspace switching.** The sidecar and caches are per workspace ([Workspaces](/features/workspaces/)). The transcript read and write must go through `scopedInvoke` and the item lock (`withItemLock`, used in `video-edit-session.ts`).

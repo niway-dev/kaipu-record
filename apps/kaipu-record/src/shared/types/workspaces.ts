@@ -1,7 +1,7 @@
 import type { TagColor } from "@kaipu/domain/constants";
 
 /**
- * Workspaces (ADR 0032): separate libraries, one active at a time. Types only, so the
+ * Workspaces (features/workspaces): separate libraries, one active at a time. Types only, so the
  * preload bundle can import this file (see the `src/shared` rule in CLAUDE.md).
  */
 
@@ -29,7 +29,7 @@ export type WorkspaceSwitchRefusal =
   /** A recording or an export is writing into the active workspace (the LOCKED state). */
   | "recording"
   | "exporting"
-  /** Items are being moved to another workspace (ADR 0033, decision 14). */
+  /** Items are being moved to another workspace (features/moving-items-between-workspaces). */
   | "moving"
   /** The target is not connected. */
   | "unavailable"
@@ -201,10 +201,13 @@ export interface WorkspacePrepareResult {
   ok: boolean;
 }
 
-/** The message main rejects a stale item-scoped call with (ADR 0032, decision 6). */
+/** The message main rejects a stale item-scoped call with (features/workspaces). */
 export const STALE_WORKSPACE = "stale-workspace";
 
-/** Why an item stayed where it was (ADR 0033): nothing of it changed in either workspace. */
+/**
+ * Why an item stayed where it was (features/moving-items-between-workspaces): nothing of it changed
+ * in either workspace.
+ */
 export type MoveRefusal =
   /** No media for that id (moved, renamed or deleted meanwhile), or another item holds it now. */
   | "not-found"
@@ -244,7 +247,10 @@ export interface MoveItemsRequest {
   targetId: string;
 }
 
-/** `workspaces:move-items`: a group of single moves, run one after another (ADR 0033, decision 14). */
+/**
+ * `workspaces:move-items`: a group of single moves, run one after another
+ * (features/moving-items-between-workspaces).
+ */
 export interface MoveItemsResult {
   targetId: string;
   moved: { id: string; newId: string }[];

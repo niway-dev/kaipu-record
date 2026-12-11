@@ -273,8 +273,9 @@ export function registerScreenshotHandlers(
   // this same channel (the renderer invokes it).
   ipcMain.handle(IPC_CHANNELS.screenshotCapture, (_event, request) =>
     vaultActivity.run("screenshot", async () => {
-      // The folder's settings file is read again as the capture starts, so one a sync changed
-      // since is not applied unasked (ADR 0034, decision 8). Never throws, never waits long.
+      // The folder's settings file is read again as the capture starts, so one a sync changed since
+      // is not applied unasked (features/workspace-setting-overrides). Never throws, never waits
+      // long.
       await refreshActiveWorkspaceSettings().catch(() => {});
       // A take is on and a capture over it is not allowed (flag off, not macOS, or the take is
       // in its countdown, "Starting…" or "Saving…"): the panel's button reaches here without

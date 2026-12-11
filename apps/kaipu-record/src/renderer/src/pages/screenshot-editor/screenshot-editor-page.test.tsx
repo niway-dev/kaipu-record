@@ -181,7 +181,7 @@ describe("ScreenshotEditorPage — save races", () => {
     await waitFor(() => expect(saveCalls()).toHaveLength(1));
   });
 
-  describe("a capture keeps the settings it started with (ADR 0034, decision 4)", () => {
+  describe("a capture keeps the settings it started with (features/workspace-setting-overrides)", () => {
     const policy = (screenshotCopy: "auto" | "manual") => ({
       workspaceId: "ws-work",
       screenshotCopy,
