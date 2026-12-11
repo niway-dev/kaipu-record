@@ -26,6 +26,18 @@ describe("runsScript", () => {
     expect(runsScript([`          printf 'bash ${REBUILD}'`], REBUILD)).toBe(false);
   });
 
+  test("ignores printed text inside a compound command", () => {
+    expect(runsScript([`        run: true && echo "bash ${REBUILD}"`], REBUILD)).toBe(false);
+    expect(runsScript([`        run: ok || printf '%s' "bash ${REBUILD}"`], REBUILD)).toBe(false);
+    expect(runsScript([`          cd x; echo "a; bash ${REBUILD}"`], REBUILD)).toBe(false);
+  });
+
+  test("counts a script run after a separator or inside a substitution", () => {
+    expect(runsScript([`        run: cd x && bash ${REBUILD}`], REBUILD)).toBe(true);
+    expect(runsScript([`          if ! bash ${REBUILD}; then`], REBUILD)).toBe(true);
+    expect(runsScript([`          echo "$(bash ${REBUILD})"`], REBUILD)).toBe(true);
+  });
+
   test("does not match a different script", () => {
     expect(runsScript([`        run: bash scripts/x.sh`], REBUILD)).toBe(false);
     expect(runsScript([`        run: bash ${REBUILD}.bak`], REBUILD)).toBe(false);

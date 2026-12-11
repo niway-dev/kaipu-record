@@ -11,15 +11,32 @@ const commandOf = (line: string): string | null => {
     .trim();
 };
 
+/** Text that may precede a command on the same line without making it an argument of another. */
+const COMMAND_PREFIX = /^\s*(?:(?:if|then|else|elif|do|while|until|!|exec|time)\s+)*$/;
+
 /**
- * True when a job body runs `bash <script>`. A step's `name:`, a comment, and a command that only
- * prints the text (`echo "bash <script>"`) mention the script without running it.
+ * True when a job body runs `bash <script>`. A step's `name:`, a comment, and printed text
+ * (`echo "bash <script>"`, also after `&&`, `||` or `;`) mention the script without running it.
+ * The script counts only at command position: at the start of a command, after a separator
+ * (`&&`, `||`, `;`, `|`, `(`, a backtick) or inside `$(...)`.
  */
 export const runsScript = (body: string[], script: string): boolean => {
-  const invocation = new RegExp(`\\bbash\\s+${script.replace(/[.]/g, "\\.")}(?![\\w.-])`);
+  const invocation = new RegExp(`\\bbash\\s+${script.replace(/[.]/g, "\\.")}(?![\\w.-])`, "g");
   return body.some((line) => {
     const command = commandOf(line);
-    return command !== null && !/^(?:echo|printf)\b/.test(command) && invocation.test(command);
+    if (command === null) return false;
+    for (const match of command.matchAll(invocation)) {
+      const before = command.slice(0, match.index);
+      const separator = /(?:&&|\|\||[;|(`]|\$\()(?!.*(?:&&|\|\||[;|(`]|\$\())/s.exec(before);
+      const sinceSeparator = separator
+        ? before.slice(separator.index + separator[0].length)
+        : before;
+      const insideSubstitution = separator?.[0] === "$(";
+      const unclosedQuote = (before.match(/"/g) ?? []).length % 2 === 1;
+      if (COMMAND_PREFIX.test(sinceSeparator) && (insideSubstitution || !unclosedQuote))
+        return true;
+    }
+    return false;
   });
 };
 
