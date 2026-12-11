@@ -45,8 +45,7 @@ export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   // Screenshots during a take (macOS only): on by default on macOS, off elsewhere until it is
   // validated there.
   "capture-while-recording": { default: false, darwin: true },
-  // Image editor canvas (NIW2-698): on by default on macOS, off elsewhere until it is validated
-  // there. A PostHog `false` cannot turn it off on macOS; only a Developer-page pin does.
+  // Image editor canvas (NIW2-698). See desktop/analytics-and-flags.
   "image-canvas": { default: false, darwin: true },
   // Image editor Inspect mode (NIW2-699): off until owner QA.
   "image-inspect": { default: false },

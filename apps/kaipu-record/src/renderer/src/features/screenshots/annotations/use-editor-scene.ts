@@ -227,7 +227,8 @@ export function useEditorScene(
     canUndo: past.length > 0,
     canRedo: future.length > 0,
   };
-} /** What `commitBase` writes: the base's own fields, and optionally the annotations that follow it. */
+}
+
 export type BasePatch = Partial<Pick<Scene, "baseCrop" | "baseRadius" | "basePlacement">> & {
   annotations?: Annotation[];
 };

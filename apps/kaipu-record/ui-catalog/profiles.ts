@@ -254,7 +254,6 @@ export const PROFILES = {
     description:
       "Flag image-inspect forced on: the image editor's Inspect mode (loupe, live colour, format bar).",
     seed: "demo",
-    // image-canvas defaults on for macOS; these states use the classic editor's Crop tool.
     flags: { "image-inspect": true, "image-canvas": false },
     colorsScreenshots: true,
     inspectShots: true,

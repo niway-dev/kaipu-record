@@ -38,6 +38,22 @@ describe("followBase", () => {
     expect((out[1] as BlurAnnotation).x).toBeCloseTo(0.9);
   });
 
+  it("leaves a locked blur whose centre is on an added image that overlaps the base", () => {
+    const image: Annotation = {
+      id: "i",
+      kind: "image",
+      assetId: "as",
+      x: 0.2,
+      y: 0.3,
+      w: 0.5,
+      h: 0.5,
+      pixelWidth: 10,
+      pixelHeight: 10,
+    };
+    // The blur's centre (0.4, 0.45) is on the base and inside the image, which sits above it.
+    expect(followBase([image, locked], from, to)).toBeNull();
+  });
+
   it("carries a locked blur with the asset pixels it covers", () => {
     const out = followBase([locked], from, to)!;
     const moved = out[0] as BlurAnnotation;

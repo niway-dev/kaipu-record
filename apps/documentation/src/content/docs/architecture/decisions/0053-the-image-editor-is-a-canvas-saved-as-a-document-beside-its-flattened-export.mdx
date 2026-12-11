@@ -157,6 +157,44 @@ leaves two writers to keep honest and the file's version would depend on content
 versions, or an additive version that an older build cannot refuse safely (it would misread
 instead of falling back).
 
+## Amendment, 2026-12-11: hardening before the macOS default
+
+`image-canvas` is on by default on macOS and off elsewhere (see
+[analytics and flags](/desktop/analytics-and-flags/)). A PostHog `false` cannot turn it off on
+macOS; only a Developer-page pin or `KAIPU_FLAG_OVERRIDES` does. Turning it on for everyone
+needed these rules, which the code points here for.
+
+- **Waiting for a crop.** Ending a crop session writes the crop into the scene, but the editor
+  reads the scene only after the next render. Anything that reads the scene right after
+  (Save, Copy, PDF, Export, the Export popover) waits on `settled`, which resolves after the
+  commit has rendered and the scene-change effect has bumped the revision. A queued job then reads
+  the cropped scene, and a save's "no edit landed meanwhile" check counts the crop in. Rejected:
+  patching the refs synchronously, which drifts from the render they must match.
+- **Leaving the editor.** The leave guard is a predicate over refs, not a render-time boolean:
+  the router asks it synchronously inside `navigate()`, which a workspace switch calls right
+  after its flush saved the shot and before React renders `dirty = false`. A crop window the
+  person moved lives only in a ref until it is committed, so an open moved window holds the
+  navigation too. A workspace switch drains a rename still moving the file, then saves under the
+  id it produced. Closing the window fires the pending write from `beforeunload`, which cannot
+  await and must not call `preventDefault` (that raises the browser's own prompt), so it is best
+  effort. A moved crop that is still uncommitted at close can be lost; a close handshake from
+  main would fix it and is not built.
+- **Clearing the document.** A flag-off editor sends no `canvas` and leaves a stored document
+  alone: an editor that never read it must not wipe its layers. Only a canvas editor that has
+  no payload to send asks main to clear it (`clearCanvas: true`). Known cost: a flag-off save over
+  a shot that already has a document leaves the older document, and a later canvas reopen restores
+  it without the flat edit. A freshness check against the PNG on reopen would close this.
+- **An unreadable base.** A stored base that passes the PNG signature check but cannot be decoded
+  (a truncated file) would leave the editor disabled. The editor falls back to the flattened PNG,
+  as for any unreadable document, and keeps the stored document (it may be intact). The body is
+  keyed per load outcome so its scene and image, which are initial state, start fresh.
+- **Locked redactions follow the base.** A locked redaction is part of the base's pixels, so a
+  base move or resize carries it in the same commit, and one undo step puts both back. One whose
+  centre is on an added image is baked into that image and stays. A redaction straddling both is
+  decided by its centre; recording an owner asset per redaction would remove the guess.
+- **Redactions clip like the export.** A redaction over a rounded corner clips to the base's own
+  radius, as the compositor does, instead of painting a square corner over the beautify padding.
+
 ## What would reopen this
 
 - One-image parity cannot be kept without special cases in the compositor.

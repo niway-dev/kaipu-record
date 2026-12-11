@@ -350,16 +350,12 @@ export function ScreenshotEditor({
     };
   }, [needsRead, localId]);
   if (needsRead && loaded?.id !== localId) return <></>;
-  // The stored base passed the PNG signature check but cannot be decoded (a truncated file): the
-  // editor would stay disabled for good. Fall back to the flattened PNG, like any unreadable
-  // document, and keep the stored one (it may be intact).
   const onDocImageError = (): void => {
     if (localId === null || loaded?.load.status !== "loaded") return;
     setLoaded({ id: localId, load: { status: "unreadable", keepStored: true } });
   };
   return (
     <ScreenshotEditorBody
-      // A fresh body per load outcome: its scene and image are initial state.
       key={`${source.kind === "local" ? source.id : "capture"}:${loaded?.load.status ?? "none"}`}
       onDocImageError={needsRead && loaded?.load.status === "loaded" ? onDocImageError : undefined}
       source={source}
@@ -425,8 +421,7 @@ function ScreenshotEditorBody({
   const croppingId = cropSession?.id ?? null;
   const sceneLatest = useRef(scene);
   sceneLatest.current = scene;
-  // Ends the session. True when it wrote a crop into the scene: that write reaches `latest` only
-  // after the next render, so a caller that is about to read the scene waits on `settled`.
+  // Ends the session; true when it wrote a crop. See ADR 0053, "Amendment, 2026-12-11".
   const finishCrop = useCallback((): boolean => {
     const s = cropSessionRef.current;
     if (!s) return false;
@@ -437,16 +432,13 @@ function ScreenshotEditorBody({
     else sc.commitAnnotation(s.id, imageCropPatch(s, s.win));
     return true;
   }, [setCropSession]);
-  // Callers that must read the scene right after `finishCrop()` wait here: it resolves once the
-  // commit has rendered AND the scene-change effect has bumped the revision, so a queued job
-  // reads the cropped scene and a save's "no edit landed meanwhile" check counts the crop in.
+  // See ADR 0053, "Amendment, 2026-12-11".
   const afterRender = useRef<Array<() => void>>([]);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const settled = (committed: boolean): Promise<void> => {
     if (!committed) return Promise.resolve();
     return new Promise<void>((resolve) => {
       afterRender.current.push(resolve);
-      // A commit that changes nothing renders nothing: make sure a pass runs.
       rerender();
     });
   };
@@ -844,12 +836,7 @@ function ScreenshotEditorBody({
   // instead, flip `discarding`, let the guard lift on re-render, and navigate from the effect
   // below.
   const [discarding, setDiscarding] = useState(false);
-  // A crop window the user moved lives only in `cropSessionRef` until `finishCrop` commits it,
-  // and a keyboard navigation (⌘⇧1, ⌘⌃V) fires no pointerdown to end the session. So an open
-  // session whose window moved holds the navigation too, even on an otherwise clean shot.
-  // A predicate over refs, not a render-time boolean: the router asks it SYNCHRONOUSLY inside
-  // `navigate()`, which a workspace switch calls right after its flush saved the shot and before
-  // React has rendered `dirty = false` (the video editor's guard does the same).
+  // See ADR 0053, "Amendment, 2026-12-11".
   const discardingRef = useRef(discarding);
   discardingRef.current = discarding;
   const cropWindowMoved = (): boolean => {
@@ -1527,9 +1514,7 @@ function ScreenshotEditorBody({
           ...(overwriteId !== undefined ? { overwriteAssetId: savedAssetIdRef.current } : {}),
           // The auto-save on open is not the user's work; every other save is.
           manual: opts.manual ?? !opts.silent,
-          // Flag off sends no `canvas` at all and leaves a stored document alone: the flat PNG
-          // stays the truth, and an editor that never read the document must not wipe its layers.
-          // Only a canvas editor that has no payload to send asks main to clear it.
+          // See ADR 0053, "Amendment, 2026-12-11".
           ...(canvas ? { canvas } : canvasMode ? { clearCanvas: true } : {}),
           // Only a canvas save with finished recognition: main then rewrites the text cache
           // with these words. Without it main deletes the cache, which is right whenever the
@@ -1815,9 +1800,7 @@ function ScreenshotEditorBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per blocked navigation
   }, [blocker.state, cropSession]);
 
-  // Writes what is pending, for the exits that do not go through the router guard: closing the
-  // window and a workspace switch. A crop window still being edited is committed first and the
-  // save waits for that commit to render. False when there was nothing to write or it failed.
+  // Writes what is pending for the exits that skip the router guard. See ADR 0053, "Amendment, 2026-12-11".
   const flushEdits = async (): Promise<boolean> => {
     // A shot the vault has never seen has nothing to save over: the leave guard asks about it,
     // and an open crop must stay open if the user keeps editing.
@@ -1828,17 +1811,13 @@ function ScreenshotEditorBody({
   };
   const flushEditsRef = useRef(flushEdits);
   flushEditsRef.current = flushEdits;
-  // Closing the window: the debounce timer dies with the page, so the edit made in the last
-  // moments is fired now. `beforeunload` cannot await, and it must not `preventDefault` (that
-  // would raise the browser's own prompt): the write is best effort, like the video editor's.
+  // See ADR 0053, "Amendment, 2026-12-11".
   useEffect(() => {
     const onBeforeUnload = (): void => void flushEditsRef.current();
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, []);
-  // A workspace switch writes the pending edit first, while this editor is still open and its
-  // workspace still active. A rename still moving the file is drained first, then the save runs
-  // under the id it produced, and the guard sees a saved shot.
+  // See ADR 0053, "Amendment, 2026-12-11".
   useEffect(
     () =>
       registerSwitchFlush(async () => {

@@ -564,7 +564,6 @@ function baseUnderBlurSvg(a: BlurAnnotation, g: Geom, scene: Scene): string {
     full.x === 0 && full.y === 0 ? "" : ` x="${full.x * g.naturalW}" y="${full.y * g.naturalH}"`;
   const use = `<use href="#shot"${at}/>`;
   const r = scene.baseRadius ?? g.radius;
-  // A square corner here would paint over the rounded corner of the base the redaction overlaps.
   if (!scene.baseCrop && r <= 0) return use;
   const vis = baseVisibleRect(scene);
   const id = `bbase-${a.id}`;

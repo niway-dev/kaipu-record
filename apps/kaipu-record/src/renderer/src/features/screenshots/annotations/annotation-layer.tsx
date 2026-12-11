@@ -733,8 +733,7 @@ function AnnotationLayerImpl({
   // Ends a base resize or move: one `basePlacement` commit (one undo step) with the last placement
   // shown, or none when the pointer came back to where it began; the preview is dropped either way.
   const baseLiveRef = useRef<NonNullable<BaseFields["basePlacement"]> | null>(null);
-  // `from` is the base's rect when the gesture began: the locked redactions baked into its pixels
-  // follow it to the new placement in that same commit, so one undo step puts both back.
+  // See ADR 0053, "Amendment, 2026-12-11".
   const commitBaseLive = (from: NormalizedRect): void => {
     // Close the interaction first: the scene did not change during it (undo and redo were
     // no-ops), so this pushes nothing, and the commit below is the one history step.
@@ -864,8 +863,6 @@ function AnnotationLayerImpl({
           a.id === live.id ? ({ ...a, ...live.patch } as Annotation) : a,
         )
       : scene.annotations;
-    // While the base is dragged or resized the locked redactions baked into it travel with it:
-    // `base` here is the live placement the page hands back, `drag.current.orig` where it began.
     const d = drag.current;
     const moving = d?.mode === "move-base" || d?.mode === "resize-base" ? d : null;
     const followed = moving
@@ -875,7 +872,6 @@ function AnnotationLayerImpl({
     return croppingImageId
       ? placed.map((a) => (a.id === croppingImageId && a.kind === "image" ? wholeImage(a) : a))
       : placed;
-    // `basePlacement` is the live placement while a base gesture is in flight.
   }, [scene.annotations, live, croppingImageId, basePlacement]);
   // Tell the editor what is on screen while a drag is in flight (see `onLive`).
   const inFlight = draft != null || live != null;
@@ -886,8 +882,7 @@ function AnnotationLayerImpl({
   // px (the layer's size IS the displayed shot). `state` is absent only in test doubles.
   const radius = scene.beautify.state?.radius ?? 0;
   const shadow = scene.beautify.state?.shadow ?? 0;
-  // The base's own corner radius in the same display px: a redaction over a rounded corner
-  // clips to it, like the export, instead of painting a square corner over the beautify padding.
+  // See ADR 0053, "Amendment, 2026-12-11".
   const baseDisplayRadius =
     baseRadius !== undefined && naturalW > 0 ? (baseRadius * size.w) / naturalW : radius;
   // Every blur still to be baked, drafts included: each one previews on the images it

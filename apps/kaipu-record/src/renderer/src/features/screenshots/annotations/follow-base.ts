@@ -1,4 +1,4 @@
-import type { Annotation, BlurAnnotation, NormalizedRect } from "./scene";
+import type { Annotation, BlurAnnotation, ImageAnnotation, NormalizedRect } from "./scene";
 
 /**
  * The scene's annotations after the base moved or resized from `from` to `to` (both
@@ -14,11 +14,14 @@ export function followBase(
   from: NormalizedRect,
   to: NormalizedRect,
 ): Annotation[] | null {
-  // Only a redaction baked into the base's own pixels: its centre lies on the base. One over an
-  // added image is baked into that image and stays with it.
+  // Added images sit above the base: a redaction whose centre is on one is baked into that image.
+  const images = annotations.filter((a): a is ImageAnnotation => a.kind === "image");
+  const inside = (r: NormalizedRect, cx: number, cy: number): boolean =>
+    cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h;
   const onBase = (a: Annotation): a is BlurAnnotation =>
     a.kind === "blur" &&
     a.locked === true &&
+    !images.some((im) => inside(im, a.x + a.w / 2, a.y + a.h / 2)) &&
     a.x + a.w / 2 >= from.x &&
     a.x + a.w / 2 <= from.x + from.w &&
     a.y + a.h / 2 >= from.y &&
