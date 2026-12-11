@@ -230,10 +230,18 @@ describe("shutdownTextRecognitionService", () => {
       expect(killAll).toHaveBeenCalledTimes(1);
       vi.advanceTimersByTime(60_000);
       expect(run).not.toHaveBeenCalled();
-      expect(service.getTextRecognitionService()).not.toBe(first);
+      expect(service.getTextRecognitionService()).toBe(first);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("starts no helper for a request that arrives after the quit", async () => {
+    const { service } = await load();
+    service.shutdownTextRecognitionService();
+    const { recognizer } = service.getTextRecognitionService();
+    await expect(recognizer.recognize(new Uint8Array([1]))).resolves.toBe("unavailable");
+    expect(rawRecognizer.recognize).not.toHaveBeenCalled();
   });
 
   it("lets the warm-up run when nothing shut the service down", async () => {

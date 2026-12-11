@@ -13,7 +13,6 @@ import {
   withWarmUpGate,
 } from "./text-recognition/warm-up";
 
-/** After shutdown a recognizer answers "unavailable" and starts no helper: queued work must not outlive the quit. */
 function closable(recognizer: TextRecognizer, isClosed: () => boolean): TextRecognizer {
   return {
     recognize: async (png) => (isClosed() ? "unavailable" : recognizer.recognize(png)),
@@ -24,18 +23,14 @@ interface TextRecognitionService {
   /** What the editor's IPC uses: it waits for a running warm-up (never two cold helpers). */
   recognizer: TextRecognizer;
   warmUp: TextRecognitionWarmUp;
-  /** Set by `shutdownTextRecognitionService`; this service starts no helper after it. */
   closed: boolean;
 }
 
 let service: TextRecognitionService | null = null;
+let shutDown = false;
 let warmUpTimer: ReturnType<typeof setTimeout> | null = null;
 
-/**
- * Runs recognitions one at a time, in arrival order. Each one spawns a helper that holds a
- * Vision model, so a burst of screenshots must not start a burst of processes. A failed
- * request never blocks the ones behind it.
- */
+/** Runs recognitions one at a time, in arrival order (ADR 0055). */
 function serialized(recognizer: TextRecognizer, isClosed: () => boolean): TextRecognizer {
   let tail: Promise<unknown> = Promise.resolve();
   return {
@@ -80,19 +75,19 @@ export function getTextRecognitionService(): TextRecognitionService {
   const current: TextRecognitionService = {
     recognizer: serialized(withWarmUpGate(raw, warmUp), isClosed),
     warmUp,
-    closed: false,
+    closed: shutDown,
   };
   service = current;
   return current;
 }
 
-/** On quit: cancels the pending warm-up, ends any running helper and drops the service. */
+/** On quit: cancels the pending warm-up and ends any running helper; a service built later starts closed. */
 export function shutdownTextRecognitionService(): void {
   if (warmUpTimer) clearTimeout(warmUpTimer);
   warmUpTimer = null;
+  shutDown = true;
   if (service) service.closed = true;
   killAllTextRecognitionHelpers();
-  service = null;
 }
 
 /** The renderer's last report; `null` until it reports. Kept so clearing an override restores it. */
