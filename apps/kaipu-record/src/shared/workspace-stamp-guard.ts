@@ -1,9 +1,9 @@
 import type { WorkspaceStamp } from "./types/workspaces";
 
 /**
- * The stamp a window holds and the guard around a switch (ADR 0032), kept free of Electron so
- * it can be tested. The preload owns one instance. Types only from other modules: this file
- * is bundled into the preload (see the `src/shared` rule in CLAUDE.md).
+ * The stamp a window holds and the guard around a switch (features/workspaces), kept free of
+ * Electron so it can be tested. The preload owns one instance. Types only from other modules: this
+ * file is bundled into the preload (see the `src/shared` rule in CLAUDE.md).
  */
 export class WorkspaceStampGuard {
   private current: WorkspaceStamp | null;

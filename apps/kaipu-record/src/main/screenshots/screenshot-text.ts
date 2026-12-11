@@ -202,14 +202,14 @@ async function onDiskSha256(
 }
 
 /**
- * Stores a recognition's words. The whole check-then-write runs under the item lock, the one
- * a delete, a rename, a move and a screenshot overwrite also hold (ADR 0033, decision 12), so
- * none of them can complete between "the item exists and the bytes match" and the write:
- * a recognition can never recreate `.kaipu/<old-id>.text.json` for an item that is gone, and
- * never writes over an asset a save replaced meanwhile. Lock order is item lock, then the
- * text lock (the same order as an overwrite save, which takes the text lock inside its item
- * lock); the text lock stays because a new screenshot's save takes it without the item lock.
- * The recognizer itself runs before this, outside every lock.
+ * Stores a recognition's words. The whole check-then-write runs under the item lock, the one a
+ * delete, a rename, a move and a screenshot overwrite also hold
+ * (features/moving-items-between-workspaces), so none of them can complete between "the item exists
+ * and the bytes match" and the write: a recognition can never recreate `.kaipu/<old-id>.text.json`
+ * for an item that is gone, and never writes over an asset a save replaced meanwhile. Lock order is
+ * item lock, then the text lock (the same order as an overwrite save, which takes the text lock
+ * inside its item lock); the text lock stays because a new screenshot's save takes it without the
+ * item lock. The recognizer itself runs before this, outside every lock.
  */
 async function cacheRecognition(
   vault: LibraryVault,

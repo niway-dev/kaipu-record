@@ -1,11 +1,11 @@
 /**
  * Which vault items are open in the video editor right now, by window (NIW2-560).
  *
- * The video editor holds its source id for its whole lifetime (edit-session autosave,
- * cursor track, `kaipu-media://` source URL), so a rename while it is open would send
- * its next session save to the old companion paths. ADR 0035 makes "no rename while
- * the item is open in the editor" an invariant; this registry is how main enforces it,
- * whatever surface (a Library toast's Retry included) asks for the rename.
+ * The video editor holds its source id for its whole lifetime (edit-session autosave, cursor track,
+ * `kaipu-media://` source URL), so a rename while it is open would send its next session save to
+ * the old companion paths. features/library-file-names makes "no rename while the item is open in
+ * the editor" an invariant; this registry is how main enforces it, whatever surface (a Library
+ * toast's Retry included) asks for the rename.
  *
  * Pure, no Electron: the IPC wiring lives in `./index.ts`.
  */

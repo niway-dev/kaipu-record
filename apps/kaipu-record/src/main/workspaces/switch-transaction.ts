@@ -33,7 +33,7 @@ export interface SwitchDeps {
 let inFlight = false;
 
 /**
- * The switch transaction (ADR 0032, decision 7). Every switch entry point goes through it.
+ * The switch transaction (features/workspaces). Every switch entry point goes through it.
  * Anything that fails before the commit leaves the old workspace active and unchanged.
  *
  * The windows are asked to prepare BEFORE the gate closes: preparing means flushing an

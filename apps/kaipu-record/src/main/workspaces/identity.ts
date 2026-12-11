@@ -7,9 +7,9 @@ import { atomicWriteFile } from "../library/atomic-write";
 export { normalizeWorkspaceName };
 
 /**
- * `.kaipu/workspace/identity.json`: the workspace's id, name, color and initials, inside the
- * folder so they travel with it (ADR 0032). It is in a SUBFOLDER of `.kaipu/`, never beside
- * the sidecars: a sidecar is `.kaipu/<stem>.json`, so a customer's `workspace.png` already owns
+ * `.kaipu/workspace/identity.json`: the workspace's id, name, color and initials, inside the folder
+ * so they travel with it (features/workspaces). It is in a SUBFOLDER of `.kaipu/`, never beside the
+ * sidecars: a sidecar is `.kaipu/<stem>.json`, so a customer's `workspace.png` already owns
  * `.kaipu/workspace.json`, and no media stem can address a folder.
  */
 export const IDENTITY_DIR = join(".kaipu", "workspace");

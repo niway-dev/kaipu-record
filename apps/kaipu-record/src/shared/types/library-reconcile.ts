@@ -1,6 +1,6 @@
 /**
- * "Check and fix files" (NIW2-561, ADR 0036): what the scan finds and what Fix all did.
- * Pure types — safe to import from main, preload and renderer.
+ * "Check and fix files" (NIW2-561, features/library-file-names): what the scan finds and what Fix
+ * all did. Pure types — safe to import from main, preload and renderer.
  */
 
 /** Findings Fix all acts on. */

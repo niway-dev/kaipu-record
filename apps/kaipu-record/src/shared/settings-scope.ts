@@ -1,8 +1,9 @@
 import type { AppSettings } from "./types/ipc";
 
 /**
- * Per-workspace setting overrides (ADR 0034). Type-only imports from the rest of `shared`:
- * this file is reachable from the preload bundle, so every constant here is a literal.
+ * Per-workspace setting overrides (features/workspace-setting-overrides). Type-only imports from
+ * the rest of `shared`: this file is reachable from the preload bundle, so every constant here is a
+ * literal.
  */
 
 /** The five keys a workspace may override. Every other key, and every shortcut, is app-wide. */
@@ -53,7 +54,7 @@ export type FolderOverridesState =
   | "unreadable"
   | "unavailable";
 
-/** The answer to `settings:get-scoped` (ADR 0034, decision 5). */
+/** The answer to `settings:get-scoped` (features/workspace-setting-overrides). */
 export interface ScopedSettings {
   scope: SettingsScope;
   /** The persisted All workspaces level. */

@@ -1152,7 +1152,8 @@ async function stopRecording(): Promise<void> {
   /** The take recorded a webcam file: the saved recording should carry it. */
   const recordedWebcam = activeEngine.webcam !== null;
   try {
-    // The vault names the file after this title (ADR 0035), so it is a valid file name.
+    // The vault names the file after this title (features/library-file-names), so it is a valid
+    // file name.
     const title = defaultCaptureName("recording");
     // Run the real finalize and a minimum dwell together so "Saving…" is visible
     // even when the clip is tiny and the write is instant.

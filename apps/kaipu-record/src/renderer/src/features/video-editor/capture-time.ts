@@ -11,7 +11,7 @@ export function formatClock(seconds: number): string {
 
 /**
  * The time in a frame capture's title ("1m23s"). No colon or dot: the title becomes the
- * file name (ADR 0035) and `:` is forbidden on Windows and macOS.
+ * file name (features/library-file-names) and `:` is forbidden on Windows and macOS.
  */
 export function captureTitleTime(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds + 1e-6));

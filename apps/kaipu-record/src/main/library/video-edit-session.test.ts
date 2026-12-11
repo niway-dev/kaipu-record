@@ -32,7 +32,7 @@ describe("video-edit-session", () => {
     await rm(vaultDir, { recursive: true, force: true });
   });
 
-  it("a save queued behind a move of the item writes nothing and says item-moved (ADR 0033)", async () => {
+  it("a save queued behind a move of the item writes nothing and says item-moved (features/moving-items-between-workspaces)", async () => {
     await mkdir(join(vaultDir, ".kaipu"), { recursive: true });
     await writeFile(join(vaultDir, "rec-1.mp4"), "video");
     let release!: () => void;

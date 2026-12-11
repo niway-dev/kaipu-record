@@ -46,7 +46,8 @@ const webcamMeta = {
   fps: 30,
 } as const;
 
-// The take's file name follows its title (ADR 0035): "rec-fixed" lands as `rec-fixed.mp4`.
+// The take's file name follows its title (features/library-file-names): "rec-fixed" lands as
+// `rec-fixed.mp4`.
 const meta = (over: Partial<RecordingFinalizeMeta> = {}): RecordingFinalizeMeta => ({
   title: "rec-fixed",
   durationSeconds: 1,

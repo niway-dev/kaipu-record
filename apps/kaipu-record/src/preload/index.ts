@@ -42,7 +42,7 @@ import type {
   UpdateStatus,
 } from "@shared/types/ipc";
 
-// ── Workspace stamp (ADR 0032) ────────────────────────────────────────────────
+// ── Workspace stamp (features/workspaces) ────────────────────────────────────────────────
 // Every item-scoped call carries the stamp this window holds: main refuses it once the
 // active workspace or the generation moved on. Read once, synchronously, before the page
 // runs, and replaced by every `workspaces:changed`.

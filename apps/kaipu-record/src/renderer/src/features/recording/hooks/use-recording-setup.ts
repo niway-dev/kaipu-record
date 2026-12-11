@@ -93,10 +93,11 @@ export function useRecordingSetup(): RecordingSetup {
   const microphones = useMicrophones();
   const recorder = useScreenRecorder();
 
-  // The encoder quality is an app setting that depends on the workspace (ADR 0034): main hands
-  // over the EFFECTIVE value, and rebroadcasts it on a switch or an edit. Kept in a ref so the
-  // start callback never goes stale; the take reads it when it is requested, so a later change
-  // (a switch in another window, an edit) never reaches a take already running.
+  // The encoder quality is an app setting that depends on the workspace
+  // (features/workspace-setting-overrides): main hands over the EFFECTIVE value, and rebroadcasts
+  // it on a switch or an edit. Kept in a ref so the start callback never goes stale; the take reads
+  // it when it is requested, so a later change (a switch in another window, an edit) never reaches
+  // a take already running.
   const qualityRef = useRef<RecordingQuality>(DEFAULT_QUALITY);
 
   // The audio settings (mic level, noise reduction, system volume, ducking) are persisted

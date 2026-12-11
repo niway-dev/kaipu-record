@@ -951,7 +951,7 @@ app.whenReady().then(async () => {
     return;
   }
 
-  // The workspace registry first (ADR 0032): the first launch after the upgrade migrates
+  // The workspace registry first (features/workspaces): the first launch after the upgrade migrates
   // the library into "Default workspace", and every window's preload reads the stamp.
   await initWorkspaces();
 

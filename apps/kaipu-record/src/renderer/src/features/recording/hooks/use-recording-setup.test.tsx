@@ -361,7 +361,7 @@ describe("useRecordingSetup", () => {
     }
   });
 
-  describe("a take uses the settings of the workspace it starts in (ADR 0034)", () => {
+  describe("a take uses the settings of the workspace it starts in (features/workspace-setting-overrides)", () => {
     const LIGHT = { resolution: 720, fps: 24, bitrate: "light" } as const;
     const SHARP = { resolution: 1080, fps: 60, bitrate: "high" } as const;
 

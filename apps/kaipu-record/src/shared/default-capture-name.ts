@@ -1,7 +1,7 @@
 /**
- * Default names for new captures (NIW2-560, ADR 0035). The same string is the item's
- * title and the stem the vault derives its file name from, so the folder reads well
- * before anyone renames anything.
+ * Default names for new captures (NIW2-560, features/library-file-names). The same string is the
+ * item's title and the stem the vault derives its file name from, so the folder reads well before
+ * anyone renames anything.
  *
  * Shared by the renderer (a recording's title is set there) and main (the quiet
  * screenshot path, stranded recovery). No value imports from workspace packages: this

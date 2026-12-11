@@ -34,8 +34,9 @@ import { TagRegistryError, VaultTagRepository } from "../library/tag-repository"
 import type { SessionMeta } from "../library/video-edit-session";
 
 /**
- * The workspace mover (ADR 0033): one finished item, with every file it owns, from the
- * active workspace to another, keeping its identity, and never leaving zero copies.
+ * The workspace mover (features/moving-items-between-workspaces): one finished item, with every
+ * file it owns, from the active workspace to another, keeping its identity, and never leaving zero
+ * copies.
  *
  * Order, with the media as the commit point:
  *   1. item lock; re-check the item inside it; refusals (nothing is touched yet)
@@ -603,9 +604,9 @@ export interface HealReport {
 }
 
 /**
- * Finish every journal entry from what is on disk (ADR 0033, decision 6). Runs at startup and
- * before each move. One rule covers every case: a side is deleted only when the other side is
- * verified complete, and a phase of `copying` never justifies deleting a target.
+ * Finish every journal entry from what is on disk (features/moving-items-between-workspaces). Runs
+ * at startup and before each move. One rule covers every case: a side is deleted only when the
+ * other side is verified complete, and a phase of `copying` never justifies deleting a target.
  */
 export async function healMoves(deps: HealDeps): Promise<HealReport> {
   const fs: MoverFs = { ...defaultFs, ...deps.fs };

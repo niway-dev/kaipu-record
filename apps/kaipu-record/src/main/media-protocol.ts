@@ -100,7 +100,7 @@ export function registerMediaProtocol(): void {
     if (!parsed) return new Response("Invalid recording id", { status: 400 });
     const { kind: hostname, id } = parsed;
     // A URL stamped for another workspace (cached before a switch), of any kind, never
-    // resolves an item with the same id in the active one (ADR 0032).
+    // resolves an item with the same id in the active one (features/workspaces).
     if (isForeignWorkspaceUrl(new URL(request.url), activeWorkspace().id)) {
       return new Response("Not in the active workspace", { status: 404 });
     }

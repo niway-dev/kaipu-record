@@ -226,9 +226,9 @@ export class VaultTagRepository implements TagRepository {
   }
 
   /**
-   * The live tag for each name, by slug, creating the missing ones with the given color in
-   * one registry write (ADR 0033, decision 7: a moved item's tags are remapped by name). An
-   * invalid name is dropped; the result keeps `wanted`'s order without duplicates.
+   * The live tag for each name, by slug, creating the missing ones with the given color in one
+   * registry write (features/moving-items-between-workspaces: a moved item's tags are remapped by
+   * name). An invalid name is dropped; the result keeps `wanted`'s order without duplicates.
    */
   ensureByName(wanted: readonly { name: string; color: TagColor }[]): Promise<Tag[]> {
     return this.serial(async () => {

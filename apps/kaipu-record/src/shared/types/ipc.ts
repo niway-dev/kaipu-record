@@ -158,9 +158,9 @@ export function activeShortcutDefinitions(
 }
 
 /**
- * How this device treats the cloud. Mutually exclusive, per device (and, since ADR 0034, per
- * device × workspace: a workspace may override it, kept in userData and never in its folder),
- * never per account:
+ * How this device treats the cloud. Mutually exclusive, per device (and, since
+ * features/workspace-setting-overrides, per device × workspace: a workspace may override it, kept
+ * in userData and never in its folder), never per account:
  *   • local-only — files stay on this device; nothing uploads.
  *   • manual     — the user picks what to upload.
  *   • automatic  — new files upload when space allows (never existing ones, never links).
@@ -425,8 +425,9 @@ export const IPC_CHANNELS = {
   // documented query-on-mount + subscribe pattern instead of a focus/remount
   // workaround the always-alive control-bar window never triggers.
   settingsChanged: "settings:changed",
-  // Per-workspace overrides (ADR 0034). `settings:get`, `settings:update` and `settings:changed`
-  // carry the EFFECTIVE settings of the active workspace; these reach the other levels.
+  // Per-workspace overrides (features/workspace-setting-overrides). `settings:get`,
+  // `settings:update` and `settings:changed` carry the EFFECTIVE settings of the active workspace;
+  // these reach the other levels.
   settingsGetScoped: "settings:get-scoped",
   settingsSetOverride: "settings:set-override",
   settingsResetOverrides: "settings:reset-overrides",
@@ -497,8 +498,8 @@ export const IPC_CHANNELS = {
   libraryReconcileProgress: "library:reconcile-progress",
   /** NIW2-561: main → renderer, maintenance mode ended: editors retry their pending saves. */
   libraryMaintenanceEnded: "library:maintenance-ended",
-  // Workspaces (ADR 0032). The old vault-folder channels (get/choose/reset/open) are gone:
-  // a folder is now a workspace, added and switched through these.
+  // Workspaces (features/workspaces). The old vault-folder channels (get/choose/reset/open) are
+  // gone: a folder is now a workspace, added and switched through these.
   workspacesList: "workspaces:list",
   workspacesAdd: "workspaces:add",
   workspacesSwitch: "workspaces:switch",
@@ -509,7 +510,8 @@ export const IPC_CHANNELS = {
   workspacesCheckLocation: "workspaces:check-location",
   workspacesOpenFolder: "workspaces:open-folder",
   workspacesDismissHint: "workspaces:dismiss-hint",
-  // Item-scoped (stamped): move items of the active workspace to another (ADR 0033).
+  // Item-scoped (stamped): move items of the active workspace to another
+  // (features/moving-items-between-workspaces).
   workspacesMoveItems: "workspaces:move-items",
   // Stop a group move: the move in flight finishes, no further one starts.
   workspacesCancelMove: "workspaces:cancel-move",

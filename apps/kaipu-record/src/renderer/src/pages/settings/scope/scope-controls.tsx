@@ -373,8 +373,9 @@ function useKeyLabel(): (key: FolderOverrideKey) => string {
 }
 
 /**
- * "This workspace brings its own settings": every valid key of the folder's file, with the value
- * it would replace, and the two answers (ADR 0034, decision 8). Closing it decides nothing.
+ * "This workspace brings its own settings": every valid key of the folder's file, with the value it
+ * would replace, and the two answers (features/workspace-setting-overrides). Closing it decides
+ * nothing.
  */
 export function PendingSheet({
   workspaceName,

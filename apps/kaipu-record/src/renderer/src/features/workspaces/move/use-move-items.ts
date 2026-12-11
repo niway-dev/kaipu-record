@@ -24,8 +24,9 @@ export interface MoveRequest {
 export type MoveItemsFlow = (request: MoveRequest) => Promise<MoveItemsResult | null>;
 
 /**
- * "Move to" from any surface (ADR 0033): pick or create the target, suggest the exports, then
- * a group of single moves in main, with progress and a result toast offering "Switch".
+ * "Move to" from any surface (features/moving-items-between-workspaces): pick or create the target,
+ * suggest the exports, then a group of single moves in main, with progress and a result toast
+ * offering "Switch".
  */
 export function useMoveItems(): MoveItemsFlow {
   const t = useTranslations("move");

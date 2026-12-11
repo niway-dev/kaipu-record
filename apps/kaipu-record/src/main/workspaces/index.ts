@@ -46,8 +46,8 @@ import { APP_TITLE, composeWindowTitle } from "./window-title";
 import { toWorkspaceView } from "./workspace-view";
 
 /**
- * Workspaces in the main process (ADR 0032): the registry, the gate every item-scoped call
- * runs through, and the switch transaction with its IPC. `initWorkspaces()` runs once in
+ * Workspaces in the main process (features/workspaces): the registry, the gate every item-scoped
+ * call runs through, and the switch transaction with its IPC. `initWorkspaces()` runs once in
  * `app.whenReady`, before any window exists, so the preload can read the stamp at load.
  */
 
@@ -109,9 +109,9 @@ export async function initWorkspaces(): Promise<void> {
 }
 
 /**
- * Per-workspace setting overrides (ADR 0034): the module that owns the two override files, wired
- * to the registry and to the settings store, which resolves the effective settings from it.
- * The active workspace's folder file is read once here, at app start.
+ * Per-workspace setting overrides (features/workspace-setting-overrides): the module that owns the
+ * two override files, wired to the registry and to the settings store, which resolves the effective
+ * settings from it. The active workspace's folder file is read once here, at app start.
  */
 async function initWorkspaceSettings(reg: WorkspaceRegistry): Promise<void> {
   const machine = await MachineSettingsStore.open(
@@ -143,7 +143,7 @@ function requireWorkspaceSettings(): WorkspaceSettings {
 /**
  * Read the active workspace's folder overrides again. A capture calls this as it starts, so a
  * file a sync changed since the last read is inactive for this capture and not applied unasked
- * (ADR 0034, decision 8). A read that fails leaves the overrides inactive.
+ * (features/workspace-setting-overrides). A read that fails leaves the overrides inactive.
  */
 export async function refreshActiveWorkspaceSettings(): Promise<void> {
   await workspaceSettings?.refresh(requireRegistry().active().id);
@@ -163,8 +163,8 @@ async function resolveMoveSide(side: MoveSide): Promise<string | null> {
 }
 
 /**
- * Finish every move the app died in (ADR 0033, decision 6). At startup and before each group.
- * An entry whose workspace is not connected waits for a later run.
+ * Finish every move the app died in (features/moving-items-between-workspaces). At startup and
+ * before each group. An entry whose workspace is not connected waits for a later run.
  */
 async function healPendingMoves(): Promise<void> {
   try {
@@ -184,9 +184,9 @@ async function healPendingMoves(): Promise<void> {
 let deviceId: Promise<string> | null = null;
 
 /**
- * `workspaces:move-items`: a group of single moves from the active workspace to `targetId`,
- * one after another (ADR 0033, decision 14). Runs inside the workspace gate, so the window's
- * stamp must still be current, and holds the switch lock from the first item to the last.
+ * `workspaces:move-items`: a group of single moves from the active workspace to `targetId`, one
+ * after another (features/moving-items-between-workspaces). Runs inside the workspace gate, so the
+ * window's stamp must still be current, and holds the switch lock from the first item to the last.
  */
 async function moveItems(
   sender: Electron.WebContents,
@@ -535,7 +535,10 @@ function overridableKeys(value: unknown): OverridableKey[] | null {
   return value;
 }
 
-/** `settings:*` channels for the other levels (ADR 0034). The generic ones stay in settings-store. */
+/**
+ * `settings:*` channels for the other levels (features/workspace-setting-overrides). The generic
+ * ones stay in settings-store.
+ */
 function registerSettingsScopeHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.settingsGetScoped, (_event, scope: unknown) =>
     requireWorkspaceSettings().getScoped(typeof scope === "string" ? scope : "all"),

@@ -42,7 +42,7 @@ export function AppRoot(): React.JSX.Element {
   useEffect(() => {
     window.electronAPI.reportImageText(imageText);
   }, [imageText]);
-  // Every switch remounts the pages (ADR 0032): no editor, list or filter of the old
+  // Every switch remounts the pages (features/workspaces): no editor, list or filter of the old
   // workspace survives it. AppRoot itself stays, so the listeners below keep working.
   const epoch = useOptionalWorkspaces()?.epoch ?? 0;
   // The capture toast's Annotate / Open in Library land on the editor or the Library.

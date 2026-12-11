@@ -85,7 +85,7 @@ export function AppShell(): React.JSX.Element {
         {version && <span className={styles.statusVersion}>v{version}</span>}
       </div>
       <ReconcileDialogHost />
-      {/* A folder that brings its own settings asks once (ADR 0034, decision 8). */}
+      {/* A folder that brings its own settings asks once (features/workspace-setting-overrides). */}
       <PendingSettingsHost />
     </div>
   );

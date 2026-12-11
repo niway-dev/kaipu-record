@@ -90,7 +90,7 @@ describe("useAppSettings", () => {
     expect(result.current.settings?.theme).toBe("light");
   });
 
-  describe("the snapshot is the active workspace's effective settings (ADR 0034)", () => {
+  describe("the snapshot is the active workspace's effective settings (features/workspace-setting-overrides)", () => {
     it("a switch broadcast replaces the snapshot with the new workspace's values", async () => {
       let subscriber: ((settings: AppSettings) => void) | null = null;
       window.electronAPI.onSettingsChanged = ((callback: (settings: AppSettings) => void) => {

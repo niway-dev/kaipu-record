@@ -7,9 +7,10 @@ import styles from "@renderer/features/storage-cloud/storage-cloud-settings.modu
 import { uiArea } from "@renderer/lib/ui-area";
 
 /**
- * Rail section: cloud account, save mode and capacity. The save mode is per device, and a
- * workspace may override it (ADR 0034): the consent stays on this Mac, keyed by workspace. The
- * bar above the page says whose value it is and carries Reset and Copy to all workspaces.
+ * Rail section: cloud account, save mode and capacity. The save mode is per device, and a workspace
+ * may override it (features/workspace-setting-overrides): the consent stays on this Mac, keyed by
+ * workspace. The bar above the page says whose value it is and carries Reset and Copy to all
+ * workspaces.
  */
 export function CloudPage(): React.JSX.Element {
   const t = useTranslations("storageCloud");

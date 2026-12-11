@@ -48,11 +48,11 @@ export interface WorkspaceSettingsDeps {
 type Changes = Partial<Record<OverridableKey, unknown>>;
 
 /**
- * Per-workspace setting overrides (ADR 0034): the resolver's source of truth for the active
- * workspace, the writes behind `settings:set-override` / `resolve-pending`, and the scoped read
- * the Settings page uses. Folder files are read into a cache at the moments the ADR names (a
- * workspace added or activated, app start, each capture start), so the effective settings can
- * be asked for synchronously from anywhere.
+ * Per-workspace setting overrides (features/workspace-setting-overrides): the resolver's source of
+ * truth for the active workspace, the writes behind `settings:set-override` / `resolve-pending`,
+ * and the scoped read the Settings page uses. Folder files are read into a cache at the moments the
+ * ADR names (a workspace added or activated, app start, each capture start), so the effective
+ * settings can be asked for synchronously from anywhere.
  */
 export class WorkspaceSettings {
   private readonly reads = new Map<string, FolderRead>();
@@ -381,8 +381,9 @@ export class WorkspaceSettings {
   }
 
   /**
-   * "Use them" / "Ignore" for a folder file (ADR 0034, decision 8). `sha256` names the file the
-   * user saw: a file that changed since is not confirmed by an answer meant for the old one.
+   * "Use them" / "Ignore" for a folder file (features/workspace-setting-overrides). `sha256` names
+   * the file the user saw: a file that changed since is not confirmed by an answer meant for the
+   * old one.
    */
   resolvePending(
     id: string,

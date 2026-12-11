@@ -1,6 +1,9 @@
 import { rm } from "node:fs/promises";
 
-/** A drop target may still be reading a file dragged this recently (ADR 0033, decision 11). */
+/**
+ * A drop target may still be reading a file dragged this recently
+ * (features/moving-items-between-workspaces).
+ */
 export const DRAG_SETTLE_MS = 10_000;
 
 export interface DragEntry {
@@ -12,10 +15,10 @@ export interface DragEntry {
 }
 
 /**
- * The drag copies main created, in memory (ADR 0033, decision 11). Electron gives no "drop
- * finished" event, so the age of an entry is the only signal. A move refuses an item dragged
- * within `DRAG_SETTLE_MS`, and removes the item's older drag folders before it starts, so the
- * item's bytes never stay in the source under its title.
+ * The drag copies main created, in memory (features/moving-items-between-workspaces). Electron
+ * gives no "drop finished" event, so the age of an entry is the only signal. A move refuses an item
+ * dragged within `DRAG_SETTLE_MS`, and removes the item's older drag folders before it starts, so
+ * the item's bytes never stay in the source under its title.
  */
 export class DragLedger {
   private entries: DragEntry[] = [];

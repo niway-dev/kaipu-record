@@ -274,7 +274,7 @@ export function registerRecordingHub(
   const screenSources = new ScreenSourceCache(listScreenSources);
   const writer = new RecordingWriter({
     // The active workspace, checked to be connected: a take in a workspace that is not
-    // connected is refused, never recorded somewhere else (ADR 0032, decision 8).
+    // connected is refused, never recorded somewhere else (features/workspaces).
     vaultDir: async () => (await requireCaptureWorkspace()).path,
   });
 
