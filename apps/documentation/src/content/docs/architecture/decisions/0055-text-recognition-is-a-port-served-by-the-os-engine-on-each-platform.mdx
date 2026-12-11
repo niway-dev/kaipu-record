@@ -135,6 +135,7 @@ The reasons, so the code can stay free of them:
   queue. After the quit, a service built later starts closed and answers "unavailable".
 - **A helper with no exit code was killed by the OS.** AMFI rejecting an unsigned or badly
   signed binary sends SIGKILL, so the reason logged is the signal, not "exit code null".
+  Windows has no signals (a killed process reports exit code 1), so the tests of this skip there.
 - **A locked redaction is not projected.** It is already in the pixels the OCR read, so no word
   exists under it; projecting it against a moved or resized base would hide innocent words
   elsewhere.

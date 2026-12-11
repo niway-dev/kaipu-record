@@ -82,7 +82,6 @@ it("is unavailable, with the script's error in the log, when it exits non-zero",
   expect(String(warn.mock.calls[0]?.[0])).toContain("The image cannot be decoded");
 });
 
-// Windows has no signals: a killed process reports exit code 1.
 it.skipIf(process.platform === "win32")(
   "names the signal when the OS kills the script, so a blocked helper is not a bare exit code",
   async () => {

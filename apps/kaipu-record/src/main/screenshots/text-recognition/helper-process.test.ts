@@ -12,7 +12,6 @@ const run = (script: string, timeoutMs = 10_000) =>
     keepStderr: true,
   });
 
-// Windows has no signals: a killed process reports exit code 1, so the signal tests skip there.
 const posixOnly = it.skipIf(process.platform === "win32");
 
 describe("runHelperProcess", () => {
