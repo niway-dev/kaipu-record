@@ -141,6 +141,26 @@ describe("VideoAnnotationLayer — text tool", () => {
     expect(props.onSelect).toHaveBeenCalledWith(committed[0].id);
   });
 
+  it("widens the editor to the typed text and waits for an IME composition", () => {
+    // jsdom does no layout, so the content width is stubbed.
+    const scrollWidth = vi
+      .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return ((this as HTMLTextAreaElement).value?.length ?? 0) * 10;
+      });
+    try {
+      const { props, layer } = renderLayer({ tool: "text" });
+      fireEvent.pointerDown(layer, { clientX: 40, clientY: 30 });
+      const input = screen.getByPlaceholderText("Type…") as HTMLTextAreaElement;
+      fireEvent.input(input, { target: { value: "a label longer than twenty columns" } });
+      expect(input.style.width).toBe(`${input.value.length * 10 + 1}px`);
+      fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+      expect(props.onCommit).not.toHaveBeenCalled();
+    } finally {
+      scrollWidth.mockRestore();
+    }
+  });
+
   it("does not commit on Escape (cancel)", () => {
     const { props, layer } = renderLayer({ tool: "text" });
     fireEvent.pointerDown(layer, { clientX: 40, clientY: 30 });

@@ -34,6 +34,7 @@ import {
   measureTextColor,
   moveMeasure,
 } from "./measure";
+import { fitTextEditor, placeTextEditor, TEXT_EDITOR_PAD_X } from "./text-editor-fit";
 import {
   baseFullRect,
   baseVisibleRect,
@@ -389,9 +390,7 @@ function AnnotationLayerImpl({
     const el = textInputRef.current;
     el?.focus();
     if (el) {
-      // Show all prefilled lines and drop the caret at the end (re-edit).
-      el.style.height = "auto";
-      el.style.height = `${el.scrollHeight}px`;
+      fitTextEditor(el, editing.width != null);
       el.setSelectionRange(el.value.length, el.value.length);
     }
     const raf = requestAnimationFrame(() => {
@@ -434,6 +433,14 @@ function AnnotationLayerImpl({
     if (!hit && canvas && onEnterCrop && inRect(p, baseVisibleRect(base))) {
       e.stopPropagation();
       onEnterCrop(BASE_IMAGE_ID);
+      return;
+    }
+    // Empty canvas opens a new label (no `onEnterCrop` = Inspect on, which owns clicks).
+    if (!hit && canvas && onEnterCrop) {
+      e.stopPropagation();
+      scene.select(null);
+      editDone.current = false;
+      setEditing({ x: p.x, y: p.y });
       return;
     }
     if (hit?.kind !== "text") return;
@@ -1207,9 +1214,13 @@ function AnnotationLayerImpl({
           // otherwise lines break only on the user's Alt/Shift+Enter.
           wrap={editing.width != null ? "soft" : "off"}
           style={{
-            left: editing.x * size.w,
-            top: editing.y * size.h,
-            width: editing.width != null ? editing.width * size.w : undefined,
+            ...placeTextEditor(
+              editing.x * size.w,
+              editing.y * size.h,
+              resolveFontPx(editing.size ?? tools.textSize, editing.fontPx),
+            ),
+            width:
+              editing.width != null ? editing.width * size.w + 2 * TEXT_EDITOR_PAD_X : undefined,
             color: editing.color ?? tools.color,
             fontFamily: HAND_FONT,
             // The editor has to match the label it covers, custom size included.
@@ -1224,7 +1235,9 @@ function AnnotationLayerImpl({
             overflow: "hidden",
           }}
           onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
             // Plain Enter commits. Alt+Enter / Shift+Enter fall through to the
             // textarea's default and insert a newline (Excalidraw / spreadsheet
             // behaviour), then auto-grow runs on the resulting change.
@@ -1238,10 +1251,7 @@ function AnnotationLayerImpl({
             }
           }}
           onInput={(e) => {
-            // Grow with the content so every line stays visible while typing.
-            const el = e.currentTarget;
-            el.style.height = "auto";
-            el.style.height = `${el.scrollHeight}px`;
+            fitTextEditor(e.currentTarget, editing.width != null);
           }}
           onBlur={(e) => {
             // Ignore the opening click's spurious blur — refocus and keep typing.
