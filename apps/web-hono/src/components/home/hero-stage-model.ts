@@ -195,8 +195,8 @@ export interface DestinationPlan {
 /**
  * What a destination produces for `seconds` of the sample clip. Rates follow the
  * app: YouTube at the top of its SDR bitrate table (16 / 45 Mbps), 9:16 and 1:1
- * scaled from 8 Mbps at 1080p by pixel count, Light at 4.7 MB per minute and
- * Balanced at 6 MB per minute at 1080p, 24 fps. The clip itself is sample data.
+ * scaled from 8 Mbps at 1080p by pixel count, Light at 5.9 MB per minute and
+ * Balanced at 7.5 MB per minute at 1080p, 30 fps. The clip itself is sample data.
  */
 export function planDestination(
   destination: DestinationId,
@@ -234,10 +234,10 @@ export function planDestination(
       };
       break;
     case "github":
-      plan = { format: "mp4", picture: SCREEN_1080, megabytes: 4.7 * minutes, maxFps: 24 };
+      plan = { format: "mp4", picture: SCREEN_1080, megabytes: 5.9 * minutes, maxFps: 30 };
       break;
     case "chat":
-      plan = { format: "mp4", picture: SCREEN_1080, megabytes: 6 * minutes, maxFps: 24 };
+      plan = { format: "mp4", picture: SCREEN_1080, megabytes: 7.5 * minutes, maxFps: 30 };
       break;
     case "archive":
       plan = { format: "mp4", picture: null, megabytes: null, maxFps: null };

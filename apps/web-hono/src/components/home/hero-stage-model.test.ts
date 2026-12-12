@@ -151,12 +151,12 @@ describe("destinations", () => {
     expect(mb("square")).toBeCloseTo((24 * (1080 * 1080)) / (1920 * 1080), 5);
   });
 
-  it("GitHub and chat are 1080p, 24 fps, at 4.7 and 6 MB per minute", () => {
-    expect(mb("github", 60)).toBeCloseTo(4.7, 5);
-    expect(mb("chat", 60)).toBeCloseTo(6, 5);
+  it("GitHub and chat are 1080p, 30 fps, at 5.9 and 7.5 MB per minute", () => {
+    expect(mb("github", 60)).toBeCloseTo(5.9, 5);
+    expect(mb("chat", 60)).toBeCloseTo(7.5, 5);
     for (const id of ["github", "chat"] as const) {
       const p = planDestination(id, 60);
-      expect(p.maxFps).toBe(24);
+      expect(p.maxFps).toBe(30);
       expect(p.picture).toEqual({ w: 1920, h: 1080 });
     }
   });
@@ -203,17 +203,17 @@ describe("destinations still match the desktop app", () => {
     const presets = desktop("video-editor/export/export-presets.ts");
     expect(presets).toContain('"youtube-1440": { lowFps: 16_000_000, highFps: 24_000_000 }');
     expect(presets).toContain('"youtube-4k": { lowFps: 45_000_000, highFps: 68_000_000 }');
-    expect(presets).toContain("videoBytesPerMinute: 6 * MB");
-    expect(presets).toContain("videoBytesPerMinute: 4.7 * MB");
+    expect(presets).toContain("videoBytesPerMinute: 7.5 * MB");
+    expect(presets).toContain("videoBytesPerMinute: 5.9 * MB");
     expect(presets).toContain("GITHUB_FREE_LIMIT_BYTES = 10 * MB");
     expect(presets).toContain("GITHUB_PAID_LIMIT_BYTES = 100 * MB");
     expect(presets).toContain("canvas: { width: 2560, height: 1440 }");
     expect(presets).toContain("canvas: { width: 3840, height: 2160 }");
-    // The 8 Mbps at 1080p base, the two social canvases and the 24 fps cap are copied too.
+    // The 8 Mbps at 1080p base, the two social canvases and the 30 fps cap are copied too.
     expect(presets).toContain("BITRATE_1080_LOW_FPS = 8_000_000");
     expect(presets).toContain("canvas: { width: 1080, height: 1920 }");
     expect(presets).toContain("canvas: { width: 1080, height: 1080 }");
-    expect(presets.match(/maxFps: 24,/g)).toHaveLength(2);
+    expect(presets.match(/maxFps: 30,/g)).toHaveLength(2);
   });
 });
 
