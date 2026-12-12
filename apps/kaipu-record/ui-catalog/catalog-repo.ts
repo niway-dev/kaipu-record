@@ -9,7 +9,7 @@ import type { Manifest } from "./manifest";
  * What `publish.ts` and `status.ts` share: where the private catalog repository is, how to
  * check a remote really is that repository, and how to clone it into a temp folder. Git runs
  * only in temp folders created here; the monorepo is never the working directory of a git
- * command that writes (ADR 0045).
+ * command that writes (features/ui-state-catalog).
  */
 
 export const CATALOG_OWNER = "niway-dev";

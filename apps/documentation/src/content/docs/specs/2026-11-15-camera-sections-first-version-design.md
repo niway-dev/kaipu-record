@@ -171,7 +171,7 @@ Paths are under `apps/kaipu-record/src/renderer/src/features/video-editor/`. Rea
 - Inspector for a selected block: position, Slide or Cut, duration, easing preset.
 - New blocks store their position explicitly, so a later change of the default position does
   not move them.
-- UI map and catalog states for the new areas and states (the typed UI map ADR, 0046).
+- UI map and catalog states for the new areas and states ([UI state catalog](/features/ui-state-catalog/)).
 - The camera-sections ADR's Status line records the implementation state when the build lands.
 
 ## How this was analysed

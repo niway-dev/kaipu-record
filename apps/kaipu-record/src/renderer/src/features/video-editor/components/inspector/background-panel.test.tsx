@@ -141,7 +141,7 @@ describe("BackgroundPanel", () => {
     );
   });
 
-  it("declares the UI area the catalog crops (ADR 0046)", () => {
+  it("declares the UI area the catalog crops (features/ui-state-catalog)", () => {
     const { container } = render(<BackgroundPanel edits={edits(MAGENTA)} />);
     expect(container.querySelector('[data-ui-area="editorVideo.background"]')).not.toBeNull();
   });

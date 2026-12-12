@@ -8,7 +8,8 @@ export type UiAreaProps = { "data-ui-area": AreaId };
  *
  * Spread it on the root: `<div {...uiArea("record.mic")}>`. It coexists with `data-testid`
  * and is never used for styling; the UI catalog locates and crops areas by this attribute
- * alone (ADR 0046). Pass a string literal so the coverage test can find it.
+ * alone (features/ui-state-catalog). Pass a string literal so the coverage test can find
+ * it.
  */
 export function uiArea(id: AreaId): UiAreaProps {
   return { "data-ui-area": id };

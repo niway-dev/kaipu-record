@@ -37,9 +37,10 @@ import { compareVersions } from "./version";
  * `bun run ui-catalog:publish [<output dir>] [--push] [--force] [--remote <url>] [--author "Name <email>"]`
  *
  * Takes one run's output folder and turns it into one commit of the private catalog
- * repository, in a fresh temp clone (spec decision 11, ADR 0045). It lints first, checks the
- * folder is the run it claims to be, checks the remote, refuses to go backwards, and pushes
- * only when asked. The monorepo is read for the commit identity and never written.
+ * repository, in a fresh temp clone (spec decision 11, features/ui-state-catalog). It lints
+ * first, checks the folder is the run it claims to be, checks the remote, refuses to go
+ * backwards, and pushes only when asked. The monorepo is read for the commit identity and
+ * never written.
  */
 
 /** What a run's folder must hold to be published; the images and manifest are copied under `versions/<version>/`. */

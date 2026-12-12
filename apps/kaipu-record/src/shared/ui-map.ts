@@ -4,8 +4,8 @@ import type { AppSettings } from "./types/ipc";
 
 /**
  * The typed UI map: every screen of the desktop app, the named areas on it, and the states
- * each area can look like (ADR 0046). The UI state catalog walks it, and `ui-catalog/
- * coverage.test.ts` fails when a route, a window kind or an area is missing from it.
+ * each area can look like (features/ui-state-catalog). The UI state catalog walks it, and
+ * `ui-catalog/coverage.test.ts` fails when a route, a window kind or an area is missing from it.
  *
  * An area is a zone a person would point at and name (`record.mic`, `library.sortMenu`). Its
  * root element carries `data-ui-area="<screen>.<area>"` through `uiArea()` in the renderer

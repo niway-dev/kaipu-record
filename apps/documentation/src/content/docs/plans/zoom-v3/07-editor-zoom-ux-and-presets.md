@@ -98,7 +98,7 @@ In `detection-panel.tsx`:
 
 ### 5. UI Map, Catalog & i18n Compliance
 
-Per `CLAUDE.md` and ADR 0046:
+Per `CLAUDE.md` and the [UI state catalog](/features/ui-state-catalog/):
 
 - Add all new copy keys in **both** `packages/i18n/messages/es.json` (neutral Spanish) and
   `packages/i18n/messages/en.json`.

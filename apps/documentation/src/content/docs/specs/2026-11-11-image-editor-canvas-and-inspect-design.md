@@ -133,7 +133,7 @@ These are risks, not observed incidents. Source: adversarial review by gpt-6.1-s
 ## Milestones
 
 One issue and one PR each, in this order. A milestone starts when the one it depends on is
-merged. Every UI milestone adds its areas and states to `ui-map.ts` (ADR 0046).
+merged. Every UI milestone adds its areas and states to `ui-map.ts` ([UI state catalog](/features/ui-state-catalog/)).
 
 | #   | Milestone            | Delivers                                                                                                                                                                             | Depends on | Flag            |
 | --- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | --------------- |

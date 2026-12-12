@@ -263,7 +263,7 @@ read them:
 Units 1 and 2 ship together because the model is untestable without the compositor. Nothing is
 visible until unit 5, and the first visible release must include unit 3 (decision 7).
 
-### ui-map entries (unit 5, [ADR 0046](/architecture/decisions/0046-a-typed-ui-map-declares-every-screen-area-and-state/))
+### ui-map entries (unit 5, [UI state catalog](/features/ui-state-catalog/))
 
 Added to `apps/kaipu-record/src/shared/ui-map.ts`, each area root spreading `uiArea("<AreaId>")`,
 with a catalog state per area:
