@@ -357,10 +357,10 @@ Rules it must follow, by construction:
   `postinstall`, an explicit `rebuild:native` stamp like `uiohook-napi`, the module degrades to
   the Chromium path when missing or failing to load (and then the bubble is still protected: a
   captured bubble is the symptom, never a crash).
-- It reopens the precedent of [screenshot capture flow](/features/screenshot-capture-flow/)
-  and [area recording](/desktop/recording-pipeline/#area-recording),
-  which both rejected a native capture binding for the recorder ("two platform bindings with
-  their own Electron ABI rebuilds"). [webcam feature doc](/features/webcam/) names this: Plan B is the escape hatch those ADRs
+- It reopens two precedents that rejected a native binding: [screenshot capture flow](/features/screenshot-capture-flow/)
+  (no native module for screenshots, because of a second ABI rebuild) and
+  [area recording](/desktop/recording-pipeline/#area-recording) (a native crop at the source,
+  two platform bindings each with its own Electron rebuild). [webcam feature doc](/features/webcam/) names this: Plan B is the escape hatch those ADRs
   kept, taken for a reason they did not foresee (window exclusion, not cropping), macOS only,
   and the Windows path stays Chromium with `WDA_EXCLUDEFROMCAPTURE`.
 - Plan B gets its own ADR amendment and its own ticket when, and only when, task 0 selects it.
