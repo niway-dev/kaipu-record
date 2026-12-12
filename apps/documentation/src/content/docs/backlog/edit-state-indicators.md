@@ -187,8 +187,8 @@ The fix is a caption under the player on any recording that is not itself an exp
 > **ORIGINAL** · Your edits are not shown here — open the editor to see them, or play an export.
 
 It does three jobs. It answers "which item is the original?" from the structural fact
-(`derivedFromAssetId === null`) rather than the `(edited)` title suffix, which [library lineage](/features/library-lineage/)
-already flagged as fragile. It explains the badge above it. And it makes [library lineage](/features/library-lineage/)'s
+(`derivedFromAssetId === null`) rather than the `(edited)` title suffix, which is fragile: titles collide and an edited export
+gains a second suffix (see the gotchas in [library lineage](/features/library-lineage/)). It explains the badge above it. And it makes [library lineage](/features/library-lineage/)'s
 promise **checkable** — press play and see the original is still whole, which is the
 reassurance the owner asked for when the original is wanted back after a redaction goes
 too far.

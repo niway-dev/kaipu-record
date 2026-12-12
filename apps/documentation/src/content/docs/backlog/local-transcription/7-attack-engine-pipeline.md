@@ -22,7 +22,7 @@ The existing benchmark explicitly excludes meeting audio and Spanglish, and it r
 
 ### 1.1 First-use downloading fails the offline requirement
 
-**What breaks — Known:** An accountless user cannot transcribe offline before downloading the model. The local-first principle in [product philosophy](/desktop/product-philosophy/) keeps local features usable without an account. Accepting a download’s size does not establish network availability.
+**What breaks — Known:** An accountless user cannot transcribe offline before downloading the model. [Product philosophy](/desktop/product-philosophy/) puts recordings on the user's machine first and treats the cloud as a capability, so the missing network is a gap, not an accepted state. Accepting a download’s size does not establish network availability.
 
 **Concrete scenario:** Install Kaipu on a disconnected Mac, record a meeting, then request its first transcription. The server binary exists; its weights do not. Transcription cannot start. Reinstallation or model-cache loss can recreate this state.
 

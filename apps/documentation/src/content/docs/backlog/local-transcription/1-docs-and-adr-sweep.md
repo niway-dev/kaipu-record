@@ -15,7 +15,7 @@ Read-only sweep. Do not edit, commit or create anything.
 
 ## ADR titles
 
-49 ADRs in `apps/documentation/src/content/docs/architecture/decisions/` (0001-0058, with gaps):
+49 ADRs in `apps/documentation/src/content/docs/architecture/decisions/` (0001-0058, with gaps) when this sweep ran; the ones since migrated into feature docs are removed from this list:
 
 - 0004 Local-first verification with cloud release gates
 - 0005 Draft → Ready for review is the release-candidate readiness signal
@@ -104,7 +104,7 @@ Read-only sweep. Do not edit, commit or create anything.
 1. **Tier conflict (unresolved).** `filesystem-first-monetization.mdx:148` puts "Transcripción + resumen AI" in the paid tier. Its own rule at line 152 says paid value never lives in local features. The auto-polish spec calls transcript work a paid candidate. `ai-and-automation.md:115` says transcription stays local. A local Parakeet caption feature cannot be paid under the stated rule, so pricing is open until the monetization doc is reopened.
 2. **"Monetization ADR" is not in the ADR folder.** The four docs that cite it link to `desktop/filesystem-first-monetization.mdx`, a Spanish design doc outside `architecture/decisions/`. No ADR number records the "never charge for local features" rule.
 3. **Repo rule against install-time downloads.** Root `CLAUDE.md`: "`bun install` is not allowed to compile code, download binaries, or run anything you have not read." A Parakeet sidecar binary and model must arrive through an explicit setup or pull step, not a dependency install. The hub asks for SHA-256 pinning of each model file.
-4. **Offline and model download.** The [product philosophy](/desktop/product-philosophy/) makes local features work without an account. A local model needs one download first, so the design must say what happens before that download and how the model is verified.
+4. **Offline and model download.** [Product philosophy](/desktop/product-philosophy/) puts recordings on the user's machine first and treats the cloud as a capability. A local model needs one download first, so the design must say what happens before that download and how the model is verified.
 5. **Shape constraints for the feature.** A transcript panel needs ui-map entries and catalog states (`CLAUDE.md`, ADR 0046). `apps/kaipu-record/src/shared/**` may take only type imports from workspace packages, so the sidecar client cannot sit there with value imports. Gating should use a typed flag (ADR 0049).
 6. **Engine constraint.** The hub says the transducer engine has no built-in speech gate, and a Parakeet design needs one upstream of the model.
 
