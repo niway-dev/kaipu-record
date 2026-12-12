@@ -15,7 +15,7 @@ exclusion matrix of section 3.5. Linear:
 ([02 cursor track](/plans/video-editor-v2/02-cursor-track-capture-and-persistence/),
 [09 preview compositing](/plans/video-editor-v2/09-preview-compositing/),
 [11 export pass](/plans/video-editor-v2/11-export-pass/)) and on
-[ADR 0030](/architecture/decisions/0030-recording-target-and-area-crop-in-the-compositor/), whose
+[area recording](/desktop/recording-pipeline/#area-recording), whose
 [capture modes spec](/specs/2026-10-26-record-capture-modes-design/) decision 6 this design
 supersedes. Backlog page: [webcam track](/backlog/webcam-track/).
 
@@ -171,7 +171,7 @@ Input for tests; each line is at least one test.
 14. Mirror or framing from the record-time settings are lost or applied twice → the webcam file
     is raw (engine test: no CSS transform reaches the encoder); the layout seeded from the
     sidecar carries `mirrored` and `framing`; the composer applies them once.
-15. The hub's shutdown sequence (ADR 0031) leaves the webcam writer handle open → the second
+15. The hub's shutdown sequence ([explicit shutdown with a deadline](/desktop/main-process-architecture/#shutdown)) leaves the webcam writer handle open → the second
     session registers with the same `dispose` as the first.
 
 ### Acceptance criteria
@@ -265,7 +265,7 @@ field without its file reads as "no webcam".
   writer session is part of the same take for `markEnded`, `recordingAbort` and the stranded
   recordings sweep (`stranded-recordings.ts`): a stranded pair is salvaged together, a lone
   webcam `.part` is deleted.
-- ADR 0031: the writer's `dispose` already closes every session handle; the webcam session is
+- [explicit shutdown with a deadline](/desktop/main-process-architecture/#shutdown): the writer's `dispose` already closes every session handle; the webcam session is
   one more entry in the same map.
 
 ## 2. Sync and the check script
@@ -357,8 +357,8 @@ Rules it must follow, by construction:
   `postinstall`, an explicit `rebuild:native` stamp like `uiohook-napi`, the module degrades to
   the Chromium path when missing or failing to load (and then the bubble is still protected: a
   captured bubble is the symptom, never a crash).
-- It reopens the precedent of [ADR 0022](/architecture/decisions/0022-screenshot-capture-native-where-the-os-has-it/)
-  and [ADR 0030](/architecture/decisions/0030-recording-target-and-area-crop-in-the-compositor/),
+- It reopens the precedent of [screenshot capture flow](/features/screenshot-capture-flow/)
+  and [area recording](/desktop/recording-pipeline/#area-recording),
   which both rejected a native capture binding for the recorder ("two platform bindings with
   their own Electron ABI rebuilds"). [webcam feature doc](/features/webcam/) names this: Plan B is the escape hatch those ADRs
   kept, taken for a reason they did not foresee (window exclusion, not cropping), macOS only,

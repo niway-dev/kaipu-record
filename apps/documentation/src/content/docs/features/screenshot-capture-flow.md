@@ -18,7 +18,8 @@ main window stays hidden unless the user asks for it.
 ## How it works
 
 1. The overlay draws the selection. Frame remembers its last box per display. Window mode exists in
-   code and is switched off: the widget shows a disabled "soon" chip.
+   code and is switched off: the widget shows a disabled "soon" chip. A capture request is a mode
+   asked of a per-platform backend, which answers captured, cancelled or unsupported, never null.
 2. The widget is one toolbar for screenshots and recordings. It docks to the display's work area,
    centred, a fixed gap above the bottom edge. If the selection reaches the band the widget would
    occupy, it jumps to the top edge and returns when the box leaves. With no free edge (Screen mode,
@@ -80,20 +81,34 @@ main window stays hidden unless the user asks for it.
   and scaling, which shrinks text and hit targets. _Reopen when:_ a supported display cannot fit the
   compact row.
 - **Capture and Copy both end in the preview card; the editor opens only when asked:** the editor
-  coming forward after every capture was the disruptive part. The destination is a setting rather
-  than a rule so users who annotate every capture keep their flow. _Rejected:_ always preview (an
-  extra click for annotators), editor and preview together (two competing surfaces), and a second
-  floating window for the preview. _Reopen when:_ most cards end in Edit, or users need a fully
-  silent Copy confirmation.
+  coming forward after every capture was the disruptive part, and a setting keeps the flow for users
+  who annotate every capture. _Rejected:_ always preview, editor and preview together (two competing
+  surfaces), and a second floating window for the preview. _Reopen when:_ most cards end in Edit, or
+  users need a fully silent Copy confirmation.
 - **Window mode lists windows with an OS scripting tool and takes pixels by window id:** a JXA call on
   macOS and a PowerShell script on Windows behind a `WindowLister` port, so there is no native
   module. Pixels come from `screencapture -l` or the window's `desktopCapturer` source, with a screen
-  crop only as a fallback. _Rejected:_ Apple's own window picker (two picker styles for one
-  feature), a native enumeration module (a second Electron ABI rebuild), and a thumbnail grid.
-  _Reopen when:_ the PowerShell listing measures above 800 ms from shortcut to first highlight, or a
-  macOS release stops returning window bounds without extra permission.
+  crop only as a fallback. _Rejected:_ Apple's own window picker, a native enumeration module (a
+  second Electron ABI rebuild), and a thumbnail grid. _Reopen when:_ the PowerShell listing measures
+  above 800 ms from shortcut to first highlight, or a macOS release stops returning window bounds
+  without extra permission.
 - **Area was removed in favour of Frame:** same gesture, different memory, so a fourth mode added
   nothing. Stored `area` migrates to `frame`. _Rejected:_ keeping Area as a mode.
+- **Pixels come from each platform's native path behind one typed request and result:** macOS keeps
+  `screencapture` (Retina, colour management), Windows crops `desktopCapturer` output, Linux reuses
+  that backend with the portal; other platforms answer unsupported, never null. _Rejected:_ one
+  capture engine for every OS (gives up `screencapture`'s quality), and null until Windows works.
+- **The overlay is shared UI that never captures:** it answers main with a display and a rectangle,
+  or cancelled. Main hides every overlay and waits for the hide acks plus an 80 ms settle, so it is
+  never in the shot. _Rejected:_ a frozen backdrop (a full-resolution capture of every display at
+  open). _Reopen when:_ overlay creation exceeds 300 ms on a packaged build despite the prewarm, it
+  is not clickable on Windows above 150% scaling, or Frame and Screen are used in fewer than 1 in 20
+  captures three months after launch.
+- **No native module for screenshots:** macOS shells out to `screencapture`, Windows uses Electron's
+  `desktopCapturer`. Screen mode uses `-R` with the display bounds, because the 1-based index of `-D`
+  has no documented mapping to Electron display ids. _Rejected:_ ScreenCaptureKit or
+  Windows.Graphics.Capture bindings (a second ABI rebuild), and `ms-screenclip:`, which never signals
+  completion or cancel. _Reopen when:_ a macOS release restricts `screencapture` for third-party apps.
 
 ## Gotchas
 
@@ -102,3 +117,4 @@ main window stays hidden unless the user asks for it.
 - The main window can reveal on macOS Cmd+Tab through `did-become-active`; Electron's `activate`
   covers only the Dock and relaunch. Overlay activation is ignored while a capture is in progress.
 - Focus and window stacking after a quiet capture still need validation on macOS and Windows.
+- Windows crops depend on DPI arithmetic; the scale fixtures in `capture-geometry.test.ts` guard it.

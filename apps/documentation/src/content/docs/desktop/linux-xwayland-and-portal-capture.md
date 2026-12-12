@@ -88,7 +88,7 @@ later ones are silent. Status, packaging and the validation checklist live in
   asks once and is silent after. _Rejected:_ `desktopCapturer` on Wayland (GNOME's ScreenCast
   picker opens on every screenshot, on top of our own overlay: two pickers for one capture).
   Native screenshot capture on macOS and Windows stays as in
-  [native screenshot capture where the OS has it](/architecture/decisions/0022-screenshot-capture-native-where-the-os-has-it/).
+  [native screenshot capture where the OS has it](/features/screenshot-capture-flow/).
 - **Two system CLIs, no new dependency:** `gdbus call` makes the request and `busctl monitor`
   hears the answer, because the portal sends `Response` as a unicast signal that a plain
   subscriber such as `gdbus monitor` never receives (checked on GNOME 51). _Rejected:_ `dbus-next`

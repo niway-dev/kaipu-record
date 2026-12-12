@@ -18,7 +18,7 @@ without `skipTransformProcessType` Electron hides the Dock icon to get there, an
 fix made re-assertions no-ops nothing restored it. The app left ⌘-Tab after the first
 recording of a session. See
 [Kaipu gone from the Dock and ⌘-Tab](./bug-app-lost-from-app-switcher) and
-[ADR 0029](/architecture/decisions/0029-floating-windows-never-change-the-activation-policy/):
+[floating windows never change the activation policy](/desktop/overlay-and-shade-windows/#space-membership):
 the panels no longer transform the process, and the setter now checks `app.dock.isVisible()`
 before treating a call as unchanged.
 

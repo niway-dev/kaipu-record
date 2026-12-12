@@ -21,15 +21,15 @@ work area, not to the selection.
 
 ## Decisions
 
-| Decision                                                                                               | Why                                                               | ADR                             |
-| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- | ------------------------------- |
-| One toolbar for both intents, docked to the work area                                                  | The owner can find the controls without following the box         | creates capture flow doc        |
-| Centred, 16 px above the work area's bottom edge; jumps to the top (16 px below) if the box reaches it | A free edge always exists unless the box fills the area           | capture flow doc                |
-| No free edge (Screen mode, full-height box): stays at the bottom and covers that strip                 | The widget hides before capture, so the strip is in the image     | capture flow doc                |
-| Ratios show in both intents                                                                            | The owner wants one layout; the box locks to the ratio either way | none                            |
-| Keys `M` / `A` / `W` toggle mic / system audio / camera, Recording only                                | `C` would clash with ⌘C and with an accidental camera toggle      | none                            |
-| Countdown runs inside the widget; the widget stays visible and dims                                    | The owner sees what will start and can cancel with Esc            | 0030 (reused)                   |
-| The old pieces are deleted, not restyled                                                               | Restyling in place was already tried and rejected                 | capture flow doc (alternatives) |
+| Decision                                                                                               | Why                                                               | ADR                                 |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- | ----------------------------------- |
+| One toolbar for both intents, docked to the work area                                                  | The owner can find the controls without following the box         | creates capture flow doc            |
+| Centred, 16 px above the work area's bottom edge; jumps to the top (16 px below) if the box reaches it | A free edge always exists unless the box fills the area           | capture flow doc                    |
+| No free edge (Screen mode, full-height box): stays at the bottom and covers that strip                 | The widget hides before capture, so the strip is in the image     | capture flow doc                    |
+| Ratios show in both intents                                                                            | The owner wants one layout; the box locks to the ratio either way | none                                |
+| Keys `M` / `A` / `W` toggle mic / system audio / camera, Recording only                                | `C` would clash with ⌘C and with an accidental camera toggle      | none                                |
+| Countdown runs inside the widget; the widget stays visible and dims                                    | The owner sees what will start and can cancel with Esc            | desktop/recording-pipeline (reused) |
+| The old pieces are deleted, not restyled                                                               | Restyling in place was already tried and rejected                 | capture flow doc (alternatives)     |
 
 ## Open questions
 
@@ -49,7 +49,7 @@ shows no live entry in the widget.
 - If the selection box reaches the band the widget would occupy, the widget moves to the top of
   the work area, 16 px below its top edge, and returns to the bottom when the box leaves the band.
 - When neither edge is free (Screen mode, or a Frame box spanning the full height), the widget
-  stays at the bottom. The widget hides before capture (ADR 0022), so the strip under it is in
+  stays at the bottom. The widget hides before capture ([screenshot capture flow](/features/screenshot-capture-flow/)), so the strip under it is in
   the image or video.
 - The widget appears on the display that holds the selection. In Screen mode every display shows
   its own widget, as every display showed its own card before.

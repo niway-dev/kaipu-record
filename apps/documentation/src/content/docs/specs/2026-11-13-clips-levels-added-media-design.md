@@ -179,7 +179,7 @@ interface VideoScene {
   clamped below the end of the timeline: at the very end `entryAt` returns the last entry and
   the anchor would be that clip's `sourceEnd`, which the half-open rule rejects. Dragging
   the left edge rewrites the anchor and the duration together; the right edge only the duration.
-- **Box.** The same coordinate space as the webcam layer (features/webcam, ADR 0051): the picture, not the
+- **Box.** The same coordinate space as the webcam layer (features/webcam, [video editor background](/features/video-editor-background/)): the picture, not the
   padded output. Height is `width × naturalHeight / naturalWidth` in picture pixels. "Fitted"
   is the largest box with that aspect inside the picture, centred.
 - **Row.** Sort placed items by `z`; `row = 1 + max(row of the lower-z items it overlaps in
@@ -191,7 +191,7 @@ time)`, or 1. Row 0 is the sequence.
 ## 2. Where it is drawn
 
 `frame → redactions → annotations → zoom crop → framing → floating items → camera`, with the
-background of ADR 0051 around all of it. Over a slide of the sequence the order is
+background of [video editor background](/features/video-editor-background/) around all of it. Over a slide of the sequence the order is
 `slide → annotations → framing → floating items`. In the preview the items are layers between the
 picture and the webcam layer; in the export they are drawn in `compose-output-frame.ts` before the
 webcam.

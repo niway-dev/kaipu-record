@@ -562,7 +562,7 @@ Detalle y alternativas descartadas: [ADR 0001 — Mediabunny over FFmpeg](../arc
 - **Grabar desde el Capture Panel** — hoy su botón abre la ventana principal (el encode no debe correr en la ventana transparente del menu-bar); falta el IPC panel→main para arrancar.
 - **Calidad configurable** — resolución/fps/bitrate están hardcodeados (1080p/30/auto), sin cablear a Settings.
 
-## Area recording (ADR 0030)
+## Area recording
 
 A recording can cover part of one display. The source is still that display's whole
 `screen:` capture; the area travels in `RecordingSettings.area` and `RecordingStartInfo.area`
@@ -580,11 +580,52 @@ A recording can cover part of one display. The source is still that display's wh
   always runs and draws only that source rectangle; display and window recordings call it
   exactly as before.
 - **Shade.** While an area records, main shows `recording-shade-window.ts` on its display:
-  clear inside the area with a 1.5 px accent outline, dimmed at 60 % outside, click-through,
+  clear inside the area with a 2 px accent outline, dimmed at 60 % outside, click-through,
   content-protected and one level below the control bar and the camera bubble.
 - **Camera bubble.** Anchored to the area's bottom-left corner; hidden while the area cannot
-  hold it (224 px plus 40 px margins), back in its corner at stop.
+  hold it (the bubble shrinks to a 120 px minimum inside 24 px of window padding and 32 px of
+  margin, so an area whose smaller side is under 232 px hides it), back in its corner at stop.
 - **Cursor sidecar.** Normalized to the area, so `track.display` is the area's size and the
   editor's zoom needs no offset; an optional `region` keeps the area's origin.
-- **Entry points.** The capture overlay's Record button in either intent and every
-  recording selector (`triggerRecordSelector`: Start recording, the Record page, the tray's Record items). The widget and Record page redesign that adds a mode row waits for its design file.
+- **Entry points.** The capture overlay's Record button when it is open in the `record`
+  intent (switchable in place) and every recording selector (`triggerRecordSelector`: Start
+  recording, the Record page, the tray's Record items).
+- **Aspect locks.** The overlay's frame box offers Free, 16:9, 9:16 and 1:1 when it opens to
+  record. A lock only shapes the rectangle; the crop is unchanged.
+- **Target shape.** Today the target is `RecordingSettings.area` beside `selectedSource`: a
+  display recording has no area, and a window recording uses the thumbnail picker (the overlay
+  cancels a record answer in window mode). A single typed display, area or window target
+  replacing `selectedSource` (Not built) was designed but never implemented.
+
+### Decisions
+
+- **The area is cropped in the recording compositor, on the same DPI geometry function the
+  Windows screenshot backend uses.** The engine records the whole display and draws only the
+  source rectangle, so macOS and Windows share one path and no native module is added.
+  _Rejected:_ a native crop at the source as the default (two platform bindings, each with its
+  own Electron rebuild, for one source rectangle in a draw call the app already runs);
+  Chromium Region Capture (`cropTo` only crops tab captures, not screen or window sources);
+  cropping in the editor or at export (it would keep the full-display file, and the player,
+  thumbnails, zoom and every export would have to honour the crop; that is a different
+  feature, cropping a video). _Reopen when:_ the compositor shows sustained dropped frames
+  for a 1280x720 area at the default preset after the draw loop moved off
+  `requestAnimationFrame`, or Chromium extends Region Capture to screen sources. Area itself
+  is reconsidered if it is used in fewer than 1 in 20 recordings three months after launch;
+  presets and exact dimensions are not built on its account.
+- **The cursor sidecar is normalized to the recorded rectangle once, at the writer.** Pause
+  detection, the camera path and click markers read it unchanged. _Rejected:_ normalizing to
+  the display and subtracting the region in every consumer, which would spread the offset
+  across all of them.
+- **The capture overlay stays shared UI that only answers.** It returns the rectangle or
+  display plus the action pressed, and main decides what happens; recording runs in the
+  engine. _Rejected:_ a separate recording picker.
+
+### Gotchas
+
+- With an area the compositor always runs, even when no resize or watermark is needed, so it
+  costs frames on every area take.
+- On macOS the compositor crop is only the Chromium fallback. The native transport crops at
+  the source with `sourceRect`, and the engine runs the canvas only when the native path is
+  not in use; see [native cursor capture](/features/native-cursor-capture/).
+- A display unplugged or resized after the choice drops the area; never crop with a stale
+  display size.

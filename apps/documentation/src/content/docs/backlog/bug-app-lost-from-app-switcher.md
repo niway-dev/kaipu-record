@@ -1,6 +1,6 @@
 ---
 title: "Bug — Kaipu disappears from the Dock and ⌘-Tab after recording or toggling the camera (macOS)"
-description: "Reported as 'at some point I lose my icon in ⌘-Tab; the app works but it is gone; I have to toggle Show in Dock off and on'. Cause: the control bar and camera bubble let Electron hide the Dock icon to float over full-screen apps, and the activation-policy setter, trusting its cache, never restored it. Fixed by ADR 0029."
+description: "Reported as 'at some point I lose my icon in ⌘-Tab; the app works but it is gone; I have to toggle Show in Dock off and on'. Cause: the control bar and camera bubble let Electron hide the Dock icon to float over full-screen apps, and the activation-policy setter, trusting its cache, never restored it. Fixed by [floating windows never change the activation policy](/desktop/overlay-and-shade-windows/#space-membership)."
 ---
 
 # Kaipu disappears from the Dock and ⌘-Tab after a recording or a camera toggle
@@ -9,7 +9,7 @@ description: "Reported as 'at some point I lose my icon in ⌘-Tab; the app work
 > Owner report: "cuando hago captura, cuando hago copy en lugar de guardar, cuando hago
 > grabación continuamente... en algún momento pierdo mi ícono en el command + tab. La app
 > funciona pero se pierde. Tengo que ocultar y reactivar para que funcione."
-> Decision record: [ADR 0029](/architecture/decisions/0029-floating-windows-never-change-the-activation-policy/).
+> Decision record: [floating windows never change the activation policy](/desktop/overlay-and-shade-windows/#space-membership).
 
 ## Symptom
 
@@ -75,7 +75,7 @@ met; do not fix it by removing `skipTransformProcessType`.
 
 ## Related
 
-- [ADR 0029](/architecture/decisions/0029-floating-windows-never-change-the-activation-policy/)
+- [floating windows never change the activation policy](/desktop/overlay-and-shade-windows/#space-membership)
 - [The main window disappears when it loses focus](./bug-main-window-hides-on-blur) — the
   fix whose cache made this one permanent.
 - [Dock and app switcher — one toggle, by necessity](./dock-and-app-switcher)
