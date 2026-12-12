@@ -5,8 +5,8 @@ name: Text recognition (Windows)
 # repository can execute it, since every development machine is a Mac. It recognizes two 1920×1080
 # fixtures, checks the words and their boxes, and reports the cold and warm latency.
 #
-# Trigger: unlike the other test workflows (ADR 0004, workflow_dispatch only), it also runs
-# on pull requests, but only when the backend, its fixtures, its script or this file
+# Trigger: unlike the other test workflows (workflow_dispatch only, see deployment/pr-checks), it
+# also runs on pull requests, but only when the backend, its fixtures, its script or this file
 # change. A new workflow cannot be dispatched before it reaches the default branch, and
 # nothing else checks this code on Windows. Windows minutes bill at twice the Linux rate;
 # the job takes a few minutes and these paths change rarely.

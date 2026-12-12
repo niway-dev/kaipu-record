@@ -13,7 +13,7 @@ For the sharper, priority-driven view — which flows are _existential_ and how 
 can actually guarantee — see [Vital flows — what to secure and how](/testing/vital-flows).
 
 The harness itself (Playwright + Electron, isolated vault) is described in
-[PR checks — validation & E2E](/deployment/pr-checks); its rationale is in the
+[Desktop E2E harness](/testing/desktop-e2e-harness/); its rationale is in the
 [E2E design spec](/specs/2026-07-06-e2e-testing-harness-design).
 
 ## The one axis that decides everything: renderer vs native

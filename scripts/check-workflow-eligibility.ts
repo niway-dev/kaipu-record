@@ -12,9 +12,9 @@
  * not restate the conditions — a copy would pass while the workflow is broken, which is
  * the one thing a test like this must not do.
  *
- * What it cannot prove: that GitHub delivers the events these payloads model, that
- * job-level `concurrency` cancels the way the docs say, or that release-please leaves a
- * ready PR ready when it force-pushes. Those need a real release cycle. See ADR 0005.
+ * What it cannot prove: that GitHub delivers the events these payloads model, that job-level
+ * `concurrency` cancels the way the docs say, or that release-please leaves a ready PR ready when
+ * it force-pushes. Those need a real release cycle. See deployment/release-pipeline.
  *
  * Run: bun scripts/check-workflow-eligibility.ts
  */
@@ -246,7 +246,7 @@ function evaluate(expr: string, ctx: Record<string, unknown>): boolean {
 // ── Scenarios ──────────────────────────────────────────────────────────────────
 
 const RELEASE_BRANCH = "release-please--branches--main--components--desktop";
-/** A release candidate that ships no desktop build: no shards, no macOS (ADR 0052). */
+/** A release candidate with no desktop build: no shards, no macOS (deployment/release-pipeline). */
 const WEB_RELEASE_BRANCH = "release-please--branches--main--components--web";
 
 interface EventOptions {
@@ -306,9 +306,9 @@ interface Expectation {
 type JobResult = "success" | "failure" | "cancelled" | "skipped";
 
 /**
- * The outputs of `Classify the change` for a scenario, by running the REAL step. It used to
- * be mirrored here; with scoping (ADR 0052) the outputs drive which parts run, so a mirror
- * would agree with itself while the workflow's rule was wrong.
+ * The outputs of `Classify the change` for a scenario, by running the REAL step. It used to be
+ * mirrored here; with scoping (deployment/release-pipeline) the outputs drive which parts run, so a
+ * mirror would agree with itself while the workflow's rule was wrong.
  */
 function classifyFor(ctx: Record<string, unknown>, docsOnly: boolean): Record<string, string> {
   const github = ctx.github as { event_name: string; head_ref: string };
@@ -375,7 +375,7 @@ const scenarios: Array<{
   results?: Partial<Record<string, JobResult>>;
   /** What `changes` classified the pull request as. Default: code. */
   docsOnly?: boolean;
-  /** Which scoped parts must run (ADR 0052), checked against their real conditions. */
+  /** Which scoped parts must run (deployment/release-pipeline), checked against real conditions. */
   parts?: { tests_desktop: boolean; bundles: boolean };
 }> = [
   {
@@ -383,8 +383,8 @@ const scenarios: Array<{
     title: "Ordinary PR targeting main",
     ctx: pullRequestEvent({ action: "opened" }),
     eventType: "opened",
-    // ADR 0027: only release candidates are verified in Actions. An ordinary pull request
-    // starts no verification runner, and the gate reports an immediate pass.
+    // Only release candidates are verified in Actions (deployment/pr-checks). An ordinary pull
+    // request starts no verification runner, and the gate reports an immediate pass.
     expect: { verify: false, e2e: false, gate: true, legacy: true, cancel: false },
   },
   {
@@ -421,8 +421,8 @@ const scenarios: Array<{
   },
   {
     n: 13,
-    // ADR 0010 made every candidate run macOS; ADR 0052 takes it away from the ones that
-    // ship no desktop build. A web release no longer waits on the desktop suite (#429).
+    // Only desktop candidates run macOS; a candidate that ships no desktop build skips it
+    // (deployment/release-pipeline). A web release no longer waits on the desktop suite (#429).
     title: "Ready WEB release candidate (no desktop parts)",
     ctx: pullRequestEvent({ action: "ready_for_review", headRef: WEB_RELEASE_BRANCH }),
     eventType: "ready_for_review",
@@ -756,7 +756,7 @@ const scenarioNeeds = (s: (typeof scenarios)[number]) =>
 for (const s of scenarios) {
   const ctx = { ...s.ctx, needs: scenarioNeeds(s) };
   // The verifying parts run exactly when `changes` succeeded and classified a release
-  // candidate (ADR 0027), so an ordinary pull request starts none of them.
+  // candidate (deployment/pr-checks), so an ordinary pull request starts none of them.
   ok(
     evaluate(exprs.lint, ctx) ===
       (ctx.needs.changes.result === "success" && ctx.needs.changes.outputs.release === "true"),
@@ -857,9 +857,9 @@ for (const s of scenarios) {
   const needs = scenarioNeeds(s);
   const ctx = { ...s.ctx, needs };
   const verified = ["success", "failure"].includes(needs.verify.result);
-  // A run decides in three ways (ADR 0027): it classified the PR as not a release candidate;
-  // its classification failed; or it verified a candidate, with the E2E either reaching a
-  // verdict or classified as not required (docs-only).
+  // A run decides in three ways (deployment/pr-checks): it classified the PR as not a release
+  // candidate; its classification failed; or it verified a candidate, with the E2E either
+  // reaching a verdict or classified as not required (docs-only).
   const e2eDecided =
     ["success", "failure"].includes(needs.e2e_desktop.result) ||
     (needs.e2e_desktop.result === "skipped" &&
@@ -954,7 +954,7 @@ const decideCases: DecideCase[] = [
     "candidate: verify failed",
   ],
   ["false", "skipped", "skipped", "success", "false", "true", "true", 1, "candidate: nothing ran"],
-  // ADR 0027: an ordinary pull request is not verified here, and passes at once.
+  // An ordinary pull request is not verified here, and passes at once (deployment/pr-checks).
   ["false", "skipped", "skipped", "success", "false", "false", "false", 0, "ordinary PR"],
   ["false", "skipped", "skipped", "success", "true", "false", "false", 0, "ordinary docs-only PR"],
   ["false", "success", "skipped", "success", "true", "true", "false", 0, "docs-only candidate"],
@@ -981,7 +981,8 @@ const decideCases: DecideCase[] = [
     "docs-only candidate, E2E failed",
   ],
   ["false", "skipped", "skipped", "failure", "", "", "", 1, "change detection failed"],
-  // ADR 0052: a candidate that ships no desktop build does not need the desktop E2E.
+  // A candidate that ships no desktop build does not need the desktop E2E
+  // (deployment/release-pipeline).
   ["false", "success", "skipped", "success", "false", "true", "false", 0, "web/api candidate"],
   ["false", "failure", "skipped", "success", "false", "true", "false", 1, "web/api, verify failed"],
   ["false", "cancelled", "skipped", "success", "false", "true", "false", 1, "web/api, superseded"],
@@ -1059,8 +1060,8 @@ for (const [files, want, label] of classifyCases) {
   ok(got === want, `classifier on '${label}' expected docs_only=${want}, got ${got}`);
 }
 
-// The E2E rule, by running the same real step: DESKTOP release candidates and manual
-// dispatches only, never docs-only (ADR 0052). A wrong answer here either skips the release
+// The E2E rule, by running the same real step: DESKTOP release candidates and manual dispatches
+// only, never docs-only (deployment/release-pipeline). A wrong answer here either skips the release
 // E2E of the desktop app or puts macOS back on a web or API release.
 console.log("\nE2E rule — the real step, by its output");
 const DESKTOP_BRANCH = "release-please--branches--main--components--desktop";
@@ -1086,9 +1087,9 @@ for (const [event, headRef, files, want, label] of e2eCases) {
   ok(got === want, `E2E rule on '${label}' expected e2e=${want}, got ${got}`);
 }
 
-// The scope rule (ADR 0052): the component comes from the branch name, and an unknown one
-// is `all`. Every output the jobs read is pinned, filters included, because a wrong filter
-// silently verifies the wrong packages.
+// The scope rule (deployment/release-pipeline): the component comes from the branch name, and an
+// unknown one is `all`. Every output the jobs read is pinned, filters included, because a wrong
+// filter silently verifies the wrong packages.
 console.log("\nScope rule — the real step, by its outputs");
 const CODE = ["apps/kaipu-record/src/a.ts"];
 const ALL_FILTERS = { build_filter: "@kaipu/*", types_filter: "*", test_filter: "!kaipu-record" };

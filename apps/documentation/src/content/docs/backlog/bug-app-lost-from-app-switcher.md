@@ -22,7 +22,7 @@ because they move focus between apps right after a recording.
 
 ## Cause
 
-Two things together — see the ADR for the full chain and the Electron source references.
+Two things together — see the [decision record](/desktop/overlay-and-shade-windows/#space-membership) for the full chain and the Electron source references.
 
 1. `recording/control-bar-window.ts` and `recording/camera-bubble-window.ts` called
    `setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })` **without**
@@ -70,7 +70,7 @@ restores the Dock the bubble dropped without hiding the main window).
    not blink out and back (that would be a repeated `dock.show()`, the churn the blur fix
    removed), and Kaipu stays in ⌘-Tab throughout.
 
-If step 2 fails (panels not over the full-screen app), the ADR's first reopen condition is
+If step 2 fails (panels not over the full-screen app), the first reopen condition of that decision is
 met; do not fix it by removing `skipTransformProcessType`.
 
 ## Related

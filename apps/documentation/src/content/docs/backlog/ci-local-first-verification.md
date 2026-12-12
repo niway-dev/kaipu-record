@@ -6,7 +6,7 @@ description: Status tracker for moving lint/types/tests to a Lefthook pre-push a
 # CI — local-first verification and release gates
 
 > **Status: 🟡 In progress (2026-09-24).** Decision recorded in
-> [ADR 0004](/architecture/decisions/0004-local-first-release-verification/). Shipped as
+> [PR checks](/deployment/pr-checks/). Shipped as
 > stacked PRs; the account was quota-blocked while they were written, so the release gate
 > has not had a cloud run yet. Effort: Low per PR, spread over four PRs.
 
@@ -20,20 +20,20 @@ description: Status tracker for moving lint/types/tests to a Lefthook pre-push a
 
 ## Stack
 
-| PR                                                         | Scope                                                                                      | State   |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------- |
-| [#160](https://github.com/niway-dev/kaipu-record/pull/160) | `release-please.yml` path filter                                                           | 🟡 open |
-| [#161](https://github.com/niway-dev/kaipu-record/pull/161) | `verify` script, Lefthook pre-push, ADR 0004, audit docs                                   | 🟡 open |
-| [#162](https://github.com/niway-dev/kaipu-record/pull/162) | `verify` job in `release-*.yml`, E2E on the macOS release job                              | 🟡 open |
-| retire PR checks                                           | `ci*.yml` keep only `workflow_dispatch`                                                    | 🟡 open |
-| release candidate                                          | `pr-checks.yml`: `verify` + app bundles on a release PR marked Ready for review (ADR 0005) | 🟡 open |
+| PR                                                         | Scope                                                                           | State   |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------- | ------- |
+| [#160](https://github.com/niway-dev/kaipu-record/pull/160) | `release-please.yml` path filter                                                | 🟡 open |
+| [#161](https://github.com/niway-dev/kaipu-record/pull/161) | `verify` script, Lefthook pre-push, the decision record, audit docs             | 🟡 open |
+| [#162](https://github.com/niway-dev/kaipu-record/pull/162) | `verify` job in `release-*.yml`, E2E on the macOS release job                   | 🟡 open |
+| retire PR checks                                           | `ci*.yml` keep only `workflow_dispatch`                                         | 🟡 open |
+| release candidate                                          | `pr-checks.yml`: `verify` + app bundles on a release PR marked Ready for review | 🟡 open |
 
 Merge in that order. The last one is only safe after the release gate has passed on a
 real release.
 
 ## Where the detail lives
 
-- **Decision:** [ADR 0004](/architecture/decisions/0004-local-first-release-verification/).
+- **Decision:** [PR checks](/deployment/pr-checks/) and [Release pipeline](/deployment/release-pipeline/).
 - **Evidence and run history:** [CI minutes audit](/specs/2026-09-23-ci-minutes-audit/).
 - **Billing exports, benchmark and before/after protocol:**
   [September baseline](/specs/2026-09-ci-usage-baseline/).

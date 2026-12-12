@@ -9,11 +9,11 @@ The monorepo ships **three independent deployables**, each versioned and release
 is **no `production` branch** — everything is **tag-driven**: you push a component-prefixed tag and
 the matching GitHub Actions workflow runs.
 
-| Component                 | Tag pattern      | Workflow                                | Target                                                  |
-| ------------------------- | ---------------- | --------------------------------------- | ------------------------------------------------------- |
-| **Desktop** (Electron)    | `desktop-v*.*.*` | `.github/workflows/release-desktop.yml` | Signed macOS DMG/zip → Cloudflare R2 + a GitHub Release |
-| **Web** (landing + proxy) | `web-v*.*.*`     | `.github/workflows/release-web.yml`     | Cloudflare Worker (`kaipu-web`) → `kaipu.app`           |
-| **API** (backend)         | `api-v*.*.*`     | `.github/workflows/release-api.yml`     | Cloudflare Worker (`kaipu-api`)                         |
+| Component                 | Tag pattern      | Workflow                                | Target                                                               |
+| ------------------------- | ---------------- | --------------------------------------- | -------------------------------------------------------------------- |
+| **Desktop** (Electron)    | `desktop-v*.*.*` | `.github/workflows/release-desktop.yml` | macOS, Windows and Linux builds → Cloudflare R2 + one GitHub Release |
+| **Web** (landing + proxy) | `web-v*.*.*`     | `.github/workflows/release-web.yml`     | Cloudflare Worker (`kaipu-web`) → `kaipu.app`                        |
+| **API** (backend)         | `api-v*.*.*`     | `.github/workflows/release-api.yml`     | Cloudflare Worker (`kaipu-api`)                                      |
 
 Each also has a `workflow_dispatch` trigger, so you can run any of them manually from the **Actions**
 tab without cutting a tag.
@@ -30,7 +30,7 @@ tab without cutting a tag.
 ## Cutting a release
 
 ```bash
-# Desktop — builds, signs, notarizes the macOS app, uploads to R2 + GitHub Release
+# Desktop — builds macOS (signed, notarized), Windows and Linux, uploads to R2 + one GitHub Release
 git tag desktop-v0.1.0 && git push origin desktop-v0.1.0
 
 # Web — builds and deploys the web Worker (kaipu.app)
@@ -46,11 +46,17 @@ Keep the tag and the component's `package.json` version in sync (bump the file, 
 
 ### Desktop — `release-desktop.yml`
 
-1. Builds the macOS app for **arm64 + x64**, **signs with Developer ID** and **notarizes** (secrets in
-   the `production` environment).
-2. Uploads the update feed (`*-mac.zip` + `.blockmap` + `latest-mac.yml`) to R2 under `updates/`, and
-   the installers (`.dmg`) to `download/<version>/` and `download/latest/`.
-3. Attaches the artifacts to a **draft pre-release** GitHub Release.
+1. Verifies the tagged SHA (`verify`), then runs one build job per OS in parallel: `build-mac`,
+   `build-win` and `build-linux`. The macOS job builds for **arm64 + x64**, **signs with Developer ID**
+   and **notarizes** (secrets in the `production` environment); the Windows installer ships unsigned
+   for now, and Linux builds an AppImage, `.deb` and `.rpm`.
+2. A single `publish` job, which needs all three builds, uploads the update feeds
+   (`latest-mac.yml`, the Windows and Linux feeds) to R2 under `updates/`, and the installers to
+   `download/<version>/` and `download/latest/`.
+3. The same job attaches every artifact to **one draft pre-release** GitHub Release.
+
+The job graph, the single publisher and the Windows signing hook are in
+[Release pipeline](/deployment/release-pipeline/).
 
 4. **Manual, after Publish: recount the UI catalog.** No workflow does this (the catalog runs the
    real app on the Mac mini and publishes to a private repository, so it cannot run in CI):
@@ -117,19 +123,11 @@ cannot run now fails on the release pull request instead of on the tag.
 
 ### What a release verifies
 
-A release pull request and its tag workflow verify the component they ship plus that
-component's workspace dependencies, nothing else
-([ADR 0052](/architecture/decisions/0052-release-candidates-verify-only-the-component-they-ship/)).
-The component comes from the release-please branch name; a manual dispatch of `pr-checks.yml`
-verifies everything.
-
-- **Release pull request** (`pr-checks.yml`): lint and the docs build always run; type-check
-  and workspace tests are scoped to the component; the desktop unit shards and the macOS E2E
-  run only for a desktop candidate; the Workers bundle runs only for web and API.
-- **Tag workflow**: `bun run verify:release <web|api|desktop>` (`scripts/verify-release.sh`)
-  runs the same lint, format, build, type-check and test scope on the exact tagged SHA. Root
-  `bun run verify` still checks the whole workspace when you run it; the pre-push hook runs
-  `bun run verify:local` (lint, format, builds, types).
+A release pull request and its tag workflow verify only the component they ship plus that
+component's workspace dependencies. What runs for each scope, the desktop E2E on the candidate and
+the tag-time `verify:release` run are described in [Release pipeline](/deployment/release-pipeline/).
+Root `bun run verify` still checks the whole workspace when you run it; the pre-push hook runs
+`bun run verify:local` (lint, format, builds, types).
 
 ## First-deploy order (one-time)
 
@@ -192,7 +190,7 @@ Rules that follow from the table:
 - **The administrator bypass on `production` is off**, so the policy applies to the maintainer
   too. A one-off manual deploy from another branch means adding that branch to the policy first.
 - **The `main` ruleset requires a pull request** (zero approvals — the maintainer cannot approve
-  their own) and the `Release candidate verified` check; force pushes and deletion are blocked.
+  their own) and the `Release candidate verified` check (reported by the transitional `legacy-gate` job, the alias of the `Merge requirements` gate); force pushes and deletion are blocked.
 - **Fork pull requests run nothing until approved** (Actions → General, "all external
   contributors"); a fork's run holds no Environment secrets and a read-only token either way.
 - **Secret scanning, push protection and Dependabot alerts are on.** They were off while the
@@ -202,16 +200,15 @@ Rules that follow from the table:
 
 One workflow, `pr-checks.yml`, runs on every pull request and deploys nothing. An ordinary pull
 request gets an immediate pass from the required check; only release candidates (release-please
-pull requests and a manual dispatch) are verified
-([ADR 0027](/architecture/decisions/0027-verify-release-candidates-only/)), and each candidate
-verifies only the component it ships ([What a release verifies](#what-a-release-verifies),
-[ADR 0052](/architecture/decisions/0052-release-candidates-verify-only-the-component-they-ship/)).
-The macOS E2E is a job in the same workflow, run for desktop candidates.
+pull requests and a manual dispatch) are verified, each for the component it ships. The required
+status context in the `main` ruleset is `Release candidate verified`, reported by the transitional
+`legacy-gate` job, an alias of the `Merge requirements` gate. How the gate reports, how to reproduce it locally and the transitional
+context are in [PR checks](/deployment/pr-checks/).
 
 ## Claude review (advisory)
 
-`agent-review.yml` (a caller of the reusable workflow `niway-dev/wachiman`, pinned to an exact release) posts a Claude code review on a pull request when it is ready for review, and
-on the owner's `/wachi review` comment. Findings arrive as inline review comments; nothing blocks
-a merge. It needs the **repository** secret `ANTHROPIC_API_KEY` (Settings → Secrets and variables
-→ Actions → Repository secrets), not an environment secret. Why and how:
-[ADR 0028](/architecture/decisions/0028-advisory-claude-review-on-pull-requests).
+`wachiman-review.yml` calls the reusable workflow of `niway-dev/wachiman` and posts a Claude code
+review on a pull request when it is ready for review, and on the operator's `/wachiman review`
+comment. Findings arrive as inline review comments; nothing blocks a merge. It authenticates with
+the subscription token secret `CLAUDE_CODE_OAUTH_TOKEN`, not an API key. The setup and the review
+focus are in [PR checks](/deployment/pr-checks/).

@@ -5,7 +5,7 @@ description: "A pasted `a, b, c` ends in exactly one `setItemTags` call carrying
 
 # NIW2-397: 17 Tag chip editing
 
-> Approved spec, committed **before** implementation (ADR-0010). Source: audit plan `apps/documentation/src/content/docs/plans/audit-2026-10-15/17-tag-chip-editing.md` on `main` @ `f10e39a4`, copied below unchanged except the heading level. Linear: https://linear.app/niway/issue/NIW2-397. Where they disagree, **this file wins**.
+> Approved spec, committed **before** implementation. Source: audit plan `apps/documentation/src/content/docs/plans/audit-2026-10-15/17-tag-chip-editing.md` on `main` @ `f10e39a4`, copied below unchanged except the heading level. Linear: https://linear.app/niway/issue/NIW2-397. Where they disagree, **this file wins**.
 > Path: `apps/documentation/src/content/docs/specs/2026-10-28-niw2-397-tag-chip-editing.md` · Approved: 2026-10-28 (Cristian, all proposed defaults) · Batch 3 — Library fan-out (parent NIW2-383) · Closes: LIB-B2
 
 ## Tag chip editing — implementation plan

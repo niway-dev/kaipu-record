@@ -23,7 +23,7 @@ name: Wachiman review
 # the default since v1.6.0); set it to `fail` to fail the check instead. Nothing falls back to an API key.
 on:
   # `synchronize`: every push to a ready pull request gets an incremental review of what changed
-  # since the last reviewed commit (ADR 0028, amendment of 2026-11-01).
+  # since the last reviewed commit (deployment/pr-checks).
   pull_request: { types: [opened, ready_for_review, synchronize] }
   issue_comment: { types: [created] }
 permissions: { contents: read, pull-requests: write, issues: read }

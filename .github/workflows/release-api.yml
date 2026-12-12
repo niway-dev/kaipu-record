@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Release gate (ADR 0004): lint, format, types and unit tests of the api component and
-  # its workspace dependencies only (`bun run verify:release api`, ADR 0052), on the exact
+  # Release gate (deployment/release-pipeline): lint, format, types and unit tests of the api
+  # component and its workspace dependencies only (`bun run verify:release api`), on the exact
   # SHA being released, in a clean Linux environment. It is the scope the release pull
   # request verified, not the whole workspace, so an unrelated component's flaky test cannot
   # block this tag. Nothing below starts until it passes, so a red gate publishes nothing.

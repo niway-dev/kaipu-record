@@ -2,7 +2,7 @@ name: Release Desktop
 
 # Builds the desktop app for macOS (arm64 + x64, signed with Developer ID and
 # notarized), Windows (x64 NSIS installer) and Linux (x64 AppImage, .deb and .rpm), then
-# publishes all three to R2 and to one GitHub Release. ADR 0023 (/architecture/decisions/0023-one-release-workflow-per-os-build-jobs-one-publisher):
+# publishes all three to R2 and to one GitHub Release (deployment/release-pipeline):
 #
 #   verify -> build-mac || build-win || build-linux -> publish
 #
@@ -14,11 +14,11 @@ name: Release Desktop
 # the Actions tab while tuning the pipeline. A manual run builds all three platforms and
 # keeps the artifacts for 3 days; `publish` is skipped because there is no tag.
 #
-# Release gate (ADR 0004, /architecture/decisions/0004-local-first-release-verification):
-# a Linux `verify` job (lint, types, unit tests of the desktop app and its dependencies,
-# ADR 0052) must pass on this exact SHA, then the
+# Release gate (deployment/release-pipeline):
+# a Linux `verify` job (lint, types, unit tests of the desktop app and its dependencies)
+# must pass on this exact SHA, then the
 # macOS job builds and runs the Playwright E2E against that build, and only then signs
-# and notarizes. Windows and Linux have no E2E (ADR 0023, ADR 0006): they are verified by the
+# and notarizes. Windows and Linux have no E2E: they are verified by the
 # build plus a manual QA checklist (backlog/linux-desktop). `build-linux` sits in
 # `publish.needs`, so a transient apt or download error there blocks the tag until that job is
 # re-run from the Actions tab; the macOS and Windows artifacts survive for 3 days meanwhile. PR-time cloud checks were retired; this is where the
@@ -52,10 +52,10 @@ permissions:
   contents: read # least privilege; only `publish` gets write
 
 jobs:
-  # Release gate (ADR 0004): lint, format, types and unit tests of the desktop component and
-  # its workspace dependencies only (`bun run verify:release desktop`, ADR 0052), on the exact
-  # SHA being released, in a clean Linux environment. It is the scope the release pull
-  # request verified, not the whole workspace, so an unrelated component's flaky test cannot
+  # Release gate (deployment/release-pipeline): lint, format, types and unit tests of the
+  # desktop component and its workspace dependencies only (`bun run verify:release desktop`),
+  # on the exact SHA being released, in a clean Linux environment. It is the scope the release
+  # pull request verified, not the whole workspace, so an unrelated component's flaky test cannot
   # block this tag. Nothing below starts until it passes, so a red gate publishes nothing.
   # If it fails after the tag exists, fix forward and cut a patch release; do not delete tags.
   verify:
@@ -212,14 +212,14 @@ jobs:
             done
           done
 
-      # Release gate, second half (ADR 0004): Playwright drives the build above — the very
-      # bundle that gets signed — on the platform users run. This is the only place the
-      # export path is exercised in the cloud: on Linux runners it self-skips (no WebCodecs
-      # H.264 encoder). `playwright test` is called directly rather than `bun run test:e2e`
-      # so the build is not repeated. ffprobe is deliberately NOT installed (`brew install
-      # ffmpeg` costs macOS minutes): the export still runs end to end and only the codec
-      # assertion is skipped, with a visible annotation. Add the install when quota allows.
-      # The auth specs self-skip when no server answers their health check.
+      # Release gate, second half (deployment/release-pipeline): Playwright drives the build above —
+      # the very bundle that gets signed — on the platform users run. This is the only place the
+      # export path is exercised in the cloud: on Linux runners it self-skips (no WebCodecs H.264
+      # encoder). `playwright test` is called directly rather than `bun run test:e2e` so the build
+      # is not repeated. ffprobe is deliberately NOT installed (`brew install ffmpeg` costs macOS
+      # minutes): the export still runs end to end and only the codec assertion is skipped, with a
+      # visible annotation. Add the install when quota allows. The auth specs self-skip when no
+      # server answers their health check.
       # Invoked through node by path, never `bunx playwright`: a bun runtime loads
       # Playwright's modules twice, every test() registers against an instance the
       # runner never reads, and the run ends "No tests found" — a gate that tests
@@ -359,7 +359,7 @@ jobs:
           }
           bun run build
 
-      # No E2E here (ADR 0023, ADR 0006): the macOS job is the gate. Windows is verified
+      # No E2E here (deployment/release-pipeline): the macOS job is the gate. Windows is verified
       # by this build plus the manual QA checklist in the Windows release design.
       - name: Package (NSIS installer)
         working-directory: apps/kaipu-record
@@ -460,9 +460,9 @@ jobs:
           }
           bun run build
 
-      # No E2E here (ADR 0023): the macOS job is the gate. Linux is verified by this build plus
-      # the manual QA checklist in backlog/linux-desktop. One run writes the AppImage, the .deb,
-      # the .rpm and latest-linux.yml (which lists all three).
+      # No E2E here (deployment/release-pipeline): the macOS job is the gate. Linux is verified by
+      # this build plus the manual QA checklist in backlog/linux-desktop. One run writes the
+      # AppImage, the .deb, the .rpm and latest-linux.yml (which lists all three).
       - name: Package (AppImage, deb, rpm)
         working-directory: apps/kaipu-record
         run: bunx electron-builder --linux --x64 --publish never

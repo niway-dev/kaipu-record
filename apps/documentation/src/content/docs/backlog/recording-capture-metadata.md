@@ -8,7 +8,7 @@ description: "Every new recording stores its capture mode (screen, area, window)
 > **Status: 🟢 Ready to validate** (2026-10-26). PR #382, integrated with the rest of task 5 on `feat/record-modes-integration`;
 > owner QA on a real recording pending. Follow-up of
 > [Record capture modes](./record-capture-modes) ·
-> [design, decision 12](/specs/2026-10-26-record-capture-modes-design/) · ADR
+> [design, decision 12](/specs/2026-10-26-record-capture-modes-design/) · Decision:
 > [area recording](/desktop/recording-pipeline/#area-recording).
 
 ## What it adds

@@ -5,7 +5,7 @@ description: "A titled drag-out costs a hard link (no bytes copied) whatever vol
 
 # NIW2-398: 18 Drag-out across volumes
 
-> Approved spec, committed **before** implementation (ADR-0010). Source: audit plan `apps/documentation/src/content/docs/plans/audit-2026-10-15/18-drag-out-volumes.md` on `main` @ `f10e39a4`, copied below unchanged except the heading level. Linear: https://linear.app/niway/issue/NIW2-398. Where they disagree, **this file wins**.
+> Approved spec, committed **before** implementation. Source: audit plan `apps/documentation/src/content/docs/plans/audit-2026-10-15/18-drag-out-volumes.md` on `main` @ `f10e39a4`, copied below unchanged except the heading level. Linear: https://linear.app/niway/issue/NIW2-398. Where they disagree, **this file wins**.
 > Path: `apps/documentation/src/content/docs/specs/2026-10-28-niw2-398-drag-out-volumes.md` · Approved: 2026-10-28 (Cristian, all proposed defaults) · Batch 3 — Library fan-out (parent NIW2-383) · Closes: LIB-B12
 
 ## Drag-out across volumes — implementation plan
