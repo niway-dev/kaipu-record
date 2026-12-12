@@ -79,7 +79,8 @@ The allowlist variable's place in Infisical is in [secrets layout](/deployment/s
   for the rest of the session. _Rejected:_ switching live (a half-applied switch shows one mode and
   behaves in the other).
 - **Admin mode forces release flags only:** platform checks and plan entitlements still apply, and Labs
-  flags are not forced (see [typed flag registry and Labs](/architecture/decisions/0049-flags-are-a-typed-registry-with-state-in-our-api-labs-is-user-opt-in/)).
+  flags (user opt-in experiments, not built) are not forced; see the
+  [Console and Labs design](/specs/2026-11-05-console-on-admin-kit-and-labs-design/).
 - **There is no per-flag kill switch in Admin mode:** recovery from a broken flagged feature is to sign
   out, or set `adminMode` to `false` in `settings.json`, then relaunch. _Rejected:_ per-flag toggles in
   production (more than the owner needs). _Reopen when:_ a second kind of staff needs a different flag

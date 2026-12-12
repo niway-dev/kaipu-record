@@ -33,7 +33,7 @@ uploads nothing; what leaves the Mac is what the owner chooses to share.
 
 No new ADR: every decision above is reversible by editing one module, and none changes how the
 app's parts fit together. `debug-capture` is a PostHog-evaluated flag like the other `FLAG_NAMES`
-entries. [The typed flag registry ADR](/architecture/decisions/0049-flags-are-a-typed-registry-with-state-in-our-api-labs-is-user-opt-in/)
+entries. [The typed flag registry design](/specs/2026-11-05-console-on-admin-kit-and-labs-design/)
 is still Proposed and its `FLAG_REGISTRY` does not exist in code yet; when it lands, this flag
 gets its registry entry and pin test like every other.
 

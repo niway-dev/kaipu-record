@@ -210,7 +210,7 @@ Found in the 2026-10-20 reconciliation; none blocks `bun run dev`.
    conclusive. `env-pull.sh` never reads root, so copies there are dead; check in
    the Infisical UI and delete any.
 4. **`kaipu-record` is unchecked.** It has no Zod schema, so the inventory test
-   planned in [ADR 0026](/architecture/decisions/0026-zod-is-the-env-schema-no-varlock/)
+   planned in the [environment schema design](/specs/2026-10-19-env-schema-without-varlock-design/)
    cannot catch a desktop variable missing from this page, which is how
    `MAIN_VITE_WEB_URL` went undocumented.
 

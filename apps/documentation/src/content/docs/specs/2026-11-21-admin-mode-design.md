@@ -6,7 +6,7 @@ description: A server-side admin permission lets an account switch the desktop a
 # Admin mode — an admin account switches the desktop app between User and Admin mode
 
 - **Status:** proposed (2026-11-21). Tracker: [NIW2-900](https://linear.app/niway/issue/NIW2-900/admin-mode-an-admin-account-switches-the-desktop-app-between-user-and).
-- **Feature doc:** [Admin mode](/features/admin-mode/) (new), which amends [flags are a typed registry; release flags are owner-only](/architecture/decisions/0049-flags-are-a-typed-registry-with-state-in-our-api-labs-is-user-opt-in/).
+- **Feature doc:** [Admin mode](/features/admin-mode/) (new), which gives "release flags are owner-only" in the [Console and Labs design](/specs/2026-11-05-console-on-admin-kit-and-labs-design/) its mechanism.
 
 ## Summary (one minute)
 
@@ -67,7 +67,7 @@ flowchart LR
 ## Out of scope
 
 - Per-flag toggles in production, impersonating another user, roles beyond admin, an admin page in the
-  app, Labs (ADR 0049), percentage rollouts.
+  app, Labs ([design](/specs/2026-11-05-console-on-admin-kit-and-labs-design/)), percentage rollouts.
 - Removing the PostHog device-id conditions: a manual step for the owner after installing the build.
 
 ## Failures this must protect against
