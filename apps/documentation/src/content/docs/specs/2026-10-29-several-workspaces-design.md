@@ -1407,7 +1407,7 @@ registered, the item stays in its source, and the message says so.
 
 - **Rail tiles.** A stack under the logo (`Sidebar`, `renderer/src/shell/sidebar.tsx:60-67`).
   The shared `Rail` has no slot between the brand and the sections (`rail.tsx:189-193`), so it
-  gains one (a `header` prop). Following ADR 0009, the rail receives the tiles as elements and
+  gains one (a `header` prop). Following the [shared UI boundary](/features/shared-ui/), the rail receives the tiles as elements and
   labels as props. Each tile is 36 px, with the initials on the workspace color and the name
   under it in 9 px mono, like the nav labels. The active tile carries the rail's active pill.
   - One click switches. No tile only opens a dropdown.

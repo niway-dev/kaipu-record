@@ -6,7 +6,9 @@ description: Proposal to evaluate shared typed token references and a gradual mi
 # Typed styles with StyleX across desktop and web
 
 > **Status: 🟡 In progress — stages 0–2b shipped, stage 4 done for the web, stage 3 open**
-> (updated 2026-12-02). ADR 0008 settled the direction and the four stages. Stages 0–2a
+> (updated 2026-12-02). The [shared UI and styling doc](/features/shared-ui/) settles the direction;
+> the four stages are in the
+> [shared styling spec](/specs/2026-10-02-shared-styling-stylex/). Stages 0–2a
 > are on `main` since PRs #212–#222, stage 2b (sidebar and recording controls)
 > since PRs #226–#227 (2026-10-04). The web's roadmap, sign-in/sign-up and
 > dashboard pages were rewritten in StyleX (merged 2026-10-18/19, released in
@@ -204,7 +206,7 @@ changes with any value change, which is a refactor the test must survive.
 hover rule" are the properties whose breakage would reach a user.
 
 The setup file is four lines, against the renderer's ~150 of IPC, i18n and
-settings stubs. That gap is ADR 0009's boundary working; if the file starts
+settings stubs. That gap is the [shared UI boundary](/features/shared-ui/) working; if the file starts
 growing stubs, the boundary was crossed.
 
 ### The CPU-budget test failure this exposed

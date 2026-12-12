@@ -8,9 +8,10 @@ import type { ReactNode } from "react";
  *
  * That split is what makes it shareable. The desktop's version read its own
  * module-level store and called `useTranslations` for the close button's label,
- * which are the two things ADR 0009 keeps out of here — the store is a surface's
- * state, and the label belongs to whichever catalog that surface uses. Each app
- * keeps a thin host that wires its own store to this.
+ * which are the two things the shared UI boundary keeps out of here
+ * (features/shared-ui) — the store is a surface's state, and the label belongs
+ * to whichever catalog that surface uses. Each app keeps a thin host that wires
+ * its own store to this.
  *
  * It is a molecule: the stack composes toasts, each of which composes its own
  * parts.

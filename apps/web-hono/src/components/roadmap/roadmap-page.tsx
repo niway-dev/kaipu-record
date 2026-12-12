@@ -35,8 +35,9 @@ import { kl, palette, paletteLight, tint, tone } from "./roadmap.stylex";
  * layout follows it; the states do not — they come from roadmap-config.ts,
  * which is checked against the repo rather than copied from the mockup.
  *
- * Styled in StyleX (ADR 0008: new web UI). The landing around it is still CSS
- * Modules over `--kl-*`, which this page reads through `kl` in roadmap.stylex.ts.
+ * Styled in StyleX (new web UI, features/shared-ui). The landing around it is
+ * still CSS Modules over `--kl-*`, which this page reads through `kl` in
+ * roadmap.stylex.ts.
  *
  * Each state carries its own icon as well as its colour, so a cell never leans
  * on colour alone.
