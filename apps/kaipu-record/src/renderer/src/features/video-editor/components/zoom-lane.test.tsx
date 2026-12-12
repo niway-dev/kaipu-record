@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { TrackItem } from "../scene";
 import { toLayout } from "../timeline";
-import { motionRamps, type ZoomSegment } from "../zoom/zoom-model";
+import { type ZoomSegment } from "../zoom/zoom-model";
 import { ZoomLane } from "./zoom-lane";
 
 const items: TrackItem[] = [
@@ -252,6 +254,9 @@ describe("ZoomLane — Cursor activity marks (features/video-editor-timeline)", 
     const layer = container.querySelector<HTMLElement>("[data-activity-marks]");
     expect(layer).not.toBeNull();
     expect(layer?.getAttribute("aria-hidden")).toBe("true");
+    // jsdom does no hit-testing: the layer ignores the pointer through its stylesheet rule.
+    const css = readFileSync(resolve(__dirname, "zoom-lane.module.css"), "utf8");
+    expect(css.match(/\n\.marks\s*\{[^}]*\}/)?.[0]).toMatch(/pointer-events:\s*none/);
     // The blocks are still the lane's buttons.
     expect(container.querySelectorAll("[data-zoom-id]").length).toBeGreaterThan(0);
   });
@@ -275,9 +280,9 @@ describe("ZoomLane — ramp shoulders", () => {
   it("sizes each shoulder as the ramp's share of the block", () => {
     const segment = zoom({ start: 0, end: 4, preset: "smooth" });
     const { container } = renderLane(segment);
-    const { rampIn, rampOut } = motionRamps(segment);
-    expect(rampWidth(container, "in")).toBeCloseTo((rampIn / 4) * 100);
-    expect(rampWidth(container, "out")).toBeCloseTo((rampOut / 4) * 100);
+    // Smooth ramps in over 1.05 s and out over 0.8 s; both fit inside the 4 s block unscaled.
+    expect(rampWidth(container, "in")).toBeCloseTo((1.05 / 4) * 100);
+    expect(rampWidth(container, "out")).toBeCloseTo((0.8 / 4) * 100);
   });
 
   it("changing the preset changes the shoulders", () => {

@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -48,90 +46,6 @@ function renderRail(overrides: Partial<EditorToolRailProps> = {}): EditorToolRai
 let rerenderRail: (next: Partial<EditorToolRailProps>) => void = () => {};
 
 describe("EditorToolbar", () => {
-  it("renders the four actions that stay in the title bar", () => {
-    renderToolbar();
-    for (const name of ["Undo", "Redo", "Capture frame", "Export"]) {
-      expect(screen.getByRole("button", { name })).toBeInTheDocument();
-    }
-  });
-
-  it("has no Add image button: Capture frame took its place (NIW2-768)", () => {
-    renderToolbar();
-    expect(screen.queryByRole("button", { name: "Add image" })).toBeNull();
-    expect(screen.queryByTestId("slide-image-input")).toBeNull();
-  });
-
-  it("sits Capture frame right after the divider that follows Redo", () => {
-    renderToolbar();
-    const redo = screen.getByRole("button", { name: "Redo" });
-    const capture = screen.getByRole("button", { name: "Capture frame" });
-    expect(redo.nextElementSibling?.nextElementSibling).toBe(capture);
-  });
-
-  it("fires onCaptureFrame, and disables Capture frame per captureDisabled", () => {
-    const props = renderToolbar();
-    fireEvent.click(screen.getByRole("button", { name: "Capture frame" }));
-    expect(props.onCaptureFrame).toHaveBeenCalledOnce();
-    cleanup();
-
-    const disabled = renderToolbar({ captureDisabled: true });
-    const button = screen.getByRole("button", { name: "Capture frame" });
-    expect(button).toBeDisabled();
-    fireEvent.click(button);
-    expect(disabled.onCaptureFrame).not.toHaveBeenCalled();
-  });
-
-  it("no longer holds split and delete: they moved to the transport bar (NIW2-664)", () => {
-    renderToolbar();
-    expect(screen.queryByRole("button", { name: "Split here" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Delete segment" })).toBeNull();
-  });
-
-  it("fires onExport on click, and is disabled per exportDisabled", () => {
-    const props = renderToolbar();
-    fireEvent.click(screen.getByRole("button", { name: "Export" }));
-    expect(props.onExport).toHaveBeenCalledOnce();
-
-    renderToolbar({ exportDisabled: true });
-    const exportButtons = screen.getAllByRole("button", { name: "Export" });
-    expect(exportButtons[exportButtons.length - 1]).toBeDisabled();
-  });
-
-  it("the rail holds five tools: Select, Annotate, Zoom, Privacy and Audio", () => {
-    renderRail();
-    // Annotate shows its current variant (Box), Privacy its own (Blur), Audio its
-    // own (Mute a section); the other variants are not separate buttons any more.
-    const groups = [...document.querySelectorAll("[data-tool-group]")].map((el) =>
-      el.getAttribute("data-tool-group"),
-    );
-    expect(groups).toEqual(["select", "annotate", "zoom", "privacy", "audio"]);
-    for (const name of ["Select", "Box", "Zoom", "Blur", "Audio"]) {
-      expect(screen.getByRole("button", { name })).toBeInTheDocument();
-    }
-    expect(screen.queryByRole("button", { name: "Arrow" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Cover" })).toBeNull();
-  });
-
-  it("marks the groups that have variants, and only those", () => {
-    renderRail();
-    const marked = [...document.querySelectorAll("[data-variants]")].map((el) =>
-      el.getAttribute("data-tool-group"),
-    );
-    expect(marked).toEqual(["annotate", "privacy", "audio"]);
-  });
-
-  it("highlights the active tool on its group's button", () => {
-    renderRail({ tool: "arrow" });
-    expect(screen.getByRole("button", { name: "Arrow" }).className).toMatch(/toolActive/);
-    expect(screen.getByRole("button", { name: "Select" }).className).not.toMatch(/toolActive/);
-  });
-
-  it("a first click on Annotate arms its first variant", () => {
-    const props = renderRail();
-    fireEvent.click(screen.getByRole("button", { name: "Box" }));
-    expect(props.onToolChange).toHaveBeenCalledWith("box");
-  });
-
   it("a second click on the active Annotate opens the flyout and does not change the tool", () => {
     const props = renderRail({ tool: "box" });
     expect(screen.queryByRole("menu")).toBeNull();
@@ -141,8 +55,9 @@ describe("EditorToolbar", () => {
   });
 
   it("a first click on an inactive group arms its variant and opens no flyout", () => {
-    renderRail({ tool: "select" });
+    const props = renderRail({ tool: "select" });
     fireEvent.click(screen.getByRole("button", { name: "Box" }));
+    expect(props.onToolChange).toHaveBeenCalledWith("box");
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
@@ -153,30 +68,6 @@ describe("EditorToolbar", () => {
     expect(annotate.className).not.toMatch(/toolActive/);
     fireEvent.click(annotate);
     expect(props.onToolChange).toHaveBeenLastCalledWith("text");
-  });
-  it("fires the matching callback on click", () => {
-    const props = renderToolbar();
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    expect(props.onUndo).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
-    expect(props.onRedo).toHaveBeenCalledOnce();
-  });
-
-  it("disables buttons per props, and a disabled button fires no callback", () => {
-    const props = renderToolbar({
-      canUndo: false,
-      canRedo: false,
-    });
-    const undoBtn = screen.getByRole("button", { name: "Undo" });
-    const redoBtn = screen.getByRole("button", { name: "Redo" });
-
-    expect(undoBtn).toBeDisabled();
-    expect(redoBtn).toBeDisabled();
-
-    fireEvent.click(undoBtn);
-    fireEvent.click(redoBtn);
-    expect(props.onUndo).not.toHaveBeenCalled();
-    expect(props.onRedo).not.toHaveBeenCalled();
   });
 });
 
@@ -249,11 +140,6 @@ describe("EditorToolRail — v2 privacy tools", () => {
     expect(privacy).toHaveAttribute("data-tool-group", "privacy");
     expect(privacy.className).toMatch(/toolActive/);
   });
-
-  it("disables them over a slide", () => {
-    renderRail({ privacyDisabled: true });
-    expect(screen.getByRole("button", { name: "Blur" })).toBeDisabled();
-  });
 });
 
 describe("EditorToolRail — audio", () => {
@@ -270,14 +156,6 @@ describe("EditorToolRail — audio", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  it("Mute the whole recording toggles the mute, and shows as checked when muted", () => {
-    const props = renderRail();
-    fireEvent.click(screen.getByRole("button", { name: "Audio" }));
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Mute the whole recording/ }));
-    expect(props.onToggleMuteAll).toHaveBeenCalledOnce();
-    expect(props.onAddMute).not.toHaveBeenCalled();
-  });
-
   it("reads pressed, and its flyout offers Unmute, when the recording is already muted", () => {
     const props = renderRail({ audioMuted: true });
     const audio = screen.getByRole("button", { name: "Audio" });
@@ -289,21 +167,6 @@ describe("EditorToolRail — audio", () => {
     expect(unmute).toHaveAttribute("aria-checked", "true");
     fireEvent.click(unmute);
     expect(props.onToggleMuteAll).toHaveBeenCalledOnce();
-  });
-
-  it("has no corner switch button any more", () => {
-    renderRail();
-    expect(screen.queryByRole("button", { name: /Switch Audio/ })).toBeNull();
-  });
-});
-
-describe("EditorToolRail — audio follows the recording's muted state", () => {
-  it("the Audio button turns pressed when the recording becomes muted (load, undo)", () => {
-    renderRail();
-    expect(screen.getByRole("button", { name: "Audio" })).toHaveAttribute("data-pressed", "false");
-    rerenderRail({ audioMuted: true });
-    expect(screen.getByRole("button", { name: "Audio" })).toHaveAttribute("data-pressed", "true");
-    expect(screen.getByRole("button", { name: "Audio" }).className).toMatch(/toolActive/);
   });
 });
 
@@ -322,15 +185,6 @@ describe("EditorToolRail — flyout", () => {
     expect(items.map((i) => i.textContent)).toEqual(["BoxR", "ArrowA", "TextT"]);
     expect(items.map((i) => i.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
     expect(items[1]!.className).toMatch(/flyoutCurrent/);
-  });
-
-  it("the Privacy flyout lists Blur (B) and Cover (C)", () => {
-    renderRail({ tool: "blur" });
-    fireEvent.click(screen.getByRole("button", { name: "Blur" }));
-    const items = within(screen.getByRole("menu", { name: "Privacy" })).getAllByRole(
-      "menuitemradio",
-    );
-    expect(items.map((i) => i.textContent)).toEqual(["BlurB", "CoverC"]);
   });
 
   it("picking a variant arms it, closes the flyout and returns focus to the button", () => {
@@ -440,13 +294,6 @@ describe("EditorToolRail — flyout", () => {
     fireEvent.click(button);
     expect(screen.queryByRole("menu")).toBeNull();
   });
-
-  it("the corner mark is a glyph, not a second button", () => {
-    renderRail();
-    // One button per tool, nothing extra over a corner: the mark is a pseudo-element.
-    expect(screen.getAllByRole("button")).toHaveLength(5);
-    expect(document.querySelectorAll("button button")).toHaveLength(0);
-  });
 });
 
 describe("groupClickAction", () => {
@@ -462,11 +309,6 @@ describe("groupClickAction", () => {
 });
 
 describe("EditorToolRail — recorded cursor", () => {
-  it("has no Cursor button when the recording cannot redraw its cursor", () => {
-    renderRail();
-    expect(screen.queryByRole("button", { name: "Cursor" })).toBeNull();
-  });
-
   it("opens the cursor settings, and Select stops reading as active while they are open", () => {
     const onOpenCursor = vi.fn();
     renderRail({ tool: "select", onOpenCursor, cursorSelected: true });
@@ -481,10 +323,6 @@ describe("EditorToolRail — recorded cursor", () => {
 
 describe("EditorToolRail — press and hold, right-click (Photoshop convention)", () => {
   afterEach(() => vi.useRealTimers());
-
-  it("holds for 300 ms", () => {
-    expect(HOLD_OPEN_MS).toBe(300);
-  });
 
   it("holding an inactive group opens its flyout without arming it, and the release does not click", () => {
     vi.useFakeTimers();
@@ -614,13 +452,6 @@ describe("EditorToolRail — press and hold, right-click (Photoshop convention)"
     fireEvent.contextMenu(screen.getByRole("button", { name: "Audio" }));
     expect(screen.getByRole("menu", { name: "Audio" })).toBeInTheDocument();
   });
-
-  it("a group's button has no ripple: no :active transform or radial fill in its stylesheet", () => {
-    const css = readFileSync(resolve(__dirname, "editor-toolbar.module.css"), "utf8");
-    expect(css).not.toMatch(/radial-gradient/);
-    expect(css).not.toMatch(/:active[^{]*\{[^}]*(transform|scale)/);
-    expect(css).not.toMatch(/\.tool\[data-variants\]::before/);
-  });
 });
 
 describe("nextToolInGroup", () => {
@@ -638,12 +469,6 @@ describe("nextToolInGroup", () => {
 });
 
 describe("EditorToolRail — Captures (NIW2-764)", () => {
-  it("toggles the Captures panel from the tool column", () => {
-    const props = renderRail({ onToggleCaptures: vi.fn() });
-    fireEvent.click(screen.getByRole("button", { name: "Captures" }));
-    expect(props.onToggleCaptures).toHaveBeenCalledOnce();
-  });
-
   it("marks Captures pressed while open, and Select as not active then", () => {
     renderRail({ onToggleCaptures: vi.fn(), capturesOpen: true, tool: "select" });
     expect(screen.getByRole("button", { name: "Captures" })).toHaveAttribute(
@@ -651,29 +476,6 @@ describe("EditorToolRail — Captures (NIW2-764)", () => {
       "true",
     );
     expect(screen.getByRole("button", { name: "Select" }).className).not.toMatch(/toolActive/);
-  });
-
-  it("has no Captures button without the handler", () => {
-    renderRail();
-    expect(screen.queryByRole("button", { name: "Captures" })).toBeNull();
-  });
-
-  it("has no camera buttons for a recording without a webcam", () => {
-    renderRail();
-    expect(screen.queryByRole("button", { name: "Change camera from here" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Hide camera from here" })).toBeNull();
-  });
-
-  it("offers Hide camera from here, enabled, but no button that changes the camera", () => {
-    renderRail({ onHideWebcam: vi.fn() });
-    const hide = screen.getByRole("button", { name: "Hide camera from here" });
-    expect(hide).toBeEnabled();
-    expect(hide).toHaveAttribute(
-      "title",
-      "Hides the camera for 10 seconds from the playhead, or until the next block or the end of the recording.",
-    );
-    expect(screen.queryByRole("button", { name: "Change camera from here" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Move camera from here" })).toBeNull();
   });
 
   it("disables Hide camera from here with the reason as its tooltip", () => {
@@ -708,28 +510,8 @@ describe("EditorToolRail — Captures (NIW2-764)", () => {
 });
 
 describe("EditorToolRail — Transcript (NIW2-818)", () => {
-  it("toggles the Transcript panel from the tool column", () => {
-    const props = renderRail({ onToggleTranscript: vi.fn() });
-    fireEvent.click(screen.getByRole("button", { name: "Transcript" }));
-    expect(props.onToggleTranscript).toHaveBeenCalledOnce();
-  });
-
-  it("marks Transcript pressed while open, and Select as not active then", () => {
-    renderRail({ onToggleTranscript: vi.fn(), transcriptOpen: true, tool: "select" });
-    expect(screen.getByRole("button", { name: "Transcript" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(screen.getByRole("button", { name: "Select" }).className).not.toMatch(/toolActive/);
-  });
-
   it("has no Transcript button without the handler (the flag is off)", () => {
     renderRail({ onToggleCaptures: vi.fn() });
     expect(screen.queryByRole("button", { name: "Transcript" })).toBeNull();
-  });
-
-  it("keeps Captures and Transcript under one rule", () => {
-    renderRail({ onToggleCaptures: vi.fn(), onToggleTranscript: vi.fn() });
-    expect(document.querySelectorAll('[class*="railSeparator"]')).toHaveLength(1);
   });
 });

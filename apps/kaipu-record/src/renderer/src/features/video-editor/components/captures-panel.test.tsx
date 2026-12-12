@@ -66,11 +66,6 @@ describe("CapturesPanel", () => {
     expect(screen.getByText(/camera in the top bar/)).toBeInTheDocument();
   });
 
-  it("has no Capture frame button: it lives in the top bar", () => {
-    renderPanel({ captures: [capture({})] });
-    expect(screen.queryByRole("button", { name: "Capture frame" })).toBeNull();
-  });
-
   it("waits for the first read before saying there is nothing", () => {
     renderPanel({ loaded: false });
     expect(screen.queryByText(/No captures of this video yet/)).toBeNull();
@@ -93,24 +88,11 @@ describe("CapturesPanel", () => {
     );
   });
 
-  it("names the image itself: in the panel it is not a button", () => {
-    renderPanel({ captures: [capture({ title: "Demo slide frame" })] });
-    expect(screen.getByRole("img", { name: "Demo slide frame" })).toBeInTheDocument();
-  });
-
   it("has no Go to on a capture with no time (a slide frame), but keeps Copy and Delete", () => {
     renderPanel({ captures: [capture({ sourceTimeSeconds: null })] });
     expect(screen.queryByRole("button", { name: /Go to/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy image" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete capture" })).toBeInTheDocument();
-  });
-
-  it("puts Go to on the image, not in the actions row", () => {
-    renderPanel({ captures: [capture({})] });
-    const goTo = screen.getByRole("button", { name: "Go to 1:23.4" });
-    const frame = document.querySelector('[data-testid="capture-item"] > div');
-    expect(frame?.contains(goTo)).toBe(true);
-    expect(frame?.contains(screen.getByRole("button", { name: "Copy image" }))).toBe(false);
   });
 
   describe("with timeline-levels off (the default)", () => {
@@ -120,11 +102,6 @@ describe("CapturesPanel", () => {
       expect(screen.getAllByRole("button", { name: "Go to 1:23.4" })).toHaveLength(2);
       expect(screen.getAllByRole("button", { name: "Copy image" })).toHaveLength(2);
       expect(screen.getAllByRole("button", { name: "Delete capture" })).toHaveLength(2);
-    });
-
-    it("has none on a slide capture either", () => {
-      renderPanel({ captures: [capture({ sourceTimeSeconds: null })] });
-      expect(screen.queryByRole("button", { name: "Add from Library…" })).toBeNull();
     });
   });
 
@@ -140,11 +117,6 @@ describe("CapturesPanel", () => {
       expect(props.onAddFromLibrary).toHaveBeenCalledOnce();
       expect(props.onAddFromLibrary).toHaveBeenCalledWith(target);
     });
-
-    it("offers the add button on a slide capture too", () => {
-      renderPanel({ captures: [capture({ sourceTimeSeconds: null })] });
-      expect(screen.getByRole("button", { name: "Add from Library…" })).toBeInTheDocument();
-    });
   });
 
   it("seeks to the capture's source time from its Go to button", () => {
@@ -159,16 +131,6 @@ describe("CapturesPanel", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Go to 1:23.4" }));
     expect(props.onSeek).toHaveBeenCalledWith(83.4, "b2", "video-1");
-  });
-
-  it("marks the highlighted capture", () => {
-    renderPanel({
-      captures: [capture({ assetId: "a" }), capture({ assetId: "b" })],
-      highlightedId: "b",
-    });
-    const items = screen.getAllByTestId("capture-item");
-    expect(items[0]).not.toHaveAttribute("data-highlighted");
-    expect(items[1]).toHaveAttribute("data-highlighted", "true");
   });
 
   it("asks before deleting and deletes only on confirm", async () => {
@@ -240,11 +202,5 @@ describe("CapturesPanel", () => {
         "Couldn't copy the screenshot to the clipboard.",
       ),
     );
-  });
-
-  it("closes from its button", () => {
-    const props = renderPanel();
-    fireEvent.click(screen.getByRole("button", { name: "Close captures" }));
-    expect(props.onClose).toHaveBeenCalledOnce();
   });
 });

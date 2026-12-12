@@ -110,6 +110,7 @@ const files = new Map<string | null, string>([
  * tiles see all of them. A file's `shift` makes its timestamps tell it apart from another file's.
  */
 async function storeFrames(fileKey: string, from: number, to: number, shift = 0): Promise<void> {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   await act(async () => {
     for (let t = from; t <= to; t += 0.5) {
       getFilmstripStore().add(fileKey, {
@@ -118,8 +119,10 @@ async function storeFrames(fileKey: string, from: number, to: number, shift = 0)
         bytes: 1,
       });
     }
-    await new Promise((resolve) => setTimeout(resolve, PUBLISH_MS + 50));
+    // The publish throttle is a timer: advance a fake clock past it instead of sleeping.
+    await vi.advanceTimersByTimeAsync(PUBLISH_MS);
   });
+  vi.useRealTimers();
 }
 
 /** Tiles showing a decoded frame (an object URL), not one of today's 24 stand-ins. */

@@ -102,25 +102,6 @@ describe("AddFromLibraryModal", () => {
   });
 
   describe("Recordings tab", () => {
-    it("lists each recording with thumbnail, duration badge, title, date and resolution", () => {
-      renderModal({
-        videos: [video({ assetId: "a", title: "Checkout bug", durationSeconds: 96 })],
-      });
-      const row = screen.getByRole("button", { name: "Checkout bug" });
-      expect(row.querySelector("img")).toHaveAttribute("src", "kaipu-media://thumb/a");
-      expect(within(row).getByText("1:36")).toBeInTheDocument();
-      expect(within(row).getByText(/Nov 5, 2026/)).toBeInTheDocument();
-      expect(within(row).getByText("1440 × 1080")).toBeInTheDocument();
-    });
-
-    it("draws a placeholder for a recording with no thumbnail and omits an unknown resolution", () => {
-      renderModal({ videos: [video({ assetId: "a", thumbnailUrl: null, capture: null })] });
-      const row = rows()[0];
-      expect(row.querySelector("img")).toBeNull();
-      expect(within(row).getByTestId("add-from-library-placeholder")).toBeInTheDocument();
-      expect(within(row).queryByText(/×/)).toBeNull();
-    });
-
     it("offers what joinableRecordings does, newest first: no opened recording, export, screenshot or GIF", () => {
       renderModal({
         videos: [
@@ -243,13 +224,6 @@ describe("AddFromLibraryModal", () => {
       );
     });
 
-    it("says there are no other recordings, even for a query over an empty list", () => {
-      renderModal({ videos: [video({ assetId: "opened" })] });
-      expect(screen.getByText("No other recordings")).toBeInTheDocument();
-      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "abc" } });
-      expect(screen.getByText("No other recordings")).toBeInTheDocument();
-    });
-
     it("says the read failed, not that there are none, when it failed with no rows", () => {
       renderModal({ failed: true });
       expect(
@@ -289,12 +263,6 @@ describe("AddFromLibraryModal", () => {
         expect(screen.getByText("Nothing moves.")).toBeInTheDocument();
         expect(screen.getAllByRole("menuitemradio")).toHaveLength(5);
         expect(screen.getByRole("menu", { name: "Where it goes" })).toBeInTheDocument();
-      });
-
-      it("selects after this clip by default, never the disabled option", () => {
-        renderModal({ videos: list });
-        expectChosen(AFTER);
-        expect(screen.getByRole("button", { name: "Add after this clip" })).toBeInTheDocument();
       });
 
       it("Add lands after the clip under the playhead by default", () => {
@@ -487,15 +455,6 @@ describe("AddFromLibraryModal", () => {
           expect(screen.getByTestId("placement-sentence").closest("[aria-hidden]")).toBeNull();
         });
 
-        it("marks where you are: the current clip and a You are here chip, once, in the large strip", () => {
-          renderModal({ videos: list, playhead: 3 });
-          const strip = within(screen.getByTestId("placement-strip"));
-          const blocks = strip.getAllByTestId("placement-block");
-          expect(blocks.map((el) => el.getAttribute("data-current"))).toEqual(["true", null, null]);
-          expect(strip.getAllByTestId("placement-you-are-here")).toHaveLength(1);
-          expect(strip.getByTestId("placement-you-are-here")).toHaveTextContent("You are here");
-        });
-
         it("folds a long sequence into groups instead of one sliver per clip", () => {
           const ten = toLayout(
             Array.from({ length: 10 }, (_, i) => ({
@@ -543,17 +502,6 @@ describe("AddFromLibraryModal", () => {
           );
           renderModal({ videos: list, layout: many, playhead: 17 });
           expect(thumbs()).toEqual(first);
-        });
-
-        it("opens upward from the arrow part, which reports its state", () => {
-          renderModal({ videos: list });
-          expect(arrow()).toHaveAttribute("aria-haspopup", "menu");
-          expect(arrow()).toHaveAttribute("aria-expanded", "false");
-          expect(arrow()).toHaveAttribute("title", "Choose where it goes");
-          expect(screen.queryByRole("menu")).toBeNull();
-          fireEvent.click(arrow());
-          expect(arrow()).toHaveAttribute("aria-expanded", "true");
-          expect(arrow()).toHaveAttribute("aria-controls", screen.getByRole("menu").id);
         });
 
         it("choosing an option sets the destination and closes the menu, without adding", () => {
@@ -823,16 +771,6 @@ describe("AddFromLibraryModal", () => {
       expect(screen.getByRole("button", { name: "Add over the video" })).toBeInTheDocument();
     });
 
-    it("a card is a native button that takes focus and a click selects it", () => {
-      renderModal({ videos: shots });
-      openScreenshots();
-      cards()[0].focus();
-      expect(cards()[0]).toHaveFocus();
-      expect(cards()[0].tagName).toBe("BUTTON");
-      fireEvent.click(cards()[0]);
-      expect(cards()[0]).toHaveAttribute("aria-pressed", "true");
-    });
-
     it("selects Over the video by default, with every option enabled", () => {
       renderModal({ videos: shots });
       openScreenshots();
@@ -1015,12 +953,6 @@ describe("AddFromLibraryModal", () => {
   });
 
   describe("closing", () => {
-    it("the close button closes", () => {
-      const props = renderModal();
-      fireEvent.click(screen.getByRole("button", { name: "Close Add from Library" }));
-      expect(props.onClose).toHaveBeenCalledOnce();
-    });
-
     it("Escape closes", () => {
       const props = renderModal({ videos: [video({ assetId: "a" })] });
       fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });

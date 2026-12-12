@@ -551,10 +551,10 @@ describe("a cut while zoomed", () => {
     const utils = render(strip(store));
     act(() => {
       store.zoomTo(20);
-      store.scrollTo(19_000, "user");
+      store.scrollTo(18_000, "user");
     });
     const body = utils.container.querySelector('[data-testid="timeline-scroller"]') as HTMLElement;
-    expect(body.scrollLeft).toBe(19_000);
+    expect(body.scrollLeft).toBe(18_000);
     const shorter = toLayout([
       { id: "a", kind: "clip", sourceStart: 0, sourceEnd: 40 },
     ] as TrackItem[]);
@@ -562,8 +562,9 @@ describe("a cut while zoomed", () => {
     utils.rerender(strip(store, { layout: shorter, playback: makePlayback({ duration: 40 }) }));
     const view = store.getView();
     expect(view.zoom).toBe(20);
-    // The left edge was at 95 s (19000 px at 200 px/s): past the 40 s that are left, so the
-    // scroll lands on the very end of the shorter content, 20 x 1000 - 1000 px.
+    // The left edge was at 90 s (18000 px at 200 px/s): past the 40 s that are left, so the
+    // scroll moves, from 18000 to the very end of the shorter content, 20 x 1000 - 1000 px.
+    expect(view.scroll).not.toBe(18_000);
     expect(view.scroll).toBeCloseTo(view.zoom * LANE_WIDTH - LANE_WIDTH, 6);
     expect(body.scrollLeft).toBeCloseTo(19_000, 6);
     expect(body.dataset.zoom).toBe(String(view.zoom));

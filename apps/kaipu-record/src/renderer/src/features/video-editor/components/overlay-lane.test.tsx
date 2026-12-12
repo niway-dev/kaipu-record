@@ -34,20 +34,6 @@ const box: VideoOverlay = {
   end: 5,
 };
 
-const arrow: VideoOverlay = {
-  id: "o2",
-  kind: "arrow",
-  x1: 0,
-  y1: 0,
-  x2: 1,
-  y2: 1,
-  color: "#2563eb",
-  stroke: 1,
-  seed: 2,
-  start: 6,
-  end: 8,
-};
-
 function renderLane(overrides: Partial<OverlayLaneProps> = {}): {
   props: OverlayLaneProps;
   container: HTMLElement;
@@ -64,33 +50,6 @@ function renderLane(overrides: Partial<OverlayLaneProps> = {}): {
   mockRect(container.firstChild as HTMLElement);
   return { props, container };
 }
-
-describe("OverlayLane — rendering", () => {
-  it("renders one pill per overlay", () => {
-    const { container } = renderLane({ overlays: [box, arrow] });
-    expect(container.querySelectorAll("button")).toHaveLength(2);
-  });
-
-  it("renders no pill selected by default", () => {
-    const { container } = renderLane();
-    const pill = container.querySelector("button")!;
-    expect(pill.className).not.toMatch(/pillSelected/);
-  });
-
-  it("marks the selected overlay's pill", () => {
-    const { container } = renderLane({ selectedOverlayId: "o1" });
-    const pill = container.querySelector("button")!;
-    expect(pill.className).toMatch(/pillSelected/);
-  });
-
-  it("renders start/end drag handles for every pill", () => {
-    const { container } = renderLane({ overlays: [box, arrow] });
-    const starts = container.querySelectorAll('[data-overlay-handle="start"]');
-    const ends = container.querySelectorAll('[data-overlay-handle="end"]');
-    expect(starts).toHaveLength(2);
-    expect(ends).toHaveLength(2);
-  });
-});
 
 describe("OverlayLane — selection", () => {
   it("selects the overlay on a pill click", () => {

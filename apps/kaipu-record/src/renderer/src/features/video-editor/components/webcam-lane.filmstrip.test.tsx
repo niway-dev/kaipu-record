@@ -52,12 +52,15 @@ function renderLane(filmstripFiles?: React.ComponentProps<typeof WebcamLane>["fi
 }
 
 async function storeFrames(from: number, to: number): Promise<void> {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   await act(async () => {
     for (let t = from; t <= to; t += 0.5) {
       getFilmstripStore().add(WEBCAM_KEY, { timestamp: t, blob: new Blob(["x"]), bytes: 1 });
     }
-    await new Promise((resolve) => setTimeout(resolve, PUBLISH_MS + 50));
+    // The publish throttle is a timer: advance a fake clock past it instead of sleeping.
+    await vi.advanceTimersByTimeAsync(PUBLISH_MS);
   });
+  vi.useRealTimers();
 }
 
 const decoded = (root: ParentNode): HTMLImageElement[] =>

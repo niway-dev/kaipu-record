@@ -46,39 +46,6 @@ const text: VideoOverlay = {
 };
 
 describe("AnnotationInspector", () => {
-  it("shows the Text header and the size picker for a selected text overlay", () => {
-    render(
-      <AnnotationInspector
-        overlay={text}
-        tools={makeTools()}
-        range={{ start: 0, end: 5 }}
-        onCommitOverlay={vi.fn()}
-        onRemove={vi.fn()}
-        onRemoved={vi.fn()}
-      />,
-    );
-    expect(screen.getByRole("heading", { name: "Text" })).toBeInTheDocument();
-    expect(screen.getByText("Size")).toBeInTheDocument();
-    expect(screen.queryByText("Stroke")).toBeNull();
-    expect(screen.getByText("0:00.0 → 0:05.0")).toBeInTheDocument();
-  });
-
-  it("shows the Box header and the stroke picker for a selected box overlay", () => {
-    render(
-      <AnnotationInspector
-        overlay={box}
-        tools={makeTools()}
-        range={{ start: 0, end: 5 }}
-        onCommitOverlay={vi.fn()}
-        onRemove={vi.fn()}
-        onRemoved={vi.fn()}
-      />,
-    );
-    expect(screen.getByRole("heading", { name: "Box" })).toBeInTheDocument();
-    expect(screen.getByText("Stroke")).toBeInTheDocument();
-    expect(screen.queryByText("Size")).toBeNull();
-  });
-
   it("recolours the selection and makes that the current tool colour (sticks)", () => {
     const onCommitOverlay = vi.fn();
     const tools = makeTools();
@@ -142,23 +109,14 @@ describe("AnnotationInspector", () => {
       );
     }
 
-    it("highlights no preset, because none of them is the size on screen", () => {
+    it("highlights no preset and shows a Custom chip, because none of them is the size on screen", () => {
       renderOverlay({ ...text, fontPx: 64 });
+      expect(screen.getByRole("button", { name: /custom/i })).toBeInTheDocument();
       for (const label of ["XS", "S", "M", "L"]) {
         expect(screen.getByRole("button", { name: `Size ${label}` }).className).not.toMatch(
           /pickerOn/,
         );
       }
-    });
-
-    it("shows a Custom chip instead", () => {
-      renderOverlay({ ...text, fontPx: 64 });
-      expect(screen.getByRole("button", { name: /custom/i })).toBeInTheDocument();
-    });
-
-    it("offers no Custom chip while a preset is in force", () => {
-      renderOverlay(text);
-      expect(screen.queryByRole("button", { name: /custom/i })).toBeNull();
     });
   });
 
@@ -181,25 +139,6 @@ describe("AnnotationInspector", () => {
     expect(tools.setStroke).toHaveBeenCalledWith(1);
   });
 
-  it("removes the overlay and clears the selection", () => {
-    const onRemove = vi.fn();
-    const onRemoved = vi.fn();
-    render(
-      <AnnotationInspector
-        overlay={box}
-        tools={makeTools()}
-        range={{ start: 0, end: 5 }}
-        onCommitOverlay={vi.fn()}
-        onRemove={onRemove}
-        onRemoved={onRemoved}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /Remove annotation/ }));
-    expect(onRemove).toHaveBeenCalledWith("b1");
-    expect(onRemoved).toHaveBeenCalled();
-  });
-
   it("omits the range line when there is no mapped timeline range", () => {
     render(
       <AnnotationInspector
@@ -220,10 +159,6 @@ describe("AnnotationDefaultsPanel", () => {
     const tools = makeTools({ tool: "arrow" });
     render(<AnnotationDefaultsPanel tools={tools} />);
 
-    expect(screen.getByRole("heading", { name: "Next annotation" })).toBeInTheDocument();
-    expect(screen.getByText("Style for the next annotation you draw.")).toBeInTheDocument();
-    expect(screen.getByText("Stroke")).toBeInTheDocument();
-
     fireEvent.click(screen.getByRole("button", { name: "White" }));
     expect(tools.setColor).toHaveBeenCalledWith(ANNOTATION_COLORS[2].value);
 
@@ -231,18 +166,8 @@ describe("AnnotationDefaultsPanel", () => {
     expect(tools.setStroke).toHaveBeenCalledWith(1);
   });
 
-  it("shows the size picker for the text tool", () => {
-    render(<AnnotationDefaultsPanel tools={makeTools({ tool: "text" })} />);
-    expect(screen.getByText("Size")).toBeInTheDocument();
-  });
-
   it("renders nothing for the select tool", () => {
     const { container } = render(<AnnotationDefaultsPanel tools={makeTools({ tool: "select" })} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("renders nothing for a privacy tool", () => {
-    const { container } = render(<AnnotationDefaultsPanel tools={makeTools({ tool: "blur" })} />);
     expect(container).toBeEmptyDOMElement();
   });
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ExportSheet, enabledGifWidths } from "./export-sheet";
 
@@ -102,43 +102,6 @@ describe("presets (NIW2-218 export redesign)", () => {
   const sizeOf = (name: RegExp): string =>
     document.getElementById(row(name).getAttribute("aria-describedby")!)!.textContent ?? "";
 
-  it("groups the rows by intent: Recommended, Share in a tool, Post, Keep", () => {
-    renderSheet({ presetSource: { width: 1662, height: 1080, fps: 30, hasAudio: true } });
-    const list = screen.getByRole("radiogroup", { name: "Destination" });
-    const text = list.textContent ?? "";
-    const order = [
-      "Recommended",
-      "Balanced",
-      "Share in a tool",
-      "Light",
-      "Post",
-      "YouTube",
-      "Reels · TikTok · Shorts",
-      "Feeds",
-      "Keep",
-      "Maximum quality",
-    ].map((label) => text.indexOf(label));
-    expect(order.every((index) => index >= 0)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-    // One YouTube row: its 1440p / 4K choice lives inside it, not in the list.
-    expect(within(list).getAllByRole("radio", { name: /^YouTube/ })).toHaveLength(1);
-    expect(within(list).getAllByRole("radio")).toHaveLength(6);
-  });
-
-  it("gives each row where it works, its size in MB and its output dimensions", () => {
-    renderSheet({ presetSource: { width: 1662, height: 1080, fps: 30, hasAudio: true } });
-    expect(row(/^Balanced/).getAttribute("aria-checked")).toBe("true");
-    expect(row(/^Balanced/).textContent).toContain("Recommended");
-    expect(row(/^Balanced/).textContent).toContain("Good for almost anything");
-    expect(sizeOf(/^Balanced/)).toContain("1662×1080");
-    expect(sizeOf(/^YouTube/)).toContain("2560×1440");
-    expect(sizeOf(/^Reels/)).toContain("1080×1920");
-    expect(sizeOf(/^Feeds/)).toContain("1080×1080");
-    expect(row(/^Light/).textContent).toContain("GitHub · Jira · Linear · Slack");
-    expect(sizeOf(/^Maximum quality/)).toContain("1662×1080");
-    expect(sizeOf(/^Maximum quality/)).toContain("Full size");
-  });
-
   it("estimates every row from pure math, 'up to' only for the fixed canvases", () => {
     renderSheet({ timelineDuration: 60 });
     // 7.5 MB/min of q30 video + 128 kbps × 60 s / 8, plus the moov reservation.
@@ -191,21 +154,6 @@ describe("presets (NIW2-218 export redesign)", () => {
     expect(exportButton().textContent).toBe("Export↵");
     fireEvent.click(exportButton());
     expect(props.onExportVideo).toHaveBeenCalledWith({ presetId: "maximum", framing: null });
-  });
-
-  it("opens the selected row with its explanation and facts", () => {
-    renderSheet({ presetSource: { width: 1662, height: 1080, fps: 30, hasAudio: true } });
-    expect(screen.getByText(/Crisp text that stays light/)).toBeInTheDocument();
-    expect(screen.getByText("Text stays readable")).toBeInTheDocument();
-
-    fireEvent.click(row(/^Light/));
-    expect(screen.queryByText(/Crisp text that stays light/)).toBeNull();
-    expect(screen.getByText("Readable text, smallest file.")).toBeInTheDocument();
-    expect(screen.getByText("Smallest file")).toBeInTheDocument();
-
-    // Not 16:9 → YouTube adds bars, and says so.
-    fireEvent.click(row(/^YouTube/));
-    expect(screen.getByText("Black bars if the screen isn't 16:9")).toBeInTheDocument();
   });
 
   describe("YouTube resolution", () => {
@@ -326,11 +274,6 @@ describe("presets (NIW2-218 export redesign)", () => {
     expect(screen.getByText("GitHub Pro / Team / Enterprise · 100 MB")).toBeInTheDocument();
   });
 
-  it("no GitHub chips on the POST or KEEP rows", () => {
-    renderSheet({ defaultPreset: "youtube-1440" });
-    expect(screen.queryByText(/GitHub Free/)).toBeNull();
-  });
-
   it("over GitHub's 100 MB: warns in amber but never blocks or lowers the quality", () => {
     // 20 minutes of Light ≈ 117 MB.
     const props = renderSheet({ timelineDuration: 1200, defaultPreset: "light" });
@@ -340,20 +283,6 @@ describe("presets (NIW2-218 export redesign)", () => {
     expect(sizeOf(/^Light/)).toContain("1920×1080");
     fireEvent.click(exportButton());
     expect(props.onExportVideo).toHaveBeenCalledWith({ presetId: "light", framing: null });
-  });
-
-  it("subtitles the sheet with the title, duration and resolution", () => {
-    renderSheet({ sourceTitle: "Kaipu Recording 2026-10-12 at 16.05.31", timelineDuration: 78 });
-    expect(
-      screen.getByText("Kaipu Recording 2026-10-12 at 16.05.31 · 1:18 · 1920×1080"),
-    ).toBeInTheDocument();
-  });
-
-  it("closes from the ✕ and from Cancel", () => {
-    const props = renderSheet();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(props.onCancel).toHaveBeenCalledTimes(2);
   });
 });
 

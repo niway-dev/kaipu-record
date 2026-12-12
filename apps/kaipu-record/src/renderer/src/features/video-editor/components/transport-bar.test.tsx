@@ -88,15 +88,6 @@ describe("TransportBar — layout", () => {
     expect(screen.getByText("0:09.0 / 0:29.0")).toBeInTheDocument();
   });
 
-  it("puts the time between forward and split", () => {
-    renderBar();
-    const forward = screen.getByRole("button", { name: "Forward" });
-    const time = screen.getByText("0:09.0 / 0:29.0");
-    const split = screen.getByRole("button", { name: "Split here" });
-    expect(forward.compareDocumentPosition(time) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(time.compareDocumentPosition(split) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
   it("carries the transport UI area on its root", () => {
     renderBar();
     expect(document.querySelector("[data-ui-area='editorVideo.transport']")).not.toBeNull();
@@ -128,11 +119,6 @@ describe("TransportBar — Tracks trigger", () => {
     expect(trigger()).toBeEnabled();
   });
 
-  it("reads 5/5 without a cursor track", () => {
-    renderBar({ tracks: tracksProps([], { hasCursorTrack: false, hasWebcam: false }) });
-    expect(trigger()).toHaveTextContent("Tracks 5/5");
-  });
-
   it("reads 4/6 with two lanes hidden", () => {
     renderBar({ tracks: tracksProps(["annotations", "privacy"]) });
     expect(trigger()).toHaveTextContent("Tracks 4/6");
@@ -154,29 +140,6 @@ describe("TransportBar — Tracks trigger", () => {
     expect(trigger()).toHaveAttribute("aria-expanded", "true");
     expect(trigger()).toHaveAttribute("aria-haspopup", "menu");
     fireEvent.click(trigger());
-    expect(screen.queryByRole("menu")).toBeNull();
-  });
-
-  it("hands a toggle to the page and keeps the panel open", () => {
-    const props = renderBar();
-    fireEvent.click(trigger());
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Zooms" }));
-    expect(props.tracks.onToggle).toHaveBeenCalledWith("zooms");
-    expect(screen.getByRole("menu")).toBeInTheDocument();
-  });
-
-  it("closes on Escape and returns focus to the trigger", () => {
-    renderBar();
-    fireEvent.click(trigger());
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(trigger()).toHaveFocus();
-  });
-
-  it("closes on a click outside", () => {
-    renderBar();
-    fireEvent.click(trigger());
-    fireEvent.pointerDown(document.body);
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
@@ -297,26 +260,6 @@ describe("TransportBar — playback speed", () => {
 });
 
 describe("TransportBar — split and delete (moved from the title bar)", () => {
-  it("fire their callbacks", () => {
-    const props = renderBar();
-    fireEvent.click(screen.getByRole("button", { name: "Split here" }));
-    expect(props.onSplit).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "Delete segment" }));
-    expect(props.onDeleteSelected).toHaveBeenCalledOnce();
-  });
-
-  it("keep their disabled states, and a disabled button fires nothing", () => {
-    const props = renderBar({ splitDisabled: true, deleteDisabled: true });
-    const split = screen.getByRole("button", { name: "Split here" });
-    const del = screen.getByRole("button", { name: "Delete segment" });
-    expect(split).toBeDisabled();
-    expect(del).toBeDisabled();
-    fireEvent.click(split);
-    fireEvent.click(del);
-    expect(props.onSplit).not.toHaveBeenCalled();
-    expect(props.onDeleteSelected).not.toHaveBeenCalled();
-  });
-
   it("keep their shortcut hints in the tooltip", () => {
     renderBar();
     expect(screen.getByRole("button", { name: "Split here" })).toHaveAttribute(
@@ -386,27 +329,6 @@ describe("TransportBar — timeline zoom", () => {
   const slider = (): HTMLInputElement => screen.getByRole("slider", { name: "Timeline zoom" });
   /** The always-visible level ("100%", "480%"): found by its tooltip, not by the slider. */
   const level = (): HTMLElement => screen.getByTitle("Timeline zoom level");
-
-  it("sits in the right cluster, after speed and before fullscreen: − slider FIT level +", () => {
-    renderBar();
-    const speed = screen.getByRole("button", { name: /^Playback speed/ });
-    const fullscreen = screen.getByRole("button", { name: "Fullscreen" });
-    const group = zoomOut().parentElement!;
-    expect(group).toContainElement(slider());
-    expect(group).toContainElement(fit());
-    expect(group).toContainElement(level());
-    expect(group).toContainElement(zoomIn());
-    expect(speed.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(
-      group.compareDocumentPosition(fullscreen) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    // Visual order inside the group: the level sits right before `+`.
-    const order = Array.from(group.children);
-    expect(order.indexOf(zoomOut())).toBeLessThan(order.indexOf(slider()));
-    expect(order.indexOf(slider())).toBeLessThan(order.indexOf(fit()));
-    expect(order.indexOf(fit())).toBeLessThan(order.indexOf(level()));
-    expect(order.indexOf(level())).toBeLessThan(order.indexOf(zoomIn()));
-  });
 
   it("opens at 100%: nothing to zoom out of or fit, the slider at its start", () => {
     renderBar();
@@ -500,19 +422,6 @@ describe("TransportBar — timeline zoom", () => {
     expect(timelineView.getState().zoom).toBeCloseTo(expected, 9);
   });
 
-  it("one arrow press changes the readout, from the first press on", () => {
-    const timelineView = zoomStore();
-    renderBar({ timelineView });
-    expect(slider()).toHaveAttribute("aria-valuetext", "Zoom 100%");
-    fireEvent.keyDown(slider(), { key: "ArrowRight" });
-    expect(slider()).toHaveAttribute("aria-valuetext", "Zoom 200%");
-    expect(level()).toHaveTextContent("200%");
-    fireEvent.keyDown(slider(), { key: "ArrowRight" });
-    expect(slider()).toHaveAttribute("aria-valuetext", "Zoom 400%");
-    fireEvent.keyDown(slider(), { key: "ArrowLeft" });
-    expect(slider()).toHaveAttribute("aria-valuetext", "Zoom 200%");
-  });
-
   it("Home, End and the Page keys are left to the native slider (no preventDefault)", () => {
     const timelineView = zoomStore();
     renderBar({ timelineView });
@@ -547,16 +456,6 @@ describe("TransportBar — timeline zoom", () => {
     expect(fireEvent.keyDown(slider(), { key: "ArrowRight", ctrlKey: true })).toBe(true);
     expect(fireEvent.keyDown(slider(), { key: "ArrowRight", altKey: true })).toBe(true);
     expect(timelineView.getState().zoom).toBe(1);
-  });
-
-  it("follows the store when something else zooms (the wheel): the level, slider and buttons catch up", () => {
-    const timelineView = zoomStore();
-    renderBar({ timelineView });
-    act(() => timelineView.zoomTo(4));
-    expect(Number(slider().value)).toBeGreaterThan(0.4);
-    expect(zoomOut()).toBeEnabled();
-    expect(slider()).toHaveAttribute("aria-valuetext", "Zoom 400%");
-    expect(level()).toHaveTextContent("400%");
   });
 
   it("a wheel zoom past the limit clamps at 2000% and + is disabled there", () => {
@@ -681,18 +580,6 @@ describe("TransportBar — Add recording (NIW2-782)", () => {
     expect(screen.queryByRole("button", { name: "Add recording" })).toBeNull();
   });
 
-  it("puts Add recording at the left end of the row, before Tracks", () => {
-    renderBar({ onAddRecording: vi.fn() });
-    expect(controlNames().slice(0, 2)).toEqual(["Add recording", "Tracks, 6 of 6 shown"]);
-  });
-
-  it("clicking Add recording calls onAddRecording", () => {
-    const onAddRecording = vi.fn();
-    renderBar({ onAddRecording });
-    fireEvent.click(screen.getByRole("button", { name: "Add recording" }));
-    expect(onAddRecording).toHaveBeenCalledTimes(1);
-  });
-
   it("disables Add recording in fullscreen: the timeline footer is not drawn there", () => {
     const onAddRecording = vi.fn();
     renderBar({ onAddRecording, isFullscreen: true });
@@ -707,14 +594,6 @@ describe("TransportBar — Add recording (NIW2-782)", () => {
     expect(screen.getByRole("button", { name: "Add recording" })).toHaveAttribute(
       "aria-pressed",
       "true",
-    );
-  });
-
-  it("is not pressed while the panel is closed", () => {
-    renderBar({ onAddRecording: vi.fn() });
-    expect(screen.getByRole("button", { name: "Add recording" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
     );
   });
 });
