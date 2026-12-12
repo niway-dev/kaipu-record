@@ -1,5 +1,57 @@
 # Changelog
 
+## [0.20.0](https://github.com/niway-dev/kaipu-record/compare/desktop-v0.19.0...desktop-v0.20.0) (2026-12-12)
+
+
+### Features
+
+* **capture:** recording setup opens small popovers that never push the page, shared with the capture widget (NIW2-892) ([#707](https://github.com/niway-dev/kaipu-record/issues/707)) ([07f765b](https://github.com/niway-dev/kaipu-record/commit/07f765bb1dd9bc5ffd7c9f0f659fe4c1cfec756c))
+* **desktop:** Add from Library and floating images are on by default on macOS ([#785](https://github.com/niway-dev/kaipu-record/issues/785)) ([f6032b3](https://github.com/niway-dev/kaipu-record/commit/f6032b3caef70580a2e2223b96551014e1d0e98f))
+* **desktop:** Admin mode core: stored permission, launch-time mode, release flags, restart (NIW2-900) ([#718](https://github.com/niway-dev/kaipu-record/issues/718)) ([aaeeb5b](https://github.com/niway-dev/kaipu-record/commit/aaeeb5b3045ae5be9cdf246f267590b28c0b2dd3))
+* **desktop:** Admin mode UI: 👑 Admin badge, Settings switch with Restart now, tray line (NIW2-900) ([#719](https://github.com/niway-dev/kaipu-record/issues/719)) ([3bf2499](https://github.com/niway-dev/kaipu-record/commit/3bf249939d153e13c72826065817abc384b6577e))
+* **desktop:** capture while recording is on by default on macOS ([#777](https://github.com/niway-dev/kaipu-record/issues/777)) ([597e6be](https://github.com/niway-dev/kaipu-record/commit/597e6bed2c98aa177adf066c42b769c8b9ab56e7))
+* **desktop:** Inspect mode is on by default on macOS, and never reads what the export hides ([#782](https://github.com/niway-dev/kaipu-record/issues/782)) ([a88b523](https://github.com/niway-dev/kaipu-record/commit/a88b523c09cc7723c1379fd3d0c1af5fab5fa9c7))
+* **desktop:** Linux builds ship as AppImage, deb and rpm from the desktop release workflow ([#790](https://github.com/niway-dev/kaipu-record/issues/790)) ([fee9288](https://github.com/niway-dev/kaipu-record/commit/fee92889ccff119556460163006b27eb4fcc0080))
+* **desktop:** Linux recordings keep the camera face once, and capture clicks ([#730](https://github.com/niway-dev/kaipu-record/issues/730)) ([79a79a2](https://github.com/niway-dev/kaipu-record/commit/79a79a2b2f4268c5c330aed78e1c0e640e009fa1))
+* **desktop:** Linux support: XWayland for floating windows, screenshots through the portal ([#729](https://github.com/niway-dev/kaipu-record/issues/729)) ([50214f0](https://github.com/niway-dev/kaipu-record/commit/50214f0ddce0d0fdf4224e1c8017e80099cd078d))
+* **desktop:** purpose-named image export rows and a Maximum quality option (NIW2-914) ([#731](https://github.com/niway-dev/kaipu-record/issues/731)) ([a19b5ed](https://github.com/niway-dev/kaipu-record/commit/a19b5ed053a8df9d7f03eaf4b3f637072c468239))
+* **desktop:** Select text is on by default on macOS ([#784](https://github.com/niway-dev/kaipu-record/issues/784)) ([d306a13](https://github.com/niway-dev/kaipu-record/commit/d306a133e2133dc208b0fb020e6be1a77d8dd993))
+* **desktop:** start transcribing a recording the moment it finishes, with an opt-out switch ([#766](https://github.com/niway-dev/kaipu-record/issues/766)) ([a70ec14](https://github.com/niway-dev/kaipu-record/commit/a70ec1406dcd6253b6df6724f92decc94a341286))
+* **desktop:** the image editor canvas is on by default on macOS ([#781](https://github.com/niway-dev/kaipu-record/issues/781)) ([8877772](https://github.com/niway-dev/kaipu-record/commit/88777720944f6c872b008e4ceea2a516e18c37ec))
+* **desktop:** the zoom camera follows the pointer at 1.51x ([#775](https://github.com/niway-dev/kaipu-record/issues/775)) ([e4167a9](https://github.com/niway-dev/kaipu-record/commit/e4167a9940db4fc9ddd9f12b6dd84dd19ce7eca7))
+* **desktop:** the zoom-aware filmstrip is on by default on macOS and no longer asks forever for tiles that have no frame ([#786](https://github.com/niway-dev/kaipu-record/issues/786)) ([72571cf](https://github.com/niway-dev/kaipu-record/commit/72571cf6efe8506db9d5f430bc3b72ca328c8336))
+* **desktop:** turn on local transcription by default on supported Macs ([#754](https://github.com/niway-dev/kaipu-record/issues/754)) ([942e9ef](https://github.com/niway-dev/kaipu-record/commit/942e9ef9137cd60787837f74bfc70ff65b5952da))
+* **export:** see what you are exporting — Pick from Library opens a modal with a live preview ([#714](https://github.com/niway-dev/kaipu-record/issues/714)) ([79e0bde](https://github.com/niway-dev/kaipu-record/commit/79e0bdea2d4ae69962a5067f1c05ac1ae76b7cf4))
+* **library:** Copies tab only when there are copies, and "Where is it going?" becomes Export (NIW2-894) ([#709](https://github.com/niway-dev/kaipu-record/issues/709)) ([3a33f04](https://github.com/niway-dev/kaipu-record/commit/3a33f04a5a12ca0536f7d7d3c6835ec961f90615))
+* **onboarding:** add an "Open the app" way out on the You're set step ([#710](https://github.com/niway-dev/kaipu-record/issues/710)) ([83c28ef](https://github.com/niway-dev/kaipu-record/commit/83c28ef1f96ff16e46499bb04e81498e9bb1ea00))
+* **screenshots:** Inspect picks a color into a box with recents, and the Colors panel lists every group of 1% (NIW2-911) ([#721](https://github.com/niway-dev/kaipu-record/issues/721)) ([5023a22](https://github.com/niway-dev/kaipu-record/commit/5023a228db2a1cbbb97aacf95ebba9bd11acc750))
+* **zoom:** auto-zoom proposes only on real clicks and lands the zoom on the click ([#758](https://github.com/niway-dev/kaipu-record/issues/758)) ([deb878f](https://github.com/niway-dev/kaipu-record/commit/deb878f3099c26b3138eb2f66e03260f8790c808))
+* **zoom:** export at 30 fps with 60 fps zoom ramps and capture Balanced sharper on HiDPI ([#760](https://github.com/niway-dev/kaipu-record/issues/760)) ([8b133a1](https://github.com/niway-dev/kaipu-record/commit/8b133a13ea3e037cb8fa13c19b84710a7eead9fb))
+* **zoom:** fast camera moves get velocity motion blur in MP4 exports ([#761](https://github.com/niway-dev/kaipu-record/issues/761)) ([f758ede](https://github.com/niway-dev/kaipu-record/commit/f758ede5d7be279ccab83399c518bf38c7305f6a))
+* **zoom:** the drawn cursor and the follow camera share one smoothed path, and ripples stay on the click ([#762](https://github.com/niway-dev/kaipu-record/issues/762)) ([666a210](https://github.com/niway-dev/kaipu-record/commit/666a210b468f91bf585656252f239454b2bd4c52))
+* **zoom:** the editor keeps the live zoom on selection, adds motion presets and one-click Clear zooms ([#763](https://github.com/niway-dev/kaipu-record/issues/763)) ([7344624](https://github.com/niway-dev/kaipu-record/commit/7344624b11e07e60c29c30d5c2aa2c4691f5c2fb))
+* **zoom:** zooms ease by optical distance, so zoom-out no longer snaps or stalls ([#757](https://github.com/niway-dev/kaipu-record/issues/757)) ([d72972c](https://github.com/niway-dev/kaipu-record/commit/d72972cb6a04623e580924e4293d2eb8f3bc274f))
+* **zoom:** zooms over a still screen animate smoothly in the preview and the MP4 export ([#759](https://github.com/niway-dev/kaipu-record/issues/759)) ([872f5a8](https://github.com/niway-dev/kaipu-record/commit/872f5a8daf5df397171ad406a991fa8fa70efdff))
+
+
+### Bug Fixes
+
+* **desktop:** closing the window saves the open editor, and four other gaps from the flags outcome review ([#789](https://github.com/niway-dev/kaipu-record/issues/789)) ([dc255db](https://github.com/niway-dev/kaipu-record/commit/dc255db5c275c0049ce6bff85770fc31f72ab730))
+* **desktop:** record audio at a fixed 48 kHz, not the output device's rate ([#733](https://github.com/niway-dev/kaipu-record/issues/733)) ([7951ce8](https://github.com/niway-dev/kaipu-record/commit/7951ce83c16d6912acbe92929733a4070fa091c1))
+* **desktop:** silent recordings stop transcribing and say no speech was detected ([#753](https://github.com/niway-dev/kaipu-record/issues/753)) ([d802d3c](https://github.com/niway-dev/kaipu-record/commit/d802d3cc99188617206ef21b77ea1969df709090))
+* **desktop:** switching workspace no longer shows another workspace's transcription progress or failure ([#755](https://github.com/niway-dev/kaipu-record/issues/755)) ([bfa28a3](https://github.com/niway-dev/kaipu-record/commit/bfa28a3f4659ddba61197fff2f35796c0b2745a9))
+* **desktop:** the Library keeps its filters, layout and scroll after opening an item ([#736](https://github.com/niway-dev/kaipu-record/issues/736)) ([d46c2fe](https://github.com/niway-dev/kaipu-record/commit/d46c2fe505c51e38ccd46795483a1e8fde7384d0))
+* **desktop:** tighten image editor toolbar labels at 1180px so the title stays readable ([#807](https://github.com/niway-dev/kaipu-record/issues/807)) ([4c42d17](https://github.com/niway-dev/kaipu-record/commit/4c42d17babdcce0812a2149816d1dbb078beb973))
+* **desktop:** transcription uses any installed speech model and lets you pick the active one ([#765](https://github.com/niway-dev/kaipu-record/issues/765)) ([4bbb912](https://github.com/niway-dev/kaipu-record/commit/4bbb9127c3d42aa642ef58c4c392fb82da316728))
+* **e2e:** the screenshot editor helper finds the header's Edit image button ([#779](https://github.com/niway-dev/kaipu-record/issues/779)) ([862e788](https://github.com/niway-dev/kaipu-record/commit/862e788eee3b8f2f6782c3d19de3dc77204c1238))
+* **library:** readable Master tag, Edit and Copy on the image, no lone Viewing row (NIW2-895) ([#706](https://github.com/niway-dev/kaipu-record/issues/706)) ([f8d92f2](https://github.com/niway-dev/kaipu-record/commit/f8d92f2548be91cf32f108c911fa3151fe6a74a7))
+* **recording:** the shade and the selection overlay use the window's real origin ([#746](https://github.com/niway-dev/kaipu-record/issues/746)) ([5c7ce61](https://github.com/niway-dev/kaipu-record/commit/5c7ce61340550b73f557cfb2f03b0d429a07de7e))
+* **recording:** the shade follows display changes instead of keeping a stale frame ([#748](https://github.com/niway-dev/kaipu-record/issues/748)) ([088d837](https://github.com/niway-dev/kaipu-record/commit/088d8374ca76a378bd410c52cab6e97d3cbdbebe))
+* **recording:** the shade keeps its place across Spaces, with an AppKit clamp test harness ([#750](https://github.com/niway-dev/kaipu-record/issues/750)) ([a4971e1](https://github.com/niway-dev/kaipu-record/commit/a4971e195963329eba0cc3a1125b391cc28d8f5b))
+* **recording:** the shade sits above the macOS menu bar ([#747](https://github.com/niway-dev/kaipu-record/issues/747)) ([c5895bc](https://github.com/niway-dev/kaipu-record/commit/c5895bc6a738409b853e0b6dd38edef70afcda3c))
+* **screenshots:** the selection overlay lays out on live bounds and work area ([#749](https://github.com/niway-dev/kaipu-record/issues/749)) ([f1cf650](https://github.com/niway-dev/kaipu-record/commit/f1cf6506f30a950e94f9d1c10a597e3ec062c0c9))
+* **test:** stop the recording hub test from starting the native click hook ([#780](https://github.com/niway-dev/kaipu-record/issues/780)) ([40957c8](https://github.com/niway-dev/kaipu-record/commit/40957c8fa5d23ff8ee799f976c4720cffbcca1d8))
+
 ## [0.19.0](https://github.com/niway-dev/kaipu-record/compare/desktop-v0.18.0...desktop-v0.19.0) (2026-11-20)
 
 
