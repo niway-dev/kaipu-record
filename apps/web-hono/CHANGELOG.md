@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.0](https://github.com/niway-dev/kaipu-record/compare/web-v0.14.0...web-v0.15.0) (2026-12-12)
+
+
+### Features
+
+* **web:** offer Linux AppImage, deb and rpm downloads on kaipu.app ([#792](https://github.com/niway-dev/kaipu-record/issues/792)) ([ab868e1](https://github.com/niway-dev/kaipu-record/commit/ab868e115d8555a3458ae3b7c07dcd5f7ce0ffe5))
+
+
+### Bug Fixes
+
+* **web:** the home export card quotes the desktop's 30 fps rates again ([#808](https://github.com/niway-dev/kaipu-record/issues/808)) ([d6afa1b](https://github.com/niway-dev/kaipu-record/commit/d6afa1bd5b3a7f1521f2d70046880dcc8c13b8df))
+
 ## [0.14.0](https://github.com/niway-dev/kaipu-record/compare/web-v0.13.0...web-v0.14.0) (2026-11-22)
 
 
