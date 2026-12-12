@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LibraryVault } from "./library-vault";
+import { FileChangedWhileHashingError, LibraryVault } from "./library-vault";
 
 vi.mock("./content-hash", () => ({
   sha256FileBase64: vi.fn(async (path: string) => {
@@ -29,7 +29,9 @@ describe("LibraryVault — hash retry on changing file", () => {
   it("rejects when file keeps changing after 3 attempts", async () => {
     await writeFile(join(directory, "busy.webm"), Buffer.alloc(100));
     const { sha256FileBase64 } = await import("./content-hash");
-    await expect(vault.ensureContentHash("busy")).rejects.toThrow(/changed while hashing/);
+    await expect(vault.ensureContentHash("busy")).rejects.toBeInstanceOf(
+      FileChangedWhileHashingError,
+    );
     expect(sha256FileBase64).toHaveBeenCalledTimes(3);
   });
 });

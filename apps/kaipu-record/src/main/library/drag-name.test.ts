@@ -31,5 +31,7 @@ describe("friendlyDragName", () => {
   it("never splits a surrogate pair when capping", () => {
     const result = friendlyDragName("😀".repeat(200), ".mp4");
     expect(result).toMatch(/^(😀)+\.mp4$/u);
+    // 4 bytes each: the 180-byte cap (not the 100-point cap) is what stops it, at 45.
+    expect(Array.from(result.slice(0, -4))).toHaveLength(45);
   });
 });

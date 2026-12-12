@@ -57,7 +57,7 @@ describe("LibraryVault", () => {
 
   it("never recreates a missing root: an unplugged workspace fails to list instead of reading as empty", async () => {
     const gone = join(directory, "unplugged");
-    await expect(new LibraryVault(gone).list()).rejects.toThrow();
+    await expect(new LibraryVault(gone).list()).rejects.toMatchObject({ code: "ENOENT" });
     await expect(stat(gone)).rejects.toThrow();
   });
 
@@ -86,7 +86,7 @@ describe("LibraryVault", () => {
     expect(recording.durationSeconds).toBe(0);
   });
 
-  it("ignores non-webm files", async () => {
+  it("ignores files that are not media", async () => {
     await writeRecording("clip");
     await writeFile(join(directory, "notes.txt"), "hello");
     expect((await vault.list()).map((r) => r.id)).toEqual(["clip"]);
@@ -544,7 +544,7 @@ describe("LibraryVault", () => {
   });
 
   it("removeLocalCopy propagates a failure to delete the media file", async () => {
-    await expect(vault.removeLocalCopy("nope")).rejects.toThrow();
+    await expect(vault.removeLocalCopy("nope")).rejects.toThrow(/No local media file for "nope"/);
   });
 
   it("keeps every field when many writeMeta calls run at once across instances", async () => {

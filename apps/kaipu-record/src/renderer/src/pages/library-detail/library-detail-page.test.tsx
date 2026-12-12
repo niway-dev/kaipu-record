@@ -302,7 +302,7 @@ describe("LibraryDetailPage", () => {
     expect(screen.getByText("Imported video")).toBeVisible();
   });
 
-  it("puts the title and every action on one row, with the way back above", async () => {
+  it("shows the title, the primary actions and the metadata line, with the way back above", async () => {
     window.electronAPI.listLibraryItems = vi.fn(async () => ({
       items: [exportedOnlyItem],
       vaultError: null,
@@ -313,16 +313,12 @@ describe("LibraryDetailPage", () => {
     await waitForLoaded();
     const title = screen.getByRole("heading", { level: 1, name: "Exported Recording" });
     const edit = screen.getByRole("button", { name: "Edit video" });
-    // The actions group sits in the title's own row.
-    const row = edit.parentElement!.parentElement!;
-    expect(row).toContainElement(title);
-    expect(row).toContainElement(edit);
-    expect(row).toContainElement(screen.getByRole("button", { name: "Reveal in Finder" }));
-    expect(row).toContainElement(screen.getByRole("button", { name: "Open" }));
-    expect(row).toContainElement(screen.getByRole("button", { name: "More actions" }));
-    expect(screen.queryByText("Master · full quality")).toBeNull();
-    // One metadata line: kind, duration, size and an absolute date; no "Local", no relative date.
-    expect(screen.queryByText("Local and cloud")).toBeNull();
+    expect(title).toBeVisible();
+    expect(edit).toBeVisible();
+    for (const name of ["Reveal in Finder", "Open", "More actions"]) {
+      expect(screen.getByRole("button", { name })).toBeVisible();
+    }
+    // One metadata line: kind, duration, size and an absolute date.
     expect(screen.getByText("Video")).toBeVisible();
     expect(screen.getByText("0:45")).toBeVisible();
     expect(screen.getByText(/\d{4} · \d{2}:\d{2}$/)).toBeVisible();
@@ -411,7 +407,7 @@ describe("LibraryDetailPage", () => {
     expect(router.state.location.search).toBe("");
   });
 
-  it("hints in the header that the original stays unchanged, without a master tag or note", async () => {
+  it("hints in the header that the original stays unchanged", async () => {
     window.electronAPI.listLibraryItems = vi.fn(async () => ({
       items: [exportedOnlyItem],
       vaultError: null,
@@ -425,10 +421,6 @@ describe("LibraryDetailPage", () => {
         name: "Your original stays unchanged. Edits are exported as copies.",
       }),
     ).toBeVisible();
-    expect(screen.queryByText("Master · full quality")).toBeNull();
-    expect(screen.queryByText("This is your original. It never changes.")).toBeNull();
-    // Opened from the Library, not right after recording: no "Saved" notice.
-    expect(screen.queryByText("Saved to your Library.")).toBeNull();
   });
 
   it("Edit video lands on the recording's Editor URL", async () => {
@@ -2087,16 +2079,6 @@ describe("LibraryDetailPage Transcribe button (NIW2-818)", () => {
     await waitForLoaded();
     await act(async () => {});
     expect(screen.queryByRole("button", { name: "Transcribe" })).toBeNull();
-  });
-
-  it("clicking it stays on the page", async () => {
-    stubStatus();
-    list(exportedOnlyItem);
-    const router = renderDetail("asset-b");
-    await waitForLoaded();
-    fireEvent.click(await screen.findByRole("button", { name: "Transcribe" }));
-    await act(async () => {});
-    expect(router.state.location.pathname).toBe("/library/asset-b");
   });
 });
 

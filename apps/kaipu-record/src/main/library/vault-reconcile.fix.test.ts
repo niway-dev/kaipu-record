@@ -496,7 +496,7 @@ describe("the tag registry belongs to the vault, never to media named `tags`", (
 });
 
 describe("scanVault — 10k items (F8)", () => {
-  it("scans a 10k-item vault (smoke timing, no threshold)", { timeout: 120_000 }, async () => {
+  it("scans a 10k-item vault with no findings", { timeout: 120_000 }, async () => {
     directory = await makeVault({});
     await mkdir(join(directory, ".kaipu"), { recursive: true });
     const writes: Promise<void>[] = [];
@@ -511,9 +511,7 @@ describe("scanVault — 10k items (F8)", () => {
       if (writes.length > 500) await Promise.all(writes.splice(0));
     }
     await Promise.all(writes);
-    const started = performance.now();
     const { findings } = await scanVault({ directory, cloud: "unknown" });
-    console.info(`[reconcile] 10k-item scan: ${Math.round(performance.now() - started)} ms`);
     expect(findings).toEqual([]);
   });
 });

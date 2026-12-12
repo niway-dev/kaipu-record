@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GIF_MAX_BYTES, GifSaveError, saveGif, validateGifBytes } from "./gif-save";
+import { GIF_MAX_BYTES, saveGif, validateGifBytes } from "./gif-save";
 import { LibraryVault } from "./library-vault";
 
 const gifBytes = (extra = 16): Uint8Array =>
@@ -60,7 +60,7 @@ describe("saveGif", () => {
   it("rejects an oversize payload", () => {
     const big = new Uint8Array(GIF_MAX_BYTES + 1);
     big.set(gifBytes(0));
-    expect(() => validateGifBytes(big)).toThrow(GifSaveError);
+    expect(() => validateGifBytes(big)).toThrow(expect.objectContaining({ code: "too-large" }));
   });
 
   it("leaves no .part file when the write fails", async () => {

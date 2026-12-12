@@ -24,8 +24,8 @@ describe("sha256FileBase64", () => {
     );
   });
 
-  it("streams: hashes a multi-megabyte file without loading it whole (same digest as one-shot)", async () => {
-    const big = Buffer.alloc(3 * 1024 * 1024, 1);
+  it("streams: hashes a multi-megabyte file with distinct bytes in every chunk (same digest as one-shot)", async () => {
+    const big = Buffer.alloc(3 * 1024 * 1024, 0).map((_, i) => (i * 31 + (i >> 16)) & 0xff);
     await writeFile(join(dir, "big"), big);
     const { createHash } = await import("node:crypto");
     expect(await sha256FileBase64(join(dir, "big"))).toBe(
