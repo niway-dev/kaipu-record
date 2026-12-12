@@ -57,7 +57,7 @@ export type RecorderStatus =
 export interface StartInput {
   sourceId: string;
   sourceName: string;
-  /** Record only this part of the source's display (ADR 0030). */
+  /** Record only this part of the source's display (desktop/recording-pipeline). */
   area?: RecordingArea | null;
   microphoneDeviceId: string | null;
   systemAudio: boolean;
@@ -1194,8 +1194,9 @@ async function stopRecording(): Promise<void> {
     for (const listener of completeListeners) listener(recording, { hadAudioInput, durationMs });
   window.electronAPI.recordingStop();
   // Under native a camera that was lost, or never opened, leaves no face in the screen either:
-  // the Chromium wording ("recorded in the screen instead") would be false there (ADR 0047).
-  // Not when a recorded webcam file was dropped: that is "not saved", handled below.
+  // the Chromium wording ("recorded in the screen instead") would be false there
+  // (features/native-cursor-capture). Not when a recorded webcam file was dropped: that is "not
+  // saved", handled below.
   const webcamFileDropped = recordedWebcam && !recording?.webcam;
   if (
     recording &&

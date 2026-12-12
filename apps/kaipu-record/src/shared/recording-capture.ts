@@ -38,8 +38,8 @@ export interface RecordingCapture {
 }
 
 /**
- * The target kind (ADR 0030): a `window:` source is a window; a `screen:` source is a
- * whole display unless an area was set. The same rule feeds `recording_started` analytics.
+ * The target kind (desktop/recording-pipeline): a `window:` source is a window; a `screen:` source
+ * is a whole display unless an area was set. The same rule feeds `recording_started` analytics.
  */
 export function recordingCaptureMode(
   sourceId: string,

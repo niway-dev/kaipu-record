@@ -53,7 +53,8 @@ function sameGeometry(a: ShadeDisplay, b: ShadeDisplay): boolean {
  * - content-protected, so the shade itself is never in the video;
  * - click-through (`setIgnoreMouseEvents(true)`) and not focusable, so the app being
  *   recorded keeps every click, scroll and key;
- * - a macOS `panel` joining full-screen Spaces with `skipTransformProcessType` (ADR 0029).
+ * - a macOS `panel` joining full-screen Spaces with `skipTransformProcessType`
+ * (desktop/overlay-and-shade-windows).
  *
  * On macOS it sits one level below the control bar and the camera bubble, so neither is ever
  * covered; elsewhere `onShown` lets the hub raise them after it, because Windows ignores the

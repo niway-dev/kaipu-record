@@ -1,8 +1,8 @@
 /**
- * The preview's CSS for the video background (ADR 0051): the same `backgroundFrame` the
- * composer draws with, applied at the stage's displayed size in display px. Pure — the stage
- * measures itself and calls this — so the preview and the export are two renderings of one
- * set of numbers, and a test can hold them to it.
+ * The preview's CSS for the video background (features/video-editor-background): the same
+ * `backgroundFrame` the composer draws with, applied at the stage's displayed size in display px.
+ * Pure — the stage measures itself and calls this — so the preview and the export are two
+ * renderings of one set of numbers, and a test can hold them to it.
  */
 import type { CSSProperties } from "react";
 import {

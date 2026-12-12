@@ -75,8 +75,8 @@ export interface ExportPlan {
    */
   sourceDurationSeconds?: number;
   /**
-   * The picture's background (ADR 0051), drawn last by the composer; the worker reads
-   * `hasBackground` — with `none` the padding, radius and shadow are never drawn.
+   * The picture's background (features/video-editor-background), drawn last by the composer; the
+   * worker reads `hasBackground` — with `none` the padding, radius and shadow are never drawn.
    */
   background: VideoBackground;
   /**

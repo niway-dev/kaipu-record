@@ -358,7 +358,8 @@ async function runExportWithInput(
         (msg.mediaImages ?? []).map((m) => [m.assetId, m.bitmap]),
       ),
     },
-    // ADR 0051: the preset's background around the picture, drawn last; `none` draws nothing.
+    // features/video-editor-background: the preset's background around the picture, drawn last;
+    // `none` draws nothing.
     background: plan.background,
     motionBlur: motionBlurOptionOf(plan.motionBlur, fillFps),
     framing: view

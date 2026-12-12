@@ -167,8 +167,8 @@ export function recordingSizeBucket(width: number, height: number): RecordingSiz
 }
 
 /**
- * The whole payload of `recording_started` (ADR 0030): which target people record — a whole
- * screen, an area of one, or a window — on which platform, with how many displays; for an
+ * The whole payload of `recording_started` (desktop/recording-pipeline): which target people record
+ * — a whole screen, an area of one, or a window — on which platform, with how many displays; for an
  * area, its size bucket and ratio chip. No source names, no window titles, no rectangles.
  */
 export interface RecordingStartedProperties {

@@ -46,8 +46,9 @@ export interface CapturedDisplay {
   bounds: { x: number; y: number; width: number; height: number };
   scaleFactor: number;
   /**
-   * An area recording (ADR 0030): `bounds` is then the AREA in global DIP, so samples are
-   * normalized to it, and this records the area's origin on its display for the sidecar.
+   * An area recording (desktop/recording-pipeline): `bounds` is then the AREA in global DIP, so
+   * samples are normalized to it, and this records the area's origin on its display for the
+   * sidecar.
    */
   region?: { displayId: string; x: number; y: number };
   /**

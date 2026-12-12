@@ -20,9 +20,10 @@
  * invalid segments are dropped individually. Whether the recording HAS a webcam is the sidecar's call, not
  * this file's: see `reconcileWebcam` in scene.ts.
  *
- * `background` (ADR 0051) is additive too: absent or damaged → the default (none, 0, 0, 0), an
- * unknown preset → none, numbers clamp to the screenshot editor's PADDING/RADIUS/SHADOW ranges.
- * Older builds ignore the key, so a session with a background opens there without one.
+ * `background` (features/video-editor-background) is additive too: absent or damaged → the default
+ * (none, 0, 0, 0), an unknown preset → none, numbers clamp to the screenshot editor's
+ * PADDING/RADIUS/SHADOW ranges. Older builds ignore the key, so a session with a background opens
+ * there without one.
  *
  * `sources` (features/video-editor-timeline) is the one NOT additive: a scene that joined
  * recordings is written as

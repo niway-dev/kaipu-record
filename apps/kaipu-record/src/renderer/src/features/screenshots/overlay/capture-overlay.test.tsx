@@ -1891,7 +1891,7 @@ describe("Window mode disabled (the flag as shipped)", () => {
   });
 });
 
-describe("CaptureOverlay — opened to record (ADR 0030)", () => {
+describe("CaptureOverlay — opened to record (desktop/recording-pipeline)", () => {
   const area = { x: 100, y: 120, width: 640, height: 360 };
   const frame = { x: 300, y: 300, width: 500, height: 400 };
 

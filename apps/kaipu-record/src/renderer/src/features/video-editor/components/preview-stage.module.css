@@ -85,7 +85,8 @@
   height: 100%;
   object-fit: contain;
   /* A joined recording of another aspect letterboxes inside the frame; what shows around it is
-     the frame's background (ADR 0051, `.frame` paints it), never the browser's black. */
+     the frame's background (features/video-editor-background, `.frame` paints it), never the
+     browser's black. */
   background: transparent;
 }
 

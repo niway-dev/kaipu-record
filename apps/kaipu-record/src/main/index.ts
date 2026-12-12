@@ -738,9 +738,9 @@ function triggerCaptureScreenshot(request: CaptureRequestPayload): void {
 }
 
 /**
- * The overlay chose what to record (ADR 0030). Record starts the take through the same path
- * as the tray's Start; Use selection only sets the target, and opens the tray panel when the
- * app is out of sight, so the choice is visible next to the Record button. A take already
+ * The overlay chose what to record (desktop/recording-pipeline). Record starts the take through the
+ * same path as the tray's Start; Use selection only sets the target, and opens the tray panel when
+ * the app is out of sight, so the choice is visible next to the Record button. A take already
  * running is never touched.
  */
 async function applyRecordTarget(target: RecordTarget): Promise<void> {

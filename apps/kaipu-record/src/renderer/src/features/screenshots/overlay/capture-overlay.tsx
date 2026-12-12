@@ -634,8 +634,8 @@ function ActiveFrame({
   offset: WindowOriginOffset | undefined;
 }): React.JSX.Element {
   const key = String(query.displayId);
-  // A recording area and a screenshot frame are remembered apart (ADR 0030): the overlay
-  // opened to record starts from the last recording area.
+  // A recording area and a screenshot frame are remembered apart (desktop/recording-pipeline): the
+  // overlay opened to record starts from the last recording area.
   const memory = query.intent === "record" ? "recordingArea" : "screenshotFrame";
   // undefined while loading; null when nothing is remembered (or settings failed).
   const [remembered, setRemembered] = useState<RememberedArea | null | undefined>(undefined);

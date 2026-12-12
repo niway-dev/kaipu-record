@@ -159,12 +159,14 @@ function createFrameRenderer(
         (msg.mediaImages ?? []).map((m) => [m.assetId, m.bitmap]),
       ),
     },
-    // ADR 0051: composed on `full` (source size) like the rest, then downscaled by `grab()`.
+    // features/video-editor-background: composed on `full` (source size) like the rest, then
+    // downscaled by `grab()`.
     background: plan.background,
     motionBlur: null,
   });
   const slides = new Map(msg.slides.map((s) => [s.assetId, s.bitmap]));
-  // One sink per recording, each letterboxed to the one output size (ADR 0051).
+  // One sink per recording, each letterboxed to the one output size
+  // (features/video-editor-background).
   const sinks = new Map<string | null, CanvasSink>(
     [...tracks].map(([key, track]) => [
       key,

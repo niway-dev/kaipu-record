@@ -7,7 +7,8 @@ export const NATIVE_NOT_CAPTURABLE: readonly { readonly title: string; readonly 
   [
     {
       title: "Screenshot selector (Frame, Window, Screen)",
-      reason: "the system `screencapture` selector draws it, not the app (ADR 0022)",
+      reason:
+        "the system `screencapture` selector draws it, not the app (features/screenshot-capture-flow)",
     },
     {
       title: "Permission dialogs",

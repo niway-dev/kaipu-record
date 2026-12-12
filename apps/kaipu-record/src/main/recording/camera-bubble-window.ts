@@ -51,7 +51,7 @@ import {
  * On macOS it is a `panel` and joins full-screen Spaces with
  * `skipTransformProcessType`: the bubble is destroyed and recreated on every
  * camera toggle outside a take, and each creation used to hide the Dock icon (and Cmd+Tab)
- * through Electron's default process transform. See ADR 0029.
+ * through Electron's default process transform. See desktop/overlay-and-shade-windows.
  */
 export class CameraBubbleWindow {
   private window: BrowserWindow | null = null;
@@ -159,7 +159,7 @@ export class CameraBubbleWindow {
   }
 
   /**
-   * Keep the bubble inside a recorded area (ADR 0030): the bubble stays where the
+   * Keep the bubble inside a recorded area (desktop/recording-pipeline): the bubble stays where the
    * user sees it relative to what is recorded, and the face of the take is composed on export
    * from the webcam file, not captured from this window (so the anchor no longer decides
    * whether the face is recorded, only where it is seeded). An area too small for it hides it

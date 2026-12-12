@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Regression for backlog/bug-app-lost-from-app-switcher (ADR 0029). Both
+ * Regression for backlog/bug-app-lost-from-app-switcher (desktop/overlay-and-shade-windows). Both
  * recording panels join full-screen Spaces. Without `skipTransformProcessType`,
  * Electron gets there by hiding the Dock icon — which also removes Kaipu from
  * Cmd+Tab — and nothing put it back. They must be `panel`s that join the Space

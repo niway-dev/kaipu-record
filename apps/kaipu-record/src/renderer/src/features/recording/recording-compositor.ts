@@ -44,8 +44,8 @@ export async function startRecordingCompositor(
   watermark: WatermarkConfig | null,
   frameRate: number,
   /**
-   * A recording area (ADR 0030): the physical pixels of the track to draw. Fixed for the
-   * whole take; without it the whole frame is drawn, re-read every frame as before.
+   * A recording area (desktop/recording-pipeline): the physical pixels of the track to draw. Fixed
+   * for the whole take; without it the whole frame is drawn, re-read every frame as before.
    */
   sourceRect?: Rect,
 ): Promise<RecordingCompositor> {

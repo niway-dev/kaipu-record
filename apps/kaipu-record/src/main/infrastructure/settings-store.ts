@@ -164,7 +164,7 @@ let appliedPolicy: ActivationPolicy | null = null;
  * sees it. Electron answers from NSRunningApplication's activation policy, so
  * this reflects transforms made outside this module — the `app.dock.hide()`
  * that `setVisibleOnAllWorkspaces(..., { visibleOnFullScreen: true })` runs
- * unless `skipTransformProcessType` is set. See ADR 0029.
+ * unless `skipTransformProcessType` is set. See desktop/overlay-and-shade-windows.
  */
 function isRegularNow(): boolean {
   return app.dock?.isVisible() ?? true;

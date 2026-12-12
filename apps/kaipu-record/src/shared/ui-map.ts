@@ -401,8 +401,9 @@ export const UI_MAP = {
       inspector: {
         states: ["detection", "zoom", "mute", "webcam", "webcamBlock", "annotation", "privacy"],
       },
-      // The Background section at the top of the inspector with nothing selected (ADR 0051):
-      // `default` is none with the sliders disabled, `set` is a preset with padding, corners, shadow.
+      // The Background section at the top of the inspector with nothing selected
+      // (features/video-editor-background): `default` is none with the sliders disabled, `set` is a
+      // preset with padding, corners, shadow.
       background: { states: ["default", "set"] },
       // A scene with recordings joined into it (features/video-editor-timeline, NIW2-780):
       // twoRecordings labels each clip

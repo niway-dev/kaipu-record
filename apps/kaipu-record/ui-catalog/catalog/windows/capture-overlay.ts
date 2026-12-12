@@ -39,8 +39,9 @@ const screenshot = (mode: string): Step => ({
 
 /**
  * The selector overlay (`?window=capture-overlay`), drawn over the display before a capture
- * or a take. What follows it, the system screenshot selector (ADR 0022), is native and not
- * in the images. Opened the way the Record and Screenshots pages open it; Escape cancels.
+ * or a take. What follows it, the system screenshot selector (features/screenshot-capture-flow), is
+ * native and not in the images. Opened the way the Record and Screenshots pages open it; Escape
+ * cancels.
  */
 export const captureOverlay = catalog(
   "captureOverlay",
@@ -278,11 +279,11 @@ export const captureOverlay = catalog(
     notCapturable: {
       "captureOverlay.windowPicker:noWindow": nc(
         "platform",
-        "Window mode on macOS is the system selector (ADR 0022); the picker is drawn on Windows only",
+        "Window mode on macOS is the system selector (features/screenshot-capture-flow); the picker is drawn on Windows only",
       ),
       "captureOverlay.windowPicker:hovered": nc(
         "platform",
-        "Window mode on macOS is the system selector (ADR 0022); the picker is drawn on Windows only",
+        "Window mode on macOS is the system selector (features/screenshot-capture-flow); the picker is drawn on Windows only",
       ),
       "captureOverlay.screenCard:highlighted": nc(
         "needsSetup",

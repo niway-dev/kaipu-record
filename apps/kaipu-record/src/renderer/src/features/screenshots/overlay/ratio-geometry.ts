@@ -10,7 +10,8 @@ import type { HandleId, Pt } from "../annotations/handles";
  * Aspect-ratio geometry for the Frame box when the overlay opens to record. Every rectangle
  * is window-local DIP (display-relative, because the overlay covers the display) and stays
  * inside `area`, the work area. Results are whole DIP, so a locked ratio is exact up to one
- * DIP of rounding; the engine rounds the encoded size to even pixels anyway (ADR 0030).
+ * DIP of rounding; the engine rounds the encoded size to even pixels anyway
+ * (desktop/recording-pipeline).
  */
 
 /** Width over height for a locked ratio; `null` for Free (the shared table). */

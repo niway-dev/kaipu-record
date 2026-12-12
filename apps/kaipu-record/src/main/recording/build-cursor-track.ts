@@ -31,7 +31,10 @@ export interface BuildCursorTrackInput {
   maxMs?: number;
   /** `CursorSampleBuffer.truncatedAtMs` — main clock, null when the cap was never hit. */
   truncatedAtMainMs?: number | null;
-  /** An area recording's origin on its display (ADR 0030); copied to the track as is. */
+  /**
+   * An area recording's origin on its display (desktop/recording-pipeline); copied to the track as
+   * is.
+   */
   region?: CursorTrack["region"];
 }
 

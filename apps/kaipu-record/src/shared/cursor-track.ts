@@ -46,9 +46,9 @@ export interface CursorTrack {
    */
   truncatedAtMs?: number;
   /**
-   * Present only for an area recording (ADR 0030): the area's origin on its display, in
-   * display-relative DIP. `display` then holds the AREA's size and every x/y is normalized
-   * to the area, so consumers need nothing from this field; it is kept for diagnostics.
+   * Present only for an area recording (desktop/recording-pipeline): the area's origin on its
+   * display, in display-relative DIP. `display` then holds the AREA's size and every x/y is
+   * normalized to the area, so consumers need nothing from this field; it is kept for diagnostics.
    */
   region?: CursorTrackRegion;
 }

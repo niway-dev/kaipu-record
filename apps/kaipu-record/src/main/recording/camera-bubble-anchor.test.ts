@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * The camera bubble is recorded as part of the screen, so during an area recording it must
- * sit inside the area or not show at all (ADR 0030, spec decision 6).
+ * sit inside the area or not show at all (desktop/recording-pipeline, spec decision 6).
  */
 
 const created: FakeWindow[] = [];
