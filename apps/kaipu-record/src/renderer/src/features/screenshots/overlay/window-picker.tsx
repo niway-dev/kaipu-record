@@ -227,8 +227,7 @@ export function WindowPicker({
         area={area}
         ratio="free"
         size={devicePixelSize(hovered?.rect ?? { width: 0, height: 0 }, query.scaleFactor ?? 1)}
-        // A window is captured, not recorded, from here: the overlay cancels a record answer in
-        // window mode (desktop/recording-pipeline).
+        // See desktop/recording-pipeline.
         canRecord={false}
         onAction={(action) => {
           if (hovered) answer(hovered, action);
