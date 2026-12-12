@@ -454,7 +454,7 @@ export const IPC_CHANNELS = {
   // NIW2-560: the video editor holds an item while mounted; main refuses to move its file.
   editorSessionAcquire: "library:editor-session-acquire",
   editorSessionClose: "library:editor-session-close",
-  /** Tags as entities (ADR 0020): the registry, and which tags an item carries. */
+  /** Tags as entities (features/library-tags): the registry, and which tags an item carries. */
   listTags: "tags:list",
   createTag: "tags:create",
   renameTag: "tags:rename",
@@ -840,7 +840,7 @@ export const CONTROL_BAR_STARTING_TICK: RecordingTick = Object.freeze({
 
 export type ControlCommand = "pause" | "resume" | "stop";
 
-/** A live tag and how many items carry it (ADR 0020). */
+/** A live tag and how many items carry it (features/library-tags). */
 export interface TagSummary {
   id: string;
   name: string;

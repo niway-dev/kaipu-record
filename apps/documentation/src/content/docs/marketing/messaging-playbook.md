@@ -52,7 +52,7 @@ sections, not a new site.
 
 Three technical posts that double as marketing and are shareable where developers are:
 
-1. _Why WebCodecs and not FFmpeg_ — from [ADR 0001](/architecture/decisions/0001-mediabunny-over-ffmpeg/).
+1. _Why WebCodecs and not FFmpeg_ — from [mediabunny over FFmpeg](/desktop/recording-pipeline/#why-mediabunny-and-not-ffmpeg).
 2. _Filesystem-first: the day we lost 200 GB of metadata and zero videos_ — from the
    [monetization ADR](/desktop/filesystem-first-monetization/).
 3. _Why we never ask you to sign in_ — from the [product philosophy](/desktop/product-philosophy/).

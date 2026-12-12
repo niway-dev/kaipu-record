@@ -18,7 +18,7 @@ export interface Tags {
 }
 
 /**
- * The tag registry as the renderer sees it (ADR 0020). Main owns it; this hook
+ * The tag registry as the renderer sees it (features/library-tags). Main owns it; this hook
  * lists it, re-lists whenever the library changes (main broadcasts after every
  * tag write), and turns failures into the usual error toast.
  */

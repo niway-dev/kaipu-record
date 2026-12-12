@@ -94,7 +94,7 @@ be picked up in order. Status legend as in the [backlog index](./index).
 | Cursor-track inspector + CLI + real fixture + tail-cut fix                                                      | #143                      | `bun run cursor-track:check <id>` · [handoff](./video-editor-v2-handoff)                                    |
 | Annotation options in the inspector + camera box body-drag                                                      | #152                      | [annotation inspector](./video-editor-annotation-inspector) · [camera box UX](./video-editor-camera-box-ux) |
 | Onboarding: Accessibility as a permissions card, language picker, English-first, real shortcut on Done          | #153                      | [permissions & onboarding](/desktop/permissions-and-onboarding/)                                            |
-| ADR 0003 — an export never replaces the original                                                                | #147                      | [ADR 0003](/architecture/decisions/0003-export-never-replaces-the-original/)                                |
+| [library lineage](/features/library-lineage/) — an export never replaces the original                           | #147                      | [library lineage](/features/library-lineage/)                                                               |
 | Repo hygiene: no postinstall (rebuild:native + doctor), "What to review" on every PR                            | #151, #149                | `CLAUDE.md` § Native dependencies · `.claude/commands/pr-summary.md`                                        |
 
 ### Still to validate on hardware 🟢

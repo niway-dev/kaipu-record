@@ -1,5 +1,5 @@
 /*
- * Tag colors. Each palette name (ADR 0020) maps to one hue; fill, border and
+ * Tag colors. Each palette name (features/library-tags) maps to one hue; fill, border and
  * text are mixed from it so every chip stays readable on cards and in the drawer.
  */
 

@@ -342,7 +342,7 @@ Create `src/renderer/src/features/library/lineage.ts`:
 /**
  * Source ↔ export relations and the "edited, not exported" badge, derived from the
  * list `useLocalLibrary` already holds (no IPC). `derivedFromAssetId` is written by the
- * editor on export (ADR 0003: an export never replaces its source), so an export's
+ * editor on export ([library lineage](/features/library-lineage/): an export never replaces its source), so an export's
  * parent is always by assetId — never by title, never by local id.
  */
 import type { LibraryVideo } from "./types";

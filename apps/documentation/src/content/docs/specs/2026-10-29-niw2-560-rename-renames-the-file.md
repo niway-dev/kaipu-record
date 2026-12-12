@@ -51,7 +51,7 @@ description: "The vault file follows the title: rename moves the media and every
 
 - Routes address items by `assetId` (`shared/routes.ts`: `/library/:assetId`, `/editor/video/:assetId`, `/editor/image/:assetId`); the renderer resolves `assetId → LibraryVideo` and reads `video.id` only for IPC calls and `kaipu-media://` URLs.
 - The cloud catalog (`main/cloud/catalog-client.ts`, `compose-library.ts`) matches on `assetId`; `lastSeenLocalId` is a hint for "local unavailable" that `list()` refreshes on every call.
-- Tags live in `.kaipu/tags.json` by UUID and on the item as `tagIds` **inside the sidecar** (ADR 0020) — they move with the sidecar.
+- Tags live in `.kaipu/tags.json` by UUID and on the item as `tagIds` **inside the sidecar** ([library tags](/features/library-tags/)) — they move with the sidecar.
 - Export provenance (`derivedFromAssetId`) and the editor's "exports of this source" (`useSourceExports(source.assetId)`) use `assetId`.
 
 Nothing durable points at the local id. What does hold it is transient (IPC payloads, URLs in mounted components, in-memory maps), and section 3 lists each one.

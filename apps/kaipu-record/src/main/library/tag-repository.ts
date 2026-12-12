@@ -17,7 +17,7 @@ import { atomicWriteFile } from "./atomic-write";
 import { SidecarUnavailableError, type LibraryVault, type Sidecar } from "./library-vault";
 
 /**
- * The only way the app reads or writes tags (ADR 0020). The renderer reaches it
+ * The only way the app reads or writes tags (features/library-tags). The renderer reaches it
  * through IPC; which adapter runs is the provider's business. Phase 2 layers
  * cloud sync on top without changing this shape.
  */

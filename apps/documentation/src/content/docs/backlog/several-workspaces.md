@@ -106,8 +106,8 @@ nothing they have.
 - A short spike on the unverified File Provider behaviours listed in the spec (hard links,
   renames into a provider folder, offline reads of evicted files, the eviction heuristic,
   iCloud Desktop & Documents, conflict-copy names). A separate spike fills them in.
-- ADR 0021 (tag sync) needs an amendment so sync is scoped per workspace before NIW2-368 is
-  built.
+- The tag sync design (Not built; see the [tags design spec](/specs/2026-10-13-tags-as-entities-design/))
+  needs an amendment so sync is scoped per workspace before NIW2-368 is built.
 - Server work (`cloud_asset.workspace_id` nullable, `PUT /assets/{assetId}/workspace`) should
   land before or with the first desktop upload, so no cloud row exists without a workspace.
 

@@ -5,7 +5,7 @@ description: The legacy reference capture/encode pipeline, the current stub stat
 
 # Recording Pipeline
 
-> **Estado (2026-06-26).** El core real **ya está construido** (rama `feat/screen-recording-control-bar`) sobre **mediabunny/WebCodecs** — MP4 H.264/AAC seekable, escrito a disco posicionalmente, con una **barra flotante de control**. Ver [Arquitectura implementada](#arquitectura-implementada-kaipu-record) abajo. La decisión mediabunny-no-FFmpeg está en el [ADR 0001](../architecture/decisions/0001-mediabunny-over-ffmpeg). Las secciones de **Captura / Encoder / Data handling** que siguen describen el **recorder legacy** (`workspace-temp/legacy-kaipu-recorder`) como referencia histórica, no el estado actual.
+> **Estado (2026-06-26).** El core real **ya está construido** (rama `feat/screen-recording-control-bar`) sobre **mediabunny/WebCodecs** — MP4 H.264/AAC seekable, escrito a disco posicionalmente, con una **barra flotante de control**. Ver [Arquitectura implementada](#arquitectura-implementada-kaipu-record) abajo. La decisión mediabunny-no-FFmpeg está en el [mediabunny decision](#why-mediabunny-and-not-ffmpeg). Las secciones de **Captura / Encoder / Data handling** que siguen describen el **recorder legacy** (`workspace-temp/legacy-kaipu-recorder`) como referencia histórica, no el estado actual.
 
 Auditoría técnica del pipeline de captura y encode legacy (referencia).
 
@@ -541,19 +541,46 @@ los mensajes `[OpenH264]` **desaparecen** de la consola. (Los warnings
 `representedObject is not a WeakPtrToElectronMenuModelAsNSObject` y
 `sysctlbyname ... kern.hv_vmm_present failed` son ruido inofensivo de Electron/macOS.)
 
-### Por qué mediabunny y no FFmpeg
+### Why mediabunny and not FFmpeg
 
-No portamos el stack `MediaRecorder`+FFmpeg del legacy. Gran parte del rol de FFmpeg ahí era **parchear lo que `MediaRecorder` rompe** (WebM sin duration header → remux). mediabunny no usa `MediaRecorder`, así que esos parches no nacen.
+The legacy recorder used `MediaRecorder` and leaned on FFmpeg to patch what `MediaRecorder`
+breaks (WebM without a duration header, fixed by a remux). mediabunny does not use
+`MediaRecorder`, so those patches never arise.
 
-| Aspecto          | Legacy                     | Implementado (mediabunny)                   |
-| ---------------- | -------------------------- | ------------------------------------------- |
-| Encoder          | `MediaRecorder` VP9/Opus   | WebCodecs H.264/AAC (HW, ~8× más rápido)    |
-| Output           | WebM roto → remux FFmpeg   | MP4 seekable de un solo paso                |
-| Hot path a disco | base64 → IPC → WriteStream | bytes crudos posicionados (`StreamTarget`)  |
-| Compositing      | FFmpeg `filter_complex`    | canvas + `CanvasSource` en vivo (follow-up) |
-| Bundle           | ~50–80MB binarios por arch | mediabunny tree-shakable, sin deps          |
+| Aspect      | Legacy                      | Implemented (mediabunny)                 |
+| ----------- | --------------------------- | ---------------------------------------- |
+| Encoder     | `MediaRecorder` VP9/Opus    | WebCodecs H.264/AAC, hardware            |
+| Output      | broken WebM, FFmpeg remux   | seekable MP4 in one pass                 |
+| Hot path    | base64 over IPC to a stream | raw bytes written at their position      |
+| Compositing | FFmpeg `filter_complex`     | canvas and `CanvasSource`, live          |
+| Bundle      | per-architecture binaries   | one tree-shakable library, no dependency |
 
-Detalle y alternativas descartadas: [ADR 0001 — Mediabunny over FFmpeg](../architecture/decisions/0001-mediabunny-over-ffmpeg).
+#### Decisions
+
+- **The live capture path is mediabunny over WebCodecs, with no `MediaRecorder` and no FFmpeg.**
+  Capture tracks feed `MediaStreamVideoTrackSource` and `MediaStreamAudioTrackSource` into an
+  `Output` with the MP4 format and a `StreamTarget`, so the file is a seekable MP4 from the first
+  byte. Encode runs in the renderer, where WebCodecs is native; main writes each chunk at its
+  `position` and never appends, because `StreamTarget` may rewrite earlier byte regions. The same
+  library probes imports, heals orphaned files, builds the filmstrip, decodes audio for
+  transcription and runs the export compositor on a canvas. _Rejected:_ porting the legacy
+  `MediaRecorder` and FFmpeg stack (it carries the broken-WebM problem, the base64 hot path, the
+  per-architecture binaries and a second CPU-bound encode pass); `MediaRecorder` for capture with
+  mediabunny only as muxer (keeps the root cause and the remux); ffmpeg.wasm for the live path
+  (far slower than hardware encode, pins the CPU and needs gigabytes of memory). _Reopen when:_
+  a codec or filter graph the WebCodecs path cannot produce is required.
+- **Compositing is canvas work, not a filter graph.** The webcam layer and the watermark are drawn
+  per frame and fed to a `CanvasSource`, in real time on hardware and without a second encode
+  pass. The cost is more code than a one-line filter graph.
+- **An optional FFmpeg tool for offline post-processing (Not built).** Variable-to-constant frame
+  rate normalization, exotic codecs and filter graphs the canvas cannot cover were to be served by
+  a lazy, on-demand FFmpeg that is never bundled by default. No dependency or call site exists.
+
+#### Gotchas
+
+- Imports accept more containers than the recording path writes: the vault lists `.mp4`, `.webm`,
+  `.mov` and `.m4v`, while a recording is always MP4.
+- `MediaRecorder` survives only in a cursor-capture diagnostics page, not in any recording path.
 
 ### Pendiente (follow-ups diseñados)
 

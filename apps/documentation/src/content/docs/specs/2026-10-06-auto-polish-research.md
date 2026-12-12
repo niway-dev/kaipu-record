@@ -21,11 +21,11 @@ has the pattern: the video editor opens with automatic zooms computed from the c
 (`withInitialZooms`) without marking the session dirty. Auto polish extends that one loader
 step.
 
-| #   | Decision (already fixed for the research)                                                          | Why                                                                          | ADR         |
-| --- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------- |
-| 1   | Auto edits are proposals in the same session model as manual edits, applied when the editor opens. | Same as auto-zoom today; the user corrects decisions instead of making them. | —           |
-| 2   | The original file is never modified.                                                               | ADR 0003.                                                                    | reuses 0003 |
-| 3   | Prefer deterministic, local analysis; an LLM only where nothing else works.                        | Local is free and private; model costs are a business decision.              | —           |
+| #   | Decision (already fixed for the research)                                                          | Why                                                                          | ADR       |
+| --- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | --------- |
+| 1   | Auto edits are proposals in the same session model as manual edits, applied when the editor opens. | Same as auto-zoom today; the user corrects decisions instead of making them. | —         |
+| 2   | The original file is never modified.                                                               | [library lineage](/features/library-lineage/).                               | reuses it |
+| 3   | Prefer deterministic, local analysis; an LLM only where nothing else works.                        | Local is free and private; model costs are a business decision.              | —         |
 
 ### Questions the research must answer
 

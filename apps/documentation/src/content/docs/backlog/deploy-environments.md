@@ -35,9 +35,9 @@ production at all.
   deployed through Alchemy.
 - **Infisical has a single environment, `dev`.** A persistent new environment needs a second
   one with its four folders — this is half the real work, not a detail.
-- **ADRs live at `architecture/decisions/`**, numbered `0001`–`0006` (mediabunny over ffmpeg,
-  plan entitlements, export never replaces the original, local-first release verification,
-  release-candidate readiness, desktop E2E tier). A decision here would be `0007`.
+- **Decisions live in the `## Decisions` section of their feature doc.** The legacy ADRs still at
+  `architecture/decisions/` cover local-first release verification, release-candidate readiness
+  and the desktop E2E tier.
 
 ## What the state of the art does
 
@@ -119,7 +119,7 @@ Upgrading wrangler (4.63 → current) is captured separately as its own task; it
 ## What would reopen this
 
 Any one of these turns the persistent environment from overhead into value, and is the trigger
-to write the full spec and `ADR 0001`:
+to write the full spec and its decision record:
 
 - a second person testing before a release, so an ephemeral per-branch URL is no longer enough;
 - the Lighthouse series needing a **fixed address** measured over months rather than per PR;

@@ -26,7 +26,7 @@ This page tracks status only. The design and the operational detail were split o
 their permanent homes, following the project's own convention of keeping an ADR separate
 from the operational document once a decision is made:
 
-- **[ADR 0002 — Plan entitlements kept separate from auth](/architecture/decisions/0002-plan-entitlements-separate-from-auth)**
+- **[plans decisions](/features/plans/#decisions)**
   — the decision, why identity and billing are two modules, and every alternative that was
   rejected (`additionalFields`, the `admin` plugin, `@better-auth/stripe`, a shared
   `profile` table) with the reasoning for each.
@@ -40,7 +40,7 @@ from the operational document once a decision is made:
   doc](/features/pro-mode#how-to-grant-or-revoke-pro-by-hand)) and confirming an exported
   recording has no watermark. Once run, flip this page's status to ✅ and fold it into
   `features/pro-mode.mdx` directly (drop this row per the usual backlog → feature promotion).
-- A payment provider is not chosen yet. See ADR 0002's "Alternatives considered" for how
+- A payment provider is not chosen yet. See the [plans decisions](/features/plans/#decisions) for how
   Stripe or Autumn plug into the existing `ISubscriptionRepository` port without changing
   the route or the desktop.
 

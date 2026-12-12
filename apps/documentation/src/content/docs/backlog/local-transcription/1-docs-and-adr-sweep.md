@@ -15,11 +15,8 @@ Read-only sweep. Do not edit, commit or create anything.
 
 ## ADR titles
 
-49 ADRs in `apps/documentation/src/content/docs/architecture/decisions/` (0001-0058, with gaps):
+49 ADRs in `apps/documentation/src/content/docs/architecture/decisions/` (0001-0058, with gaps) when this sweep ran; the ones since migrated into feature docs are removed from this list:
 
-- 0001 Mediabunny (WebCodecs) over FFmpeg for the recording pipeline
-- 0002 Plan entitlements kept as a module separate from auth
-- 0003 An export never replaces the original recording
 - 0004 Local-first verification with cloud release gates
 - 0005 Draft → Ready for review is the release-candidate readiness signal
 - 0006 The desktop E2E suite runs before the tag, not after it
@@ -27,8 +24,6 @@ Read-only sweep. Do not edit, commit or create anything.
 - 0008 Styles are written once, in StyleX, over one typed token source
 - 0009 Shared UI components take no dependencies, and labels arrive as props
 - 0010 Checks run in Actions on every pull request; the pre-push hook keeps only the fast ones
-- 0020 Tags are entities with stable ids, kept in a registry inside the vault
-- 0021 Tag sync is opt-in, event-driven, and ordered by a server version
 - 0022 Screenshot capture is a mode request served by a per-platform backend; the overlay is shared UI that never captures
 - 0023 One desktop release workflow with a build job per OS and a single publish job; Windows ships unsigned until a signing service exists, behind a hook that needs no workflow change
 - 0024 Window capture through the OS window list on our overlay; a capture the preferences already handle never opens the editor
@@ -71,10 +66,7 @@ Read-only sweep. Do not edit, commit or create anything.
 
 **ADR bodies (no ADR is about speech or AI):**
 
-- `architecture/decisions/0021-tag-sync-on-events-with-server-version.mdx:19`: "Kaipu is local-first: a user without an account must keep every feature offline, forever."
 - `architecture/decisions/0055-text-recognition-is-a-port-served-by-the-os-engine-on-each-platform.mdx:21-22`: "The repository forbids install scripts and keeps native code to one patched npm module and in-house Swift helpers." Its decision is a port in main with a per-OS engine and an "unavailable" fallback, the closest structural precedent for a speech port.
-- `architecture/decisions/0001-mediabunny-over-ffmpeg.mdx:44`: removing FFmpeg avoids "~50–80MB of per-arch native binaries" (the bundle cost of native binaries).
-- `architecture/decisions/0002-plan-entitlements-separate-from-auth.mdx:19`: "The desktop app burns a watermark into every recording unless the account is paid." Superseded in practice by the hub's free-tier page (below).
 - ADR 0049 (flags) and ADR 0046 (UI map) govern how a captions toggle and a transcript panel would ship.
 
 **Docs site (`apps/documentation/src/content/docs/`):**
@@ -112,7 +104,7 @@ Read-only sweep. Do not edit, commit or create anything.
 1. **Tier conflict (unresolved).** `filesystem-first-monetization.mdx:148` puts "Transcripción + resumen AI" in the paid tier. Its own rule at line 152 says paid value never lives in local features. The auto-polish spec calls transcript work a paid candidate. `ai-and-automation.md:115` says transcription stays local. A local Parakeet caption feature cannot be paid under the stated rule, so pricing is open until the monetization doc is reopened.
 2. **"Monetization ADR" is not in the ADR folder.** The four docs that cite it link to `desktop/filesystem-first-monetization.mdx`, a Spanish design doc outside `architecture/decisions/`. No ADR number records the "never charge for local features" rule.
 3. **Repo rule against install-time downloads.** Root `CLAUDE.md`: "`bun install` is not allowed to compile code, download binaries, or run anything you have not read." A Parakeet sidecar binary and model must arrive through an explicit setup or pull step, not a dependency install. The hub asks for SHA-256 pinning of each model file.
-4. **Offline and model download.** ADR 0021 requires every feature to work offline for accountless users. A local model needs one download first, so the design must say what happens before that download and how the model is verified.
+4. **Offline and model download.** [Product philosophy](/desktop/product-philosophy/) puts recordings on the user's machine first and treats the cloud as a capability. A local model needs one download first, so the design must say what happens before that download and how the model is verified.
 5. **Shape constraints for the feature.** A transcript panel needs ui-map entries and catalog states (`CLAUDE.md`, ADR 0046). `apps/kaipu-record/src/shared/**` may take only type imports from workspace packages, so the sidecar client cannot sit there with value imports. Gating should use a typed flag (ADR 0049).
 6. **Engine constraint.** The hub says the transducer engine has no built-in speech gate, and a Parakeet design needs one upstream of the model.
 

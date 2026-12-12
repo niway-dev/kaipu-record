@@ -109,8 +109,8 @@ export interface PrepareCopyInput {
  * Prepare (NIW2-578, formerly Share, NIW2-218): a copy of the whole recording for one
  * destination. It runs the SAME export worker as the editor with a trivial plan — one clip over
  * the whole file, no overlays, no slides, no zoom — so there is no second pipeline, and the
- * copy is a new library item derived from the recording (ADR 0003: the recording itself is
- * never touched).
+ * copy is a new library item derived from the recording (features/library-lineage: the recording
+ * itself is never touched).
  *
  * `start` returns false, after the "already exporting" toast, while another export runs: one
  * at a time. Otherwise the export runs in the background (export-runner): the progress and

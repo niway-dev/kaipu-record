@@ -46,7 +46,7 @@ The same layout a finished recording has (`RecordingWriter.finalize`), no parall
 
 - `<vault>/imported-<YYYY-MM-DD-HH-MM-SS>[-n].<ext>` — a **copy** of the source. The
   source file is only read, never moved or modified
-  ([ADR 0003](/architecture/decisions/0003-export-never-replaces-the-original/): the
+  ([library lineage](/features/library-lineage/): the
   original is never touched). The container is kept (`.mov` stays `.mov`, lowercased), so
   the bytes in the vault are the bytes the user picked.
 - `<vault>/.kaipu/<id>.json` — the sidecar: `title` (the source's file name without its

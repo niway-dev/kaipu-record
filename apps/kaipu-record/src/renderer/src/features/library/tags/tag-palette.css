@@ -1,7 +1,7 @@
 /*
- * The tag palette (ADR 0020): each palette name sets `--tag` on any element that carries
- * it as `data-color`. Global on purpose: tag chips and workspace tiles (features/workspaces) both
- * color themselves from it, so a retune changes both.
+ * The tag palette (features/library-tags): each palette name sets `--tag` on any element that
+ * carries it as `data-color`. Global on purpose: tag chips and workspace tiles
+ * (features/workspaces) both color themselves from it, so a retune changes both.
  */
 
 [data-color="rose"] {
