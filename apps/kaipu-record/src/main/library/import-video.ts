@@ -1,7 +1,8 @@
 /**
  * Import an outside video into the vault (NIW2-579). The source is only ever read
- * (ADR 0003): its bytes are copied into the vault and the copy becomes a normal recording
- * item — `<id><ext>` plus a sidecar — exactly the layout `RecordingWriter.finalize` leaves.
+ * (features/library-lineage): its bytes are copied into the vault and the copy becomes a normal
+ * recording item — `<id><ext>` plus a sidecar — exactly the layout `RecordingWriter.finalize`
+ * leaves.
  *
  * Pure Node, no Electron: the IPC wiring and the file dialog live in `./index.ts`.
  */

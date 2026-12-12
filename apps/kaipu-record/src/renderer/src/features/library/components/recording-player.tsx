@@ -43,7 +43,8 @@ interface RecordingPlayerProps {
   /**
    * The take's webcam track (features/webcam), when its file exists: the face is drawn over the
    * screen where the bubble was while recording, and hidden while the camera was off, so the
-   * original reads as what was captured. The files on disk stay as they are (ADR 0003).
+   * original reads as what was captured. The files on disk stay as they are
+   * (features/library-lineage).
    */
   webcam?: WebcamTrackMeta | null;
   /** The recording's length, so a camera-off stretch at the very end stays inside it. */

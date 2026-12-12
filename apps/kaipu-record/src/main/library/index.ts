@@ -280,7 +280,7 @@ export function registerLibraryVaultHandlers(deps: {
   // Every vault handler below enters under one lease (maintenance mode).
   const handleVault = <A extends unknown[]>(channel: string, fn: (...args: A) => unknown): void =>
     ipcMain.handle(channel, scopedAdmitted("library", fn));
-  // Tags (ADR 0020). Every change re-lists the Library in every window, so cards,
+  // Tags (features/library-tags). Every change re-lists the Library in every window, so cards,
   // filters and the drawer never disagree about a tag's name or color.
   let deviceId = "unknown";
   void loadDeviceId(app.getPath("userData")).then((id) => (deviceId = id));

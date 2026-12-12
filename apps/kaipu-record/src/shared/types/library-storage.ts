@@ -51,7 +51,7 @@ export interface LocalRecording {
    */
   contentSha256: string | null;
   /**
-   * Ids of the tags this item carries (ADR 0020); `[]` without any. Optional so
+   * Ids of the tags this item carries (features/library-tags); `[]` without any. Optional so
    * older callers and fixtures that build a `LocalRecording` by hand stay valid.
    */
   tagIds?: string[];

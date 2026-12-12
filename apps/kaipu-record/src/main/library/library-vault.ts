@@ -93,7 +93,7 @@ export interface Sidecar {
   localRemovedAt?: number;
   /** Phase 1 plain-string tags (never released); imported once into the registry. */
   tags?: string[];
-  /** Ids of the tags in `.kaipu/tags.json` this item carries (ADR 0020). */
+  /** Ids of the tags in `.kaipu/tags.json` this item carries (features/library-tags). */
   tagIds?: string[];
   /** Cached names of `tagIds`, for people and other tools; the ids are the truth. */
   tagNames?: string[];
