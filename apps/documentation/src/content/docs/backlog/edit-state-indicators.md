@@ -174,7 +174,7 @@ mode. It arrived for an unrelated reason.)
 
 Same review, same root cause from the other side. The detail page's player is
 `RecordingPlayer`, streaming `kaipu-media://recording/<id>` — the vault file, which
-[ADR 0003](/architecture/decisions/0003-export-never-replaces-the-original/) guarantees
+[library lineage](/features/library-lineage/) guarantees
 is the untouched original. **Edits are never composited there**: they are visible only in
 the editor's preview and burned in only by an export.
 
@@ -187,8 +187,8 @@ The fix is a caption under the player on any recording that is not itself an exp
 > **ORIGINAL** · Your edits are not shown here — open the editor to see them, or play an export.
 
 It does three jobs. It answers "which item is the original?" from the structural fact
-(`derivedFromAssetId === null`) rather than the `(edited)` title suffix, which ADR 0003
-already flagged as fragile. It explains the badge above it. And it makes ADR 0003's
+(`derivedFromAssetId === null`) rather than the `(edited)` title suffix, which [library lineage](/features/library-lineage/)
+already flagged as fragile. It explains the badge above it. And it makes [library lineage](/features/library-lineage/)'s
 promise **checkable** — press play and see the original is still whole, which is the
 reassurance the owner asked for when the original is wanted back after a redaction goes
 too far.

@@ -19,7 +19,7 @@ hidden inside a modal list, and "make it bigger to look better" is not intuitive
 not think in presets; they think in places. Prepare asks one question — **where is it going?** —
 and explains what that place needs.
 
-The recording is the original and is never modified (ADR 0003). Prepare makes a **new copy**, a
+The recording is the original and is never modified ([library lineage](/features/library-lineage/)). Prepare makes a **new copy**, a
 library item derived from the recording, in the background.
 
 ## What the user sees

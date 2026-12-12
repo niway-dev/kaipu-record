@@ -31,7 +31,7 @@ The recorder's local-first data model. Recordings are **video files in a user fo
 
 ## Video format
 
-`VIDEO_EXTS = [".mp4", ".webm"]`, with `.mp4` first (`library-vault.ts:7`). When resolving an id, `.mp4` is tried and then `.webm`; if neither exists yet, `.mp4` is assumed. `.mp4` is what the new pipeline writes — see [ADR 0001: Mediabunny over FFmpeg](/architecture/decisions/0001-mediabunny-over-ffmpeg). `.webm` stays supported for old recordings.
+`VIDEO_EXTS = [".mp4", ".webm"]`, with `.mp4` first (`library-vault.ts:7`). When resolving an id, `.mp4` is tried and then `.webm`; if neither exists yet, `.mp4` is assumed. `.mp4` is what the new pipeline writes — see [mediabunny over FFmpeg](/desktop/recording-pipeline/#why-mediabunny-and-not-ffmpeg). `.webm` stays supported for old recordings.
 
 ## Metadata sidecar
 
@@ -251,5 +251,5 @@ The orphans folder is only readable by hand through the manifest; listing and re
 
 - [Filesystem-First Monetization](/desktop/filesystem-first-monetization) — the product rationale
 - [IPC Contract](/desktop/ipc-contract) — the `library:*` handlers
-- [ADR 0001: Mediabunny over FFmpeg](/architecture/decisions/0001-mediabunny-over-ffmpeg) — why the output is MP4
+- [mediabunny over FFmpeg](/desktop/recording-pipeline/#why-mediabunny-and-not-ffmpeg) — why the output is MP4
 - [Library file names and reconcile](/features/library-file-names/) (the vault file name follows the title; the library reconciles with its folder on demand) and the [NIW2-560 spec](/specs/2026-10-29-niw2-560-rename-renames-the-file/)

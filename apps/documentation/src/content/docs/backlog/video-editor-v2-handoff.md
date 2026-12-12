@@ -50,14 +50,14 @@ inspector + camera box body-drag) and #153 (onboarding).
 | [#144](https://github.com/niway-dev/kaipu-record/pull/144) | `backlog/edit-state-indicators` — "Guardando…" in the editor; "Editado · sin exportar" in the library           |
 | [#145](https://github.com/niway-dev/kaipu-record/pull/145) | `backlog/video-editor-camera-box-ux` — box only grabs on its border; focus lost after a timeline click          |
 | [#146](https://github.com/niway-dev/kaipu-record/pull/146) | `backlog/video-editor-annotation-inspector` — annotations still use the v1 popover; move them to the inspector  |
-| [#147](https://github.com/niway-dev/kaipu-record/pull/147) | **ADR 0003** — an export never replaces the original recording                                                  |
+| [#147](https://github.com/niway-dev/kaipu-record/pull/147) | **[library lineage](/features/library-lineage/)** — an export never replaces the original recording             |
 
 Plus [#148](https://github.com/niway-dev/kaipu-record/pull/148), this page. #145
 and #146 are implemented by #152 and now read 🟢 Ready to validate.
 
 ## Decisions taken while validating (2026-09-22)
 
-1. **An export never replaces the original** (ADR 0003, #147). Already the code's
+1. **An export never replaces the original** ([library lineage](/features/library-lineage/), #147). Already the code's
    behaviour; the v1 promise of a "reemplazar" option is withdrawn.
 2. **Edits persist indefinitely** (autosaved `.kaipu/<id>.edit.json`, deleted with the
    recording). Leaving the editor is allowed; the missing signal is "edited, not

@@ -30,7 +30,7 @@ that wire it together.
    account only exists for the emerging cloud-recordings capability (see Status).
 3. **A real MP4 pipeline, not a patched one.** Capture goes through WebCodecs
    (via the `mediabunny` library) instead of `MediaRecorder` + FFmpeg — see
-   [ADR 0001](../architecture/decisions/0001-mediabunny-over-ffmpeg).
+   [mediabunny over FFmpeg](/desktop/recording-pipeline/#why-mediabunny-and-not-ffmpeg).
 4. **Contract-first API.** The Hono/oRPC backend and the TanStack Start web app
    share one Zod-schema-defined contract — no generated client, no drift.
 

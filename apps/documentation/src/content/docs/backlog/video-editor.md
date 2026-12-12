@@ -32,7 +32,7 @@ professional NLE) that covers the explainer-video jobs:
   the timeline.
 - **Export duplicates** (original untouched, session re-editable). The once-deferred
   "reemplazar" vs "generar duplicado" choice is closed: an export never replaces the
-  original — see [ADR 0003](/architecture/decisions/0003-export-never-replaces-the-original/).
+  original — see [library lineage](/features/library-lineage/).
 - **One editor page, one pure timeline module.** All timeline↔source time math lives in
   a single tested module; the design-principles section of the spec locks in the rest
   (canvas-per-frame export, foregrounded export, no clip reordering).

@@ -350,9 +350,9 @@ hid every transcription surface. See [local transcription](/desktop/local-transc
   with timestamps, correction, SRT/VTT export."
 - [AI and automation](/marketing/ai-and-automation/): "Transcription runtime: Parakeet, not
   Whisper"; "transcription stays local".
-- [ADR 0021](/architecture/decisions/0021-tag-sync-on-events-with-server-version/) states in its
-  context that Kaipu is local-first: a user without an account keeps every feature offline,
-  forever. Transcription meets that only after the one-time model download; [local transcription](/desktop/local-transcription/) records this
+- [Product philosophy](/desktop/product-philosophy/) states that Kaipu is local-first: local features
+  work without an account. Transcription meets that only after the one-time model download;
+  [local transcription](/desktop/local-transcription/) records this
   as an explicit exception, and the app keeps working as before until the download happens.
 - [image text recognition](/features/image-text-recognition-warm-up/) (text recognition is a port) — same shape: a port in main, a per-platform backend,
   "unavailable" as the failure.

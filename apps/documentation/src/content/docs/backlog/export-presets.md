@@ -148,7 +148,7 @@ edit session. The editor's Export keeps applying the edits.
   no overlays, slides or zoom. No second pipeline (`features/library/components/share-recording.tsx`).
 - Without a `<video>` element to ask, `probeSource` reads the display size, exact duration (the
   sidecar's is floored), frame rate and audio layout from the file.
-- The result is a new library item derived from the shared one (ADR 0003). Balanced and Maximum
+- The result is a new library item derived from the shared one ([library lineage](/features/library-lineage/)). Balanced and Maximum
   are titled "(for sharing)"; destination rows keep their suffix. It shows under Exports, and the
   Ready to share card takes over.
 - Share by link (cloud) is not built; it joins this button once NIW2-214/216/222 land. No
@@ -228,7 +228,7 @@ rate kept, keyframe every 2 s, fast start.
 - **Smoothing:** slides drawn onto the canvas now use `imageSmoothingQuality = "high"` as well; the
   fixed-canvas framer and the zoom crop already did, so this is not what changed the YouTube result.
 - **Size is not a concern** for YouTube files, so this row shows no amber heavy-file warning.
-- **Stays on mediabunny / WebCodecs** per ADR 0001: no ffmpeg in the build (libx264 is GPL).
+- **Stays on mediabunny / WebCodecs** per [mediabunny over FFmpeg](/desktop/recording-pipeline/#why-mediabunny-and-not-ffmpeg): no ffmpeg in the build (libx264 is GPL).
 
 **Why.** YouTube re-encodes 1440p and 4K uploads at a much better quality than 1080p, even for
 viewers watching at 1080p. Evidence (owner, 2026-10-30): a 1916×1048 @ 48 fps screen recording
