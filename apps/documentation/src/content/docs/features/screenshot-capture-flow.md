@@ -85,6 +85,10 @@ main window stays hidden unless the user asks for it.
   extra click for annotators), editor and preview together (two competing surfaces), and a second
   floating window for the preview. _Reopen when:_ most cards end in Edit, or users need a fully
   silent Copy confirmation.
+- **A card already on screen when a recording or its countdown begins goes away:** Edit and Reveal do
+  nothing while one runs. A `taken` card belongs to the take and stays. It acts only on the edge into
+  recording, so a copy confirmation shown during the take outlives a pause or resume. _Rejected:_
+  hiding every card for the whole take. _Reopen when:_ a card needs to be usable during a recording.
 - **Window mode lists windows with an OS scripting tool and takes pixels by window id:** a JXA call on
   macOS and a PowerShell script on Windows behind a `WindowLister` port, so there is no native
   module. Pixels come from `screencapture -l` or the window's `desktopCapturer` source, with a screen

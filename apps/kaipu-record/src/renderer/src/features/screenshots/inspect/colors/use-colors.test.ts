@@ -27,17 +27,24 @@ interface FakeAnalyzer extends ColorsAnalyzer {
   locateCalls: Deferred<LocatedImage>[];
   disposed: boolean;
 }
+type Rects = NonNullable<ColorsAnalyzer["occluded"]>;
 const created: FakeAnalyzer[] = [];
 
 vi.mock("./colors-client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./colors-client")>();
   return {
     ...actual,
-    createColorsAnalyzer: (buffer: PixelBuffer): ColorsAnalyzer => {
+    createColorsAnalyzer: (
+      buffer: PixelBuffer,
+      _onProgress?: unknown,
+      _win?: unknown,
+      occluded?: Rects,
+    ): ColorsAnalyzer => {
       const analysisCall = deferred<ColorAnalysis>();
       analysisCall.promise.catch(() => {});
       const fake: FakeAnalyzer = {
         buffer,
+        occluded,
         analysis: analysisCall.promise,
         analysisCall,
         locateCalls: [],
@@ -59,7 +66,11 @@ vi.mock("./colors-client", async (importOriginal) => {
 
 const { useColors } = await import("./use-colors");
 
-const buffer = (): PixelBuffer => ({ width: 1, height: 1, data: new Uint8ClampedArray(4) });
+const buffer = (): PixelBuffer => ({
+  width: 1,
+  height: 1,
+  data: new Uint8ClampedArray(4),
+});
 const first = buffer();
 const analysis: ColorAnalysis = {
   width: 1,
@@ -149,5 +160,34 @@ describe("useColors progress", () => {
     await act(async () => created[created.length - 1].analysisCall.resolve(analysis));
     expect(result.current.status).toBe("ready");
     expect(result.current.progress).toBeNull();
+  });
+
+  it("hands the occluding rects to the analyzer and counts again when they change", async () => {
+    const covered = [{ x: 0.5, y: 0, w: 0.5, h: 1 }];
+    const { result, rerender } = renderHook(
+      ({ occluded }: { occluded: Rects }) => useColors({ active: true, buffer: first, occluded }),
+      { initialProps: { occluded: [] as Rects } },
+    );
+    act(() => result.current.setOpen(true));
+    await act(async () => created[0].analysisCall.resolve(analysis));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    // A redaction is drawn over half of the image: the counts describe pixels that no longer show.
+    rerender({ occluded: covered });
+    expect(created[0].disposed).toBe(true);
+    expect(created).toHaveLength(2);
+    expect(created[1].occluded).toEqual(covered);
+  });
+
+  it("does not count again for the same rects in a new array", async () => {
+    const { result, rerender } = renderHook(
+      ({ occluded }: { occluded: Rects }) => useColors({ active: true, buffer: first, occluded }),
+      { initialProps: { occluded: [{ x: 0, y: 0, w: 0.5, h: 1 }] as Rects } },
+    );
+    act(() => result.current.setOpen(true));
+    await act(async () => created[0].analysisCall.resolve(analysis));
+    rerender({ occluded: [{ x: 0, y: 0, w: 0.5, h: 1 }] });
+    expect(created[0].disposed).toBe(false);
+    expect(created).toHaveLength(1);
   });
 });

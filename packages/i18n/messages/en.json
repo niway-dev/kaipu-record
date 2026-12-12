@@ -1683,6 +1683,7 @@
   },
   "videoEditor": {
     "restored": "Restored your previous edit",
+    "restoredSkippedImages": "Restored your edit, but some images couldn't be read and were left out",
     "editedTitle": "{title} (edited)",
     "originalUntouched": "ORIGINAL UNTOUCHED",
     "saveStateSaving": "Saving…",

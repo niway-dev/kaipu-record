@@ -69,6 +69,10 @@ per-segment audio controls, transitions, export quality picker.
 
 ## Gotchas
 
+- **A restored session that lost images says so.** An image the saved scene names that did not
+  load (unreadable, or its file is gone) is dropped from the scene, and the next autosave makes
+  that permanent. The editor shows a warning naming the skipped images instead of the clean
+  "Restored" toast; with no loss it shows the clean one.
 - **Export hook has no live `<video>` element to draw a thumbnail from.** Its public
   args are plain numbers (`videoWidth`/`videoHeight`/`previewWidth`), not a ref, so
   the poster thumbnail is decoded independently from the already-fetched source

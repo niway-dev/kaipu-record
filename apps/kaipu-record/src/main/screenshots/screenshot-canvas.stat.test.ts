@@ -31,6 +31,16 @@ describe("statCanvas", () => {
     expect(await statCanvas(vault, "S")).toEqual({ savedAt: when.getTime() });
   });
 
+  it("is null for a document that a later flat PNG superseded, so the editor opens a plain shot", async () => {
+    const file = vault.companionPaths("S").canvasDoc;
+    await mkdir(join(directory, ".kaipu"), { recursive: true });
+    await writeFile(file, "{}");
+    const old = new Date(Date.now() - 60_000);
+    await utimes(file, old, old);
+    await writeFile(join(directory, "S.png"), "flat");
+    expect(await statCanvas(vault, "S")).toBeNull();
+  });
+
   it("is null for an id that would leave the metadata folder", async () => {
     expect(await statCanvas(vault, "../.kaipu/S")).toBeNull();
   });

@@ -106,7 +106,36 @@ const toArrayBuffer = (buf: Buffer): ArrayBuffer =>
   buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
 
 /**
- * The stored document and its assets, or null for anything missing, oversized or corrupt.
+ * How much newer the flat PNG may be than the document before the document counts as
+ * superseded. A canvas save writes the PNG first and the document after it, so the document
+ * is never older than its own PNG by more than the write itself; this slack covers coarse
+ * file-system timestamps (FAT keeps two seconds) and a synced folder's rounding.
+ */
+export const CANVAS_FRESHNESS_TOLERANCE_MS = 2000;
+
+/**
+ * True when the flat PNG was written clearly after the document: a classic editor (a
+ * platform or a pinned flag without the canvas) overwrote the shot and burned its edit or
+ * redaction in, without knowing the document. Restoring the document would bring back the
+ * layers and the unredacted base asset, undoing that edit. A flat PNG that cannot be
+ * stat'ed counts as not superseded, so a transient error never discards a document.
+ */
+async function isSupersededByFlatImage(
+  vault: LibraryVault,
+  id: string,
+  docMtimeMs: number,
+): Promise<boolean> {
+  try {
+    const flat = await stat(await vault.filePath(id));
+    return flat.mtimeMs > docMtimeMs + CANVAS_FRESHNESS_TOLERANCE_MS;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The stored document and its assets, or null for anything missing, oversized, corrupt or
+ * superseded by a newer flat PNG.
  * Any other read error (permissions, I/O, a cloud placeholder) rejects instead, so the
  * renderer can record it before it falls back to the flat PNG.
  */
@@ -120,6 +149,7 @@ export async function readCanvas(
     const paths = vault.companionPaths(id);
     const info = await stat(paths.canvasDoc);
     if (!info.isFile() || info.size > CANVAS_DOC_MAX_BYTES) return null;
+    if (await isSupersededByFlatImage(vault, id, info.mtimeMs)) return null;
     const docJson = await readFile(paths.canvasDoc, "utf-8");
     const ids = imageAssetIds(docJson);
     if (ids === null) return null;
@@ -152,7 +182,11 @@ export async function statCanvas(
   if (typeof id !== "string" || !isPlainItemId(id)) return null;
   try {
     const info = await stat(vault.companionPaths(id).canvasDoc);
-    return info.isFile() ? { savedAt: Math.round(info.mtimeMs) } : null;
+    if (!info.isFile()) return null;
+    // A superseded document reads as absent, like `readCanvas`: the editor must open the
+    // flat PNG as a plain shot, not warn about a document that is merely out of date.
+    if (await isSupersededByFlatImage(vault, id, info.mtimeMs)) return null;
+    return { savedAt: Math.round(info.mtimeMs) };
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT") return null;

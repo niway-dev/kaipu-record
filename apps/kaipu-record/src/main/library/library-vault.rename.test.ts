@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fsp from "node:fs/promises";
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultCaptureName } from "@shared/default-capture-name";
@@ -163,6 +173,21 @@ describe("LibraryVault.renameItem", () => {
     await writeFile(join(meta, `${id}.transcript.json`), '{"schemaVersion":1,"segments":[]}');
     await writeFile(join(meta, `${id}.assets`, "slide-1.png"), "slide");
   }
+
+  it("keeps the canvas document's age through a rename, so a stale one is not made fresh by it", async () => {
+    // A flat editor overwrote the PNG after the document was saved: the document is older than
+    // the media. A copy that stamped it "now" would make it newer than the PNG, and the canvas
+    // editor would restore the layers the flat edit burned in.
+    const id = "recording-2026-10-29-13-51-00";
+    await seedFullItem(id);
+    const saved = new Date("2026-10-01T10:00:00Z");
+    await utimes(join(meta, `${id}.canvas.json`), saved, saved);
+
+    await renameById(vault, id, "Renamed");
+
+    const info = await stat(join(meta, "Renamed.canvas.json"));
+    expect(Math.round(info.mtimeMs / 1000)).toBe(saved.getTime() / 1000);
+  });
 
   it("moves the media and every companion to the stem the title derives", async () => {
     await seedFullItem("recording-2026-10-29-13-51-00");

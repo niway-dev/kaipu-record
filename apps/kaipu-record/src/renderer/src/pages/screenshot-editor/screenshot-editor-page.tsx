@@ -1114,6 +1114,8 @@ function ScreenshotEditorBody({
     active: inspect.active,
     buffer: anythingShows ? inspect.buffer : null,
     window: colorsWindow,
+    // What an added image or an unlocked redaction covers is not the image's color either.
+    occluded: occludedNormRects,
   });
   // In canvas mode the Crop tool edits the export frame: the same overlay and Reset button,
   // fed a scene whose `crop` is the frame and whose `setCrop` writes the frame.
@@ -1873,9 +1875,14 @@ function ScreenshotEditorBody({
   useEffect(
     () =>
       registerSwitchFlush(async () => {
-        await queueTail.current;
-        await flushEditsRef.current();
-        await queueTail.current;
+        // Repeats until a pass writes nothing: an edit made during a save is not written yet.
+        // See features/image-editor-canvas.
+        for (;;) {
+          await queueTail.current;
+          const wrote = await flushEditsRef.current();
+          await queueTail.current;
+          if (!wrote) return;
+        }
       }),
     [],
   );

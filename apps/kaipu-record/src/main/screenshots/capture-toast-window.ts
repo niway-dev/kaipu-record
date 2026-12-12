@@ -221,6 +221,22 @@ export class CaptureToastWindow {
     this.setSpaceBehavior(false);
   }
 
+  /** The last `recordingChanged` value, so only the moment a recording begins acts. */
+  private recordingBusy = false;
+
+  /**
+   * The recording or its countdown began or ended (main calls it on every activity change).
+   * Edit and Reveal do nothing while one runs, so a card that was already on screen when it
+   * began is dismissed instead of staying clickable and silent. A `taken` card belongs to the
+   * take itself and stays. Acts only on the edge: a copy confirmation shown during the take
+   * outlives the pause or resume that follows.
+   */
+  recordingChanged(busy: boolean): void {
+    const began = busy && !this.recordingBusy;
+    this.recordingBusy = busy;
+    if (began && this.payload && this.payload.presentation !== "taken") this.dismiss();
+  }
+
   /** Quit: dismiss, drop the window for good (no `beforeunload` round trip), never show again. */
   destroy(): void {
     this.disposed = true;

@@ -12,6 +12,7 @@ import {
   stat,
   statfs,
   unlink,
+  utimes,
 } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { nextTagColor, type TagColor } from "@kaipu/domain/constants";
@@ -400,6 +401,17 @@ async function moveLocked(request: MoveRequest, deps: MoverDeps): Promise<MoveOu
       console.error("move: could not refresh the moved item's caches", error),
     );
 
+    // The canvas document keeps its age next to its image (features/image-editor-canvas).
+    await keepCanvasDocAge(
+      from.companionPaths(id),
+      to.companionPaths(newId),
+      journal,
+      newId,
+      to,
+    ).catch((error: unknown) =>
+      console.error("move: could not keep the canvas document's age", error),
+    );
+
     // ── 6. Committed: the source goes.
     journal.phase = "committed";
     await writeJournal(deps.journalDir, journal);
@@ -555,6 +567,25 @@ async function stampMovedMedia(
   if (journal.media.sha256 && now.size === journal.media.size) {
     await to.writeMeta(newId, { contentSha256: journal.media.sha256, ...stampFields(now) });
   }
+}
+
+/** The document gets the image's new time minus the gap it had (features/image-editor-canvas); a link already matches. */
+async function keepCanvasDocAge(
+  fromPaths: CompanionPaths,
+  toPaths: CompanionPaths,
+  journal: MoveJournal,
+  newId: string,
+  to: LibraryVault,
+): Promise<void> {
+  const [sourceDoc, targetDoc, targetMedia] = await Promise.all([
+    statOrNull(fromPaths.canvasDoc),
+    statOrNull(toPaths.canvasDoc),
+    statOrNull(join(to.directory, `${newId}${journal.ext}`)),
+  ]);
+  if (!sourceDoc || !targetDoc || !targetMedia) return;
+  const wanted = targetMedia.mtimeMs - (journal.media.mtimeMs - sourceDoc.mtimeMs);
+  if (Math.abs(targetDoc.mtimeMs - wanted) < 1) return;
+  await utimes(toPaths.canvasDoc, new Date(wanted), new Date(wanted));
 }
 
 /**

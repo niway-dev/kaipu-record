@@ -21,9 +21,14 @@ export function getUpdateStatus(): UpdateStatus {
   return status;
 }
 
-/** Quit and install a downloaded update (the renderer's "Restart" button). */
-export function installDownloadedUpdate(): void {
-  if (status.state === "ready") autoUpdater.quitAndInstall();
+/**
+ * Quit and install a downloaded update (the renderer's "Restart" button). False when there is
+ * no downloaded update, so nothing quit.
+ */
+export function installDownloadedUpdate(): boolean {
+  if (status.state !== "ready") return false;
+  autoUpdater.quitAndInstall();
+  return true;
 }
 
 /**

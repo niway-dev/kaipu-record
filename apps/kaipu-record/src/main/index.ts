@@ -154,9 +154,12 @@ import {
   handleMainWindowClose,
   isQuitShortcut,
   secondInstanceAction,
+  shouldFlushBeforeClose,
+  shouldFlushBeforeQuit,
   shouldQuitOnAllWindowsClosed,
   shouldShowTrayHint,
 } from "./window-close-policy";
+import { CloseFlush } from "./window-close-flush";
 
 let mainWindow: BrowserWindow | null = null;
 let capturePanel: CapturePanelWindow | null = null;
@@ -193,6 +196,28 @@ let quittingWithExport = false;
 /** True once `before-quit` passed every guard: the app is really quitting, so the
  *  main window's `close` must close it rather than hide it to the tray (Windows). */
 let isQuitting = false;
+/** The renderer wrote its pending saves for the close (or quit) in flight, so the re-close
+ *  that follows goes through instead of asking again. Cleared once that close ended. */
+let closeFlushed = false;
+/** Holds a close or a quit for the renderer's save, once at a time, then goes on (features/image-editor-canvas). */
+function flushThenContinue(window: BrowserWindow, options: { quit: boolean }): void {
+  closeFlush.begin(window, options, (outcome) => {
+    if (outcome === "quit") {
+      closeFlushed = true;
+      app.quit();
+      return;
+    }
+    // A window that went away meanwhile already reset the flag in `closed`: leave it be.
+    if (window.isDestroyed()) return;
+    closeFlushed = true;
+    window.close();
+  });
+}
+/** Holds a window close or a quit until the open editors saved what they still hold. */
+const closeFlush = new CloseFlush(IPC_CHANNELS.windowCloseFlush);
+ipcMain.on(IPC_CHANNELS.windowCloseFlushResult, (_event, result: { requestId?: unknown }) => {
+  if (typeof result?.requestId === "number") closeFlush.answer(result.requestId);
+});
 /** Set true when the renderer sends `appReady` (its IPC listeners are up), reset
  *  to false whenever a new main window is created. */
 let rendererReady = false;
@@ -412,6 +437,7 @@ function createWindow(showOnReady = true): void {
     mainWindow = null;
     closingWithRecording = false;
     closingWithExport = false;
+    closeFlushed = false;
     endExport();
     // A window closed mid-countdown takes its renderer, and the take with it. Release the
     // pending take (tray, Esc, shade) here; the user closed the window, so do not reopen it.
@@ -496,6 +522,24 @@ function createWindow(showOnReady = true): void {
   // lands here — so on Windows it hides too. macOS and Linux close as before.
   mainWindow.on("close", (event) => {
     const guardTookOver = recordingCloseGuard(event) || exportCloseGuard(event);
+    // A guard that took over ends this close: its own re-close flushes again if it goes on.
+    if (guardTookOver) closeFlushed = false;
+    // The editor's last edits must reach the vault before the page goes (features/image-editor-canvas).
+    const window = mainWindow;
+    if (
+      window &&
+      shouldFlushBeforeClose({
+        platform: process.platform,
+        isQuitting,
+        guardTookOver,
+        flushed: closeFlushed,
+        rendererReady,
+      })
+    ) {
+      event.preventDefault();
+      flushThenContinue(window, { quit: false });
+      return;
+    }
     handleMainWindowClose(
       event,
       { platform: process.platform, isQuitting, guardTookOver },
@@ -1138,7 +1182,11 @@ app.whenReady().then(async () => {
   // Recording engine: disk writer, control-bar window, state relay.
   hub = registerRecordingHub(
     () => mainWindow,
-    (activity) => setTrayRecording(activity.active),
+    (activity) => {
+      setTrayRecording(activity.active);
+      // A card already on screen when a take begins goes away (features/screenshot-capture-flow). `hub` is assigned by now.
+      captureToast?.recordingChanged((hub?.isActive() || hub?.isPending()) ?? false);
+    },
     setTrayCountdown,
     nativeTransport,
   );
@@ -1367,7 +1415,22 @@ app.whenReady().then(async () => {
   initAutoUpdater();
   ipcMain.handle(IPC_CHANNELS.updateGetStatus, () => getUpdateStatus());
   ipcMain.handle(IPC_CHANNELS.updateCheck, () => checkForUpdatesNow());
-  ipcMain.on(IPC_CHANNELS.updateInstall, () => installDownloadedUpdate());
+  ipcMain.on(IPC_CHANNELS.updateInstall, () => {
+    // Save first, then let `quitAndInstall`'s own quit pass `before-quit` (features/image-editor-canvas).
+    void (async () => {
+      const window = mainWindow;
+      if (
+        window &&
+        !window.isDestroyed() &&
+        shouldFlushBeforeQuit({ flushed: closeFlushed, rendererReady })
+      ) {
+        await closeFlush.settle(window);
+        closeFlushed = true;
+      }
+      // No update was ready: nothing quit, so the flag must not outlive this (features/image-editor-canvas).
+      if (!installDownloadedUpdate()) closeFlushed = false;
+    })();
+  });
 
   // macOS media permissions (onboarding + settings).
   registerPermissionHandlers();
@@ -1485,6 +1548,9 @@ app.on("before-quit", (event) => {
     });
     if (choice !== 1) {
       cancelRelaunchRequest();
+      // The quit ends here: the flush it ran for does not stand for the next close or quit.
+      closeFlushed = false;
+      closeFlush.cancel();
       return;
     }
     quittingWithRecording = true;
@@ -1515,10 +1581,24 @@ app.on("before-quit", (event) => {
     });
     if (choice !== 1) {
       cancelRelaunchRequest();
+      closeFlushed = false;
+      closeFlush.cancel();
       return;
     }
     quittingWithExport = true;
     cancelExportThen(() => app.quit());
+    return;
+  }
+
+  // The same flush as a window close, once the guards agreed: the quit closes the window
+  // right after, and the editor's pending edits must be written first. Quit again after it.
+  if (
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    shouldFlushBeforeQuit({ flushed: closeFlushed, rendererReady })
+  ) {
+    event.preventDefault();
+    flushThenContinue(mainWindow, { quit: true });
     return;
   }
 

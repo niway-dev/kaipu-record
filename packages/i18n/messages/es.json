@@ -1683,6 +1683,7 @@
   },
   "videoEditor": {
     "restored": "Se restauró tu edición anterior",
+    "restoredSkippedImages": "Se restauró tu edición, pero algunas imágenes no se pudieron leer y se omitieron",
     "editedTitle": "{title} (editado)",
     "originalUntouched": "ORIGINAL INTACTO",
     "saveStateSaving": "Guardando…",
