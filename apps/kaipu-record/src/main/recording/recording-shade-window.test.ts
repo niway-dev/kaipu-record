@@ -702,7 +702,8 @@ describe("the recording shade: Space membership", () => {
     expect(created[0]!.setVisibleOnAllWorkspaces).toHaveBeenLastCalledWith(true, JOIN);
   });
 
-  it("joins the window made again when the first one did not fit the display (ADR 0029)", () => {
+  // The floating-window rule: desktop/overlay-and-shade-windows.
+  it("joins the window made again when the first one did not fit the display", () => {
     const shade = new RecordingShadeWindow();
     shade.prewarm();
     created[0]!.paint();

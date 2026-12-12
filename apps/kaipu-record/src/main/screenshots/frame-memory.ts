@@ -10,7 +10,8 @@ interface SettingsPort {
 /**
  * The capture frame's memory (NIW2-878), kept in the app settings: the display it was last
  * used on, apart for a screenshot and a recording, and the rectangle it had there (the same
- * `screenshotFrame` / `recordingArea` the overlay already reads when it opens, ADR 0030).
+ * `screenshotFrame` / `recordingArea` the overlay already reads when it opens,
+ * desktop/recording-pipeline).
  *
  * Main owns the display and the close-time write. Settings are the store, not a new file, so
  * a restart keeps the selection and the overlay's own confirm-time write lands in the same

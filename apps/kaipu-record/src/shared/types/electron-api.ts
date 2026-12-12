@@ -641,7 +641,7 @@ export interface KaipuElectronAPI {
   /** Tell the hub recording ended: hide the bar, restore main window. */
   recordingStop(): void;
   /** Start sampling the pointer for this writer session. `enabled: false` = no track (window source, unknown display). */
-  /** `area`: normalize the track to that part of the display (ADR 0030). */
+  /** `area`: normalize the track to that part of the display (desktop/recording-pipeline). */
   cursorTrackStart(
     sessionId: string,
     sourceId: string,
@@ -724,7 +724,7 @@ export interface KaipuElectronAPI {
 
   // ── Screenshots ───────────────────────────────────────────────────────
   /** Run a capture in `mode`; always answers captured, cancelled or unsupported. */
-  /** `intent: "record"` opens the overlay to choose what to record (ADR 0030). */
+  /** `intent: "record"` opens the overlay to choose what to record (desktop/recording-pipeline). */
   /**
    * `options.insert: true` takes the shot for the open image editor's canvas only: main skips
    * the capture policy (no save, no copy, no toast) and answers the bytes with `saved: null`.

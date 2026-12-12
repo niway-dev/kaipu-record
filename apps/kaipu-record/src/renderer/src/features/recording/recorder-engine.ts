@@ -124,8 +124,9 @@ export interface EngineHandle extends LiveAudioControls, LiveWebcamControls {
   resume(atRendererMs?: number): void;
   readonly cursorPixels?: "embedded" | "excluded";
   /**
-   * Which capture path records the screen: the native helper (ADR 0047) or Chromium. The store
-   * picks its webcam notice by it: under native a lost camera cannot put the face in the screen.
+   * Which capture path records the screen: the native helper (features/native-cursor-capture) or
+   * Chromium. The store picks its webcam notice by it: under native a lost camera cannot put the
+   * face in the screen.
    */
   readonly transport: "native" | "chromium";
   /** Stop capture, finalize the MP4, resolve when flushed. */
@@ -226,8 +227,8 @@ export interface EngineOptions {
   /** Native pixels may exclude the cursor only after its position tracker is ready. */
   nativeCursorTrackReady?: Promise<boolean>;
   /**
-   * Record only this part of the source's display (ADR 0030). The source is still the whole
-   * display; the compositor draws just the area, so it always runs when this is set.
+   * Record only this part of the source's display (desktop/recording-pipeline). The source is still
+   * the whole display; the compositor draws just the area, so it always runs when this is set.
    */
   area?: RecordingArea | null;
   /** Mic to open at start, or `null` when the mic is off (it can be acquired later). */

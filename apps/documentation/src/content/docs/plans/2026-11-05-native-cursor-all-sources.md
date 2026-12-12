@@ -7,7 +7,7 @@ description: Bite-sized, independently mergeable PRs that take the experimental 
 
 **Status: 🔵 Proposed · 2026-11-05.** Implements the spec
 [native cursor capture for every source](/specs/2026-11-05-native-cursor-all-sources-design/)
-and [ADR 0047](/architecture/decisions/0047-native-capture-crops-at-the-source-streams-window-geometry-and-drops-the-bubble-fallback/).
+and [native cursor capture](/features/native-cursor-capture/).
 One Linear ticket per PR (team NIW2, project Kaipu, label `claude`; the ticket id goes in the
 branch name and the PR title). Working document: the shipping PR of the last unit deletes it.
 
@@ -109,7 +109,7 @@ region (canvas `drawImage` called with the 9-argument form).
 the area's size, the sidecar says `capture.mode: "area"` and `cursorPixels: "excluded"`, the
 editor shows the Cursor entry and the pointer lands where it was inside the area; the poster
 shows the area, not the display (decision 14); a Chromium area take (flag off, no switch) is byte-identical
-in behaviour (golden test from ADR 0030 still green).
+in behaviour (golden test from [area recording](/desktop/recording-pipeline/#area-recording) still green).
 
 **How to test it yourself (Mac mini).** `bun run dev:native-capture`, choose Frame, draw a
 rectangle around a terminal, record 10 s moving the pointer in and out of it. Open in the
@@ -144,7 +144,7 @@ the bubble" (`cameraBubble.replace` not called, `bubbleProtection.webcamEnded` c
 - `recorder-store.ts`: `onWebcamEnded`/`webcamReopenFailed` pick the notice by
   `handle.transport`.
 - `packages/i18n/messages/en.json`, `es.json`: `record.webcamStoppedNative` (en "Camera stopped — the rest of the video has no camera", es "La cámara se detuvo: el resto del video no tiene cámara" (owner-approved, spec decision 13)).
-- features/webcam: a one-line pointer under decision 6 to ADR 0047 for the native transport.
+- features/webcam: a one-line pointer under decision 6 to [native cursor capture](/features/native-cursor-capture/) for the native transport.
 
 **Acceptance.** Tests green; under `dev:native-capture` with the camera on: a take records
 `<id>.webcam.mp4`, the screen video has no bubble, the editor shows the face as a layer and the
@@ -316,7 +316,7 @@ Branch `docs/niw2-___-native-all-sources-status`. Last.
 - Backlog page [cursor-free capture](/backlog/cursor-sprite-capture/): status line lists the
   three sources as done under the flag; the remaining gates (signed helper/TCC, pointer
   shapes, flag rollout) stay listed.
-- ADR 0047 status → Accepted with the S1/S2 numbers linked; features/webcam pointer (from W1) kept.
+- [native cursor capture](/features/native-cursor-capture/) status → Accepted with the S1/S2 numbers linked; features/webcam pointer (from W1) kept.
 - The IPC contract doc (native channels, request shape, `geometry` frame).
 - Delete this plan (git keeps it); the PR links the spec.
 

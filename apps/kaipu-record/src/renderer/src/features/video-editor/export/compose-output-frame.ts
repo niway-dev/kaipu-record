@@ -15,16 +15,16 @@
  * and Fill never crops it. A frame with no zoom and no region still takes the "direct"
  * path; the webcam is one more draw on top of it.
  *
- * Background (NIW2-668, ADR 0051): with a preset set, everything above is the PICTURE and is
- * composed onto a picture canvas instead of the output; the last step then fills the output
- * with the preset's paint and draws the picture inset, rounded and shadowed
- * (`backgroundFrame`). So the zoom, redactions, annotations, cursor and webcam all stay inside
- * the picture, the padding is never zoomed or cropped, and the output size never changes.
- * Without a background none of this runs: no picture canvas is allocated and the draw calls
- * are exactly the ones above. The paint and the shadow are the same in every frame, so they are
- * rendered ONCE into a cached backdrop canvas per (output size, background, picture rect) and
- * each frame blits it (`createBackdrops`): measured without a GPU the per-frame fill and
- * Gaussian blur cost 15 ms at 1080p and 27 ms at 1440p, over the 16.7 ms a 60 fps frame has.
+ * Background (NIW2-668, features/video-editor-background): with a preset set, everything above is
+ * the PICTURE and is composed onto a picture canvas instead of the output; the last step then fills
+ * the output with the preset's paint and draws the picture inset, rounded and shadowed
+ * (`backgroundFrame`). So the zoom, redactions, annotations, cursor and webcam all stay inside the
+ * picture, the padding is never zoomed or cropped, and the output size never changes. Without a
+ * background none of this runs: no picture canvas is allocated and the draw calls are exactly the
+ * ones above. The paint and the shadow are the same in every frame, so they are rendered ONCE into
+ * a cached backdrop canvas per (output size, background, picture rect) and each frame blits it
+ * (`createBackdrops`): measured without a GPU the per-frame fill and Gaussian blur cost 15 ms at
+ * 1080p and 27 ms at 1440p, over the 16.7 ms a 60 fps frame has.
  *
  * WORKER-BUNDLE INVARIANT: same as compose-frame.ts — no DOM, no React. OffscreenCanvas only.
  */
@@ -82,8 +82,9 @@ export interface OutputComposerOptions {
    */
   sourceEndSeconds?: number;
   /**
-   * The background around the picture (ADR 0051), drawn last on the output. Null, absent or
-   * `none` composes exactly as before (stored padding, radius and shadow are never drawn).
+   * The background around the picture (features/video-editor-background), drawn last on the output.
+   * Null, absent or `none` composes exactly as before (stored padding, radius and shadow are never
+   * drawn).
    */
   background?: VideoBackground | null;
   /**
@@ -294,8 +295,9 @@ export function createOutputComposer(opts: OutputComposerOptions): OutputCompose
   const output = framing
     ? { ctx: framing.ctx, width: framing.width, height: framing.height }
     : { ctx: opts.ctx, width, height };
-  // The background (ADR 0051): null unless a preset is set, and then nothing below changes
-  // for a plain scene — no surface is allocated and every draw goes where it always went.
+  // The background (features/video-editor-background): null unless a preset is set, and then
+  // nothing below changes for a plain scene — no surface is allocated and every draw goes where it
+  // always went.
   const background = opts.background && hasBackground(opts.background) ? opts.background : null;
   const frame = background ? backgroundFrame(background, output.width, output.height) : null;
   const paint = background ? backgroundPaint(background.bg) : null;
@@ -471,8 +473,8 @@ export function createOutputComposer(opts: OutputComposerOptions): OutputCompose
       target.ctx.restore();
     }
   };
-  // The last step (ADR 0051): the background fills the output and the finished picture goes on
-  // it, inset. A plain scene has no `frame` and nothing happens.
+  // The last step (features/video-editor-background): the background fills the output and the
+  // finished picture goes on it, inset. A plain scene has no `frame` and nothing happens.
   const placePicture = (mode: "fit" | "fill"): void => {
     if (!frame || !backdropFor) return;
     const source = picture ? picture.canvas : cardFor(mode).surface.canvas;

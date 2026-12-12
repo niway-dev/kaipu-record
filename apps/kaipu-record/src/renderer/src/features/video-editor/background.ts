@@ -1,9 +1,9 @@
 /**
- * The video's background (NIW2-668, ADR 0051): the screenshot editor's beautify look — a
- * preset, a padding, a corner radius and a shadow — drawn around the composed picture as
- * the OUTERMOST step of the preview, the MP4 and the GIF. Everything the editor draws
- * (zoom, blur, annotations, the cursor, the webcam) is part of the picture and shrinks with
- * it; the padding is never zoomed or cropped, and the output size never changes.
+ * The video's background (NIW2-668, features/video-editor-background): the screenshot editor's
+ * beautify look — a preset, a padding, a corner radius and a shadow — drawn around the composed
+ * picture as the OUTERMOST step of the preview, the MP4 and the GIF. Everything the editor draws
+ * (zoom, blur, annotations, the cursor, the webcam) is part of the picture and shrinks with it; the
+ * padding is never zoomed or cropped, and the output size never changes.
  *
  * Pure and worker-safe: the export worker bundles this module and the screenshot editor's
  * `backgrounds.ts` it reads (no React, no DOM — pinned by a test). One geometry,

@@ -142,7 +142,8 @@ describe("activation policy (macOS Dock + Cmd+Tab)", () => {
     // process can be an accessory app while this module still remembers
     // "regular". A re-assertion must then be a real transition, not a no-op —
     // the cache alone left the app out of Cmd+Tab until the user toggled the
-    // Dock setting off and on (backlog/bug-app-lost-from-app-switcher, ADR 0029).
+    // Dock setting off and on (backlog/bug-app-lost-from-app-switcher,
+    // desktop/overlay-and-shade-windows).
     const store = await loadStore();
     store.registerSettings();
     mockState.setActivationPolicy.mockClear();

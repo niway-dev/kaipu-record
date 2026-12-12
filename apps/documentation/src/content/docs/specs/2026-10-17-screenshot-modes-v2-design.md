@@ -13,8 +13,8 @@ description: Second iteration of the screenshot modes. Area is folded into Frame
 **Status: 🟡 In progress · 2026-10-18.** Implementation on `feat/screenshot-modes-v2` (tasks 1–7 done, PR pending); macOS and Windows QA pending. Window mode shipped behind `WINDOW_MODE_ENABLED = false` (owner found it buggy on 2026-10-18); Frame and Screen are live. Iterates on the
 [capture modes design](/specs/2026-10-15-screenshot-capture-modes-design/) that shipped in
 desktop 0.12.0 (PR #306). Where the two differ this one wins; that spec keeps the contract,
-the geometry and the overlay mechanics that stay. ADR: [screenshot capture flow](/features/screenshot-capture-flow/)
-amends [0022](/architecture/decisions/0022-screenshot-capture-native-where-the-os-has-it/).
+the geometry and the overlay mechanics that stay. Living doc: [screenshot capture flow](/features/screenshot-capture-flow/), which
+absorbed the decision this design amends.
 Design file: Claude Design "Kaipu Screenshot Modes v2" (states Page, Windows, Recording, Tray,
 Overlay · Frame, Window, Screen, Copied). Linear: one parent ("Screenshot modes v2") with one
 child per task in section 6. The Windows half of every task needs the Windows build from the

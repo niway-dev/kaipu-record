@@ -1589,7 +1589,8 @@ describe("CaptureOverlayWindows: the next pick's windows load hidden (warm-up)",
     for (const { window } of created) {
       expect(window.show).not.toHaveBeenCalled();
       expect(window.showInactive).not.toHaveBeenCalled();
-      // Joining every Space happens only when shown (ADR 0029, the open-only toggle).
+      // Joining every Space happens only when shown (desktop/overlay-and-shade-windows, the
+      // open-only toggle).
       expect(window.setVisibleOnAllWorkspaces).not.toHaveBeenCalled();
     }
   });

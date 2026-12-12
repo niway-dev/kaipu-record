@@ -55,9 +55,10 @@ describe("webcamHasFrameAt", () => {
   });
 
   it("hides the bubble from the moment a camera lost mid-take stopped feeding its file (native take)", () => {
-    // Under the native transport there is no face-in-screen fallback (ADR 0047): the camera
-    // is unplugged at 7 s of a 15 s take, the webcam file ends there, and the editor must
-    // show the bubble up to that moment and never after. Nothing here depends on the transport.
+    // Under the native transport there is no face-in-screen fallback
+    // (features/native-cursor-capture): the camera is unplugged at 7 s of a 15 s take, the webcam
+    // file ends there, and the editor must show the bubble up to that moment and never after.
+    // Nothing here depends on the transport.
     const startOffsetMs = 40;
     const fileDuration = 7 - startOffsetMs / 1000;
     const shownAt = (screenSeconds: number) =>

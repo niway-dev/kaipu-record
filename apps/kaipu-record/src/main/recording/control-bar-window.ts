@@ -22,7 +22,7 @@ const BAR_HEIGHT = 82;
  * that flag Electron hides the Dock icon to get a plain window over a
  * full-screen app, which also removes Kaipu from Cmd+Tab — and the activation
  * policy setter, which only applies real transitions, had no reason to put it
- * back. See ADR 0029 and backlog/bug-app-lost-from-app-switcher.
+ * back. See desktop/overlay-and-shade-windows and backlog/bug-app-lost-from-app-switcher.
  */
 export interface ControlBarOptions {
   /** Include the bar in the screen recording (default false → content-protected). */

@@ -74,7 +74,8 @@ describe("BubbleProtection.recordsWebcam", () => {
 describe("BubbleProtection under the native transport", () => {
   it("is transport-agnostic: a webcam that ends stops protecting, native or not", () => {
     // The hub decides not to replace the window while a native session is open; the state
-    // itself never learns the transport (ADR 0047), so `webcamEnded` is recorded the same.
+    // itself never learns the transport (features/native-cursor-capture), so `webcamEnded` is
+    // recorded the same.
     const protection = new BubbleProtection();
     protection.screenCreated("a");
     protection.webcamCreated("a");

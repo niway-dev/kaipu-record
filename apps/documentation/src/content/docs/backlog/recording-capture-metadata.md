@@ -9,7 +9,7 @@ description: "Every new recording stores its capture mode (screen, area, window)
 > owner QA on a real recording pending. Follow-up of
 > [Record capture modes](./record-capture-modes) ·
 > [design, decision 12](/specs/2026-10-26-record-capture-modes-design/) · ADR
-> [0030](/architecture/decisions/0030-recording-target-and-area-crop-in-the-compositor/).
+> [area recording](/desktop/recording-pipeline/#area-recording).
 
 ## What it adds
 

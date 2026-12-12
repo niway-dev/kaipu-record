@@ -98,6 +98,18 @@ main window stays hidden unless the user asks for it.
   macOS release stops returning window bounds without extra permission.
 - **Area was removed in favour of Frame:** same gesture, different memory, so a fourth mode added
   nothing. Stored `area` migrates to `frame`. _Rejected:_ keeping Area as a mode.
+- **Pixels come from each platform's native path behind one typed request:** macOS keeps
+  `screencapture`, Windows crops `desktopCapturer`, Linux reuses that backend with the portal; other
+  platforms answer unsupported, never null. _Rejected:_ one engine for every OS (gives up
+  `screencapture`'s quality), and null until Windows works.
+- **The overlay is shared UI that never captures:** it answers main with a display and a rectangle,
+  or cancelled; main hides every overlay and waits for the acks plus an 80 ms settle. _Rejected:_ a
+  frozen backdrop (a full-resolution capture of every display). _Reopen when:_ overlay creation
+  exceeds 300 ms despite the prewarm, or Frame and Screen are under 1 in 20 captures at 3 months.
+- **No native module for screenshots:** Screen mode uses `-R` with the display bounds, because the
+  1-based `-D` index has no documented mapping to Electron display ids. _Rejected:_ ScreenCaptureKit
+  or Windows.Graphics.Capture (a second ABI rebuild), and `ms-screenclip:`, which never signals
+  completion or cancel. _Reopen when:_ a macOS release restricts `screencapture` for third-party apps.
 
 ## Gotchas
 

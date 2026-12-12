@@ -31,8 +31,9 @@ export function useScreenshotCapture(): {
         showToast({ message: t("captureWhileRecording") });
         return;
       }
-      // `record` opens the overlay to choose what to record (ADR 0030); main handles that
-      // answer itself and replies `cancelled`, so the rest of this flow is screenshot-only.
+      // `record` opens the overlay to choose what to record (desktop/recording-pipeline); main
+      // handles that answer itself and replies `cancelled`, so the rest of this flow is
+      // screenshot-only.
       let shot;
       try {
         shot = await (intent !== "capture"

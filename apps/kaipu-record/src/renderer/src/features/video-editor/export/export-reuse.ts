@@ -63,8 +63,9 @@ function hash53(text: string): string {
  */
 export const WEBCAM_COMPOSE_REVISION = "wc3";
 /**
- * The composer revision that draws the background (ADR 0051); bump it when that drawing
- * changes. Tagged only when a background is set: with `none` the scene is the plain picture.
+ * The composer revision that draws the background (features/video-editor-background); bump it when
+ * that drawing changes. Tagged only when a background is set: with `none` the scene is the plain
+ * picture.
  */
 export const BACKGROUND_COMPOSE_REVISION = "bg1";
 
@@ -77,11 +78,11 @@ export const ZOOM_COMPOSE_REVISION = "zoom8-continuous-follow";
  * `parseSession` — gives the same fingerprint as the in-memory scene that was exported.
  */
 export function editFingerprint(scene: VideoScene, editableCursor = false): string {
-  // The background is part of the edit only when one is drawn (ADR 0051): with `none` its stored
-  // padding, radius and shadow are never drawn, so a plain scene hashes exactly as it did before
-  // the key existed and its old exports stay reusable. With one, the field is hashed and the
-  // fingerprint carries the composer revision that first drew it, so an export made before then
-  // (which has no frame around the picture) is never offered. Joined recordings
+  // The background is part of the edit only when one is drawn (features/video-editor-background):
+  // with `none` its stored padding, radius and shadow are never drawn, so a plain scene hashes
+  // exactly as it did before the key existed and its old exports stay reusable. With one, the field
+  // is hashed and the fingerprint carries the composer revision that first drew it, so an export
+  // made before then (which has no frame around the picture) is never offered. Joined recordings
   // (features/video-editor-timeline) are hashed by what the export reads: which Library recording,
   // where on the axis and how long. The scene-local id, the title and the capture size are not, so
   // renaming a recording never invalidates an export; a scene without joins hashes as before.

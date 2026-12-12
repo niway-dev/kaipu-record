@@ -203,7 +203,7 @@ export function registerScreenshotHandlers(
    * windows back, with the display the shot came from.
    */
   showToast?: (request: CaptureToastShowRequest) => void,
-  /** The user chose what to record on the overlay (ADR 0030); main applies it. */
+  /** The user chose what to record on the overlay (desktop/recording-pipeline); main applies it. */
   onRecordTarget?: (target: RecordTarget) => void,
   /** Whether a take is active or pending, so a capture over it can be handled (NIW2-688). */
   isTakeInProgress?: () => boolean,

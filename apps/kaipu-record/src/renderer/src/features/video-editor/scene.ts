@@ -165,9 +165,9 @@ export interface VideoScene {
    */
   webcam: WebcamScene | null;
   /**
-   * The picture's background, padding, corner radius and shadow (ADR 0051): drawn around
-   * the composed picture as the outermost step of the preview, the MP4 and the GIF. Absent
-   * (a scene or a session from before backgrounds) = `DEFAULT_BACKGROUND`, today's picture.
+   * The picture's background, padding, corner radius and shadow (features/video-editor-background):
+   * drawn around the composed picture as the outermost step of the preview, the MP4 and the GIF.
+   * Absent (a scene or a session from before backgrounds) = `DEFAULT_BACKGROUND`, today's picture.
    */
   background?: VideoBackground;
   /**

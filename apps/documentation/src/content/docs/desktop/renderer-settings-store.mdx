@@ -70,7 +70,7 @@ as it was (`useShortcutLabels` does).
   "already warned" flag). `settings-store-usage.test.ts` fails if any file other than the store mentions `onSettingsChanged` or calls the
   bridge's `getSettings`; `settings-store.test.ts`, `app/settings-listeners.test.tsx` and the e2e check one listener and one startup read per
   window. A rule left to review let the count creep.
-- **Non-goals:** main's own `onSettingsChanged` and `onSettingsKeysChanged` listeners (see [explicit shutdown with a deadline](/architecture/decisions/0031-explicit-shutdown-with-a-deadline/)),
+- **Non-goals:** main's own `onSettingsChanged` and `onSettingsKeysChanged` listeners (see [explicit shutdown with a deadline](/desktop/main-process-architecture/#shutdown)),
   other IPC broadcasts, the preload and the `KaipuElectronAPI` types.
 
 ## What to watch

@@ -889,8 +889,9 @@ function VideoEditor({
     recordings: zoomRecordings,
   });
   const mutes = useMuteEditing(controller, layout, axis);
-  // The picture's background, padding, corners and shadow (ADR 0051): a scene field like a
-  // zoom, so the undo history, the session and the export fingerprint all carry it.
+  // The picture's background, padding, corners and shadow (features/video-editor-background): a
+  // scene field like a zoom, so the undo history, the session and the export fingerprint all carry
+  // it.
   const backgroundEdits = useBackgroundEditing(controller);
   const webcamEdits = useWebcamEditing({ controller, layout, axis });
   // The sidecar decides whether there is a webcam (the loader reconciled the scene with

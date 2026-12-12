@@ -1,6 +1,6 @@
 /**
- * Placement around a recording area (ADR 0030). Pure: the hub and the camera bubble pass
- * the numbers they read from Electron.
+ * Placement around a recording area (desktop/recording-pipeline). Pure: the hub and the camera
+ * bubble pass the numbers they read from Electron.
  */
 import { MIN_AREA_SIZE } from "@shared/capture-geometry";
 import type { RecordingArea, RecordingFinalizeMeta } from "@shared/types/ipc";

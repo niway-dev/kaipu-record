@@ -271,11 +271,11 @@ describe("recording hub — camera on keeps the main window visible", () => {
 });
 
 /**
- * Regression for backlog/bug-app-lost-from-app-switcher (ADR 0029): the floating
- * panels used to hide the Dock icon as a side effect of joining full-screen
- * Spaces, and the policy setter — trusting only its cache — never put it back.
- * Even though the panels no longer transform the process, every re-assertion
- * point must restore the Dock when AppKit reports it gone.
+ * Regression for backlog/bug-app-lost-from-app-switcher (desktop/overlay-and-shade-windows): the
+ * floating panels used to hide the Dock icon as a side effect of joining full-screen Spaces, and
+ * the policy setter — trusting only its cache — never put it back. Even though the panels no longer
+ * transform the process, every re-assertion point must restore the Dock when AppKit reports it
+ * gone.
  */
 describe("recording hub — a Dock dropped by a floating panel comes back", () => {
   beforeEach(async () => {
@@ -2598,7 +2598,7 @@ describe("recording hub — the camera turned off and on mid-take", () => {
 
   it("while a native session is open, a webcam that ends does not replace the bubble", async () => {
     // Under native the helper excludes the whole app by pid: a new window is not in the file
-    // either, so replacing it would only flash the bubble (ADR 0047).
+    // either, so replacing it would only flash the bubble (features/native-cursor-capture).
     await takeWithWebcam({ isOpen: () => true });
     mockState.bubble.isProtected.mockReturnValue(true);
     await ipc(IPC_CHANNELS.recordingWebcamEnded, "s1");
@@ -2618,7 +2618,7 @@ describe("recording hub — the camera turned off and on mid-take", () => {
 
   it("under native, a camera turned off after the webcam ended parks the bubble, and on shows it again", async () => {
     // The loss came first, then the user's toggle: no destroy and no replace while the helper
-    // is open (ADR 0047); park releases the camera as destroy would.
+    // is open (features/native-cursor-capture); park releases the camera as destroy would.
     await takeWithWebcam({ isOpen: () => true });
     mockState.bubble.isProtected.mockReturnValue(true);
     await ipc(IPC_CHANNELS.recordingWebcamEnded, "s1");

@@ -1,6 +1,7 @@
 /**
- * How a recording area is encoded (ADR 0030): which physical pixels of the captured display
- * track to draw, and at what size. Pure, so the DPI arithmetic is tested without a canvas.
+ * How a recording area is encoded (desktop/recording-pipeline): which physical pixels of the
+ * captured display track to draw, and at what size. Pure, so the DPI arithmetic is tested without a
+ * canvas.
  */
 import { cropForSize, type Rectangle, type Size } from "@shared/capture-geometry";
 import { fitToCap } from "@shared/recording-quality";

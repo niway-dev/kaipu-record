@@ -68,8 +68,8 @@ fixed after the take.
   captured. Whether a running capture picks up a window that only drops its protection was never
   verified. Both camera streams are released so the in-use light goes off, and the file holds its
   last frame. A camera that cannot reopen ends the file and the notice says the face went into the
-  screen. The native capture path has no such fallback ([native capture crops at the source](/architecture/decisions/0047-native-capture-crops-at-the-source-streams-window-geometry-and-drops-the-bubble-fallback/)). _Reopen when:_ a hidden-then-shown window is
-  seen leaking into the capture.
+  screen. The native capture path has no such fallback ([native cursor capture](/features/native-cursor-capture/)).
+  _Reopen when:_ a hidden-then-shown window is seen leaking into the capture.
 - **The camera is a viewport layer, not content:** drawn after the zoom crop so the face stays where
   the user put it, and after the framer so Fill never crops it. _Rejected:_ content-pinned like
   annotations (the face would zoom out of frame), per-zoom webcam settings, and burning mirror or

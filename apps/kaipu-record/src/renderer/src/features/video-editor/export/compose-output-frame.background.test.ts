@@ -1,8 +1,8 @@
-// The background as the composer's outermost step (NIW2-668, ADR 0051), looked at in PIXELS:
-// a software canvas (test/soft-canvas.ts) stands in for OffscreenCanvas, so every assertion
-// below samples real pixels of the finished frame. It checks where the composer puts the
-// picture and in what order — its logic — not Skia's anti-aliasing; the real-browser numbers
-// are in the PR's Proof table.
+// The background as the composer's outermost step (NIW2-668, features/video-editor-background),
+// looked at in PIXELS: a software canvas (test/soft-canvas.ts) stands in for OffscreenCanvas, so
+// every assertion below samples real pixels of the finished frame. It checks where the composer
+// puts the picture and in what order — its logic — not Skia's anti-aliasing; the real-browser
+// numbers are in the PR's Proof table.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

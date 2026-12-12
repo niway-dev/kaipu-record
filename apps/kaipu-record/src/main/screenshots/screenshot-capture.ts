@@ -45,8 +45,8 @@ export type ProviderResult =
   | { kind: "cancelled" }
   | { kind: "unsupported"; mode: CaptureMode }
   /**
-   * The user chose what to RECORD (ADR 0030): Record (`start`) or Use selection. No pixels
-   * were taken; `rect` is display-relative DIP, `null` for the whole display.
+   * The user chose what to RECORD (desktop/recording-pipeline): Record (`start`) or Use selection.
+   * No pixels were taken; `rect` is display-relative DIP, `null` for the whole display.
    */
   | {
       kind: "record";

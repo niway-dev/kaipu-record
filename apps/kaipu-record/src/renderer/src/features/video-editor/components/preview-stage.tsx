@@ -79,9 +79,10 @@ export function PreviewStage({
    *  render gives whatever happened to be true at that render and never schedules
    *  another — so anything that needs them as state has to receive them here. */
   onFrameSize?: (size: { width: number; height: number }) => void;
-  /** The background around the picture (ADR 0051). With `none` the picture fills the frame
-   *  and nothing here draws; with a preset the frame is painted with it and the picture is
-   *  inset, rounded and shadowed by the very numbers the export's composer draws with. */
+  /** The background around the picture (features/video-editor-background). With `none` the
+   *  picture fills the frame and nothing here draws; with a preset the frame is painted with it and
+   *  the picture is inset, rounded and shadowed by the very numbers the export's composer draws
+   *  with. */
   background?: VideoBackground;
 }): React.JSX.Element {
   // The frame is sized from the DECODED frame ratio, not shrink-wrapped around the <video>:

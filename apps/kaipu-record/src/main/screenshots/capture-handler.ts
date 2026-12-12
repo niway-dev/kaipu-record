@@ -95,9 +95,9 @@ interface CaptureHandlerDeps {
    */
   onQuietCapture?(payload: CaptureToastPayload, displayId: number | null): void;
   /**
-   * The user chose what to record on the overlay (ADR 0030): Record (`start`) or Use
-   * selection. Main sets the recording target and, for Record, starts the take. Optional,
-   * so a handler built without recording support simply ignores the answer.
+   * The user chose what to record on the overlay (desktop/recording-pipeline): Record (`start`) or
+   * Use selection. Main sets the recording target and, for Record, starts the take. Optional, so a
+   * handler built without recording support simply ignores the answer.
    */
   onRecordTarget?(target: RecordTarget): void;
   /**

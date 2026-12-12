@@ -14,9 +14,9 @@ picker for screenshots and recordings) is a second full-display window; the sect
 area, its spare windows and its bounds.
 
 The design behind these rules was written in the overlay-shade-alignment design plans (design
-PR #744). The decisions they build on are
-[ADR 0029: Floating windows never change the activation policy](/architecture/decisions/0029-floating-windows-never-change-the-activation-policy/),
-[ADR 0030: Recording target and area crop in the compositor](/architecture/decisions/0030-recording-target-and-area-crop-in-the-compositor/)
+PR #744). The decisions they build on are the rule that floating windows never change the
+activation policy (see [Space membership](#space-membership) below),
+[area recording](/desktop/recording-pipeline/#area-recording)
 and
 [features/screenshot-capture-flow: The capture widget docks to the work area, not to the selection](/features/screenshot-capture-flow/).
 
@@ -109,9 +109,73 @@ It does nothing off macOS, where the frame is not constrained or moved this way.
 The shade joins every Space, full-screen ones included, in `show`, before its frame is placed
 and it is put on screen (a window that `show` recreates joins too), and leaves them when it is
 hidden. It does not join at prewarm: a panel that joined every Space once keeps the Space it was
-last shown on, so a prewarmed shade would come up on the wrong Space. The call always passes `skipTransformProcessType`, so no
-window can drop Kaipu from the Dock and Cmd+Tab as a side effect (see
-[ADR 0029](/architecture/decisions/0029-floating-windows-never-change-the-activation-policy/)).
+last shown on, so a prewarmed shade would come up on the wrong Space. The call always passes
+`skipTransformProcessType`, so no window can drop Kaipu from the Dock and Cmd+Tab as a side
+effect.
+
+### Why the activation policy is protected
+
+Kaipu has one lever for "is the app in the Dock and in Cmd+Tab": the macOS activation policy,
+set from the `showInDock` setting by one setter in `main/infrastructure/settings-store.ts`. That
+setter applies a policy only on a real transition between `regular` and `accessory`, because
+`app.dock.show()` on an active app orders every window out and back in (the main window vanishes
+when the camera turns on).
+
+That no-churn rule assumes the setter is the only thing that changes the policy. It is not:
+`setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })`, the call every floating window
+makes to float over a full-screen app, runs `app.dock.hide()` first unless
+`skipTransformProcessType` is passed (Electron 39.8.10). The process becomes a UI-element app,
+with no Dock icon and no Cmd+Tab entry. The setter's cache would still say "regular"
+after such a drop, so the first recording of a session and every camera toggle removed Kaipu
+from Cmd+Tab until the user toggled the Dock setting off and on. A `DockShow` right before the
+window is created can mask the drop, because Electron drops a `DockHide` issued within 1 s of a
+`DockShow`.
+
+### Decisions
+
+- **A floating window never transforms the process.** Every always-on-top window that joins
+  full-screen Spaces (capture panel, capture overlays, capture toast, recording shade, ready
+  window, control bar, camera bubble, and any future one) is a panel on macOS and passes
+  `skipTransformProcessType`. A panel floats over another app's full-screen Space on its own;
+  the process transform was Electron's workaround for plain windows and is never wanted here.
+  `main/recording/floating-window-policy.test.ts` pins the options of the control bar, camera
+  bubble and recording shade.
+  - _Rejected:_ keeping a window plain and passing only the flag, because a plain window of a
+    regular app cannot be placed over another app's full-screen Space.
+  - _Reopen when:_ Electron changes `setVisibleOnAllWorkspaces` so that a panel with the flag no
+    longer floats over full-screen Spaces (revisit the panel, never drop the flag silently), or
+    a new floating window needs to activate the app on click (a non-activating panel is the
+    wrong type for it, and it must still pass the flag).
+- **One setter owns the policy, and it checks AppKit before skipping.** `setActivationPolicy`
+  keeps its "last applied" cache for the no-churn property, but treats a call as unchanged only
+  when the cache matches and `app.dock.isVisible()`, which Electron answers from the process's
+  real activation policy, agrees. A policy that reality contradicts is re-applied. It is the
+  only caller of `app.setActivationPolicy` and of the Dock show that follows it.
+  - _Rejected:_ dropping the cache and applying on every call (restores the vanishing-window
+    bug); the flag only (the next window, or an Electron upgrade that adds a transform
+    elsewhere, recreates the permanent drop, where the probe makes it self-healing); the probe
+    only (the app would still flicker out of the Dock on every bar creation and camera toggle);
+    an `activate` or timer watchdog (a second owner of the policy and a loop that can fight
+    `showInDock: false`).
+  - _Reopen when:_ `app.dock.isVisible()` stops reflecting the real activation policy (the probe
+    then needs a different source of truth, not removal).
+- **Every point that re-asserts the policy keeps doing so.** Recording start and stop, the
+  camera toggle, settings changes and the `bringAppToFront` rescue call `applyDockPolicy()` or
+  `forceRegularPolicy()` (`recording-hub.ts`, `index.ts`). With the probe those calls repair any
+  drop the code did not cause, and cost nothing when nothing is wrong.
+
+The probe does not depend on the Dock transform having finished. The setter calls
+`app.setActivationPolicy()` first; measured on Electron 39.8.10 against real AppKit,
+`app.dock.isVisible()` reads `true` immediately after that call and before `app.dock.show()`,
+and stays `true` at 1, 5, 20, 100 and 300 ms (the `DockShow` transform is dispatched 1 ms later
+on an active app). A re-assertion that lands inside that window sees cache and probe agree and
+touches nothing, so the probe never causes a repeated `dock.show()`. The same run confirmed the
+cause (a plain window joining full-screen Spaces without the flag flips the probe to `false` at
+once) and the recipe (a panel with the flag leaves it `true`).
+
+Tests mock `app.dock.isVisible()` and `setActivationPolicy` together, so a test that fakes a
+Dock drop also fakes its repair. Windows and Linux have no activation policy; `type: "panel"`
+stays behind a macOS check. Splitting the Dock from Cmd+Tab is not possible.
 
 ## Drift restore guards
 

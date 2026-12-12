@@ -227,7 +227,7 @@ export function WindowPicker({
         area={area}
         ratio="free"
         size={devicePixelSize(hovered?.rect ?? { width: 0, height: 0 }, query.scaleFactor ?? 1)}
-        // A window is captured, not recorded, from here (ADR 0030 non-goal).
+        // See desktop/recording-pipeline.
         canRecord={false}
         onAction={(action) => {
           if (hovered) answer(hovered, action);

@@ -843,7 +843,7 @@ describe("webcam layer", () => {
   });
 });
 
-// ── Background (NIW2-668, ADR 0051) ─────────────────────────────────────────────
+// ── Background (NIW2-668, features/video-editor-background) ──────────────────
 
 describe("background", () => {
   const MAGENTA = { bg: "magenta", padding: 48, radius: 16, shadow: 24 } as const;

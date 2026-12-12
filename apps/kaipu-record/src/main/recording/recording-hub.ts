@@ -113,10 +113,10 @@ export interface RecordingHubHandle {
    *  mid-capture). */
   restoreCameraBubbleAfterCapture(): void;
   /**
-   * Make a display, or an area of it, the recording target (ADR 0030): the display's
-   * `screen:` source becomes `selectedSource`, and `area` is set for a rectangle (display-
-   * relative DIP) or cleared for the whole display. Resolves false, changing nothing, when
-   * the display is gone, has no screen source, or the area is under the minimum size, so a
+   * Make a display, or an area of it, the recording target (desktop/recording-pipeline): the
+   * display's `screen:` source becomes `selectedSource`, and `area` is set for a rectangle
+   * (display-relative DIP) or cleared for the whole display. Resolves false, changing nothing,
+   * when the display is gone, has no screen source, or the area is under the minimum size, so a
    * stale pick never records another display.
    */
   /** `ratio`: the chip the Frame box was locked to, kept on the area for capture metadata. */
@@ -202,9 +202,9 @@ export function registerRecordingHub(
    */
   onPendingChange?: (pending: boolean) => void,
   /**
-   * The native capture transport (ADR 0047). While one of its sessions is open the helper
-   * excludes the whole app by pid, so no window of ours can reach the screen file and the
-   * bubble is never replaced to rejoin it.
+   * The native capture transport (features/native-cursor-capture). While one of its sessions is
+   * open the helper excludes the whole app by pid, so no window of ours can reach the screen file
+   * and the bubble is never replaced to rejoin it.
    */
   nativeTransport?: {
     isOpen: () => boolean;
@@ -381,7 +381,7 @@ export function registerRecordingHub(
         applyDockPolicy();
       } else if (takeRecordsWebcam() || (activity.active && nativeTransport?.isOpen())) {
         // Under native the bubble is never destroyed mid-take, even after its webcam file
-        // ended: park releases the camera just the same (ADR 0047).
+        // ended: park releases the camera just the same (features/native-cursor-capture).
         // Mid-take, with the face going to its webcam file: park (hide, keep, still protected)
         // instead. The running screen capture leaves out the windows that were on screen when
         // it started, so turning the camera on again must bring back this same window; a new
@@ -884,7 +884,8 @@ export function registerRecordingHub(
       // Checked again: the take may have ended while the lookup ran.
       if (!display || endedSessions.has(sessionId)) return { enabled: false };
       // An area on this display: normalize to the area, so the editor's zoom lands on the
-      // recorded frame (ADR 0030). An area naming another display is ignored, not trusted.
+      // recorded frame (desktop/recording-pipeline). An area naming another display is ignored, not
+      // trusted.
       const safe = sanitizeArea(area, { id: Number(display.id), bounds: display.bounds });
       const space = safe ? areaCapturedDisplay(display, safe) : display;
       cursorTracks.start(sessionId, space);
@@ -1100,8 +1101,9 @@ export function registerRecordingHub(
     const region = countdownRegion;
     clearCountdownRegion();
     setPending(false);
-    // An area (ADR 0030): main's own, and only for the source it was chosen with: a window
-    // cannot set one (`windowSettingsPatch`), so the renderer's copy in `info` is the same value.
+    // An area (desktop/recording-pipeline): main's own, and only for the source it was chosen with:
+    // a window cannot set one (`windowSettingsPatch`), so the renderer's copy in `info` is the same
+    // value.
     const chosen =
       settings.area && settings.selectedSource?.id === info.sourceId ? settings.area : null;
     takeSourceId = info.sourceId;

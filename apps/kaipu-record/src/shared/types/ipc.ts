@@ -960,15 +960,15 @@ export type RecordingShadeView = RecordingShadeState & {
 export interface RecordingStartInfo {
   sourceId: string;
   sourceName: string;
-  /** Set when only part of the source's display is recorded (ADR 0030). */
+  /** Set when only part of the source's display is recorded (desktop/recording-pipeline). */
   area?: RecordingArea | null;
 }
 
 /**
- * Part of one display to record (ADR 0030). The source is still that display's whole
- * `screen:` capture; the engine crops `rect` out of it on the compositor canvas.
- * `displaySize` travels with it because the renderer that encodes has no `screen` module
- * and the crop's scale is the captured track's size over this DIP size.
+ * Part of one display to record (desktop/recording-pipeline). The source is still that display's
+ * whole `screen:` capture; the engine crops `rect` out of it on the compositor canvas.
+ * `displaySize` travels with it because the renderer that encodes has no `screen` module and the
+ * crop's scale is the captured track's size over this DIP size.
  */
 export interface RecordingArea {
   displayId: number;

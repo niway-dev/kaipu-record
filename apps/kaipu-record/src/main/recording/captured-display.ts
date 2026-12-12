@@ -70,8 +70,9 @@ export function windowCapturedSpace(
 }
 
 /**
- * The space an AREA recording's cursor is normalized to (ADR 0030): the area itself, in
- * global DIP, so x/y of 0–1 span the recorded frame and the editor's zoom needs no offset.
+ * The space an AREA recording's cursor is normalized to (desktop/recording-pipeline): the area
+ * itself, in global DIP, so x/y of 0–1 span the recorded frame and the editor's zoom needs no
+ * offset.
  */
 export function areaCapturedDisplay(
   display: CapturedDisplay,

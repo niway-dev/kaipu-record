@@ -154,7 +154,7 @@ export interface CaptureSize {
  * What the user pressed on the overlay's action bar. `capture` and `copy` take a screenshot;
  * `record` starts recording the selection; `select` makes it the recording target without
  * starting (Enter in the `record` intent), so camera and audio can be set first. Main never
- * captures pixels for `record` or `select` (ADR 0030).
+ * captures pixels for `record` or `select` (desktop/recording-pipeline).
  */
 export const CAPTURE_ACTIONS = ["capture", "copy", "record", "select"] as const;
 export type CaptureAction = (typeof CAPTURE_ACTIONS)[number];
