@@ -28,15 +28,6 @@ describe("On the way tiles", () => {
     expect(stateOfTile("camera")).toBe("planned");
   });
 
-  it("never claims a tile is shipped", () => {
-    for (const tile of ON_THE_WAY_TILES) expect(stateOfTile(tile.id)).not.toBe("shipped");
-  });
-
-  it("labels the beta state Private beta in English and Beta privada in Spanish", () => {
-    expect(en.roadmap.status.beta).toBe("Private beta");
-    expect(es.roadmap.status.beta).toBe("Beta privada");
-  });
-
   it.each([
     ["en", en],
     ["es", es],

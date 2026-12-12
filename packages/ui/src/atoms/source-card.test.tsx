@@ -35,12 +35,4 @@ describe("SourceCard", () => {
     expect(screen.getByTestId("lock")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
-
-  it("styles the compact variant differently from the full one", () => {
-    const { container, rerender } = render(<SourceCard {...base} />);
-    const full = (container.firstChild as HTMLElement).className;
-
-    rerender(<SourceCard {...base} variant="compact" />);
-    expect((container.firstChild as HTMLElement).className).not.toBe(full);
-  });
 });

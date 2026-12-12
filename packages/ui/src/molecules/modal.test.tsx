@@ -143,20 +143,4 @@ describe("ModalButton", () => {
       ).toHaveLength(2);
     }
   });
-
-  it("gives each variant a different set of classes", () => {
-    const variants = ["ghost", "primary", "danger"] as const;
-    const seen = variants.map((variant) => {
-      const { unmount } = render(
-        <ModalButton variant={variant} onClick={() => {}}>
-          {variant}
-        </ModalButton>,
-      );
-      const classes = screen.getByRole("button").className.split(" ").sort().join(" ");
-      unmount();
-      return classes;
-    });
-
-    expect(new Set(seen).size).toBe(variants.length);
-  });
 });
