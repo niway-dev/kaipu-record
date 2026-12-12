@@ -39,12 +39,12 @@ recount step: [CI/CD pipelines](/deployment/ci-cd-pipelines/); design:
    stops a second run. Output is copied to `.evidence/ui-catalog/<short sha>/`.
 5. Playwright drives the built app through `launchApp` in `e2e/helpers/launch.ts`, shared with `verify/`. A
    profile (settings, vault, env, fixtures) is one launch for many states. The real-capture profile runs
-   last because it leaves screen capture enabled.
+   last because it leaves capture enabled; the others set `KAIPU_DISABLE_SCREEN_CAPTURE` (honored unpackaged).
 6. Gated areas are shot on both sides of each gate. Flags are forced with `KAIPU_FLAG_OVERRIDES`, read by
-   main only when the app is not packaged, validated against `FLAG_NAMES` and logged at startup. Windows get
-   it at launch; a later window gets it by IPC (`flagOverridesGet`, `flagOverridesChanged`) as
-   `window.electronAPI.flagOverrides`, which `analytics-client.ts` reads before PostHog. The shell badge
-   reads "local env · flags overridden"; the manifest records them.
+   main only when the app is not packaged, validated against `FLAG_NAMES` and logged at startup. Every
+   window takes them as a launch argument (`window.electronAPI.flagOverrides`, read by `analytics-client.ts`
+   before PostHog); a Developer-page toggle re-sends them by IPC (`flagOverridesGet`,
+   `flagOverridesChanged`). The shell badge reads "local env · flags overridden"; the manifest records them.
 7. `bun run ui-catalog:lint` scans against a deny-list and lists images that embed real screen content for a
    look by eye. `bun run ui-catalog:publish` lints, clones `niway-dev/kaipu-ui-catalog` to a temp directory,
    replaces only `versions/<version>/`, regenerates the root index (one row per version, newest first),
@@ -55,7 +55,7 @@ recount step: [CI/CD pipelines](/deployment/ci-cd-pipelines/); design:
 
 - **`ui-map.ts` holds literals only:** it imports `ROUTES` from `./routes` and types from `./analytics` and
   `./types/ipc`, and nothing from `@kaipu/*`, which the preload bundle externalizes (a black window);
-  `ui-map.test.ts` pins it.
+  `ui-map.test.ts` pins it. _Reopen when:_ the preload rule lets `src/shared/` import workspace packages.
 - **The `uiArea()` argument is a plain string literal**, so the coverage test can scan it.
 - **The map is never read by app logic**, so it cannot change behaviour. `WINDOW_TARGETS` in `main.tsx` is a
   `Record<WindowKind, …>`: a kind without a render target does not compile.
