@@ -413,8 +413,8 @@ describe("Export", () => {
   it.each([
     ["Reels · TikTok · Shorts", "MP4 · 1080 × 1920", "00:24 · 24 MB"],
     ["LinkedIn · Feeds", "MP4 · 1080 × 1080", "00:24 · 14 MB"],
-    ["GitHub · Jira · Linear", "MP4 · 1920 × 1080 · up to 24 fps", "00:24 · 1.9 MB"],
-    ["Slack · Discord · Email", "MP4 · 1920 × 1080 · up to 24 fps", "00:24 · 2.4 MB"],
+    ["GitHub · Jira · Linear", "MP4 · 1920 × 1080 · up to 30 fps", "00:24 · 2.4 MB"],
+    ["Slack · Discord · Email", "MP4 · 1920 × 1080 · up to 30 fps", "00:24 · 3.0 MB"],
     ["Archive copy", "MP4 · recording’s own size", "00:24 · recording’s own size"],
   ])("%s prepares an MP4 with its own picture and size", (name, facts, foot) => {
     open();
