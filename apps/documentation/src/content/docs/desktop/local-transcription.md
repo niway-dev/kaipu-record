@@ -62,5 +62,6 @@ The `transcription` release flag has been retired; transcription is enabled by d
 - **Settings and UI map parity:** Adding or changing transcription UI states requires updating `apps/kaipu-record/src/shared/ui-map.ts` and `apps/kaipu-record/ui-catalog/` (`ui-catalog/coverage.test.ts` enforces parity).
 - **Audio-input latch during countdown/pause:** `recorder-engine.ts` latches `hadAudioInput` only while actively recording (start, unmute toggle, resume) — not on mic connect during countdown or pause — so muted takes do not trigger wasted automatic jobs.
 - **One copy of mediabunny in the renderer bundle:** with two copies, `AudioSampleSink` rejects the track and decoding fails.
+- **The renderer keeps about 800 MB after the PCM is freed:** the decode bench saw it and nobody has found what holds it (figures in the spike README).
 - **Memory peak:** the CLI peaks at about 2.1-3.0 GB at 4-8 segments per call.
 - **Not built:** a named `SpeechRecognizer` port (the service plus the engine store play that role); Windows and Intel backends; serving engine or model from Kaipu's server; live captions, speaker labels, translation.

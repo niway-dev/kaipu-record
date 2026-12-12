@@ -37,9 +37,9 @@ one-click hide are in [image editor text recognition](/backlog/image-editor-text
    returns `"unavailable"`; the port never throws. A word is capped at 512 UTF-16 units and a
    result at 20 000 words; only size errors are repaired, any other malformed entry fails the image.
 6. Tokens over 512 units are split into proportional chunks, never inside a surrogate pair, in the
-   helper and again in `split-long-words.ts`. Each chunk after the first is marked `continues`, and
-   a filter that drops a chunk clears `continues` on the one after it, so a copy never glues a
-   continuation onto another word.
+   helper and again in `split-long-words.ts`. Each chunk after the first is marked `continues`, and a
+   filter that drops a chunk clears it on the next, so a copy never glues a continuation onto another
+   word. Reading order sorts a token's chunks by their head, so no other word lands between them.
 7. The result goes to `.kaipu/<id>.text.json` (`schemaVersion` 1): one entry per asset id with the
    sha256 of the PNG it was read from, so a different image is recognized again.
 8. On every save the renderer sends the words outside every baked redaction and main rewrites the

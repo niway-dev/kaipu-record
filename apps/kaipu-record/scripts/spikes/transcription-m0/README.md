@@ -91,3 +91,25 @@ fixed windows lose three more words than one pass across 11 seams and insert thr
 synthetic passage in one run cannot separate the three. The three join rules (`spec`, `midpoint`,
 `midpoint-dedupe`) were not compared with each other; `midpoint-dedupe` is the only one that removes
 a doubled boundary word.
+
+Word timing against known marks (a synthesizer reading one word at a time with 350 ms gaps, English and
+Spanish): the median start is 56 ms off (95th percentile 110 ms) and early on average (mean -58 ms); the
+median end is 33 ms off (95th percentile 100 ms) and late on average (mean +33 ms). The marks are built by
+construction, not by ear: each is the span left after trimming samples below about -40 dBFS from the
+synthesizer's clip, so a quiet onset or a fading end falls outside it. That alone can account for part of
+the bias, so read it as an upper bound on the error. Subtitles and click-to-seek can live with a 60 ms
+offset; if it shows, a fixed shift in the projection removes the bias.
+
+Renderer decode (`decode-bench/`): decoding a 54-minute recording (AAC 44.1 kHz stereo, 1.12 GB) to 16 kHz
+mono PCM with mediabunny in headless Chrome took 7.0 and 7.1 s on the same Apple M5 (about 460 times faster
+than real time) and produced the expected 104 MB of PCM in 813 chunks of 128 KB. The page stayed responsive:
+the longest gap between animation frames was 16.8 ms and no gap passed 100 ms. Peak renderer memory was
+about 0.98 GB and flat after the first seconds, so it does not grow with duration: a 10.4 GB export of the
+same length peaked at 0.5 GB, and a 17.8-hour near-silent recording (6.9 GB) decoded in 157 s at 0.99 GB.
+The 60-minute figure for the engine is therefore decode (about 8 s) plus the 126 s job. Not diagnosed: what
+holds the roughly 800 MB the renderer keeps after the PCM is freed. The build must keep one copy of
+`mediabunny` in the renderer bundle: with two, `AudioSampleSink` rejects the track.
+
+What this does not show: two languages and one synthesizer say little about accented or noisy speech. The
+numbers cover speed, memory, boundaries and timing, not recognition quality on real recordings. The
+60-minute input is a concatenation, so its seam is a splice, not a single take.
