@@ -33,6 +33,7 @@ import {
 import { AuthPage } from "@renderer/pages/auth/auth-page";
 import { ROUTES } from "@shared/routes";
 import {
+  flushForClose,
   prepareForSwitch,
   registerItemPageCloser,
   switchFlushers,
@@ -128,6 +129,9 @@ export function AppRouter(): React.JSX.Element {
     () => window.electronAPI.workspaces.onPrepare(() => prepareForSwitch(router, switchFlushers())),
     [],
   );
+  // Closing the window or quitting: main holds it until the open editors wrote what they hold
+  // (a crop being edited, an edit inside the autosave debounce). `beforeunload` cannot wait.
+  useEffect(() => window.electronAPI.onCloseFlush?.(() => flushForClose(switchFlushers())), []);
   // "Move to" from an editor closes it the same way first
   // (features/moving-items-between-workspaces).
   useEffect(() => registerItemPageCloser(() => prepareForSwitch(router, switchFlushers())), []);

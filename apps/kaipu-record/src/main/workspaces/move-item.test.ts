@@ -244,6 +244,28 @@ describe("moveItem — across volumes (EXDEV)", () => {
     expect(await readdir(join(dst.directory, ".kaipu", "tmp")).catch(() => [])).toEqual([]);
   });
 
+  it.each([
+    ["older than the image (a flat editor overwrote it)", -60],
+    ["newer than the image (a normal canvas save)", 1],
+  ])(
+    "keeps how old the canvas document is next to its image across a copy: %s",
+    async (_name, offsetSeconds) => {
+      const item = await seedItem(src.directory);
+      const base = 1_700_000_000;
+      await utimes(join(src.directory, "Demo.mp4"), base, base);
+      await utimes(
+        join(src.directory, ".kaipu", "Demo.canvas.json"),
+        base + offsetSeconds,
+        base + offsetSeconds,
+      );
+      // The copy of the image gets the copy time; the document keeps its gap to it (features/image-editor-canvas).
+      await moveItem({ source: src, target: dst, id: item.id }, deps({ fs: { link: exdev } }));
+      const media = await stat(join(dst.directory, "Demo.mp4"));
+      const doc = await stat(join(dst.directory, ".kaipu", "Demo.canvas.json"));
+      expect(Math.round((doc.mtimeMs - media.mtimeMs) / 1000)).toBe(offsetSeconds);
+    },
+  );
+
   it("a copy that keeps its mtime still gets the stamp of the new file, so it is not re-hashed", async () => {
     const item = await seedItem(src.directory);
     // A whole second, so restoring it through utimes reads back exactly.

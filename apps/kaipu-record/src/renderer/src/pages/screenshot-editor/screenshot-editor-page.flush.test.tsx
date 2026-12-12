@@ -7,7 +7,11 @@ import type { CanvasReadResult } from "@shared/types/screenshot-canvas";
 import { buildCanvasDoc } from "@renderer/features/screenshots/annotations/canvas-doc";
 import type { Scene } from "@renderer/features/screenshots/annotations";
 import { ScreenshotEditor } from "./screenshot-editor-page";
-import { prepareForSwitch, switchFlushers } from "@renderer/features/workspaces/prepare-switch";
+import {
+  flushForClose,
+  prepareForSwitch,
+  switchFlushers,
+} from "@renderer/features/workspaces/prepare-switch";
 
 // Exits that skip the router guard (closing the window, a workspace switch) and the exports that
 // follow a crop: each must write what the stage shows, and a save must leave the shot clean.
@@ -193,6 +197,90 @@ describe("closing the window", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(save).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(false);
+  });
+});
+
+describe("the close handshake from main", () => {
+  it("holds the close until a crop still being edited is committed and written", async () => {
+    let finishSave!: (value: typeof saved) => void;
+    const save = vi.fn(
+      () =>
+        new Promise<typeof saved>((resolve) => {
+          finishSave = resolve;
+        }),
+    );
+    window.electronAPI.saveScreenshot = save as never;
+    await open({});
+    await cropBaseToTopLeftQuarter();
+    let released = false;
+    const closing = flushForClose(switchFlushers()).then(() => (released = true));
+
+    // The crop commits and the save starts, but the window must not be released before it ends.
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1), FAR_BEFORE_DEBOUNCE);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(released).toBe(false);
+    expect((exportScene.mock.calls[0][1].scene as Scene).baseCrop).toEqual({
+      x: 0,
+      y: 0,
+      w: 0.5,
+      h: 0.5,
+    });
+
+    finishSave(saved);
+    await closing;
+    expect(released).toBe(true);
+  });
+
+  it("does not release the close while an edit made during any save is unwritten", async () => {
+    const finishers: Array<(value: typeof saved) => void> = [];
+    const save = vi.fn(
+      () =>
+        new Promise<typeof saved>((resolve) => {
+          finishers.push(resolve);
+        }),
+    );
+    window.electronAPI.saveScreenshot = save as never;
+    await open({});
+    await cropBaseToTopLeftQuarter();
+    let released = false;
+    const closing = flushForClose(switchFlushers()).then(() => (released = true));
+
+    // An edit lands during each of the first three saves, so the fourth is the one that is clean.
+    let from = 100;
+    for (let n = 1; n <= 3; n += 1) {
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(n), FAR_BEFORE_DEBOUNCE);
+      fireEvent.doubleClick(surface(), { clientX: from / 2, clientY: from / 2 });
+      await screen.findByTestId("crop-window");
+      drag([from, from], [from / 2, from / 2]);
+      from /= 2;
+      finishers[n - 1](saved);
+    }
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(4), FAR_BEFORE_DEBOUNCE);
+    expect(released).toBe(false);
+    finishers[3](saved);
+    await closing;
+    expect(released).toBe(true);
+  });
+
+  it("holds the close for an edit still inside the autosave debounce", async () => {
+    const save = vi.fn(async () => saved);
+    window.electronAPI.saveScreenshot = save as never;
+    await open({});
+    await cropBaseToTopLeftQuarter();
+    fireEvent.keyDown(window, { key: "Enter" });
+    await waitFor(() => expect(label()).toHaveTextContent("200 × 200 px"));
+    expect(save).not.toHaveBeenCalled();
+
+    await flushForClose(switchFlushers());
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases the close at once for a clean shot, with nothing written", async () => {
+    const save = vi.fn(async () => saved);
+    window.electronAPI.saveScreenshot = save as never;
+    await open({});
+    await flushForClose(switchFlushers());
+    expect(save).not.toHaveBeenCalled();
   });
 });
 

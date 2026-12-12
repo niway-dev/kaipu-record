@@ -1145,6 +1145,23 @@ describe("ScreenshotEditorPage — Inspect reads only what shows", () => {
     expect(screen.queryByText("4, 2")).toBeNull();
   });
 
+  it("does not count nor locate the colors under a redaction that is not baked in yet", async () => {
+    // The redaction covers the right half (pixels 4..7). The blue fill is pixels 3..6, so only
+    // pixel 3 of it shows: 8 of the 32 blue pixels. Without the mask the panel would list and
+    // highlight all 32, colors the exported image does not show.
+    const blur = { id: "b1", kind: "blur" as const, x: 0.5, y: 0, w: 0.5, h: 1 };
+    await open({ annotations: [blur] }, (doc) => {
+      for (const item of doc.items ?? []) delete item.locked;
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Colors" }));
+    const panel = document.querySelector('[data-ui-area="editorImage.inspectColors"]');
+    await waitFor(() => expect(panel).toHaveAttribute("data-state", "list"));
+    fireEvent.click(screen.getByTitle(/^Highlight #285ac8/));
+    await waitFor(() =>
+      expect(screen.getByTestId("inspect-locate")).toHaveAttribute("data-matched", "8"),
+    );
+  });
+
   it("reads through a redaction that is already baked into the asset", async () => {
     const blur = { id: "b1", kind: "blur" as const, x: 0.5, y: 0, w: 0.5, h: 1 };
     await open({ annotations: [blur] });

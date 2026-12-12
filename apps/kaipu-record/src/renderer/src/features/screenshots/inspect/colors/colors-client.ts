@@ -1,3 +1,4 @@
+import type { CropRect } from "../../annotations/scene";
 import type { PixelBuffer, PixelWindow } from "../pixel-buffer";
 import type { ColorsRequest, ColorsResponse } from "./colors-messages";
 import {
@@ -28,6 +29,8 @@ export interface ColorsAnalyzer {
   buffer: PixelBuffer;
   /** The part of it that was counted (a cropped base); a different window needs a new analyzer. */
   window?: PixelWindow;
+  /** The parts of it that were left out because something covers them; see `createColorsAnalyzer`. */
+  occluded?: readonly CropRect[];
   analysis: Promise<ColorAnalysis>;
   locate(target: LocateTarget): Promise<LocatedImage>;
   /** Stops the worker and frees its copy of the pixels. Pending calls reject. */
@@ -43,18 +46,49 @@ export class AnalyzerDisposed extends Error {
 }
 
 function newColorsWorker(): Worker {
-  return new Worker(new URL("./colors-worker.ts", import.meta.url), { type: "module" });
+  return new Worker(new URL("./colors-worker.ts", import.meta.url), {
+    type: "module",
+  });
 }
 
 /**
- * A copy of `buffer`'s pixels in which everything outside `win` is fully transparent. The
- * analysis counts only pixels with alpha above 0 and the locate mask never lights one, so a
- * cropped base's hidden pixels take no part, while the overlay keeps the whole asset's size
- * and so lines up with the image as before. Without `win` it is a plain copy.
+ * A copy of `buffer`'s pixels in which everything outside `win`, and everything under an
+ * `occluded` rect, is fully transparent. The analysis counts only pixels with alpha above 0
+ * and the locate mask never lights one, so a cropped base's hidden pixels, and the pixels
+ * behind an unlocked redaction or an added image, take no part, while the overlay keeps the
+ * whole asset's size and so lines up with the image as before. Without either it is a plain
+ * copy.
  */
-function visibleCopy(buffer: PixelBuffer, win?: PixelWindow): Uint8ClampedArray {
+function visibleCopy(
+  buffer: PixelBuffer,
+  win?: PixelWindow,
+  occluded?: readonly CropRect[],
+): Uint8ClampedArray {
   const copy = buffer.data.slice();
-  if (!win) return copy;
+  if (win) clearOutside(copy, buffer, win);
+  clearCovered(copy, buffer, occluded);
+  return copy;
+}
+
+/** Same rounding as the loupe and the readout (`hiddenPixels`), so all three agree on the pixels. */
+function clearCovered(
+  copy: Uint8ClampedArray,
+  { width, height }: PixelBuffer,
+  occluded?: readonly CropRect[],
+): void {
+  if (!occluded || occluded.length === 0) return;
+  for (const r of occluded) {
+    const x0 = Math.max(0, Math.floor(r.x * width));
+    const x1 = Math.min(width, Math.ceil((r.x + r.w) * width));
+    const y0 = Math.max(0, Math.floor(r.y * height));
+    const y1 = Math.min(height, Math.ceil((r.y + r.h) * height));
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) copy[(y * width + x) * 4 + 3] = 0;
+    }
+  }
+}
+
+function clearOutside(copy: Uint8ClampedArray, buffer: PixelBuffer, win: PixelWindow): void {
   const { width, height } = buffer;
   for (let y = 0; y < height; y++) {
     const row = y * width * 4;
@@ -65,7 +99,16 @@ function visibleCopy(buffer: PixelBuffer, win?: PixelWindow): Uint8ClampedArray 
     for (let x = 0; x < Math.min(win.x0, width); x++) copy[row + x * 4 + 3] = 0;
     for (let x = Math.max(win.x1, 0); x < width; x++) copy[row + x * 4 + 3] = 0;
   }
-  return copy;
+}
+
+/** Whether two sets of rects cover the same parts (both absent counts as none). */
+export function sameRects(a?: readonly CropRect[], b?: readonly CropRect[]): boolean {
+  const left = a ?? [];
+  const right = b ?? [];
+  if (left.length !== right.length) return false;
+  return left.every(
+    (r, i) => r.x === right[i].x && r.y === right[i].y && r.w === right[i].w && r.h === right[i].h,
+  );
 }
 
 /** Whether two windows hold the same pixels (both absent counts). */
@@ -86,8 +129,10 @@ export function createColorsAnalyzer(
   onProgress?: (done: number) => void,
   /** Count only this part of the buffer (the visible part of a cropped base). */
   win?: PixelWindow,
+  /** Parts of the buffer (0-1 of it) that something opaque covers: not counted, never located. */
+  occluded?: readonly CropRect[],
 ): ColorsAnalyzer {
-  if (typeof Worker === "undefined") return inlineAnalyzer(buffer, onProgress, win);
+  if (typeof Worker === "undefined") return inlineAnalyzer(buffer, onProgress, win, occluded);
 
   const worker = newColorsWorker();
   const pending = new Map<
@@ -131,7 +176,7 @@ export function createColorsAnalyzer(
     });
   };
 
-  const copy = visibleCopy(buffer, win);
+  const copy = visibleCopy(buffer, win, occluded);
   const analysis = send(
     {
       type: "analyze",
@@ -151,6 +196,7 @@ export function createColorsAnalyzer(
   return {
     buffer,
     window: win,
+    occluded,
     analysis,
     async locate(target) {
       const reply = await send({ type: "locate", id: nextId++, target });
@@ -186,9 +232,10 @@ function inlineAnalyzer(
   buffer: PixelBuffer,
   onProgress?: (done: number) => void,
   win?: PixelWindow,
+  occluded?: readonly CropRect[],
 ): ColorsAnalyzer {
   let disposed = false;
-  const data = win ? visibleCopy(buffer, win) : buffer.data;
+  const data = win || occluded?.length ? visibleCopy(buffer, win, occluded) : buffer.data;
   const index = Promise.resolve().then(() =>
     analyzeColors(data, buffer.width, buffer.height, onProgress),
   );
@@ -200,6 +247,7 @@ function inlineAnalyzer(
   return {
     buffer,
     window: win,
+    occluded,
     analysis,
     async locate(target) {
       const { groupOfBin } = await index;

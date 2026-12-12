@@ -11,6 +11,7 @@ import {
   rename,
   rm,
   stat,
+  utimes,
 } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import {
@@ -861,6 +862,13 @@ export class LibraryVault {
                 constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE,
               );
               created.push(to[key]);
+              if (key === "canvasDoc") {
+                // The canvas document's age is data: it is compared with the flat PNG's, which
+                // the rename below keeps. A copy stamped "now" would make a document that a flat
+                // editor superseded look newer than its image and bring its layers back.
+                const saved = await stat(from[key]);
+                await utimes(to[key], saved.atime, saved.mtime);
+              }
             }
             if (await existsStrict(from.assetsDir)) {
               created.push(to.assetsDir);

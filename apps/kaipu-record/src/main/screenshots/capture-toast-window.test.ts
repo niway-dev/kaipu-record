@@ -555,6 +555,59 @@ describe("CaptureToastWindow", () => {
       expect(keptNow()).toBe(SHOT);
     });
 
+    it("dismisses a plain card that was already on screen when the recording begins", () => {
+      const { toast, ready, windows, setRecordingActive, keptNow } = setup();
+      toast.show({ ...SAVED, displayId: 1 });
+      ready();
+      setRecordingActive(true);
+      toast.recordingChanged(true);
+      // Its Edit and Reveal would do nothing now, so the card must not stay clickable.
+      expect(windows[0]!.hide).toHaveBeenCalledTimes(1);
+      // Only the card goes: the kept copy-only bytes are still the user's.
+      expect(keptNow()).toBe(SHOT);
+    });
+
+    it("dismisses a copy confirmation card the same way", () => {
+      const { toast, ready, windows } = setup();
+      toast.show({ ...COPIED, presentation: "copied", displayId: 1 });
+      ready();
+      toast.recordingChanged(true);
+      expect(windows[0]!.hide).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps a taken card, and a taken card created during the take, through every change", () => {
+      const { toast, ready, windows, setRecordingActive } = setup();
+      setRecordingActive(true);
+      toast.recordingChanged(true);
+      toast.show({ ...TAKEN, displayId: 1 });
+      ready();
+      // The recording goes on (pause, resume, countdown ending): still the same take.
+      toast.recordingChanged(true);
+      expect(windows[0]!.hide).not.toHaveBeenCalled();
+      // A card still up from a previous take when the next one begins is the take's own kind.
+      setRecordingActive(false);
+      toast.recordingChanged(false);
+      toast.recordingChanged(true);
+      expect(windows[0]!.hide).not.toHaveBeenCalled();
+    });
+
+    it("dismisses only when the recording begins, not on every update of it", () => {
+      const { toast, ready, windows, setRecordingActive } = setup();
+      setRecordingActive(true);
+      toast.recordingChanged(true);
+      // A plain card shown during the take (Copy is allowed) stays through later updates.
+      toast.show({ ...COPIED, presentation: "copied", displayId: 1 });
+      ready();
+      toast.recordingChanged(true);
+      expect(windows[0]!.hide).not.toHaveBeenCalled();
+    });
+
+    it("does nothing when no card is up", () => {
+      const { toast, windows } = setup();
+      toast.recordingChanged(true);
+      expect(windows).toHaveLength(0);
+    });
+
     it("opens and reveals again once the recording is over", () => {
       const { toast, deps, ready, act, setRecordingActive } = setup();
       setRecordingActive(true);

@@ -536,6 +536,8 @@ export function VideoEditorLoader({ source }: { source: VideoEditorSource }): Re
             // can still reference them by id. All assets come back as raw bytes
             // (written as PNG by the main handler).
             const loadedIds = new Set<string>();
+            // The first restore that threw: what the report carries when images are left out.
+            let firstRestoreError: unknown = null;
             for (const { assetId, bytes } of saved.assets) {
               if (cancelled) return; // bail before creating a URL that would leak
               let restored: SlideAsset;
@@ -546,6 +548,7 @@ export function VideoEditorLoader({ source }: { source: VideoEditorSource }): Re
                 // One unreadable image drops only the items that use it (below), never the
                 // whole saved session.
                 console.warn("[video-editor] skipping unreadable saved asset", assetId, error);
+                firstRestoreError ??= error;
                 continue;
               }
               if (cancelled) {
@@ -582,7 +585,25 @@ export function VideoEditorLoader({ source }: { source: VideoEditorSource }): Re
               },
               loadedIds,
             );
-            showToast({ message: t("restored") });
+            // Every image the saved scene names that did not come back (unreadable, or its file
+            // is gone) was just dropped, and the next autosave makes that permanent: say so
+            // instead of the clean "Restored" toast.
+            const referencedAssets = new Set<string>([
+              ...session.scene.items.flatMap((item) =>
+                item.kind === "slide" ? [item.assetId] : [],
+              ),
+              ...(session.scene.media ?? []).map((item) => item.assetId),
+            ]);
+            const leftOut = [...referencedAssets].filter((id) => !loadedIds.has(id));
+            if (leftOut.length > 0) {
+              reportError(
+                t("restoredSkippedImages"),
+                firstRestoreError ?? new Error("saved image asset missing"),
+                { context: { phase: "video-editor-restore", skippedImages: leftOut.length } },
+              );
+            } else {
+              showToast({ message: t("restored") });
+            }
             open(filteredScene, session.hasZoomData);
           } else {
             // Session file exists but is invalid (schema changed, corruption, etc.).

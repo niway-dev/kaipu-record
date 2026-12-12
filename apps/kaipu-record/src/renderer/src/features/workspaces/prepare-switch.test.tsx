@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider, useBlocker } from "react-router-dom";
-import { closeTargetFor, prepareForSwitch } from "./prepare-switch";
+import { closeTargetFor, flushForClose, prepareForSwitch } from "./prepare-switch";
 
 /** An editor with unsaved work: its leave guard asks Discard or Keep editing. */
 function DirtyEditor(): React.JSX.Element {
@@ -120,5 +120,47 @@ describe("prepareForSwitch", () => {
     fireEvent.click(await screen.findByText("Keep editing"));
 
     await expect(result).resolves.toBe(false);
+  });
+});
+
+describe("flushForClose", () => {
+  it("waits for every pending save, in order, before it resolves", async () => {
+    const order: string[] = [];
+    let release!: () => void;
+    const slow = () =>
+      new Promise<void>((resolve) => {
+        release = () => {
+          order.push("slow saved");
+          resolve();
+        };
+      });
+    const quick = vi.fn(async () => void order.push("quick saved"));
+    let done = false;
+    const flushed = flushForClose([slow, quick]).then(() => (done = true));
+
+    await Promise.resolve();
+    expect(done).toBe(false);
+    release();
+    await flushed;
+    expect(order).toEqual(["slow saved", "quick saved"]);
+  });
+
+  it("keeps flushing the others when one save fails, and never rejects", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const after = vi.fn(async () => {});
+    await expect(
+      flushForClose([
+        async () => {
+          throw new Error("disk full");
+        },
+        after,
+      ]),
+    ).resolves.toBeUndefined();
+    expect(after).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+  });
+
+  it("is a no-op with nothing to save", async () => {
+    await expect(flushForClose([])).resolves.toBeUndefined();
   });
 });

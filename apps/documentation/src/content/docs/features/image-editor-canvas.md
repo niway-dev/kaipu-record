@@ -45,8 +45,12 @@ design is in the [canvas and Inspect spec](/specs/2026-11-11-image-editor-canvas
    base keeps the stored document too, since it may be intact.
 8. Leaving is guarded by a predicate over refs, not a render-time boolean: the router asks it inside
    `navigate()`, before React renders a saved shot as clean, and a moved crop window lives only in a ref.
-   A workspace switch flushes the save first. `beforeunload` fires the pending write but cannot await it
-   and must not call `preventDefault` (the browser's own prompt), so a moved crop can be lost at close.
+   A workspace switch flushes the save first. Closing the window or quitting goes through a close
+   handshake: main holds `close` (and `before-quit`), asks the renderer to flush every registered editor
+   (the switch's flushers, so an open crop is committed first), and releases it once the renderer
+   answers or after four seconds. A close that only hides the window to the tray skips it. `beforeunload`
+   still fires the same flush as a fallback, but it cannot await and must not call `preventDefault`
+   (the browser's own prompt).
 9. Inspect decodes each image once into a pixel buffer in the renderer. It reads only what the export
    keeps, so pixels outside the export frame read as nothing.
 
@@ -107,11 +111,29 @@ Defaults per platform: [analytics and flags](/desktop/analytics-and-flags/).
   and palette libraries (Color Thief, node-vibrant). One buffer costs about 81 MiB at 6K; a GPU canvas
   kept 160 to 210 MiB more in the GPU process, which `willReadFrequently` avoids.
 
+- **The close flush runs one request at a time and the editor saves until nothing is left unwritten:** a
+  second close, or a quit, that arrives while one is in flight joins it, and a quit among them is the
+  single continuation (it closes the window itself), so two saves never race and the quit teardown runs
+  once. Cancelling a quit at the recording or export warning drops that pending continuation, so a flush
+  that ends later does not quit again. The screenshot editor's flusher saves again until a pass finds
+  nothing left to write, so an edit made during a save is never released unwritten; the main-process
+  deadline is the only bound. The updater's Restart joins the same flush, saves first, and then quits
+  with the flag set, so `quitAndInstall` is never held and re-issued by a plain `app.quit()`.
+  _Rejected:_ a flush per caller (saves racing each other) and `beforeunload` alone (it cannot await).
+  _Reopen when:_ a renderer other than the editors needs to hold a close.
+- **A stored document older than its flat image reads as absent:** a flag-off save over a shot that
+  already has a document leaves the document on disk, so reading it checks freshness against the PNG; a
+  PNG written more than two seconds after the document means a classic editor changed the pixels, and
+  the editor opens the flat PNG. The next canvas save replaces the stale document and its assets. A
+  rename keeps the document's modified time when it copies it, and a move to another volume sets the
+  document's time to the image's new time minus the gap it had, so a fresh document stays fresh however
+  long the copy took and a stale one stays stale. _Rejected:_ deleting the document on a flag-off save
+  (an editor that never read it must not wipe its layers). _Reopen when:_ the flag-off editor is removed.
+
 ## Gotchas
 
-- **(Not built)** A freshness check of the document against the PNG on reopen: a flag-off save over a
-  shot with a document leaves the older document, and a later canvas reopen restores it.
-- **(Not built)** A close handshake from main (a moved crop is lost at close) and per-save asset ids (a crash between assets and document can leave the old document over newer pixels).
+- **(Not built)** Per-save asset ids: a crash between assets and document can leave the old document over newer pixels.
+- **Not confirmed on a packaged build:** that the updater's Restart installs through the close handshake on macOS and Windows.
 - **(Not built)** Cloud sync of the document: the cloud carries only `<id>.png`, so a shot downloaded
   elsewhere is flat. See [re-editable screenshots](/backlog/screenshot-scene-doc/) and
   [text recognition](/backlog/image-editor-text-recognition/).

@@ -244,6 +244,7 @@ window.electronAPI = {
   reconcileCancel: async () => {},
   onReconcileProgress: () => () => {},
   onLibraryMaintenanceEnded: () => () => {},
+  onCloseFlush: () => () => {},
   listLibraryItems: async () => ({ items: [], vaultError: null, catalogVerifiedAt: null }),
   refreshCloudCatalog: async () => ({ ok: false, reason: "signed-out" }),
   removeLocalCopy: async () => ({ ok: false, reason: "not-found" }),
