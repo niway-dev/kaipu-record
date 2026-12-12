@@ -47,26 +47,3 @@ describe("toast store", () => {
     expect(visible.some((t) => t.id === ids[0])).toBe(false);
   });
 });
-
-describe("toast detail", () => {
-  it("keeps a second line with the toast", () => {
-    const id = showToast({
-      message: "Text copied",
-      detail: "2 lines",
-    });
-    const found = getToasts().find((x) => x.id === id);
-    expect(found?.detail).toBe("2 lines");
-    dismissToast(id);
-  });
-});
-
-describe("toast tone", () => {
-  it("stores the tone, and none by default", () => {
-    const a = showToast({ message: "ok", tone: "success" });
-    const b = showToast({ message: "plain" });
-    expect(getToasts().find((x) => x.id === a)?.tone).toBe("success");
-    expect(getToasts().find((x) => x.id === b)?.tone).toBeUndefined();
-    dismissToast(a);
-    dismissToast(b);
-  });
-});

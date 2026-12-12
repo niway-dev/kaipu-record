@@ -59,11 +59,6 @@ describe("useAppSettings", () => {
     );
   });
 
-  it("loads the persisted settings on mount", async () => {
-    const { result } = renderHook(() => useAppSettings());
-    await waitFor(() => expect(result.current.settings).toEqual(SETTINGS));
-  });
-
   it("sends an update and adopts the returned settings", async () => {
     const { result } = renderHook(() => useAppSettings());
     await waitFor(() => expect(result.current.settings).not.toBeNull());

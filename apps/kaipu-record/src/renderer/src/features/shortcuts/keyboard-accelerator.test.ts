@@ -51,33 +51,25 @@ describe("captureShortcut", () => {
 });
 
 describe("formatAccelerator", () => {
-  it("renders modifiers in macOS order before the key", () => {
-    expect(formatAccelerator("Command+Control+C")).toBe("⌃⌘C");
-    expect(formatAccelerator("Command+Control+S")).toBe("⌃⌘S");
-    expect(formatAccelerator("Control+Alt+Shift+Command+K")).toBe("⌃⌥⇧⌘K");
-  });
-
-  it("understands the cross-platform aliases", () => {
-    expect(formatAccelerator("CommandOrControl+Shift+1")).toBe("⇧⌘1");
-  });
+  it.each([
+    ["Command+Control+C", "darwin", "⌃⌘C"],
+    ["Command+Control+S", "darwin", "⌃⌘S"],
+    ["Control+Alt+C", "darwin", "⌃⌥C"],
+    ["Control+Alt+Shift+Command+K", "darwin", "⌃⌥⇧⌘K"],
+    ["CommandOrControl+Shift+1", "darwin", "⇧⌘1"],
+    ["Control+Alt+C", "win32", "Ctrl+Alt+C"],
+    ["Shift+Alt+Control+X", "win32", "Ctrl+Alt+Shift+X"],
+    ["Command+Control+K", "win32", "Ctrl+Win+K"],
+    ["CommandOrControl+Shift+1", "win32", "Ctrl+Shift+1"],
+  ])(
+    "renders %s on %s as %s (modifier order, glyphs on macOS, text on Windows)",
+    (acc, platform, label) => {
+      expect(formatAccelerator(acc, platform)).toBe(label);
+    },
+  );
 
   it("defaults to the bridge's platform (darwin in the test stub)", () => {
     expect(formatAccelerator("Control+Alt+C")).toBe(formatAccelerator("Control+Alt+C", "darwin"));
-  });
-
-  it("renders Windows-style text on Windows, in Ctrl, Alt, Shift, Win order", () => {
-    expect(formatAccelerator("Control+Alt+C", "win32")).toBe("Ctrl+Alt+C");
-    expect(formatAccelerator("Shift+Alt+Control+X", "win32")).toBe("Ctrl+Alt+Shift+X");
-    expect(formatAccelerator("Command+Control+K", "win32")).toBe("Ctrl+Win+K");
-  });
-
-  it("resolves CommandOrControl to Ctrl on Windows", () => {
-    expect(formatAccelerator("CommandOrControl+Shift+1", "win32")).toBe("Ctrl+Shift+1");
-  });
-
-  it("renders the same accelerator with glyphs on macOS and text on Windows", () => {
-    expect(formatAccelerator("Control+Alt+C", "darwin")).toBe("⌃⌥C");
-    expect(formatAccelerator("Control+Alt+C", "win32")).toBe("Ctrl+Alt+C");
   });
 });
 

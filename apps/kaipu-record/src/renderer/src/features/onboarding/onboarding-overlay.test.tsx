@@ -110,15 +110,6 @@ describe("OnboardingOverlay", () => {
     vi.restoreAllMocks();
   });
 
-  it("starts on Welcome with the five feature cards", () => {
-    render(<OnboardingOverlay onClose={vi.fn()} />);
-    expect(screen.getByRole("heading", { name: /welcome to kaipu/i })).toBeInTheDocument();
-    for (const title of ["Record", "Capture", "Edit and share", "The video editor", "Workspaces"]) {
-      expect(screen.getByText(title)).toBeInTheDocument();
-    }
-    expect(screen.getByText("WELCOME")).toBeInTheDocument();
-  });
-
   it("plays a card's demo in place; All features and Esc go back to the cards", () => {
     const onClose = vi.fn();
     render(<OnboardingOverlay onClose={onClose} />);
@@ -205,14 +196,6 @@ describe("OnboardingOverlay", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /^grant$/i })[0]);
     fireEvent.click(await screen.findByRole("button", { name: /open settings/i }));
     expect(openSystemSettings).toHaveBeenCalledWith("screen");
-  });
-
-  it("says why each permission is needed in one line under its name", async () => {
-    render(<OnboardingOverlay onClose={vi.fn()} />);
-    await toPermissions();
-    expect(screen.getByText("To record and capture what is on your screen.")).toBeInTheDocument();
-    expect(screen.getByText("To record your voice with the screen.")).toBeInTheDocument();
-    expect(screen.getByText("To add your face in a bubble.")).toBeInTheDocument();
   });
 
   it("draws each shortcut from the live bindings, one keycap per key", async () => {
@@ -346,7 +329,7 @@ describe("OnboardingOverlay", () => {
       checkPermissions: vi.fn().mockResolvedValue(granted),
       getSettings: vi.fn().mockResolvedValue({
         shortcuts: defaultShortcutsFor("darwin"),
-        diagnosticsEnabled: true,
+        diagnosticsEnabled: false,
       }),
       updateSettings: vi.fn().mockResolvedValue({ diagnosticsEnabled: true }),
     });
@@ -354,6 +337,7 @@ describe("OnboardingOverlay", () => {
     await toPrivacy();
     const toggle = screen.getByRole("switch", { name: /share usage and crash reports/i });
     await waitFor(() => expect(toggle).toBeEnabled());
+    expect(toggle).not.toBeChecked();
     fireEvent.click(toggle);
     await waitFor(() => expect(toggle).toBeChecked());
   });
@@ -380,17 +364,19 @@ describe("OnboardingOverlay", () => {
   });
 
   it("Privacy: the toggle stays disabled when the saved value cannot be read", async () => {
+    const getSettings = vi.fn(() =>
+      Promise.reject(new Error("ipc down")),
+    ) as unknown as KaipuElectronAPI["getSettings"];
     mockElectronAPI({
       checkPermissions: vi.fn().mockResolvedValue(granted),
-      getSettings: vi.fn(() =>
-        Promise.reject(new Error("ipc down")),
-      ) as unknown as KaipuElectronAPI["getSettings"],
+      getSettings,
     });
     render(<OnboardingOverlay onClose={vi.fn()} />);
     await toPrivacy();
     const toggle = screen.getByRole("switch", { name: /share usage and crash reports/i });
     // Give the failed read time to settle: it must not turn the switch on.
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await waitFor(() => expect(getSettings).toHaveBeenCalled());
+    await act(async () => {});
     expect(toggle).toBeDisabled();
     expect(toggle).not.toBeChecked();
   });

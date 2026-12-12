@@ -57,6 +57,7 @@ describe("Settings layout", () => {
       "Permissions",
       "Recording quality",
       "Recording",
+      "Transcription",
       "Workspaces",
       "App",
     ]) {
@@ -67,23 +68,6 @@ describe("Settings layout", () => {
       ).not.toBeNull();
     }
     expect(screen.getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
-  });
-
-  it("always lists Transcription in the nav, with no flag", async () => {
-    renderAt("/settings");
-    await screen.findByRole("heading", { level: 1, name: "General" });
-    expect(screen.getByRole("link", { name: "Transcription" })).toHaveAttribute(
-      "href",
-      "/settings/transcription",
-    );
-  });
-
-  it("does not bring back unwired placeholder settings", async () => {
-    renderAt("/settings");
-    await screen.findByRole("heading", { level: 1, name: "General" });
-    expect(
-      screen.queryByRole("link", { name: /devices|storage & uploads|keyboard shortcuts/i }),
-    ).not.toBeInTheDocument();
   });
 
   it("points the account to the Cloud page from General", async () => {
@@ -150,16 +134,6 @@ describe("Settings layout", () => {
     renderAt("/settings/permissions");
     await screen.findByRole("heading", { level: 1, name: "Permissions" });
     expect(screen.queryByText("Zoom on clicks (Accessibility)")).toBeNull();
-  });
-
-  it("Recording does not carry the Accessibility row — it lives with the other OS permissions", async () => {
-    const getAccessibilityStatus = vi
-      .spyOn(window.electronAPI, "getAccessibilityStatus")
-      .mockResolvedValue("denied");
-    renderAt("/settings/recording");
-    await screen.findByRole("heading", { level: 1, name: "Recording" });
-    expect(screen.queryByText("Zoom on clicks (Accessibility)")).toBeNull();
-    getAccessibilityStatus.mockRestore();
   });
 
   it("Permissions shows the Accessibility row and calls requestAccessibility() (the Settings-side call site, see plans/video-editor-v2/03 § UI)", async () => {

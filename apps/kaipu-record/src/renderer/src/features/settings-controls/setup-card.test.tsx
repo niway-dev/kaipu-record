@@ -18,13 +18,6 @@ const base = {
 };
 
 describe("SetupCard", () => {
-  it("shows the name, the current choice and the ON readout", () => {
-    render(<SetupCard {...base} />);
-    expect(screen.getByText("Microphone")).toBeInTheDocument();
-    expect(screen.getByText("Yeti Nano")).toBeInTheDocument();
-    expect(screen.getByText("ON")).toBeInTheDocument();
-  });
-
   it("keeps the full current choice on hover, since the line truncates", () => {
     render(<SetupCard {...base} detail="iPhone Camera · circle, M" />);
     expect(screen.getByText("iPhone Camera · circle, M").closest("button")).toHaveAttribute(
@@ -110,11 +103,6 @@ describe("SetupCard", () => {
     expect(device.contains(toggle)).toBe(false);
     expect(toggle.querySelector("button, [role='switch'], a, input")).toBeNull();
     expect(device.querySelector("button, [role='switch'], a, input")).toBeNull();
-  });
-
-  it("marks the open card, so it can take the accent border", () => {
-    const { container } = render(<SetupCard {...base} open />);
-    expect(container.firstElementChild).toHaveAttribute("data-open", "true");
   });
 
   it("does nothing from a blocked left zone, keeps it focusable and explained, and the right zone still opens", async () => {

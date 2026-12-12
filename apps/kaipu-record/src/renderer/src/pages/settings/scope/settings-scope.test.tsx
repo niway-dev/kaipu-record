@@ -381,8 +381,9 @@ describe("a folder that brings its own settings", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(resolvePending).not.toHaveBeenCalled();
     // Another read of the same file does not bring the sheet back.
-    act(() => pushSettings(all));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await act(async () => {
+      pushSettings(all);
+    });
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
