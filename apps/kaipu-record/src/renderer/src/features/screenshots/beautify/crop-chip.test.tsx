@@ -26,14 +26,12 @@ describe("CropChip", () => {
 describe("BeautifiedFrame — the cropped chip", () => {
   const chip = <CropChip onEnter={vi.fn()} />;
 
-  it("a crop set: the chip is there, above the cropped image", () => {
-    render(<BeautifiedFrame src="x" beautify={beautify} crop={CROP} windowChip={chip} />);
-    expect(screen.getByRole("button", { name: "Cropped" })).toBeInTheDocument();
-  });
-
-  it("no crop (or the crop tool showing the whole image): no chip", () => {
-    render(<BeautifiedFrame src="x" beautify={beautify} windowChip={chip} />);
-    expect(screen.queryByRole("button", { name: "Cropped" })).toBeNull();
+  it.each([
+    ["a crop set: the chip is there", CROP, true],
+    ["no crop (or the crop tool showing the whole image): no chip", undefined, false],
+  ])("%s", (_name, crop, shown) => {
+    render(<BeautifiedFrame src="x" beautify={beautify} crop={crop} windowChip={chip} />);
+    expect(screen.queryByRole("button", { name: "Cropped" }) !== null).toBe(shown);
   });
 
   it("a double-click on the cropped image calls onWindowDoubleClick", () => {

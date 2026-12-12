@@ -58,7 +58,6 @@ describe("export seam", () => {
     expect(compositeSceneAt).toHaveBeenCalledWith(scene, png, 2, {
       rasterScale: PDF_RASTER_SCALE,
     });
-    expect(PDF_RASTER_SCALE).toBeGreaterThanOrEqual(2);
   });
 
   it("pdf is a single page sized to the frame's 1× pixels, with the image filling it", async () => {

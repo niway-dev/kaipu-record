@@ -268,37 +268,21 @@ describe("neededExportScale", () => {
     f = frame,
   ) => neededExportScale({ annotations, basePlacement }, base, f);
 
-  it("is 1 with no added images", () => {
-    expect(needed([])).toBe(1);
-  });
-
-  it("is 1 for an image at its native size", () => {
-    expect(needed([image(400, 400)])).toBe(1);
-  });
-
-  it("is 2 for an image shrunk to half", () => {
-    expect(needed([image(400, 800)])).toBe(2);
+  it.each([
+    ["no added images", [], 1],
+    ["an image at its native size", [image(400, 400)], 1],
+    ["an image shrunk to half", [image(400, 800)], 2],
+    ["a ratio of 1.3, rounded up", [image(400, 520)], 2],
+    ["a ratio above the ceiling, capped at 4", [image(100, 1000)], 4],
+    ["an image enlarged beyond native, never raised", [image(800, 200)], 1],
+    ["several images, the largest ratio", [image(400, 400), image(400, 800), image(400, 1200)], 3],
+  ])("needs the right scale for %s", (_name, annotations, expected) => {
+    expect(needed(annotations)).toBe(expected);
   });
 
   it("counts only the visible part of a cropped asset", () => {
     // The asset is 2000 px wide, 50% of it shows (1000 native px) in 250 base px: ratio 4.
     expect(needed([image(250, 1000, { x: 0, y: 0, w: 0.5, h: 1 })])).toBe(4);
-  });
-
-  it("rounds a ratio of 1.3 up to 2", () => {
-    expect(needed([image(400, 520)])).toBe(2);
-  });
-
-  it("stops at 4", () => {
-    expect(needed([image(100, 1000)])).toBe(4);
-  });
-
-  it("never raises it for an image enlarged beyond native", () => {
-    expect(needed([image(800, 200)])).toBe(1);
-  });
-
-  it("uses the largest ratio of several images", () => {
-    expect(needed([image(400, 400), image(400, 800), image(400, 1200)])).toBe(3);
   });
 
   it("is clamped by the compositor's raster limit for a huge frame", () => {
