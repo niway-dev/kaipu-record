@@ -1,6 +1,5 @@
 /**
- * The transcription job in the main process (NIW2-818 M1, ADR 0062 and
- * desktop/local-transcription).
+ * The transcription job in the main process (NIW2-818 M1, desktop/local-transcription).
  *
  * The renderer streams the recording's decoded audio (16 kHz mono PCM16) to `.kaipu/tmp`; this
  * service then segments it, runs `sherpa-onnx-offline` over the segments in batches and commits
@@ -87,7 +86,7 @@ type EngineStoreApi = Pick<EngineStore, "install">;
 
 export interface TranscriptionServiceDeps {
   locateEngine: () => Promise<EngineLocation>;
-  /** Installs the engine the first time a model is downloaded (ADR 0062, amendment). */
+  /** Installs the engine the first time a model is downloaded (desktop/local-transcription). */
   engineStore: EngineStoreApi;
   /** Defaults to the pinned release; its size is part of the first download's size. */
   engineArchive?: Pick<EngineArchive, "archiveName" | "sizeBytes">;

@@ -308,10 +308,13 @@ export interface CompanionPaths {
   cursorTrackTemp: string;
   editSession: string;
   editMeta: string;
-  /** A screenshot's editable canvas document (ADR 0053); its images live in `assetsDir`. */
+  /** A screenshot's editable canvas document (features/image-editor-canvas); images in `assetsDir`. */
   canvasDoc: string;
   assetsDir: string;
-  /** A screenshot's recognized-text cache (ADR 0055): moved and removed with the item. */
+  /**
+   * A screenshot's recognized-text cache (features/image-text-recognition-warm-up): moved and
+   * removed with the item.
+   */
   textCache: string;
   /** The take's webcam file (features/webcam): moved and removed with the item like the others. */
   webcam: string;

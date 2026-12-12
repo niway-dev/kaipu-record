@@ -812,12 +812,11 @@ export interface KaipuElectronAPI {
    */
   statScreenshotCanvas(id: string): Promise<{ savedAt: number } | null>;
   /**
-   * The words recognized in one image of the editor (ADR 0055). Served from
-   * `.kaipu/<id>.text.json` when the cached hash matches the bytes; otherwise the platform
-   * backend runs (up to 30 s or more the first time on a Mac, while Vision compiles its
-   * model). A recognition failure is `{ status: "unavailable" }`, never a rejection; the call
-   * still rejects while the library is busy (maintenance, a workspace switch), like every
-   * library call.
+   * The words recognized in one image of the editor (features/image-text-recognition-warm-up).
+   * Served from `.kaipu/<id>.text.json` when the cached hash matches the bytes; otherwise the
+   * platform backend runs (up to 30 s or more the first time on a Mac, while Vision compiles its
+   * model). A recognition failure is `{ status: "unavailable" }`, never a rejection; the call still
+   * rejects while the library is busy (maintenance, a workspace switch), like every library call.
    */
   recognizeScreenshotText(request: TextRecognitionRequest): Promise<TextRecognitionResult>;
   /** NIW2-818: engine availability, the model catalog with its state here, and the running job. */
@@ -865,7 +864,7 @@ export interface KaipuElectronAPI {
       overwriteId?: string;
       overwriteAssetId?: string;
       manual?: boolean;
-      /** The editable document and assets stored beside the PNG (ADR 0053). */
+      /** The editable document and assets stored beside the PNG (features/image-editor-canvas). */
       canvas?: CanvasSavePayload;
       /** An overwrite without `canvas` that removes the stored document; otherwise it is kept. */
       clearCanvas?: boolean;

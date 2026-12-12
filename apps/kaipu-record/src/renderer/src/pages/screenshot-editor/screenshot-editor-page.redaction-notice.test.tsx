@@ -9,7 +9,7 @@ import type { CanvasReadResult } from "@shared/types/screenshot-canvas";
 import { REDACTION_NOTICE_KEY } from "@renderer/features/screenshots/canvas";
 import { ScreenshotEditor, ScreenshotEditorPage } from "./screenshot-editor-page";
 
-// The editable document (ADR 0053, NIW2-700) only exists in canvas mode.
+// The editable document (features/image-editor-canvas, NIW2-700) only exists in canvas mode.
 let imageCanvas = true;
 vi.mock("@renderer/features/analytics/use-flag", () => ({
   useFlag: (name: string) => (name === "image-canvas" ? imageCanvas : false),

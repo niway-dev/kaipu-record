@@ -733,7 +733,7 @@ function AnnotationLayerImpl({
   // Ends a base resize or move: one `basePlacement` commit (one undo step) with the last placement
   // shown, or none when the pointer came back to where it began; the preview is dropped either way.
   const baseLiveRef = useRef<NonNullable<BaseFields["basePlacement"]> | null>(null);
-  // See ADR 0053, "Amendment, 2026-12-11".
+  // See features/image-editor-canvas, How it works, item 1.
   const commitBaseLive = (from: NormalizedRect): void => {
     // Close the interaction first: the scene did not change during it (undo and redo were
     // no-ops), so this pushes nothing, and the commit below is the one history step.
@@ -882,7 +882,7 @@ function AnnotationLayerImpl({
   // px (the layer's size IS the displayed shot). `state` is absent only in test doubles.
   const radius = scene.beautify.state?.radius ?? 0;
   const shadow = scene.beautify.state?.shadow ?? 0;
-  // See ADR 0053, "Amendment, 2026-12-11".
+  // See features/image-editor-canvas, How it works, item 1, and Contracts (Redaction).
   const baseDisplayRadius =
     baseRadius !== undefined && naturalW > 0 ? (baseRadius * size.w) / naturalW : radius;
   // Every blur still to be baked, drafts included: each one previews on the images it

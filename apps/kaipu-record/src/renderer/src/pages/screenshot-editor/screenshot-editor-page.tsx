@@ -236,8 +236,8 @@ export function ScreenshotEditorPage(): React.JSX.Element {
 }
 
 /**
- * A reopened canvas document (ADR 0053), validated and ready to mount: the base asset's
- * bytes as the editor's image, and the scene it was saved with.
+ * A reopened canvas document (features/image-editor-canvas), validated and ready to mount: the base
+ * asset's bytes as the editor's image, and the scene it was saved with.
  */
 interface LoadedCanvasDoc {
   bytes: ArrayBuffer;
@@ -433,7 +433,7 @@ function ScreenshotEditorBody({
     else sc.commitAnnotation(s.id, imageCropPatch(s, s.win));
     return true;
   }, [setCropSession]);
-  // See ADR 0053, "Amendment, 2026-12-11".
+  // See features/image-editor-canvas, How it works, item 3.
   const afterRender = useRef<Array<() => void>>([]);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const settled = (committed: boolean): Promise<void> => {
@@ -715,7 +715,7 @@ function ScreenshotEditorBody({
   // instead, flip `discarding`, let the guard lift on re-render, and navigate from the effect
   // below.
   const [discarding, setDiscarding] = useState(false);
-  // See ADR 0053, "Amendment, 2026-12-11".
+  // See features/image-editor-canvas, How it works, item 8.
   const discardingRef = useRef(discarding);
   discardingRef.current = discarding;
   const cropWindowMoved = (): boolean => {
@@ -1441,7 +1441,8 @@ function ScreenshotEditorBody({
   };
 
   /**
-   * The document and base asset a canvas-mode save stores beside the PNG (ADR 0053).
+   * The document and base asset a canvas-mode save stores beside the PNG
+   * (features/image-editor-canvas).
    *
    * The asset is the in-memory image with this session's redactions baked in; the document
    * marks every blur `locked` (see `buildCanvasDoc`). The in-memory image itself stays the
@@ -1566,7 +1567,7 @@ function ScreenshotEditorBody({
           ...(overwriteId !== undefined ? { overwriteAssetId: savedAssetIdRef.current } : {}),
           // The auto-save on open is not the user's work; every other save is.
           manual: opts.manual ?? !opts.silent,
-          // See ADR 0053, "Amendment, 2026-12-11".
+          // See features/image-editor-canvas, How it works, item 5.
           ...(canvas ? { canvas } : canvasMode ? { clearCanvas: true } : {}),
           // Only a canvas save with finished recognition: main then rewrites the text cache
           // with these words. Without it main deletes the cache, which is right whenever the
@@ -1862,13 +1863,13 @@ function ScreenshotEditorBody({
   };
   const flushEditsRef = useRef(flushEdits);
   flushEditsRef.current = flushEdits;
-  // See ADR 0053, "Amendment, 2026-12-11".
+  // See features/image-editor-canvas, How it works, item 8.
   useEffect(() => {
     const onBeforeUnload = (): void => void flushEditsRef.current();
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, []);
-  // See ADR 0053, "Amendment, 2026-12-11".
+  // See features/image-editor-canvas, How it works, item 8.
   useEffect(
     () =>
       registerSwitchFlush(async () => {

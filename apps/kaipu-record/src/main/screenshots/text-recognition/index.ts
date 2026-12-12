@@ -55,7 +55,8 @@ function createPlatformRecognizer(opts: {
       helperPath: textRecognitionHelperPath(opts.resourcesPath, opts.appPath),
     });
   }
-  // Windows.Media.Ocr through Windows PowerShell; no helper to resolve (ADR 0055).
+  // Windows.Media.Ocr through Windows PowerShell; no helper to resolve
+  // (features/image-text-recognition-warm-up).
   if (platform === "win32") return new WindowsOcrTextRecognizer();
   return unavailableRecognizer;
 }

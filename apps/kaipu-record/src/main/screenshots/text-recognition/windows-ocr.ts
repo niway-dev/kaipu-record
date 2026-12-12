@@ -1,7 +1,8 @@
 /**
- * Windows backend of the text recognition port (ADR 0055): `Windows.Media.Ocr` driven from
- * Windows PowerShell 5.1, the same way the window list runs (`window-lister.ts`). No compiled
- * helper, so nothing extra to build, sign or ship, and no npm dependency.
+ * Windows backend of the text recognition port (features/image-text-recognition-warm-up):
+ * `Windows.Media.Ocr` driven from Windows PowerShell 5.1, the same way the window list runs
+ * (`window-lister.ts`). No compiled helper, so nothing extra to build, sign or ship, and no npm
+ * dependency.
  *
  * - The script is a string constant passed with `-EncodedCommand`, never a file on disk.
  * - The PNG goes to stdin as base64 text, so no copy of the screenshot is written to a
@@ -22,9 +23,9 @@ import { runHelperProcess } from "./helper-process";
 import { splitLongWords } from "./split-long-words";
 
 /**
- * PowerShell start, the WinRT type load and the first OCR on a machine. Not measured on a
- * consumer machine yet (see ADR 0055); 30 s keeps a slow first run from turning into
- * "unavailable" while still ending a hung process.
+ * PowerShell start, the WinRT type load and the first OCR on a machine. Not measured on a consumer
+ * machine yet (see features/image-text-recognition-warm-up); 30 s keeps a slow first run from
+ * turning into "unavailable" while still ending a hung process.
  */
 const DEFAULT_TIMEOUT_MS = 30_000;
 

@@ -23,8 +23,8 @@ const level = (v: unknown, table: readonly unknown[]): boolean =>
   Number.isInteger(v) && (v as number) >= 0 && (v as number) < table.length;
 
 /**
- * The canvas document (ADR 0053), serialized as `.kaipu/<id>.canvas.json`. Main stores it
- * verbatim; this file owns the schema and its validation.
+ * The canvas document (features/image-editor-canvas), serialized as `.kaipu/<id>.canvas.json`. Main
+ * stores it verbatim; this file owns the schema and its validation.
  *
  * Version 2 (NIW2-703) stores every geometry in WORLD units: 1 unit = 1 source px of the
  * base image, so an added image sitting left of or above the base has a plain negative

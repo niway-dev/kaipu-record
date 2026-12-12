@@ -4,10 +4,10 @@ import path from "node:path";
 import { dismissOnboarding, localIdForAssetId } from "../e2e/helpers/launch";
 import { startScenario, type Scenario } from "./helpers";
 
-// Select text (NIW2-705, ADR 0055): with `image-text` (and `image-canvas`) on, the editor
-// recognizes the words of a screenshot with Apple Vision, the user drags across them and
-// Cmd+C puts the text on the clipboard. Without the helper the tool says it is unavailable
-// and the canvas keeps working.
+// Select text (NIW2-705, features/image-text-recognition-warm-up): with `image-text` (and
+// `image-canvas`) on, the editor recognizes the words of a screenshot with Apple Vision, the user
+// drags across them and Cmd+C puts the text on the clipboard. Without the helper the tool says it
+// is unavailable and the canvas keeps working.
 //
 // Run on a Mac that has the helper (`bash scripts/build-text-recognition.sh`) and a build
 // (`electron-vite build`), from apps/kaipu-record:

@@ -23,17 +23,17 @@ The crop is non-destructive. The asset on disk stays whole, so Reset (or widenin
 the cropped-out pixels back. That is also the privacy risk this spec names: a redaction over a
 cropped-out part must still reach the asset's pixels (see "Privacy rule").
 
-| Decision                                                                                                                                                 | Why                                                                                                                                        | ADR                                                                                                                                                                  |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The crop is a window inside the asset (`crop`, 0–1 of the asset); `x/y/w/h` stay the **visible** rect                                                    | Selection, extents, hit-testing, gaps and the export box keep working unchanged; only drawing and redaction baking need the uncropped rect | none                                                                                                                                                                 |
-| A `fullRect(a)` helper gives the uncropped rect on the canvas                                                                                            | One definition of "where the whole asset is", shared by the compositor and the redaction bake                                              | none                                                                                                                                                                 |
-| Per-image corners: `radius` undefined follows the global slider; set is that image's own value in source px                                              | The global slider keeps working for every image that was never touched; an own value survives slider changes                               | none (refines a line of [ADR 0053](#adr-0053-check))                                                                                                                 |
-| Canvas document v3: write v3, read 1, 2 and 3                                                                                                            | An older build would stretch the whole asset into the cropped rect; refusing the file (fallback to the flattened PNG) is the safe failure  | amends [ADR 0053](/architecture/decisions/0053-the-image-editor-is-a-canvas-saved-as-a-document-beside-its-flattened-export/) (reopen condition met, owner accepted) |
-| X stays "Export frame" and never crops a selected image                                                                                                  | Two different crops need two different entry points                                                                                        | none                                                                                                                                                                 |
-| Double-click on image pixels crops that image; on padding or background it opens the Export frame as today                                               | The click lands on what the user is pointing at; the base is hit-tested on its own rect                                                    | none                                                                                                                                                                 |
-| Resize means proportional resize with the corner handles, after a crop and at any time; no stretch, rotate or skew; upscaling past the source is allowed | The crop is a unitless window, so scaling the visible rect never loses the hidden pixels                                                   | none                                                                                                                                                                 |
-| Cropping the base ships in the same release as the first visible UI                                                                                      | A crop that works on added images only looks broken: the screenshot is the image people crop                                               | none                                                                                                                                                                 |
-| The selection tag and the chip read **source pixels**: "Showing 1200×800 of 3840×2160 px"                                                                | The user sees how much of the original is visible                                                                                          | none                                                                                                                                                                 |
+| Decision                                                                                                                                                 | Why                                                                                                                                        | Feature doc                                                                                         |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| The crop is a window inside the asset (`crop`, 0–1 of the asset); `x/y/w/h` stay the **visible** rect                                                    | Selection, extents, hit-testing, gaps and the export box keep working unchanged; only drawing and redaction baking need the uncropped rect | none                                                                                                |
+| A `fullRect(a)` helper gives the uncropped rect on the canvas                                                                                            | One definition of "where the whole asset is", shared by the compositor and the redaction bake                                              | none                                                                                                |
+| Per-image corners: `radius` undefined follows the global slider; set is that image's own value in source px                                              | The global slider keeps working for every image that was never touched; an own value survives slider changes                               | none (refines a line of [image editor canvas](/features/image-editor-canvas/))                      |
+| Canvas document v3: write v3, read 1, 2 and 3                                                                                                            | An older build would stretch the whole asset into the cropped rect; refusing the file (fallback to the flattened PNG) is the safe failure  | amends [image editor canvas](/features/image-editor-canvas/) (reopen condition met, owner accepted) |
+| X stays "Export frame" and never crops a selected image                                                                                                  | Two different crops need two different entry points                                                                                        | none                                                                                                |
+| Double-click on image pixels crops that image; on padding or background it opens the Export frame as today                                               | The click lands on what the user is pointing at; the base is hit-tested on its own rect                                                    | none                                                                                                |
+| Resize means proportional resize with the corner handles, after a crop and at any time; no stretch, rotate or skew; upscaling past the source is allowed | The crop is a unitless window, so scaling the visible rect never loses the hidden pixels                                                   | none                                                                                                |
+| Cropping the base ships in the same release as the first visible UI                                                                                      | A crop that works on added images only looks broken: the screenshot is the image people crop                                               | none                                                                                                |
+| The selection tag and the chip read **source pixels**: "Showing 1200×800 of 3840×2160 px"                                                                | The user sees how much of the original is visible                                                                                          | none                                                                                                |
 
 ### Resize ("deform"), decided 2026-11-16
 
@@ -142,7 +142,7 @@ Consequences, all in `canvas-geometry.ts`, `compositor.ts` and `content-box.ts`:
   somehow carries them has them ignored: that version never wrote them.
 - A crop outside the asset (any edge beyond 0–1, a side under 1/1000 of the asset) or a negative or
   non-numeric radius
-  makes the document unreadable, so the editor opens the flattened PNG (ADR 0053 point 4) rather
+  makes the document unreadable, so the editor opens the flattened PNG ([image editor canvas](/features/image-editor-canvas/), Contracts) rather
   than guess.
 - The base item (item 0) is an image item like any other: `x/y/w/h` is its **visible** rect and
   it may carry `crop` and `radius`. The world conversion always uses the unit rect
@@ -174,7 +174,7 @@ An image **without** `crop` and `radius` produces exactly the SVG it produced be
 
 ## Privacy rule
 
-Redactions are destructive at save (ADR 0053 point 5): the blur or solid is baked into the asset's
+Redactions are destructive at save ([image editor canvas](/features/image-editor-canvas/), How it works): the blur or solid is baked into the asset's
 pixels. A crop must never let a redaction be "forgotten":
 
 > `bakeCanvasRedactions` tests a blur's overlap with `fullRect(image)`, not with the visible rect.
@@ -273,28 +273,26 @@ with a catalog state per area:
 - chip state `cropped-image` (the hover chip on a cropped image);
 - tool panel state `imageOptions` (the same action component in the Tool tab).
 
-## ADR 0053 check
+## Check against the image editor canvas decisions
 
-[ADR 0053](/architecture/decisions/0053-the-image-editor-is-a-canvas-saved-as-a-document-beside-its-flattened-export/)
-is not contradicted in its Decision section. Two lines need a note:
+The [image editor canvas](/features/image-editor-canvas/) decisions are not contradicted. Two need a
+note:
 
-1. **"Radius and shadow apply to every image item"** (Implementation status, "Several images").
-   Per-image `radius` refines it: the global radius still applies to every image that has no own
-   value. Shadow is unchanged. This is a refinement, not a reversal; no reopen condition applies.
-2. **Reopen condition "the document needs a second breaking schema change within its first three
-   versions."** v1 → v2 (world units) was the first breaking change. v3 is the second: an older
-   build must refuse it, so the condition is met. **The owner accepted it on 2026-11-16:** every
-   save writes v3, whether or not an image carries a crop, and an older build opens a v3 document
-   as the flattened PNG, so the picture stays correct. If the person edits and saves it in that
-   older build, the new save replaces the editable document, so its layers, crops and original
-   assets are lost. The ADR carries the
-   [amendment](/architecture/decisions/0053-the-image-editor-is-a-canvas-saved-as-a-document-beside-its-flattened-export/#amendment-2026-11-16-version-3-per-image-crop)
-   with the new reopen condition. Rejected: writing v2 unless an image carries a crop or radius
-   (two writers to keep honest, and the version would depend on content).
+1. **Radius and shadow apply to every image item.** Per-image `radius` refines it: the global radius
+   still applies to every image that has no own value. Shadow is unchanged. This is a refinement,
+   not a reversal; no reopen condition applies.
+2. **Reopen condition "a second breaking schema change within the first versions".** v1 → v2 (world
+   units) was the first breaking change. v3 is the second: an older build must refuse it, so the
+   condition was met. **The owner accepted it on 2026-11-16:** every save writes v3, whether or not
+   an image carries a crop, and an older build opens a v3 document as the flattened PNG, so the
+   picture stays correct. If the person edits and saves it in that older build, the new save
+   replaces the editable document, so its layers, crops and original assets are lost. The feature
+   doc carries the decision with its current reopen condition. Rejected: writing v2 unless an
+   image carries a crop or radius (two writers to keep honest, and the version would depend on
+   content).
 
-A third point is not a contradiction: the ADR calls the base "the anchor (item 0, not selectable
-or movable)" and leaves open whether it becomes an ordinary item. Unit 3 gives the base a crop
-without making it an item, so that question stays open.
+Unit 3 gives the base a crop without making it an item; whether the base becomes an ordinary item
+is a separate question this spec leaves open.
 
 ## Testing
 

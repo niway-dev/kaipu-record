@@ -753,12 +753,12 @@ function pngSize(file: Buffer): { width: number; height: number } {
 }
 
 /**
- * Writes `LOCKED_SHOT`: the flat PNG, its sidecar, and a version 2 canvas document (ADR 0053)
- * with the base asset and one locked SOLID redaction over the middle half of the image. The
- * PNG is the baked result a real save leaves: a grey window-like image whose redacted region
- * is the solid fill, so the "Permanent" tag sits beside an area that really is gone. The
- * document is written by hand, in world px, and pinned by `seed-locked-redaction.test.ts`,
- * which parses it with the editor's own reader.
+ * Writes `LOCKED_SHOT`: the flat PNG, its sidecar, and a version 2 canvas document
+ * (features/image-editor-canvas) with the base asset and one locked SOLID redaction over the middle
+ * half of the image. The PNG is the baked result a real save leaves: a grey window-like image whose
+ * redacted region is the solid fill, so the "Permanent" tag sits beside an area that really is
+ * gone. The document is written by hand, in world px, and pinned by
+ * `seed-locked-redaction.test.ts`, which parses it with the editor's own reader.
  */
 export async function seedLockedRedactionShot(
   vaultDir: string,

@@ -24,9 +24,10 @@ export function measureLabel(a: Pick<MeasureAnnotation, "from" | "to">): string 
  * The two ends of the line in the layer's normalized world space (base-normalized, like every
  * annotation). The line runs through the middle of the measured row or column, from the first
  * pixel's outer edge to the last pixel's outer edge. The measure is stored in the base ASSET's
- * pixels, so it is mapped through the rect the whole asset covers NOW (`baseFullRect`): it
- * follows the base when that is moved or resized, and with no placement it is `px / image`
- * exactly as before (ADR 0053). The crop never enters: the placement is the whole asset's rect.
+ * pixels, so it is mapped through the rect the whole asset covers NOW (`baseFullRect`): it follows
+ * the base when that is moved or resized, and with no placement it is `px / image` exactly as
+ * before (features/image-editor-canvas). The crop never enters: the placement is the whole asset's
+ * rect.
  */
 export function measureEndpoints(
   a: MeasureAnnotation,

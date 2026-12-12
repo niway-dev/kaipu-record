@@ -14,10 +14,10 @@ import {
   wordBoxNorm,
 } from "./index";
 
-// Words are in the base ASSET's pixels. The editor's world has the asset at scale 1 with its
-// corner at the origin, and a resized or moved base sits at its `basePlacement` of it
-// (ADR 0053), so every conversion from asset pixels to the world goes through that rect
-// (NIW2-876).
+// Words are in the base ASSET's pixels. The editor's world has the asset at scale 1 with its corner
+// at the origin, and a resized or moved base sits at its `basePlacement` of it
+// (features/image-editor-canvas), so every conversion from asset pixels to the world goes through
+// that rect (NIW2-876).
 const NATURAL = { w: 1000, h: 500 };
 // Half size, corner at world (1, 0.5): the asset covers x 1..1.5, y 0.5..1.
 const PLACEMENT = { x: 1, y: 0.5, scale: 0.5 };

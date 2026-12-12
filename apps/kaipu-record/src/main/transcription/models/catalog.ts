@@ -1,5 +1,5 @@
 /**
- * Speech model catalog (ADR 0062, decision 4).
+ * Speech model catalog (desktop/local-transcription).
  *
  * Each entry pins a source revision and the size and SHA-256 of every file, so the download
  * service can verify the exact bytes and the engine loads only a complete directory. URLs, sizes

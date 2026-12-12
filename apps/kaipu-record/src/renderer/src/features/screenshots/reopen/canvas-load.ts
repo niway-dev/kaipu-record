@@ -1,5 +1,5 @@
 /**
- * What reopening a saved screenshot found beside it (ADR 0053), in canvas mode:
+ * What reopening a saved screenshot found beside it (features/image-editor-canvas), in canvas mode:
  *
  * - `loaded`: a document that read, validated and has every asset: the editor mounts it, and
  *   says so (`savedAt` is when it was written, null if that could not be read);

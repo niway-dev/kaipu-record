@@ -55,7 +55,10 @@ export interface EditorScene {
  *  initial beautify can be overridden (a re-opened flat screenshot starts unframed). */
 export function useEditorScene(
   initialBeautify: BeautifyState = DEFAULT_BEAUTIFY,
-  /** A reopened document's content (ADR 0053): the scene starts as saved, with an empty history. */
+  /**
+   * A reopened document's content (features/image-editor-canvas): the scene starts as saved,
+   * with an empty history.
+   */
   initial?: Pick<
     Scene,
     "annotations" | "exportFrame" | "baseCrop" | "baseRadius" | "basePlacement"

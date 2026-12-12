@@ -77,7 +77,7 @@ export {
   type StorageUsage,
   type UploadVerificationReason,
 } from "./cloud-asset";
-// Text recognition port (ADR 0055)
+// Text recognition port (features/image-text-recognition-warm-up)
 export {
   recognizedWordSchema,
   recognizedWordsSchema,
