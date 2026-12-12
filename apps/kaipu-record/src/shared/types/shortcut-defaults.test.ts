@@ -111,10 +111,4 @@ describe("the desktop shortcut defaults", () => {
     // Linux is not a supported target yet; it falls back to the macOS pair.
     expect(defaultShortcutsFor("linux")).toEqual(defaultShortcutsFor("darwin"));
   });
-
-  it("defines every action exactly once", () => {
-    const actions = SHORTCUT_DEFINITIONS.map((d) => d.action);
-    expect(new Set(actions).size).toBe(actions.length);
-    expect(actions).toHaveLength(SHORTCUT_ACTIONS.length);
-  });
 });

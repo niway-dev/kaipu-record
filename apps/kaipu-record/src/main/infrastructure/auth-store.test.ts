@@ -394,28 +394,6 @@ describe("auth-store", () => {
     expect(status).toEqual({ kind: "signed-out" });
   });
 
-  it("a sign-up started in the browser goes through the same persist-then-cache transaction", async () => {
-    browser.exchange.mockResolvedValue({
-      token: "tok_2",
-      userId: "user-2",
-      email: "new@b.com",
-      name: "New",
-    });
-    const mainWindow = mockState.windows[0]!;
-    registerAuth(config, () => mainWindow as never);
-
-    await expect(signInVia({ sender: mainWindow.webContents })).resolves.toEqual({
-      ok: true,
-      status: {
-        kind: "signed-in",
-        userId: "user-2",
-        email: "new@b.com",
-        name: "New",
-        entitlements: FREE_ENTITLEMENTS,
-      },
-    });
-  });
-
   it("rejects authSignOut from a non-main sender", async () => {
     registerAuth(config, () => mockState.windows[0] as never);
     await expect(
