@@ -203,6 +203,7 @@ export function ExportImageControl({
         disabled={disabled}
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-label={exportedName ? t("exportedPdf") : t("exportImage")}
         title={exportedName ? t("exportedPdfTitle", { name: exportedName }) : t("exportImageTitle")}
         onClick={() => onOpenChange(!open)}
       >

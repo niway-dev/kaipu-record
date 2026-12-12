@@ -38,6 +38,10 @@
   padding: 0 8px;
 }
 
+.toolbar[data-tight="true"] {
+  padding: 0 8px;
+}
+
 .actions {
   display: flex;
   align-items: center;
@@ -50,13 +54,18 @@
   margin-left: auto;
 }
 
-/* The text beside an action's icon; compact drops it from the secondary actions (Save keeps its own). */
+.toolbar[data-tight="true"] .actions {
+  gap: 4px;
+}
+
+/* The text beside an action's icon; compact and tight drop it from the secondary actions (Save keeps its own). */
 .label,
 .saveLabel {
   white-space: nowrap;
 }
 
-.toolbar[data-compact="true"] .label {
+.toolbar[data-compact="true"] .label,
+.toolbar[data-tight="true"] .label {
   display: none;
 }
 
@@ -66,8 +75,13 @@
 }
 
 /* Icon-only: square-ish buttons, matching the other compact controls. */
-.toolbar[data-compact="true"] .secondary {
+.toolbar[data-compact="true"] .secondary,
+.toolbar[data-tight="true"] .secondary {
   padding: 0 var(--space-sm);
+}
+
+.toolbar[data-tight="true"] .divider {
+  margin: 0 3px;
 }
 
 .iconBtn {

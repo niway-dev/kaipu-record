@@ -42,7 +42,12 @@
   box-shadow: inset 0 0 0 1px var(--ie-strong);
 }
 
-/* Compact (mock B3): icons only. */
+/* Icon-only segments (tight full toolbar or compact): keep padding trim. */
+.switch[data-icon-only="true"] .segment {
+  padding: 0 8px;
+}
+
+/* Compact (mock B3): shorter bar too. */
 .switch[data-compact="true"] .segment {
   height: 26px;
   padding: 0 8px;

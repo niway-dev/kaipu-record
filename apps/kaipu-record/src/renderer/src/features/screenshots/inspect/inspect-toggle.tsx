@@ -16,11 +16,14 @@ export function InspectToggle({
   active,
   onSelect,
   compact = false,
+  iconOnly = compact,
 }: {
   active: boolean;
   /** `true` enters Inspect, `false` returns to Annotate. */
   onSelect: (inspect: boolean) => void;
   compact?: boolean;
+  /** Drop the segment words while keeping full-height buttons (tight full toolbar at 1180 px). */
+  iconOnly?: boolean;
 }): React.JSX.Element {
   const t = useTranslations("screenshots");
   return (
@@ -29,6 +32,7 @@ export function InspectToggle({
       aria-label={t("modeSwitchLabel")}
       className={styles.switch}
       data-compact={compact}
+      data-icon-only={iconOnly || undefined}
     >
       <ToolButton
         label={t("modeAnnotate")}
@@ -39,7 +43,7 @@ export function InspectToggle({
         onClick={() => onSelect(false)}
       >
         <PenLine size={15} />
-        {!compact && t("modeAnnotate")}
+        {!iconOnly && t("modeAnnotate")}
       </ToolButton>
       <ToolButton
         {...uiArea("editorImage.inspectToggle")}
@@ -51,7 +55,7 @@ export function InspectToggle({
         onClick={() => onSelect(true)}
       >
         <Pipette size={15} />
-        {!compact && t("modeInspect")}
+        {!iconOnly && t("modeInspect")}
       </ToolButton>
     </div>
   );

@@ -180,7 +180,7 @@ import { useTransientValue } from "@renderer/ui/use-transient-value";
 import { PanelToggle } from "@renderer/features/screenshots/toolbar/panel-toggle";
 import { ToolButton } from "@renderer/features/screenshots/toolbar/tip";
 import { MoreMenu } from "@renderer/features/screenshots/toolbar/more-menu";
-import { useCompactEditor } from "@renderer/features/screenshots/toolbar/use-compact-editor";
+import { useEditorToolbarLayout } from "@renderer/features/screenshots/toolbar/use-compact-editor";
 import { ToolPanel } from "@renderer/features/screenshots/tool-panel/tool-panel";
 import {
   redoKeyLabel,
@@ -1928,7 +1928,8 @@ function ScreenshotEditorBody({
 
   // Compact layout (mock B3): below 1000 px the toolbar folds and the right panel becomes a
   // sheet. Measured on the page element; the revision re-measures once the image has mounted it.
-  const compact = useCompactEditor(pageRef, image !== null);
+  const { compact, tight } = useEditorToolbarLayout(pageRef, image !== null);
+  const tightToolbar = !compact && tight && (inspectEnabled || canvasMode);
   const [panelOpen, setPanelOpen] = useState(false);
   const sheetOpen = compact && panelOpen;
   // The Colors panel is the side panel's second tab. In compact the panel is the sheet, and
@@ -2238,10 +2239,16 @@ function ScreenshotEditorBody({
         role="toolbar"
         aria-label={t("editorToolbar")}
         data-compact={compact}
+        data-tight={tightToolbar || undefined}
       >
         {inspectEnabled && (
           <>
-            <InspectToggle active={inspect.active} compact={compact} onSelect={inspect.setActive} />
+            <InspectToggle
+              active={inspect.active}
+              compact={compact}
+              iconOnly={compact || tightToolbar}
+              onSelect={inspect.setActive}
+            />
             <span className={styles.divider} aria-hidden />
           </>
         )}
@@ -2351,6 +2358,7 @@ function ScreenshotEditorBody({
               className={styles.secondary}
               data-done={exportedName !== null}
               disabled={!imageReady}
+              aria-label={exportedName ? t("exportedPdf") : t("exportPdf")}
               title={
                 exportedName ? t("exportedPdfTitle", { name: exportedName }) : t("exportPdfTitle")
               }
