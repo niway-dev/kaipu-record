@@ -42,7 +42,7 @@ Routes live in `apps/web-hono/src/routes/_authenticated/dashboard/`, components 
   A failure never renders as "0 B used".
 - **Sign-in methods**: Better Auth `listAccounts` (`providerId`, `createdAt`).
 - **Sessions** (not used yet): Better Auth `listSessions` returns `userAgent`, `ipAddress`,
-  `createdAt`, `expiresAt` per session. Since [ADR 0025](/architecture/decisions/0025-desktop-signs-in-through-the-browser/)
+  `createdAt`, `expiresAt` per session. Since [desktop browser sign-in](/features/desktop-browser-sign-in/)
   every desktop sign-in is its own session row, so a "Your devices" page can list and revoke
   them. In Better Auth 1.7 `/list-sessions` sits behind `freshSessionMiddleware`: a session older
   than `freshAge` (one day) gets a 403 and must sign in again.
