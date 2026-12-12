@@ -5,8 +5,8 @@ description: The desktop app opens kaipu.app in the system browser to sign in or
 
 # Desktop sign-in through the browser — design
 
-**Status: 🟡 In progress · 2026-10-19.** Decisions approved by Cristian in chat on 2026-10-19;
-implementation dispatched in three stacked PRs. Nothing below is on `main` yet. Feature doc:
+**Status: 🟢 Built on `main`, ready to validate (design dated 2026-10-19).** Decisions approved by
+Cristian in chat on 2026-10-19; the three stacked PRs (upgrade, server and web, desktop) have landed. Feature doc:
 [Desktop sign-in through the browser](/features/desktop-browser-sign-in/). Linear: NIW2-471
 (parent NIW2-213). Amends the [desktop authentication spec](/specs/2026-09-02-desktop-authentication-design/).
 

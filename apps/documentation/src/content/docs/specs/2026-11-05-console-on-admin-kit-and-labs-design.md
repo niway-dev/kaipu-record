@@ -81,6 +81,21 @@ Flags and Labs (decisions 4 to 6 above):
 - **Reopen when** a flag needs a non-boolean value, or release flags need per-user targeting the API
   already has; the release-flag workflow is then amended and PostHog flags are retired.
 
+## Consequences accepted
+
+- The Console loses most of its code and depends on a public npm package the owner also maintains;
+  every friction point becomes an admin-kit ticket. `infra-auth` grows plugins and the database gains
+  the kit's tables (`db:push` on a known database only). Better Auth's `admin()` plugin is not
+  required, because `adminSince` is the kit's own fact.
+- A new flag is a code change (registry plus every reader), then state in the Console. Dead flags
+  cannot be created from the panel; cleanup stays a code change (NIW2-603's one-cleanup-issue rule).
+- Labs requires sign-in; the rest of Settings does not.
+- The flag map is fetched at most twice per session (launch, sign-in), so a flag flipped in the
+  Console reaches a running app on the next launch. That is acceptable for experiments and kill
+  switches of this app's kind.
+- Two flag sources coexist until the release-flag workflow is amended: PostHog for release flags, the
+  API for user-facing ones. The registry marks which is which.
+
 ## Failures this must protect against
 
 - The API returns a key the desktop does not know and the renderer evaluates or crashes on it.

@@ -5,10 +5,9 @@ description: "How the desktop app signs in on kaipu.app and comes back through a
 
 # Desktop sign-in through the browser
 
-> **Status: 🟡 In progress (2026-10-19).** Linear: NIW2-471.
-> PR 1 upgrades better-auth to 1.7. **PR 2 (this doc's code) adds the server plugin and the web
-> pages**, stacked on PR 1. PR 3 makes the desktop use them; until it lands, the desktop still signs
-> in with its own email + password form.
+> **Status: 🟢 Built on `main`, ready to validate.** Linear: NIW2-471.
+> The Better Auth upgrade, the server plugin with the web pages, and the desktop client have all
+> landed; the desktop no longer has a password form.
 > Decisions and gotchas: [Desktop sign-in through the browser](/features/desktop-browser-sign-in/).
 > Design: the [spec](/specs/2026-10-19-desktop-browser-sign-in-design/).
 
