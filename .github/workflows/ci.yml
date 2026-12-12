@@ -7,7 +7,7 @@ name: CI
 # and the `@kaipu/*` package unit tests below — small, dependency-free suites for
 # domain/application/infra packages that every PR touching them should catch.)
 
-# Trigger (ADR 0004, /architecture/decisions/0004-local-first-release-verification):
+# Trigger (deployment/pr-checks):
 # no longer runs on pull_request. The Lefthook pre-push runs `bun run verify` locally and
 # every release-*.yml runs the same command on the tagged SHA before publishing. This
 # workflow stays for validating a candidate on demand from the Actions tab. In

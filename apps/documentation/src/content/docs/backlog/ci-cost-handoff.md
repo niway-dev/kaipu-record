@@ -14,7 +14,7 @@ description: "Resume point for the Actions cost work: what shipped, the one manu
 > **🔵 Proposed — revisit when the owner mentions “optimize pipeline”.** The owner
 > requested documentation and clearer names only, not job consolidation. The complete
 > discussion, current/proposed behavior and naming migration are recorded in
-> [ADR 0005](/architecture/decisions/0005-draft-ready-release-candidate-readiness/).
+> [Release pipeline](/deployment/release-pipeline/).
 > Consolidation is deferred; current jobs keep their existing behavior.
 > The sections below this checkpoint describe the earlier 2026-09-24 snapshot;
 > recheck live workflows, billing and rulesets before following their instructions.
@@ -72,7 +72,7 @@ Two axes. Frequency was the big one; duration was the follow-up.
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [#159](https://github.com/niway-dev/kaipu-record/pull/159) | Fixes the "Edited · not exported" badge, which was wrong on every export — it compared a session's `savedAt` against an export's `createdAt`, two different clocks. Now a stamp |
 | [#160](https://github.com/niway-dev/kaipu-record/pull/160) | `release-please` runs only when a releasable path changes (was: every push to `main`, ~88 runs in September)                                                                    |
-| [#161](https://github.com/niway-dev/kaipu-record/pull/161) | **Local `verify` gate on pre-push** (lefthook) + **ADR 0004** + the September billing baseline in `public/audits/ci-usage/2026-09-baseline/`                                    |
+| [#161](https://github.com/niway-dev/kaipu-record/pull/161) | **Local `verify` gate on pre-push** (lefthook) + the local-first decision record + the September billing baseline in `public/audits/ci-usage/2026-09-baseline/`                 |
 | [#162](https://github.com/niway-dev/kaipu-record/pull/162) | Every release workflow gates its build/deploy job behind `needs: verify`                                                                                                        |
 | [#163](https://github.com/niway-dev/kaipu-record/pull/163) | Retires the `pull_request` triggers from the four validation workflows — **this is the 802 minutes**                                                                            |
 | [#164](https://github.com/niway-dev/kaipu-record/pull/164) | Verifies the release candidate before the tag exists                                                                                                                            |

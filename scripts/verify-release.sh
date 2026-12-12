@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The release gate of one component (ADR 0052, which amends ADR 0027 and ADR 0004).
+# The release gate of one component (deployment/release-pipeline).
 #
 # `bun run verify` checks the whole workspace, so a web tag waited on the desktop suite and
 # a flaky desktop test could block a web release. A release verifies the component it ships

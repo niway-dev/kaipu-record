@@ -12,7 +12,7 @@ description: "Ship the working Windows build as a recording-only beta instead of
 > landing and /roadmap link to it. Owner QA on Windows hardware (design decision 10) starts
 > on that build. Decision: ship what works as a labelled beta.
 > Parent: [Product growth](./product-growth). **Design (2026-10-15):**
-> [Windows release design](/specs/2026-10-15-windows-release-design/) and ADR 0023 turn the
+> [Windows release design](/specs/2026-10-15-windows-release-design/) and the [Release pipeline](/deployment/release-pipeline/) turn the
 > steps below into tickets; screenshots on Windows come from the
 > [screenshot capture modes design](/specs/2026-10-15-screenshot-capture-modes-design/).
 > **Per-capability state:** [Platform parity](/desktop/platform-parity/) lists what each

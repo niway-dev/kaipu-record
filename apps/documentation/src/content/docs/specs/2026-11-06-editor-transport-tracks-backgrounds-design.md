@@ -660,8 +660,8 @@ the five into tasks.
 
 The v2 spec is parked, not superseded. If it is picked up again:
 
-- Its phase B ("tracks on demand", `removedTracks`, hidden from the export) conflicts with ADR
-  timeline doc (hidden = view only). Reopening it means reopening timeline doc; the likely resolution is that
+- Its phase B ("tracks on demand", `removedTracks`, hidden from the export) conflicts with the lane-visibility decision of the
+  [video editor timeline feature doc](/features/video-editor-timeline/) (hidden = view only). Reopening it means reopening that decision; the likely resolution is that
   "remove" becomes a destructive edit with undo, and "hide" stays what this design makes it.
 - Its decision 9 (Activity inside Zooms) is done here.
 - Its "+ Add track" menu is the Tracks popover; new lanes (Overlay, media audio) register in

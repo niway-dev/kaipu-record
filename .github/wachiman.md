@@ -13,9 +13,10 @@
   come from Infisical).
 - Documentation lives in `apps/documentation/src/content/docs/`, in English: a new feature gets a
   doc in `features/`, and its non-obvious choices are bullets in that doc's `## Decisions`, edited
-  in place (git holds the history). Legacy ADRs are migrated into feature docs and deleted once
-  absorbed; do not flag a deleted ADR. A missing doc is a note.
+  in place (git holds the history). There are no ADR files; do not flag a deleted ADR. A missing
+  doc is a note.
 
-Accepted decision records (ADRs) live in `apps/documentation/src/content/docs/architecture/decisions/`,
-not in `docs/adr/`; the index is `apps/documentation/src/content/docs/architecture/decisions/index.mdx`.
-A change that contradicts an accepted ADR, or a feature doc's `## Decisions` bullet, without rewriting it is a "note" with category `adr`.
+Accepted decisions live in the `## Decisions` section of the owning doc under
+`apps/documentation/src/content/docs/` (`features/`, `desktop/`, `testing/`, `deployment/`), not in
+`docs/adr/`. A change that contradicts a `## Decisions` bullet without rewriting it is a "note"
+with category `adr`.

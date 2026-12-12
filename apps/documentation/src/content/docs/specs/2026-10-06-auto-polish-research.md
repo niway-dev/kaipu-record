@@ -42,7 +42,7 @@ step.
    export?
 4. **Defaults vs presets.** Is a single default enough, or do users need saved presets (Screen
    Studio shares them across a team)? Where would presets live — the tags store pattern
-   ([ADR 0012](/architecture/decisions/0012-recording-tags-local-first-with-cloud-replica/))
+   ([library tags](/features/library-tags/))
    fits.
 5. **When it runs.** At stop (background job, ready when the editor opens) or when the editor
    opens (like auto-zoom)? What is the analysis time for a 10-minute recording on a base
@@ -276,10 +276,10 @@ So sharing presets needs no cloud.
 - **The default.** One more key in the settings store (`main/infrastructure/settings-store.ts`,
   `userData/settings.json`), with a "Use this look for new recordings" action in the editor
   inspector. **S**.
-- **Named presets.** A local store with the same local-first shape as tags (ADR 0012 in PR
+- **Named presets.** A local store with the same local-first shape as tags (the recording-tags decision in PR
   #241, with the sidecar and store pattern from NIW2-154): a list in `userData`, then
   import/export as a JSON file for sharing. **M**, mostly UI.
-- **Team presets synced through Cloud.** The cloud replica from ADR 0012, which belongs to team
+- **Team presets synced through Cloud.** The cloud replica of the recording-tags decision, which belongs to team
   workspaces (paid, see question 6). **L**.
 
 **Local:** yes for the default, named presets and file sharing; team sync needs the cloud.

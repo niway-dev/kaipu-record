@@ -10,7 +10,7 @@ description: "Proposal: the webcam stops being pixels of the screen capture. The
 > follow-ups) is still open: it was retargeted to `main` after its base merged. Owner QA on `qa/webcam-all`
 > passed the main flows (face as its own layer under zoom, camera off and on mid-take, the
 > Library player); a packaged build and Windows are not checked yet.
-> Design: [Webcam track](/specs/2026-10-30-webcam-track-design/) · ADRs
+> Design: [Webcam track](/specs/2026-10-30-webcam-track-design/) · Decisions in
 > [webcam feature doc](/features/webcam/)
 > (track and exclusion) and
 > [webcam feature doc](/features/webcam/)
@@ -69,7 +69,7 @@ stands; plan B (native exclusion by window id) stays unscheduled.
 
 ## How it was built and reviewed
 
-- **Design first, then a spike, then a stack.** One spec and two ADRs, a hand-run spike for the
+- **Design first, then a spike, then a stack.** One spec and two decision records, a hand-run spike for the
   one assumption nobody had verified (protection from creation), then six stacked PRs, one
   per layer: recorder, vault, scene, preview, export, protection.
 - **Each PR: an implementer agent, then a fresh reviewer that never saw the implementation
@@ -146,11 +146,10 @@ stands; plan B (native exclusion by window id) stays unscheduled.
   (local, never pushed) found the cross-PR gaps in one session. Keep it, and every PR branch
   under QA, free of worktrees: a branch checked out in a worktree cannot be checked out by the
   owner. If an agent still holds it, `git checkout --detach origin/<branch>` tests the same code.
-- **Cite decisions by slug, and check ADR numbers against open PRs.** Workspaces took 0032–0034
-  on `main` while this stack held 0032/0033 in about 120 code comments and docs across twelve
-  branches; renumbering them took two cascade rounds. `scripts/check-adr-numbers.ts` now runs on
-  every push (`verify:local`) and fails when an ADR number is taken twice, here or on
-  `origin/main`, so a collision shows up the day it happens.
+- **Cite decisions by slug, not by number.** Workspaces took three numbers on `main` while this
+  stack held two of them in about 120 code comments and docs across twelve branches; renumbering
+  them took two cascade rounds. A slug cannot collide, and the ADR files are gone, so decisions
+  now live in the `## Decisions` section of their doc.
 - **A long stack against a moving `main` costs a cascade per move.** `main` changed twice during
   the final cascade, and the Prepare screen deleted the Share sheet this stack had extended.
   Merge `main` into the stack's base early and often, and pause other merges while a stack lands.

@@ -360,10 +360,10 @@ Rules it must follow, by construction:
 - It reopens two precedents that rejected a native binding: [screenshot capture flow](/features/screenshot-capture-flow/)
   (no native module for screenshots, because of a second ABI rebuild) and
   [area recording](/desktop/recording-pipeline/#area-recording) (a native crop at the source,
-  two platform bindings each with its own Electron rebuild). [webcam feature doc](/features/webcam/) names this: Plan B is the escape hatch those ADRs
+  two platform bindings each with its own Electron rebuild). [webcam feature doc](/features/webcam/) names this: Plan B is the escape hatch those decisions
   kept, taken for a reason they did not foresee (window exclusion, not cropping), macOS only,
   and the Windows path stays Chromium with `WDA_EXCLUDEFROMCAPTURE`.
-- Plan B gets its own ADR amendment and its own ticket when, and only when, task 0 selects it.
+- Plan B gets its own amendment of the webcam decisions and its own ticket when, and only when, task 0 selects it.
 
 ### 3.4 Rejected: hide the bubble during the take
 
@@ -577,7 +577,7 @@ exactly as today.
 | Editor model    | `scene.ts`, `session.ts`, `use-video-scene.ts`, seeding, `webcam-layout.ts`, `src/shared/webcam-track.ts`                                                                  | 2–3 days         |
 | Preview + UI    | `WebcamLayer`, sync rule, drag/resize, inspector section, Webcam lane, toolbar action                                                                                      | 4–6 days         |
 | Export          | Plan, messages, runner, both workers, composer, framer placement, Share fingerprint                                                                                        | 3–5 days         |
-| Docs            | This spec's status, ADR statuses, hub media-pipeline page, QA sheet, changelog                                                                                             | 1–2 days         |
+| Docs            | This spec's status, feature doc decision statuses, hub media-pipeline page, QA sheet, changelog                                                                            | 1–2 days         |
 | **Total**       |                                                                                                                                                                            | **16–25 days**   |
 
 Plan B adds a native module (macOS only): 5–8 days plus the rebuild/stamp plumbing, and its own

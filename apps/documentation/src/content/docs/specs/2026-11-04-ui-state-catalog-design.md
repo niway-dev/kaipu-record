@@ -534,7 +534,7 @@ it with the areas declared; an area found nowhere fails the run with the screen 
 named. An area absent from one state is normal (a panel that is closed) and is recorded in the
 manifest.
 
-Because `bun run test` runs in the release-candidate tier (ADR 0027) and the pre-push hook does
+Because `bun run test` runs in the release-candidate tier (see [PR checks](/deployment/pr-checks/)) and the pre-push hook does
 not run tests, the coverage failure is loud but late. That is acceptable: the point is that the
 catalog cannot drift past a release.
 
@@ -734,8 +734,7 @@ at ~10 s each), ~3 s per state, plus the `recording` profile's real take.
 - Settings and recording settings: `src/shared/types/ipc.ts` (`AppSettings`,
   `RecordingSettings`, `RecordingActivity`), `src/main/recording/recording-hub.ts`.
 - Session storage: `src/main/infrastructure/auth-store.ts` (`auth.enc`, `safeStorage`).
-- [ADR 0006](/architecture/decisions/0006-desktop-e2e-in-the-candidate-tier/)
-  and [ADR 0027](/architecture/decisions/0027-verify-release-candidates-only/):
+- [Desktop E2E harness](/testing/desktop-e2e-harness/) and [PR checks](/deployment/pr-checks/):
   the desktop E2E runs only in the release-candidate tier.
 - [screenshot capture flow](/features/screenshot-capture-flow/):
   the native screenshot selector the catalog cannot draw.

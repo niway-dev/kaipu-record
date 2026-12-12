@@ -5,7 +5,7 @@ description: "Nothing main starts for a take outlives it: a late `cursor-track:s
 
 # NIW2-400: 21 Recording main-side resources
 
-> Approved spec, committed **before** implementation (ADR-0010). Source: audit plan `apps/documentation/src/content/docs/plans/audit-2026-10-15/21-recording-main-resources.md` on `main` @ `f10e39a4`, copied below unchanged except the heading level. Linear: https://linear.app/niway/issue/NIW2-400. Where they disagree, **this file wins**.
+> Approved spec, committed **before** implementation. Source: audit plan `apps/documentation/src/content/docs/plans/audit-2026-10-15/21-recording-main-resources.md` on `main` @ `f10e39a4`, copied below unchanged except the heading level. Linear: https://linear.app/niway/issue/NIW2-400. Where they disagree, **this file wins**.
 > Path: `apps/documentation/src/content/docs/specs/2026-10-28-niw2-400-recording-main-resources.md` · Approved: 2026-10-28 (Cristian, all proposed defaults) · Batch 5 — recording failure paths (parent NIW2-385) · Closes: REC-A2, REC-B4, REC-B3, REC-B5
 
 > **Shipped deviations (2026-10-28, PR #413).** The plan below was written from older code; by the time it ran, part of it was already on `main`, and one choice was superseded. What ships differs from the text below in three places:

@@ -35,9 +35,9 @@ production at all.
   deployed through Alchemy.
 - **Infisical has a single environment, `dev`.** A persistent new environment needs a second
   one with its four folders — this is half the real work, not a detail.
-- **Decisions live in the `## Decisions` section of their feature doc.** The legacy ADRs still at
-  `architecture/decisions/` cover local-first release verification, release-candidate readiness
-  and the desktop E2E tier.
+- **Decisions live in the `## Decisions` section of their feature doc.** Local-first release
+  verification and the desktop E2E tier are in [PR checks](/deployment/pr-checks/); release-candidate
+  readiness is in [Release pipeline](/deployment/release-pipeline/).
 
 ## What the state of the art does
 
@@ -128,15 +128,15 @@ to write the full spec and its decision record:
 
 ## Not yet done
 
-- An ADR (`architecture/decisions/0007-…`) for the persistent environment — deferred, because
-  that decision is not made. The preview step shipped without one: it adds a reversible manual
-  workflow and changes no existing behaviour.
+- The persistent environment is a deferred item, described in the decisions of
+  [Web preview deploys](/deployment/web-preview/), because that decision is not made. The preview
+  step shipped without it: it adds a reversible manual workflow and changes no existing behaviour.
 - **Upgrade wrangler 4.63 → current (~4.146).** Its own task: wrangler is a dependency of
   `console` and `server-hono`, so the upgrade is not scoped to the web app. It unlocks
   `wrangler preview` for the per-branch shape and clears the "update available" notice on every
   `wrangler dev`.
 - The Infisical question, which only arises with the persistent shape.
 - Local `deploy`/`destroy` scripts are gone with Alchemy and were not replaced. Production is
-  reached by cutting a `web-v*` tag, which runs the verify gate first (ADR 0004). A laptop
+  reached by cutting a `web-v*` tag, which runs the verify gate first (see [Release pipeline](/deployment/release-pipeline/)). A laptop
   script that deploys straight to production would route around that gate, so its absence is
   the point, not an omission.

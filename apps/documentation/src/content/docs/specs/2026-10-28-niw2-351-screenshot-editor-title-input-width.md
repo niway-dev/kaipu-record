@@ -5,7 +5,7 @@ description: "The capture title in the screenshot editor toolbar is readable at 
 
 # NIW2-351: Screenshot editor: title input is too narrow and truncates the capture name
 
-> Approved spec, committed **before** implementation (ADR-0010). Source: the Linear ticket body (https://linear.app/niway/issue/NIW2-351). Where they disagree, **this file wins**.
+> Approved spec, committed **before** implementation. Source: the Linear ticket body (https://linear.app/niway/issue/NIW2-351). Where they disagree, **this file wins**.
 > Path: `apps/documentation/src/content/docs/specs/2026-10-28-niw2-351-screenshot-editor-title-input-width.md` · Approved: 2026-10-28 (Cristian, all proposed defaults) · Base: `main` @ `f10e39a4`
 
 ## Context

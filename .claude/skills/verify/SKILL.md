@@ -34,8 +34,9 @@ the hub recipes, not here:
 - A UI change is about to be reported done or a PR's proof row needs a picture.
 - The user or another agent says "verify".
 
-Not for: pure logic (a unit test is the proof), and not a CI gate. Per ADR 0006 and ADR 0027 the macOS e2e
-suite runs only on release candidates; this skill runs on demand and changes nothing in CI.
+Not for: pure logic (a unit test is the proof), and not a CI gate. Per deployment/release-pipeline and
+deployment/pr-checks the macOS e2e suite runs only on release candidates; this skill runs on
+demand and changes nothing in CI.
 
 ## Browser scenarios (no Electron)
 

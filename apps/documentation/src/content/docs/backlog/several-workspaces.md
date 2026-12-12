@@ -8,7 +8,7 @@ description: "Proposal: keep several workspaces (folders with Kaipu files), one 
 > **Status: 🔵 Proposed** (2026-10-30). Design approved in conversation with the owner in
 > three rounds; round 3 (2026-10-30) closed every open question. The spec is written; nothing is
 > implemented. Design:
-> [Several workspaces](/specs/2026-10-29-several-workspaces-design/) · ADRs
+> [Several workspaces](/specs/2026-10-29-several-workspaces-design/) · Decisions in
 > [Workspaces](/features/workspaces/),
 > [moving items between workspaces](/features/moving-items-between-workspaces/) and
 > [workspace setting overrides](/features/workspace-setting-overrides/) · Linear

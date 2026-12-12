@@ -209,5 +209,4 @@ page recommends.
   sync plus a Sync button, no polling; keep PowerSync / Electric on the radar and learn sync
   engines.
 - Research: [Tags and sync — research](/specs/2026-10-13-tag-sync-research/).
-- Supersedes: [ADR 0012](/architecture/decisions/0012-recording-tags-local-first-with-cloud-replica/)
-  (PR #241), whose reopen condition — "tags need their own attributes (color, rename)" — is met.
+- Supersedes: the recording-tags decision (local-first with a cloud replica, PR #241), whose reopen condition — "tags need their own attributes (color, rename)" — is met.

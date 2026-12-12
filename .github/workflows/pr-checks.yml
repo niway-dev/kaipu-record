@@ -1,7 +1,6 @@
 name: PR checks
 
-# Tier: pull-request gate (ADR 0027, /architecture/decisions/0027-verify-release-candidates-only/,
-# which supersedes ADR 0010's "every pull request is verified in Actions").
+# Tier: pull-request gate (deployment/pr-checks).
 #
 # Only release candidates are verified here: the pull requests release-please opens
 # (`release-please--branches--*`) and a manual dispatch. `main` is validated as it will be
@@ -22,14 +21,13 @@ name: PR checks
 # 4. `Desktop - E2E tests (macOS)` — desktop candidates that change more than documentation,
 #    and a manual dispatch. Playwright drives the real Electron build on the platform that
 #    ships; it is the only thing that exercises the export path, the library actions and
-#    settings persistence against a real build (ADR 0006).
+#    settings persistence against a real build (deployment/release-pipeline).
 #
-# SCOPE (ADR 0052, which amends ADR 0027's "the verifying jobs run on every candidate"): a
-# candidate verifies the component it ships and that component's workspace dependencies,
-# nothing else. A flaky desktop perf test blocked the web 0.12.0 release PR (#429) although
-# no desktop code was in it. The scope comes from the release-please branch name
-# (`...--components--<web|api|desktop>`); a manual dispatch, or a component this workflow
-# does not know, is `all`, so a wrong rule runs more, never less.
+# SCOPE (deployment/release-pipeline): a candidate verifies the component it ships and that
+# component's workspace dependencies, nothing else. A flaky desktop perf test blocked the web 0.12.0
+# release PR (#429) although no desktop code was in it. The scope comes from the release-please
+# branch name (`...--components--<web|api|desktop>`); a manual dispatch, or a component this
+# workflow does not know, is `all`, so a wrong rule runs more, never less.
 #
 #   job                      web     api     desktop   all
 #   lint, docs               runs    runs    runs      runs
@@ -41,7 +39,7 @@ name: PR checks
 #
 # (`<app>...` is the app plus its workspace dependencies; `desktop^...` is the dependencies
 # only, because the app's own tests run in the shards. `-` is skipped, never failed.) The
-# desktop E2E also skips a docs-only candidate (ADR 0027).
+# desktop E2E also skips a docs-only candidate (deployment/pr-checks).
 #
 # READINESS POLICY — draft means "still accumulating", ready means "verify this". A draft
 # starts no runner at all, and the required check waits until the pull request is ready.
@@ -106,18 +104,19 @@ permissions:
   contents: read
 
 jobs:
-  # The verification, split into jobs that run side by side (2026-10-05); since ADR 0052 its
-  # scope is the candidate's component, the same as `bun run verify:release <component>`. As one job it took
-  # ~6 minutes: install, package builds, type checks and ~3.5 minutes of tests, in series on
-  # one runner. Split, the run takes as long as its slowest part. Every part has the same
-  # eligibility, so they start together or not at all, and each cancels its own superseded
-  # run. `verify` below collects them; `Merge requirements` still reads only `verify`.
+  # The verification, split into jobs that run side by side (2026-10-05); its scope is the
+  # candidate's component, the same as `bun run verify:release <component>`
+  # (deployment/release-pipeline). As one job it took ~6 minutes: install, package builds, type
+  # checks and ~3.5 minutes of tests, in series on one runner. Split, the run takes as long as its
+  # slowest part. Every part has the same eligibility, so they start together or not at all, and
+  # each cancels its own superseded run. `verify` below collects them; `Merge requirements` still
+  # reads only `verify`.
   lint:
     name: Lint, format and workflow rules
     runs-on: ubuntu-latest
     needs: [changes]
-    # Release candidates only (ADR 0027): an ordinary pull request starts no runner here.
-    # Repo-wide for every scope (ADR 0052): it is seconds, and it guards shared config.
+    # Release candidates only (deployment/pr-checks): an ordinary PR starts no runner here.
+    # Repo-wide for every scope (deployment/release-pipeline): it is seconds and guards config.
     if: >-
       ${{ needs.changes.result == 'success' && needs.changes.outputs.release == 'true' }}
     concurrency:
@@ -156,8 +155,9 @@ jobs:
     name: Build and type-check
     runs-on: ubuntu-latest
     needs: [changes]
-    # Release candidates only (ADR 0027): an ordinary pull request starts no runner here.
-    # The candidate's own app and its dependencies; the whole workspace for `all` (ADR 0052).
+    # Release candidates only (deployment/pr-checks): an ordinary PR starts no runner here.
+    # The candidate's own app and its dependencies; the whole workspace for `all`
+    # (deployment/release-pipeline).
     if: >-
       ${{ needs.changes.result == 'success' && needs.changes.outputs.release == 'true' }}
     concurrency:
@@ -208,12 +208,13 @@ jobs:
         run: bun run check-types --filter="$TYPES_FILTER"
 
   # The workspace's unit tests, except the desktop app's own: its renderer suite is most of
-  # the test time and runs sharded in `tests_desktop`. Scoped like `types` (ADR 0052).
+  # the test time and runs sharded in `tests_desktop`. Scoped like `types`
+  # (deployment/release-pipeline).
   tests:
     name: Workspace - unit tests
     runs-on: ubuntu-latest
     needs: [changes]
-    # Release candidates only (ADR 0027): an ordinary pull request starts no runner here.
+    # Release candidates only (deployment/pr-checks): an ordinary PR starts no runner here.
     if: >-
       ${{ needs.changes.result == 'success' && needs.changes.outputs.release == 'true' }}
     concurrency:
@@ -263,8 +264,8 @@ jobs:
 
   # The desktop app's own unit tests, split three ways with Vitest's own sharding. Only a
   # desktop candidate (or `all`) runs them: a web or API release never waits on this suite
-  # (ADR 0052). A separate job, not a matrix leg, because a job-level `if:` cannot read
-  # `matrix`.
+  # (deployment/release-pipeline). A separate job, not a matrix leg, because a job-level
+  # `if:` cannot read `matrix`.
   tests_desktop:
     name: Desktop - unit tests (${{ matrix.shard }})
     runs-on: ubuntu-latest
@@ -333,12 +334,12 @@ jobs:
 
   # The two app bundles are otherwise built only inside release-web / release-api. Each
   # candidate bundles the Worker it ships; a desktop candidate ships none, so the job is
-  # skipped (ADR 0052).
+  # skipped (deployment/release-pipeline).
   bundles:
     name: Web and API - Workers bundle
     runs-on: ubuntu-latest
     needs: [changes]
-    # Release candidates only (ADR 0027): an ordinary pull request starts no runner here.
+    # Release candidates only (deployment/pr-checks): an ordinary PR starts no runner here.
     if: >-
       ${{
         needs.changes.result == 'success' &&
@@ -417,12 +418,12 @@ jobs:
   # frontmatter or a page that fails to compile reached `main` unnoticed, and two of every
   # three pull requests change documentation. `astro build` needs no secret and no workspace
   # package, so this is the one job a docs-only pull request cannot do without, and it is
-  # the same for every scope (ADR 0052).
+  # the same for every scope (deployment/release-pipeline).
   docs:
     name: Documentation - build
     runs-on: ubuntu-latest
     needs: [changes]
-    # Release candidates only (ADR 0027): an ordinary pull request starts no runner here.
+    # Release candidates only (deployment/pr-checks): an ordinary PR starts no runner here.
     if: >-
       ${{ needs.changes.result == 'success' && needs.changes.outputs.release == 'true' }}
     concurrency:
@@ -452,8 +453,8 @@ jobs:
   #
   # A part the scope does not cover is `skipped`, and that counts as passed only where the
   # classification says it was never needed: `tests_desktop` when the candidate is not
-  # desktop, `bundles` when it ships no Worker (ADR 0052). Anywhere else a skip is a part
-  # that failed to start, and fails the verification.
+  # desktop, `bundles` when it ships no Worker (deployment/release-pipeline). Anywhere else a
+  # skip is a part that failed to start, and fails the verification.
   #
   # `always()` so a failed part still produces a verdict (failure) instead of a skip. A
   # CANCELLED part means a newer revision superseded this run; then this job is skipped
@@ -519,9 +520,9 @@ jobs:
   # manual dispatch counts as code. A wrong rule therefore runs the E2E too often, never too
   # rarely.
   #
-  # The same step decides the SCOPE of a candidate (ADR 0052): which component it ships,
-  # read from the release-please branch name, and with it which parts of the verification
-  # apply. Same rule of thumb: an unknown component is `all`.
+  # The same step decides the SCOPE of a candidate (deployment/release-pipeline): which
+  # component it ships, read from the release-please branch name, and with it which parts of the
+  # verification apply. Same rule of thumb: an unknown component is `all`.
   changes:
     name: Classify the change
     runs-on: ubuntu-latest
@@ -575,8 +576,8 @@ jobs:
           fi
 
           # Verification runs only on release candidates (release-please branches) and on a
-          # manual dispatch (ADR 0027). Every other pull request gets an immediate verdict
-          # from the gate.
+          # manual dispatch (deployment/pr-checks). Every other pull request gets an immediate
+          # verdict from the gate.
           release=false
           scope=none
           case "$EVENT:$HEAD_REF" in
@@ -597,10 +598,10 @@ jobs:
               ;;
           esac
 
-          # What the scope covers (ADR 0052). `build_filter` is the packages the candidate
-          # needs built; `types_filter` adds the app itself; `test_filter` is the workspace
-          # tests that run in the `tests` job (the desktop app's own run in `tests_desktop`).
-          # `all` is today's whole-workspace behaviour.
+          # What the scope covers (deployment/release-pipeline). `build_filter` is the packages
+          # the candidate needs built; `types_filter` adds the app itself; `test_filter` is the
+          # workspace tests that run in the `tests` job (the desktop app's own run in
+          # `tests_desktop`). `all` is today's whole-workspace behaviour.
           desktop=false
           workers=false
           case "$scope" in
@@ -652,9 +653,7 @@ jobs:
           } | tee -a "$GITHUB_OUTPUT"
 
   # The desktop end-to-end suite, on desktop release candidates that are not docs-only
-  # (ADR 0006; ADR 0010 widened it to every pull request; ADR 0027 narrowed it back to
-  # release candidates; ADR 0052 to the desktop ones, because a web or API release ships
-  # nothing this suite exercises).
+  # (a web or API release ships nothing this suite exercises; deployment/release-pipeline).
   #
   # A faithful copy of the E2E step in release-desktop.yml, native rebuild included, because
   # a candidate that does not exercise what ships is not a candidate. This is the only place
@@ -855,8 +854,8 @@ jobs:
             exit 1
           fi
 
-          # ADR 0027: only release candidates are verified here. The author's pre-push hook
-          # (lint, format, builds, types) is the check for everything else.
+          # Only release candidates are verified here (deployment/pr-checks). The author's
+          # pre-push hook (lint, format, builds, types) is the check for everything else.
           if [ "$RELEASE" = "false" ]; then
             echo "Not a release candidate: verification runs on the release-please pull request."
             exit 0
@@ -922,7 +921,8 @@ jobs:
   # verified". Renaming the gate job without this alias would leave every PR waiting on a
   # check name nothing reports any more, which blocks merge on `main` for everyone. This job
   # reports the old name with the new job's result, so the rename and the ruleset update can
-  # happen in either order and neither blocks the other. Migration steps are in ADR 0005.
+  # happen in either order and neither blocks the other. Migration steps are in
+  # deployment/release-pipeline.
   legacy-gate:
     name: Release candidate verified
     runs-on: ubuntu-latest

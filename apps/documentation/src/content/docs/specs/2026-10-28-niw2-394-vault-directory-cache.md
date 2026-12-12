@@ -5,7 +5,7 @@ description: "`vaultDirectory()` never touches the disk after the first call; th
 
 # NIW2-394: 11 Vault directory cache
 
-> Approved spec, committed **before** implementation (ADR-0010). Source: audit plan `apps/documentation/src/content/docs/plans/audit-2026-10-15/11-vault-directory-cache.md` on `main` @ `f10e39a4`, copied below unchanged except the heading level. Linear: https://linear.app/niway/issue/NIW2-394. Where they disagree, **this file wins**.
+> Approved spec, committed **before** implementation. Source: audit plan `apps/documentation/src/content/docs/plans/audit-2026-10-15/11-vault-directory-cache.md` on `main` @ `f10e39a4`, copied below unchanged except the heading level. Linear: https://linear.app/niway/issue/NIW2-394. Where they disagree, **this file wins**.
 > Path: `apps/documentation/src/content/docs/specs/2026-10-28-niw2-394-vault-directory-cache.md` · Approved: 2026-10-28 (Cristian, all proposed defaults) · Batch 3 — Library fan-out (parent NIW2-383) · Closes: LIB-A3
 
 ## Vault directory cache — implementation plan

@@ -125,7 +125,7 @@ https://updates.kaipu.app/download/latest/<file>` returning 200 for all three do
   combined PR for the packaging and the links, and gating only the deploy (the links would still sit on
   `main`). Reopen when an automated R2 asset check gates `release-web.yml`.
 - **Keep the macOS E2E as the release gate; check Linux through the CI build, a `workflow_dispatch` run
-  from `main` and the manual list below.** It mirrors Windows (ADR 0023) and avoids Wayland and portal
+  from `main` and the manual list below.** It mirrors Windows ([Release pipeline](/deployment/release-pipeline/)) and avoids Wayland and portal
   plumbing in CI until Linux users justify it. Rejected: a Linux E2E lane now. Reopen when Linux
   exceeds 20% of active installs or ships two Linux-only regressions.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Regression check for `.github/workflows/release-desktop.yml` (ADR 0023).
+ * Regression check for `.github/workflows/release-desktop.yml` (deployment/release-pipeline).
  *
  * The desktop release has one build job per OS and a single `publish` job. The invariant
  * worth pinning is that only `publish` creates the GitHub Release: two jobs each running
@@ -39,7 +39,10 @@ if (jobsStart === -1) {
 const DIAGNOSTIC_ARTIFACTS = new Set(["playwright-report"]);
 const REQUIRED_NEEDS = ["build-mac", "build-win", "build-linux"];
 const BUILD_JOB = /^build-/;
-/** What every build job must run (ADR 0023; the native-dependencies pattern in CLAUDE.md). */
+/**
+ * What every build job must run (deployment/release-pipeline; the native-dependencies pattern in
+ * CLAUDE.md).
+ */
 const REQUIRED_BUILD_STEPS = ["scripts/rebuild-native.sh", "scripts/native-deps-stamp.sh"];
 
 const releaseStepsByJob = new Map<string, number>();
@@ -64,7 +67,7 @@ const failures: string[] = [];
 for (const [job, count] of releaseStepsByJob) {
   if (job !== PUBLISHER_JOB) {
     failures.push(
-      `job '${job}' has ${count} softprops/action-gh-release step(s); only '${PUBLISHER_JOB}' may create the GitHub Release (ADR 0023, two jobs can create two drafts for one tag)`,
+      `job '${job}' has ${count} softprops/action-gh-release step(s); only '${PUBLISHER_JOB}' may create the GitHub Release (see deployment/release-pipeline: two jobs can create two drafts for one tag)`,
     );
   }
 }

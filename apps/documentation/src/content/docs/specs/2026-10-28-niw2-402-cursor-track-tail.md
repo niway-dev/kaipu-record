@@ -5,7 +5,7 @@ description: "The cursor follows the pointer to the last frame of every recordin
 
 # NIW2-402: 26 Cursor track tail
 
-> Approved spec, committed **before** implementation (ADR-0010). Source: audit plan `apps/documentation/src/content/docs/plans/audit-2026-10-15/26-cursor-track-tail.md` on `main` @ `f10e39a4`, copied below unchanged except the heading level. Linear: https://linear.app/niway/issue/NIW2-402. Where they disagree, **this file wins**.
+> Approved spec, committed **before** implementation. Source: audit plan `apps/documentation/src/content/docs/plans/audit-2026-10-15/26-cursor-track-tail.md` on `main` @ `f10e39a4`, copied below unchanged except the heading level. Linear: https://linear.app/niway/issue/NIW2-402. Where they disagree, **this file wins**.
 > Path: `apps/documentation/src/content/docs/specs/2026-10-28-niw2-402-cursor-track-tail.md` · Approved: 2026-10-28 (Cristian, all proposed defaults) · Batch 5 — recording failure paths (parent NIW2-385) · Closes: REC-B8
 
 ## Cursor track tail — implementation plan
