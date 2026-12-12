@@ -39,7 +39,7 @@ recount step: [CI/CD pipelines](/deployment/ci-cd-pipelines/); design:
    stops a second run. Output is copied to `.evidence/ui-catalog/<short sha>/`.
 5. Playwright drives the built app through `launchApp` in `e2e/helpers/launch.ts`, shared with `verify/`. A
    profile (settings, vault, env, fixtures) is one launch for many states. The real-capture profile runs
-   last because it leaves capture enabled; the others set `KAIPU_DISABLE_SCREEN_CAPTURE` (honored unpackaged).
+   last because it leaves capture enabled; the others set `KAIPU_DISABLE_SCREEN_CAPTURE`, which empties the source list.
 6. Gated areas are shot on both sides of each gate. Flags are forced with `KAIPU_FLAG_OVERRIDES`, read by
    main only when the app is not packaged, validated against `FLAG_NAMES` and logged at startup. Every
    window takes them as a launch argument (`window.electronAPI.flagOverrides`, read by `analytics-client.ts`
