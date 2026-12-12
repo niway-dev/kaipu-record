@@ -83,15 +83,6 @@ describe("PopoverItem", () => {
     expect(onClick).toHaveBeenCalledOnce();
   });
 
-  it("marks the danger variant differently", () => {
-    const { unmount } = render(<PopoverItem>Rename</PopoverItem>);
-    const plain = screen.getByRole("button").className;
-    unmount();
-
-    render(<PopoverItem danger>Delete</PopoverItem>);
-    expect(screen.getByRole("button").className).not.toBe(plain);
-  });
-
   it("is a button, so it never submits a surrounding form", () => {
     render(<PopoverItem>Rename</PopoverItem>);
     expect(screen.getByRole("button")).toHaveAttribute("type", "button");

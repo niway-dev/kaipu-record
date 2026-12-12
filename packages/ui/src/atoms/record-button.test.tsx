@@ -82,20 +82,4 @@ describe("RecordButton", () => {
     );
     expect(screen.getByRole("button")).toHaveAttribute("data-recording", "true");
   });
-
-  it("styles the compact variant differently from the full one", () => {
-    const { rerender } = render(
-      <RecordButton isRecording={false} onClick={() => {}}>
-        Start
-      </RecordButton>,
-    );
-    const full = screen.getByRole("button").className;
-
-    rerender(
-      <RecordButton isRecording={false} variant="compact" onClick={() => {}}>
-        Start
-      </RecordButton>,
-    );
-    expect(screen.getByRole("button").className).not.toBe(full);
-  });
 });

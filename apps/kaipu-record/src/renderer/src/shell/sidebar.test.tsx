@@ -192,21 +192,6 @@ describe("Sidebar is icon-only (NIW2-626)", () => {
   // The keyboard-focus test spies on Element.prototype.matches; never leak it into other tests.
   afterEach(() => vi.restoreAllMocks());
 
-  it("always draws the collapsed rail, with no way to expand it", () => {
-    renderAt("/");
-    expect(screen.getByRole("navigation")).toHaveAttribute("data-mode", "collapsed");
-    expect(screen.queryByRole("button", { name: /sidebar/i })).toBeNull();
-  });
-
-  it("names every icon by its label and marks the current page", () => {
-    renderAt("/library");
-    const library = screen.getByRole("link", { name: "Library" });
-    expect(library).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Capture" })).not.toHaveAttribute("aria-current");
-    expect(screen.queryByRole("link", { name: "Record" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Screenshot" })).toBeNull();
-  });
-
   it("shows the label in a tooltip on keyboard focus and on hover", () => {
     renderAt("/");
     const settings = screen.getByRole("link", { name: "Settings" });

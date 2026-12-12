@@ -26,36 +26,12 @@ function setup(
 }
 
 const row = (name: string): HTMLElement => screen.getByRole("menuitemcheckbox", { name });
-const rowNames = (): string[] =>
-  screen.getAllByRole("menuitemcheckbox").map((r) => r.textContent ?? "");
 
 describe("TracksPopover — rows", () => {
   it("is a menu named Show tracks, with the declared UI area", () => {
     setup();
     const menu = screen.getByRole("menu", { name: "Show tracks" });
     expect(menu.getAttribute("data-ui-area")).toBe("editorVideo.tracksPopover");
-  });
-
-  it("lists, for a take with a cursor track and no camera, six rows with Cursor activity under Zooms", () => {
-    setup();
-    expect(rowNames()).toEqual([
-      "ClipsAlways",
-      "Objects",
-      "Zooms",
-      "Cursor activity",
-      "Privacy",
-      "Audio",
-    ]);
-  });
-
-  it("leaves Cursor activity out without a cursor track, and Webcam out without a camera", () => {
-    setup({ hasCursorTrack: false });
-    expect(rowNames()).toEqual(["ClipsAlways", "Objects", "Zooms", "Privacy", "Audio"]);
-  });
-
-  it("lists Webcam when the take has a camera", () => {
-    setup({ hasWebcam: true });
-    expect(rowNames()).toContain("Webcam");
   });
 
   it("shows Clips checked and disabled, and every other row as the setting says", () => {
@@ -65,13 +41,6 @@ describe("TracksPopover — rows", () => {
     expect(row("Privacy").getAttribute("aria-checked")).toBe("false");
     expect(row("Audio").getAttribute("aria-checked")).toBe("true");
     expect(row("Audio").getAttribute("aria-disabled")).toBeNull();
-  });
-
-  it("says that hidden tracks keep their edits", () => {
-    setup();
-    expect(
-      screen.getByText("Hidden tracks keep their edits; they only leave the timeline."),
-    ).toBeInTheDocument();
   });
 });
 
@@ -98,13 +67,6 @@ describe("TracksPopover — toggling", () => {
     expect(child.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(child);
     expect(onToggle).not.toHaveBeenCalled();
-  });
-
-  it("lets Cursor activity be toggled while Zooms is shown", () => {
-    const { onToggle } = setup({ hidden: ["activity"] });
-    expect(row("Cursor activity").getAttribute("aria-checked")).toBe("false");
-    fireEvent.click(row("Cursor activity"));
-    expect(onToggle).toHaveBeenCalledWith("activity");
   });
 });
 

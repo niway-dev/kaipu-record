@@ -119,6 +119,7 @@ describe("CursorTrackRegistry", () => {
     tracker.pause(50);
     f.tick(500);
     const track = reg.finish("s", true)!;
+    expect(track.t.length).toBeGreaterThan(0);
     expect(Math.max(...track.t)).toBeLessThanOrEqual(50);
   });
 
@@ -131,6 +132,7 @@ describe("CursorTrackRegistry", () => {
     f.move(1900, 400);
     f.tick(1000); // the "Saving…" dwell: still sampled, but no frame exists for it
     const track = reg.finish("s", true, 1000)!;
+    expect(track.t.length).toBeGreaterThan(0);
     expect(Math.max(...track.t)).toBeLessThanOrEqual(1000);
     expect(track.x).not.toContain(0.9);
   });

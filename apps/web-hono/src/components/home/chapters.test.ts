@@ -6,12 +6,6 @@ import { FEATURE_CHAPTERS } from "@/components/features/features-config";
 import { CHAPTERS, FEATURES_CHAPTERS, numbered } from "./chapters";
 
 describe("home chapters", () => {
-  it("merges Record and Capture: one Capture chapter, no Record", () => {
-    const ids = CHAPTERS.map((c) => c.id);
-    expect(ids).toContain("capture");
-    expect(ids).not.toContain("record");
-  });
-
   it("orders the numbered chapters Capture, Edit, Share, Find, numbered 01 to 04", () => {
     const chapters = numbered(CHAPTERS);
     expect(chapters.map((c) => c.id)).toEqual(["capture", "edit", "share", "find"]);

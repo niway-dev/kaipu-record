@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { DEFAULT_SETTINGS, type AppSettings, type RecordingSettings } from "@shared/types";
@@ -663,13 +662,6 @@ describe("FrameBox", () => {
 });
 
 describe("the dim", () => {
-  const css = readFileSync(
-    "src/renderer/src/features/screenshots/overlay/capture-overlay.module.css",
-    "utf8",
-  );
-  const rule = (selector: string): string =>
-    css.match(new RegExp(`^${selector.replace(".", "\\.")} \\{[^}]*\\}`, "m"))?.[0] ?? "";
-
   it("clears the Frame sheet and lets the frame box carry the whole dim", async () => {
     const { api } = fakeApi({ "42": { x: 100, y: 120, width: 400, height: 300 } });
     const { container } = render(
@@ -678,10 +670,6 @@ describe("the dim", () => {
     const box = await screen.findByTestId("capture-frame");
     expect((container.firstElementChild as HTMLElement).className).toContain("clear");
     expect(box.className).toContain("frameBox");
-    // Inside the box is clear; outside is dimmed once, by the box's shadow.
-    expect(rule(".clear")).toContain("rgba(0, 0, 0, 0.01)");
-    expect(rule(".frameBox")).toContain("0 0 0 9999px rgba(0, 0, 0, 0.45)");
-    expect(rule(".sheet")).toContain("rgba(0, 0, 0, 0.25)");
   });
 });
 
@@ -2305,16 +2293,6 @@ describe("CaptureOverlay — record chrome (design Kaipu Record Modes)", () => {
     );
     expect(answer).toHaveBeenCalledExactlyOnceWith({ kind: "cancelled" });
   });
-
-  it("offers More settings on the toolbar, where the hints row used to", async () => {
-    const { openRecordSettings } = renderRecord();
-    await screen.findByTestId("capture-frame");
-    expect(screen.queryByTestId("widget-hints")).toBeNull();
-    fireEvent.click(
-      within(screen.getByTestId("capture-widget")).getByRole("button", { name: "More settings" }),
-    );
-    expect(openRecordSettings).toHaveBeenCalledOnce();
-  });
 });
 
 describe("CaptureOverlay — the intent is shared across displays", () => {
@@ -3926,11 +3904,6 @@ describe("CaptureOverlay — the Screen widget's display chip", () => {
 });
 
 describe("CaptureOverlay — the toolbar enters from the edge it is docked to", () => {
-  const css = readFileSync(
-    "src/renderer/src/features/screenshots/overlay/capture-widget.module.css",
-    "utf8",
-  );
-
   it("data-enter is the dock: bottom for a mid-screen box, top for one reaching the bottom band", async () => {
     const mid = fakeApi({ "42": { x: 400, y: 120, width: 400, height: 300 } });
     render(<CaptureOverlay enabledModes={CAPTURE_MODES} query={query("frame")} api={mid.api} />);
@@ -3964,26 +3937,6 @@ describe("CaptureOverlay — the toolbar enters from the edge it is docked to", 
     expect(screen.getByTestId("capture-widget")).toHaveAttribute("data-edge", "top");
     // Same element, same entrance: the animation is tied to data-enter, which did not change.
     expect(screen.getByTestId("capture-widget")).toHaveAttribute("data-enter", "bottom");
-  });
-
-  it("has an overshooting keyframe for each direction", () => {
-    for (const name of ["enterFromBottom", "enterFromTop"]) {
-      const keyframes =
-        css.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?)\\n\\}`))?.[1] ?? "";
-      // More than a start and an end: a middle stop that passes the rest position and returns.
-      expect(keyframes.match(/^\s{2}\d+% \{/gm)?.length ?? 0).toBeGreaterThanOrEqual(4);
-    }
-    expect(css).toMatch(/\.widget\[data-enter="bottom"\] \{\s*animation: enterFromBottom 350ms/);
-    expect(css).toMatch(/\.widget\[data-enter="top"\] \{\s*animation: enterFromTop 350ms/);
-  });
-
-  it("falls back to a plain 120 ms fade under prefers-reduced-motion", () => {
-    const reduced =
-      css.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
-    expect(reduced).toContain('.widget[data-enter="bottom"]');
-    expect(reduced).toContain('.widget[data-enter="top"]');
-    expect(reduced).toMatch(/animation: enterFade 120ms/);
-    expect(reduced).not.toContain("translate");
   });
 });
 

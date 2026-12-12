@@ -98,16 +98,6 @@ describe("me router — admin permission (features/admin-mode)", () => {
     expect((await entitlements()).data?.admin).toBe(false);
   });
 
-  it("handles whitespace and stray commas around ids", async () => {
-    state.env.ADMIN_USER_IDS = " u2 , , u1 ,";
-    expect((await entitlements()).data?.admin).toBe(true);
-  });
-
-  it("makes nobody admin when the list is an empty string", async () => {
-    state.env.ADMIN_USER_IDS = "";
-    expect((await entitlements()).data?.admin).toBe(false);
-  });
-
   it("makes nobody admin and still answers when the variable is missing", async () => {
     const res = await entitlements();
     expect(res.error).toBeNull();

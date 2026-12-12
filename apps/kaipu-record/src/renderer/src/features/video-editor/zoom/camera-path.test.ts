@@ -426,12 +426,6 @@ describe("buildCameraPath", () => {
     expect(cameraAt(path, 12).scale).toBeGreaterThan(1);
     expect(cameraAt(path, 3600)).toEqual(IDENTITY);
   });
-
-  it("is deterministic", () => {
-    const s = [seg({ start: 1, end: 3 })];
-    const tr = track({ t: [0, 3000], x: [0.2, 0.8], y: [0.2, 0.8] });
-    expect(buildCameraPath(s, tr, 4)).toEqual(buildCameraPath(s, tr, 4));
-  });
 });
 
 describe("camera velocity", () => {

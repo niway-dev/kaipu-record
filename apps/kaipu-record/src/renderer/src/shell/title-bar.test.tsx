@@ -36,13 +36,9 @@ describe("TitleBar", () => {
     expect(name.nextElementSibling).toBe(badge);
   });
 
-  it("shows no badge in User mode", () => {
+  it("shows the name and the workspace switcher, and no badge in User mode", () => {
     render(<TitleBar />);
     expect(screen.queryByText(/Admin/)).toBeNull();
-  });
-
-  it("shows the name and the workspace switcher", () => {
-    render(<TitleBar />);
     expect(screen.getByText("Kaipu Record")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "switcher" })).toBeInTheDocument();
   });

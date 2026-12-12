@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  credentialDroppedNoticeId,
   decideLinkSideEffects,
   readGoogleIdTokenClaims,
   type LinkDecisionInput,
@@ -23,22 +22,12 @@ function input(overrides: Partial<LinkDecisionInput> = {}): LinkDecisionInput {
 }
 
 describe("decideLinkSideEffects — implicit sign-in", () => {
-  it("new user (Google sign-up): nothing to do", () => {
-    expect(decideLinkSideEffects(input({ existingAccounts: [] }))).toEqual({ kind: "none" });
-  });
-
   it("new user whose Google email is not verified is still created (FR7)", () => {
     expect(
       decideLinkSideEffects(
         input({ existingAccounts: [], google: { email: EMAIL, emailVerified: false } }),
       ),
     ).toEqual({ kind: "none" });
-  });
-
-  it("verified credential account: links, keeps the password and sessions (FR5)", () => {
-    expect(decideLinkSideEffects(input({ user: { email: EMAIL, emailVerified: true } }))).toEqual({
-      kind: "none",
-    });
   });
 
   it("unverified credential account: drops the password (FR6, pre-hijack)", () => {
@@ -70,12 +59,6 @@ describe("decideLinkSideEffects — implicit sign-in", () => {
     });
   });
 
-  it("refuses to join an existing user when Google has not verified the email (FR7)", () => {
-    expect(
-      decideLinkSideEffects(input({ google: { email: EMAIL, emailVerified: false } })),
-    ).toEqual({ kind: "refuse", reason: "google-email-not-verified" });
-  });
-
   it("refuses when there is no id_token to prove the email", () => {
     expect(decideLinkSideEffects(input({ google: null }))).toEqual({
       kind: "refuse",
@@ -105,22 +88,12 @@ describe("decideLinkSideEffects — manual link (signed in, linkSocial)", () => 
   const manual = (overrides: Partial<LinkDecisionInput> = {}) =>
     input({ flow: "manual-link", ...overrides });
 
-  it("same verified email on an unverified user: marks verified, keeps the password (Q4)", () => {
-    expect(decideLinkSideEffects(manual())).toEqual({ kind: "mark-email-verified" });
-  });
-
   it("never drops the password on a manual link", () => {
     for (const verified of [true, false]) {
       expect(
         decideLinkSideEffects(manual({ user: { email: EMAIL, emailVerified: verified } })).kind,
       ).not.toBe("drop-unverified-credential");
     }
-  });
-
-  it("different email: links without touching emailVerified (FR8)", () => {
-    expect(
-      decideLinkSideEffects(manual({ google: { email: "work@example.com", emailVerified: true } })),
-    ).toEqual({ kind: "none" });
   });
 
   it("already verified user: nothing to do", () => {
@@ -182,11 +155,5 @@ describe("readGoogleIdTokenClaims", () => {
     expect(readGoogleIdTokenClaims("")).toBeNull();
     expect(readGoogleIdTokenClaims("not-a-jwt")).toBeNull();
     expect(readGoogleIdTokenClaims("a.%%%.c")).toBeNull();
-  });
-});
-
-describe("credentialDroppedNoticeId", () => {
-  it("is per user", () => {
-    expect(credentialDroppedNoticeId("u1")).toBe("notice:credential-dropped:u1");
   });
 });

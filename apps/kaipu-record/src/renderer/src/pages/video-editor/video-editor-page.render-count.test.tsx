@@ -313,6 +313,8 @@ describe("VideoEditorPage — render counts during a slider drag", () => {
 
     for (const key of Object.keys(renders)) renders[key] = 0;
     const moves = 60;
+    // The preview throttle is a timer: a fake clock settles it without sleeping.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const start = performance.now();
     fireEvent.pointerDown(slider);
     for (let i = 0; i < moves; i++) {
@@ -326,8 +328,9 @@ describe("VideoEditorPage — render counts during a slider drag", () => {
     const duringDrag = { zoom: renders["zoom"] ?? 0, strip: renders["strip"] ?? 0 };
     // The throttled preview settles on the last value while the pointer is still down.
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await vi.advanceTimersByTimeAsync(200);
     });
+    vi.useRealTimers();
     const summaryDuringDrag = summary();
     const releaseStart = performance.now();
     fireEvent.pointerUp(slider);

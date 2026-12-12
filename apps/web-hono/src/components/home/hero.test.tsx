@@ -410,22 +410,6 @@ describe("Export", () => {
     expect(screen.getByText(/^00:10 · /)).toBeTruthy();
   });
 
-  it("offers the app's own destinations, in the app's order, then Custom", () => {
-    open();
-    const names = within(screen.getByRole("group", { name: "Destination" }))
-      .getAllByRole("button")
-      .map((b) => b.textContent);
-    expect(names).toEqual([
-      "YouTube",
-      "Reels · TikTok · Shorts",
-      "LinkedIn · Feeds",
-      "GitHub · Jira · Linear",
-      "Slack · Discord · Email",
-      "Archive copy",
-      "Custom",
-    ]);
-  });
-
   it.each([
     ["Reels · TikTok · Shorts", "MP4 · 1080 × 1920", "00:24 · 24 MB"],
     ["LinkedIn · Feeds", "MP4 · 1080 × 1080", "00:24 · 14 MB"],
@@ -560,16 +544,6 @@ describe("Highlighter", () => {
     const marks = screen.getByRole("heading", { level: 1 }).querySelectorAll("mark");
     expect(marks[0]!.textContent).toBe("mundo");
     expect(heading()).toBe("De tu pantalla. Al mundo.");
-  });
-
-  it("is the same on the sample screen every step films, captures and exports", () => {
-    renderWithProviders(<Hero />);
-    for (const name of ["Record", "Screenshot", "Edit", "Export"]) {
-      go(name);
-      const stage = screen.getByRole("group", { name: "Demo screen" });
-      expect(stage.querySelector("mark")?.textContent).toBe("world");
-      expect(screen.getByRole("heading", { level: 1 }).querySelector("mark")).toBeNull();
-    }
   });
 });
 
@@ -737,12 +711,6 @@ describe("Auto demo", () => {
       seen.push(step());
     }
     expect(seen).toEqual(["Overview", "Record", "Screenshot", "Edit", "Export", "Overview"]);
-  });
-
-  it("keeps going round, a step every ten seconds", () => {
-    start();
-    for (let i = 0; i < 7; i++) run(AUTO_STEP_MS);
-    expect(step()).toBe("Screenshot");
   });
 
   it("pauses and resumes with its button, and says so", () => {

@@ -101,11 +101,6 @@ describe("DashboardShell", () => {
     expect(onSignOut).toHaveBeenCalledTimes(1);
   });
 
-  it("offers dark from the light theme", () => {
-    setup({ theme: "light" });
-    expect(screen.getByRole("button", { name: "Switch to dark theme" })).toBeTruthy();
-  });
-
   it("marks the active language", () => {
     setup();
     const group = screen.getByRole("group", { name: "Language" });

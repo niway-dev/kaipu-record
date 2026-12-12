@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LocalRecording } from "@shared/types/library-storage";
 import { LibraryImagePicker } from "./library-image-picker";
@@ -135,7 +135,11 @@ describe("LibraryImagePicker", () => {
       key: "Enter",
       isComposing: true,
     });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Flush the microtasks a (wrongly) triggered pick would run in.
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
     expect(readScreenshotBytes).not.toHaveBeenCalled();
   });
 

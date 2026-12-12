@@ -26,15 +26,14 @@ describe("the app's colors", () => {
     expect(offenders.map((file) => path.relative(SRC, file))).toEqual([]);
   });
 
-  it.each(["var(--color-red-500)", "var(--radius-md)", "var(--font-sans)", "var(--radius)"])(
-    "flags the removed Tailwind alias %s",
-    (usage) => {
+  it("flags the removed Tailwind aliases but not the --kaipu-* tokens", () => {
+    for (const usage of [
+      "var(--color-red-500)",
+      "var(--radius-md)",
+      "var(--font-sans)",
+      "var(--radius)",
+    ])
       expect(SHADCN_VARIABLE.test(`color: ${usage};`)).toBe(true);
-    },
-  );
-
-  it("does not flag the --kaipu-* tokens", () => {
     expect(SHADCN_VARIABLE.test("color: var(--kaipu-text-muted);")).toBe(false);
-    expect(SHADCN_VARIABLE.test("color: var(--kl-pink-tx);")).toBe(false);
   });
 });

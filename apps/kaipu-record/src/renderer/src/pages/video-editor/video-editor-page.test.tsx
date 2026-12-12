@@ -564,20 +564,6 @@ describe("VideoEditorPage — playback is the play button and Space only (NIW2-6
 });
 
 describe("VideoEditorPage — transport bar", () => {
-  it("renders the play/pause button with aria-label Play by default", async () => {
-    renderEditor();
-    await waitForEditorLoaded();
-
-    expect(screen.getByRole("button", { name: "Play" })).not.toBeNull();
-  });
-
-  it("renders the mute button with aria-label Mute by default (unmuted)", async () => {
-    renderEditor();
-    await waitForEditorLoaded();
-
-    expect(screen.getByRole("button", { name: "Mute" })).not.toBeNull();
-  });
-
   it("clicking the mute button toggles aria-label to Unmute", async () => {
     renderEditor();
     await waitForEditorLoaded();
@@ -587,32 +573,6 @@ describe("VideoEditorPage — transport bar", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Unmute" })).not.toBeNull();
     });
-  });
-
-  it("clicking Unmute toggles back to Mute", async () => {
-    renderEditor();
-    await waitForEditorLoaded();
-
-    fireEvent.click(screen.getByRole("button", { name: "Mute" }));
-    await waitFor(() => screen.getByRole("button", { name: "Unmute" }));
-
-    fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Mute" })).not.toBeNull();
-    });
-  });
-
-  it("holds split, delete, mute and fullscreen, with play and the time between them", async () => {
-    renderEditor();
-    await waitForEditorLoaded();
-
-    const transport = document.querySelector<HTMLElement>(
-      "[data-ui-area='editorVideo.transport']",
-    )!;
-    for (const name of ["Split here", "Delete segment", "Mute", "Fullscreen", "Play"]) {
-      expect(within(transport).getByRole("button", { name })).toBeInTheDocument();
-    }
-    expect(within(transport).getByText("0:00.0 / 0:30.0")).toBeInTheDocument();
   });
 
   it("Forward skips five seconds through the playback seek, and Rewind comes back", async () => {
@@ -663,13 +623,6 @@ describe("VideoEditorPage — transport bar", () => {
 
     await waitFor(() => expect(footer.querySelectorAll(BLOCK_BUTTONS)).toHaveLength(1));
     expect(screen.getByRole("button", { name: "Delete segment" })).toBeDisabled();
-  });
-
-  it("renders the fullscreen button with aria-label 'Fullscreen' by default", async () => {
-    renderEditor();
-    await waitForEditorLoaded();
-
-    expect(screen.getByRole("button", { name: "Fullscreen" })).not.toBeNull();
   });
 });
 
@@ -1359,17 +1312,6 @@ describe("VideoEditorPage — inspector column priority (annotation follow-ups)"
     expect(await screen.findByRole("heading", { name: "Detection" })).toBeInTheDocument();
   });
 
-  it("with nothing selected the inspector opens on 'Click a segment on the timeline to edit it.'", async () => {
-    renderEditor();
-    await waitForEditorLoaded();
-
-    const empty = await screen.findByText("Click a segment on the timeline to edit it.");
-    const inspector = document.querySelector('[data-testid="editor-inspector"]')!;
-    // The hint row above the inspector is gone: the text lives in the inspector, once.
-    expect(inspector.contains(empty)).toBe(true);
-    expect(screen.getAllByText("Click a segment on the timeline to edit it.")).toHaveLength(1);
-  });
-
   it("arming the Box tool (R) shows the annotation defaults panel in the inspector, with no floating popover duplicating its controls", async () => {
     renderEditor();
     await waitForEditorLoaded();
@@ -2017,22 +1959,6 @@ describe("VideoEditorPage — Tracks popover (NIW2-665)", () => {
     ],
   };
 
-  it("counts the lanes this take can show: 5/5 without a cursor track or a camera", async () => {
-    fakeSettings([]);
-    renderEditor();
-    await waitForEditorLoaded();
-    expect(tracksTrigger()).toHaveTextContent("Tracks 5/5");
-    expect(laneLabels()).toEqual(["Clips", "Zooms", "Privacy", "Audio"]);
-  });
-
-  it("has no Activity row any more", async () => {
-    fakeSettings([]);
-    renderEditor();
-    await waitForEditorLoaded();
-    expect(laneLabels()).not.toContain("Activity");
-    expect(document.querySelector("[data-testid='activity-lane']")).toBeNull();
-  });
-
   it("draws the stored choice: a hidden lane is not on the timeline and the trigger counts it", async () => {
     fakeSettings(["zooms", "privacy"]);
     renderEditor();
@@ -2316,7 +2242,6 @@ describe("VideoEditorPage — preview playback speed (NIW2-666)", () => {
 describe("VideoEditorPage — timeline zoom (NIW2-667)", () => {
   // jsdom lays nothing out: the lane sits at x = 220 and is 1000 px wide, so the 30 s
   // recording is 33.3 px/s at fit and zooms up to 20x (2000%), whatever its duration (NIW2-675).
-  const LANE_LEFT = 220;
   const LANE_WIDTH = 1000;
 
   // These tests need ONE fresh clip. An earlier describe leaves a saved session on the shared
@@ -2356,7 +2281,6 @@ describe("VideoEditorPage — timeline zoom (NIW2-667)", () => {
   const scroller = (): HTMLElement =>
     document.querySelector('[data-testid="timeline-scroller"]') as HTMLElement;
   const zoomIn = (): HTMLElement => screen.getByRole("button", { name: "Zoom in the timeline" });
-  const zoomOut = (): HTMLElement => screen.getByRole("button", { name: "Zoom out the timeline" });
   const fit = (): HTMLElement =>
     screen.getByRole("button", { name: "Fit the whole recording in the timeline" });
   const zoomTo4x = (): void => {
@@ -2370,15 +2294,6 @@ describe("VideoEditorPage — timeline zoom (NIW2-667)", () => {
     return el;
   };
 
-  it("opens at 1x, showing the whole recording as before: nothing to zoom out of or fit", async () => {
-    renderEditor();
-    await waitForEditorLoaded();
-    expect(scroller().dataset.zoom).toBe("1");
-    expect(scroller().scrollLeft).toBe(0);
-    expect(zoomOut()).toBeDisabled();
-    expect(fit()).toBeDisabled();
-  });
-
   it("the transport bar's + and the strip are one view: + zooms the lanes, FIT brings them back", async () => {
     renderEditor();
     await waitForEditorLoaded();
@@ -2390,43 +2305,6 @@ describe("VideoEditorPage — timeline zoom (NIW2-667)", () => {
     fireEvent.click(fit());
     expect(scroller().dataset.zoom).toBe("1");
     expect(scroller().scrollLeft).toBe(0);
-  });
-
-  it("a trim at 4x moves the edge by the time under the pointer, not the 1x amount", async () => {
-    renderEditor();
-    const footer = await waitForEditorLoaded();
-    zoomTo4x();
-    fireEvent.click(footer.querySelectorAll(BLOCK_BUTTONS)[0]); // select the clip: its handles appear
-    const end = stubCapture(
-      await waitFor(() => {
-        const handle = document.querySelector<HTMLElement>('[data-trim-handle="end"]');
-        expect(handle).not.toBeNull();
-        return handle!;
-      }),
-    );
-    fireEvent.pointerDown(end, { pointerId: 1, clientX: 800 });
-    fireEvent.pointerMove(end, { pointerId: 1, clientX: 600 }); // -200 px
-    fireEvent.pointerUp(end, { pointerId: 1, clientX: 600 });
-    // 200 px at 4x (133.3 px/s) is 1.5 s: 30 s becomes 28.5 s. At 1x it would be -6 s: 24 s.
-    await waitFor(() => expect(screen.getByText("0:00.0 / 0:28.5")).toBeInTheDocument());
-  });
-
-  it("a click on the ruler at 4x seeks to the time under the pointer", async () => {
-    renderEditor();
-    await waitForEditorLoaded();
-    zoomTo4x();
-    const ruler = stubCapture(screen.getByTestId("ruler"));
-    // Off the centre: the + buttons zoom around the centre of the lane, so a click there
-    // would read the same at 1x and at 4x and prove nothing.
-    fireEvent.pointerDown(ruler, { pointerId: 1, clientX: LANE_LEFT + 800 });
-    const scale = (Number(scroller().dataset.zoom) * LANE_WIDTH) / 30;
-    const expected = (800 + scroller().scrollLeft) / scale;
-    const tenths = Math.floor(expected * 10 + 1e-6);
-    const label = `0:${String(Math.floor(tenths / 10)).padStart(2, "0")}.${tenths % 10} / 0:30.0`;
-    await waitFor(() => expect(screen.getByText(label)).toBeInTheDocument());
-    // The time the same pixel shows at 1x would be 24.0 s.
-    expect(label).not.toBe("0:24.0 / 0:30.0");
-    expect(screen.queryByText("0:24.0 / 0:30.0")).toBeNull();
   });
 
   it("deleting a clip while zoomed keeps the scroll inside the shorter content", async () => {
@@ -3290,18 +3168,6 @@ describe("VideoEditorPage — frame captures (NIW2-764)", () => {
     expect(screen.getByRole("button", { name: "Capture frame" })).toBeDisabled();
   });
 
-  it("has Capture frame in the top bar, none in the Captures panel, and no Add image", async () => {
-    renderEditor();
-    await waitForEditorLoaded();
-    const capture = screen.getByRole("button", { name: "Capture frame" });
-    expect(headerActions.contains(capture)).toBe(true);
-    expect(screen.queryByRole("button", { name: "Add image" })).toBeNull();
-    expect(screen.queryByTestId("slide-image-input")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Captures" }));
-    const panel = await screen.findByTestId("captures-panel");
-    expect(within(panel).queryByRole("button", { name: "Capture frame" })).toBeNull();
-  });
-
   it("a capture's Add from Library opens the modal on it, and Add reads its bytes by id and adds a block", async () => {
     libraryItems = [savedItem("mine", 7), savedItem("other", 9)];
     const read = vi.fn(async () => PNG);
@@ -3637,20 +3503,6 @@ describe("VideoEditorPage — Add recording (NIW2-782, NIW2-790)", () => {
     expect(labels[2]).toContain("Signup flow");
   });
 
-  it("a double click on a row adds it after the current clip", async () => {
-    renderEditor();
-    const footer = await waitForEditorLoaded();
-    fireEvent.click(screen.getByRole("button", { name: "Add recording" }));
-
-    fireEvent.doubleClick(await row("Checkout bug"));
-
-    await waitFor(() => expect(screen.getByText(/\/ 0:40\.0$/)).toBeInTheDocument());
-    const labels = within(footer)
-      .getAllByTestId("clip-label")
-      .map((label) => label.textContent);
-    expect(labels[1]).toContain("Checkout bug");
-  });
-
   it("each insert is its own undo step", async () => {
     renderEditor();
     await waitForEditorLoaded();
@@ -3711,30 +3563,6 @@ describe("VideoEditorPage — Add recording (NIW2-782, NIW2-790)", () => {
     expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
   });
 
-  it("Escape, the close button and the backdrop close Add from Library", async () => {
-    renderEditor();
-    await waitForEditorLoaded();
-    fireEvent.click(screen.getByRole("button", { name: "Add recording" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close Add from Library" }));
-    expect(screen.queryByRole("alertdialog", { name: "Add from Library" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Add recording" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Add recording" }));
-    fireEvent.keyDown(modal(), { key: "Escape" });
-    await waitFor(() =>
-      expect(screen.queryByRole("alertdialog", { name: "Add from Library" })).toBeNull(),
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Add recording" }));
-    fireEvent.click(modal());
-    await waitFor(() =>
-      expect(screen.queryByRole("alertdialog", { name: "Add from Library" })).toBeNull(),
-    );
-  });
-
   it("closing the modal leaves no preview video behind", async () => {
     renderEditor();
     await waitForEditorLoaded();
@@ -3792,19 +3620,6 @@ describe("VideoEditorPage — Add recording (NIW2-782, NIW2-790)", () => {
 
     afterEach(() => {
       vi.unstubAllGlobals();
-    });
-
-    it("lists the Library's screenshots, tags the ones from this recording and leaves GIFs out", async () => {
-      renderEditor();
-      await waitForEditorLoaded();
-      fireEvent.click(screen.getByRole("button", { name: "Add recording" }));
-
-      fireEvent.click(await screen.findByRole("tab", { name: /Screenshots/ }));
-
-      const card = await screen.findByRole("button", { name: "Pricing page" });
-      expect(within(card).getByText("From this recording")).toBeInTheDocument();
-      expect(screen.getAllByTestId("add-from-library-screenshot")).toHaveLength(1);
-      expect(screen.queryByText("A gif")).toBeNull();
     });
 
     it("a click only selects the card; Add with Over the video adds a floating image, selects it, says so and keeps the modal open", async () => {

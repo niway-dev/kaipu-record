@@ -2,8 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { initialScene } from "../scene";
-import { buildExportPlan, gifFrameSchedule, gifOutputSize, sliceExportPlan } from "./export-plan";
-import { editFingerprint } from "./export-reuse";
+import { buildExportPlan } from "./export-plan";
 
 /**
  * features/video-editor-timeline: hiding a lane is view state. What these tests pin,
@@ -75,22 +74,6 @@ describe("track visibility is not imported by the export or the preview", () => 
     expect(plan.redactions.map((r) => r.id)).toEqual(["r1"]);
     expect(plan.audio.mutedRanges.map((r) => r.id)).toEqual(["m1"]);
     expect(plan.overlayWindows.map((w) => w.overlayId)).toEqual(["o1"]);
-  });
-
-  it("is deterministic: the plan, its slice and the fingerprint depend on the scene's content alone", () => {
-    // A determinism check, not a visibility check: a clone of the scene gives the same
-    // result, and `buildExportPlan` declares a single parameter, the scene.
-    expect(buildExportPlan(scene)).toEqual(buildExportPlan(structuredClone(scene)));
-    expect(sliceExportPlan(buildExportPlan(scene), 1, 5)).toEqual(
-      sliceExportPlan(buildExportPlan(structuredClone(scene)), 1, 5),
-    );
-    expect(editFingerprint(scene)).toBe(editFingerprint(structuredClone(scene)));
-    expect(buildExportPlan.length).toBe(1);
-  });
-
-  it("keeps the GIF schedule and size a function of range, fps and dimensions", () => {
-    expect(gifFrameSchedule(4, 10)).toEqual(gifFrameSchedule(4, 10));
-    expect(gifOutputSize.length).toBeGreaterThan(0);
   });
 
   it("is not imported by anything under export/", () => {

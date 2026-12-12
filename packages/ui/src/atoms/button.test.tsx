@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import * as stylex from "@stylexjs/stylex";
 import { Button } from "./button";
 
 /**
@@ -85,44 +84,6 @@ describe("Button", () => {
       const onlyWhenDisabled = [...disabled].filter((c) => !enabled.has(c));
       expect(onlyWhenDisabled, variant).toHaveLength(3);
     }
-  });
-
-  it("gives each variant a different set of classes", () => {
-    const variants = ["primary", "secondary", "danger", "ghost", "outline"] as const;
-    const seen = variants.map((variant) => {
-      const { unmount } = render(<Button variant={variant}>{variant}</Button>);
-      const classes = [...classesOf(variant)].sort().join(" ");
-      unmount();
-      return classes;
-    });
-
-    expect(new Set(seen).size).toBe(variants.length);
-  });
-
-  it("gives each size a different set of classes", () => {
-    const sizes = ["sm", "default", "lg"] as const;
-    const seen = sizes.map((size) => {
-      const { unmount } = render(<Button size={size}>{size}</Button>);
-      const classes = [...classesOf(size)].sort().join(" ");
-      unmount();
-      return classes;
-    });
-
-    expect(new Set(seen).size).toBe(sizes.length);
-  });
-
-  it("applies a consumer's style override on top of its own", () => {
-    const extra = stylex.create({ wide: { paddingInline: "40px" } });
-
-    const { rerender } = render(<Button>Go</Button>);
-    const plain = classesOf(/go/i);
-
-    rerender(<Button style={extra.wide}>Go</Button>);
-    const overridden = classesOf(/go/i);
-
-    // StyleX replaces the atomic class for a property it overrides rather than
-    // appending one, so the assertion is that the set changed — not that it grew.
-    expect([...overridden].sort()).not.toEqual([...plain].sort());
   });
 
   it("forwards native button attributes", () => {

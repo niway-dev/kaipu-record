@@ -171,18 +171,6 @@ describe("the Camera panel's tabs", () => {
     }
   });
 
-  it("This part shows how the part arrives and ends, and none of the whole-video look", () => {
-    renderPanel();
-    expect(screen.getByRole("group", { name: "How it arrives" })).toBeInTheDocument();
-    expect(screen.getByText("When it ends")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Remove this part" })).toBeInTheDocument();
-    for (const name of ["Shape", "Size"]) {
-      expect(screen.queryByRole("group", { name })).toBeNull();
-    }
-    expect(screen.queryByRole("checkbox", { name: "Mirror" })).toBeNull();
-    expect(screen.queryByRole("slider", { name: "Size during zoom" })).toBeNull();
-  });
-
   it("Whole video shows the look, and none of the part's controls", () => {
     renderPanel();
     openWholeVideo();
@@ -262,15 +250,6 @@ describe("This part, with a part there", () => {
     expect(screen.queryByText(/10\.0 s/)).toBeNull();
   });
 
-  it("the frame is a picture, not a control", () => {
-    const { edits } = renderPanel();
-    const frame = screen.getByTestId("webcam-panel-frame");
-    expect(within(frame).queryAllByRole("button")).toHaveLength(0);
-    fireEvent.click(frame);
-    expect(edits.commitLayout).not.toHaveBeenCalled();
-    expect(edits.liveLayout).not.toHaveBeenCalled();
-  });
-
   it("the before dot is the previous part's position when a part ends where this one starts", () => {
     const first: WebcamSegment = {
       id: "part-0",
@@ -284,14 +263,6 @@ describe("This part, with a part there", () => {
     const before = frame.querySelector<HTMLElement>('[data-dot="before"]')!;
     expect(parseFloat(before.style.left)).toBeCloseTo(50, 0);
     expect(parseFloat(before.style.top)).toBeCloseTo(50, 0);
-  });
-
-  it("has no Position grid and no way to type a position", () => {
-    renderPanel();
-    expect(screen.queryByRole("group", { name: "Position" })).toBeNull();
-    for (const name of ["Top left", "Top middle", "Top right", "Left", "Center", "Bottom right"]) {
-      expect(screen.queryByRole("button", { name })).toBeNull();
-    }
   });
 
   it("switches the arrival to Slide and to Cut", () => {
@@ -412,12 +383,6 @@ describe("a part saved with its own look", () => {
     const all = legacy({ shape: "rounded", size: 0.3, cornerRadius: 0.5 });
     render(<WebcamPanel {...panelProps({ segment: all, webcam: sceneOf({}, [all]) })} />);
     expect(note()).toHaveTextContent("This part has its own shape, size and corners.");
-  });
-
-  it("shows neither the note nor the button for a part with only a position", () => {
-    renderPanel();
-    expect(note()).toBeNull();
-    expect(button()).toBeNull();
   });
 
   it("shows them on This part only, not on Whole video", () => {

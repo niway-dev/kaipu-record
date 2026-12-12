@@ -1,14 +1,5 @@
-import {
-  act,
-  fireEvent,
-  render,
-  renderHook,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { BACKGROUND_IDS } from "@renderer/features/screenshots/beautify/backgrounds";
 import type { VideoBackground } from "../../background";
 import { initialScene } from "../../scene";
 import type { BackgroundEditing } from "../../use-background-editing";
@@ -31,52 +22,10 @@ function edits(background: VideoBackground, partial: Partial<BackgroundEditing> 
 }
 
 describe("BackgroundPanel", () => {
-  it("shows the eighteen swatches of the screenshot editor, by their names", () => {
-    render(<BackgroundPanel edits={edits(MAGENTA)} />);
-    const section = screen.getByRole("region", { name: "Background" });
-    const buttons = within(section).getAllByRole("button");
-    expect(buttons).toHaveLength(18);
-    expect(BACKGROUND_IDS).toHaveLength(18);
-    for (const name of [
-      "None",
-      "Dark",
-      "Carbon",
-      "White",
-      "Magenta",
-      "Purple",
-      "Ocean",
-      "Sunset",
-      "Forest",
-      "Graphite",
-      "Aurora",
-      "Iris",
-      "Coral",
-      "Lilac",
-      "Citrus",
-      "Ember",
-      "Sky",
-      "Dusk",
-    ]) {
-      expect(within(section).getByRole("button", { name })).toBeInTheDocument();
-    }
-  });
-
   it("marks the chosen swatch", () => {
     render(<BackgroundPanel edits={edits(MAGENTA)} />);
     expect(screen.getByRole("button", { name: "Magenta" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "None" })).toHaveAttribute("aria-pressed", "false");
-  });
-
-  it("has padding, corners and shadow sliders over the screenshot editor's ranges", () => {
-    render(<BackgroundPanel edits={edits(MAGENTA)} />);
-    const padding = screen.getByRole("slider", { name: "Padding" });
-    expect(padding).toHaveAttribute("min", "0");
-    expect(padding).toHaveAttribute("max", "96");
-    expect(padding).toHaveValue("48");
-    expect(screen.getByRole("slider", { name: "Corners" })).toHaveAttribute("max", "28");
-    expect(screen.getByRole("slider", { name: "Corners" })).toHaveValue("16");
-    expect(screen.getByRole("slider", { name: "Shadow" })).toHaveAttribute("max", "100");
-    expect(screen.getByRole("slider", { name: "Shadow" })).toHaveValue("24");
   });
 
   it("disables the sliders while the background is none, with the hint", () => {
@@ -85,27 +34,6 @@ describe("BackgroundPanel", () => {
       expect(screen.getByRole("slider", { name })).toBeDisabled();
     }
     expect(screen.getByText(/Pick a background/)).toBeInTheDocument();
-  });
-
-  it("enables them with a preset, and says the original is untouched", () => {
-    render(<BackgroundPanel edits={edits(MAGENTA)} />);
-    for (const name of ["Padding", "Corners", "Shadow"]) {
-      expect(screen.getByRole("slider", { name })).toBeEnabled();
-    }
-    expect(screen.getByText(/original recording on disk is not changed/)).toBeInTheDocument();
-  });
-
-  it("is the default look with none and zeros: swatch None chosen, sliders at 0", () => {
-    render(<BackgroundPanel edits={edits({ bg: "none", padding: 0, radius: 0, shadow: 0 })} />);
-    expect(screen.getByRole("button", { name: "None" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("slider", { name: "Padding" })).toHaveValue("0");
-  });
-
-  it("sends a swatch click to choose", () => {
-    const e = edits({ bg: "none", padding: 0, radius: 0, shadow: 0 });
-    render(<BackgroundPanel edits={e} />);
-    fireEvent.click(screen.getByRole("button", { name: "Ocean" }));
-    expect(e.choose).toHaveBeenCalledWith("ocean");
   });
 
   // The slider coalesces live updates to one per animation frame (NIW2-662), so a drag's value

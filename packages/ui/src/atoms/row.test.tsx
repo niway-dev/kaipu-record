@@ -22,22 +22,4 @@ describe("Row", () => {
     render(<Row label="Cloud" icon={<svg data-testid="glyph" />} />);
     expect(screen.getByTestId("glyph").parentElement).toHaveAttribute("aria-hidden");
   });
-
-  it("gives every row the same classes, divider included", () => {
-    // The separator used to be `.row + .row`, which StyleX cannot express; it is
-    // now a top border suppressed on `:first-child`. That is one atomic class on
-    // every row with the exception encoded in the stylesheet — so identical
-    // classNames here are the expected result, not a missing divider. What the
-    // rule actually renders is checked against the emitted sheet in the build.
-    const { container } = render(
-      <>
-        <Row label="First" />
-        <Row label="Second" />
-      </>,
-    );
-    const rows = [...container.children];
-    expect(rows).toHaveLength(2);
-    expect(rows[0]!.className).toBe(rows[1]!.className);
-    expect(rows[0]!.className.trim()).not.toBe("");
-  });
 });

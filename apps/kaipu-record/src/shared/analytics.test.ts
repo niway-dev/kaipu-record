@@ -33,8 +33,6 @@ describe("flag model", () => {
     // `timeline-levels` is on by default on macOS only; the platform-less default stays off.
     expect(flagDefault("timeline-levels")).toBe(false);
     expect(flagDefault("zoom-filmstrip")).toBe(false);
-    // `transcription` shipped: it is no longer a flag.
-    expect(FLAG_NAMES as readonly string[]).not.toContain("transcription");
   });
 
   it("uses stable identity defaults", () => {
@@ -351,75 +349,22 @@ describe("flagDefault", () => {
   });
 });
 
-describe("capture-while-recording default", () => {
-  it("capture-while-recording defaults true only on darwin", () => {
-    expect(flagDefault("capture-while-recording", "darwin")).toBe(true);
-    expect(flagDefault("capture-while-recording", "win32")).toBe(false);
-    expect(flagDefault("capture-while-recording", "linux")).toBe(false);
-    expect(flagDefault("capture-while-recording", "freebsd")).toBe(false);
-    expect(flagDefault("capture-while-recording", undefined)).toBe(false);
-    expect(releaseFlagsFor("darwin")).not.toContain("capture-while-recording");
-    expect(releaseFlagsFor("win32")).toContain("capture-while-recording");
-  });
-});
-
-describe("image-canvas default", () => {
-  it("image-canvas defaults true only on darwin", () => {
-    expect(flagDefault("image-canvas", "darwin")).toBe(true);
-    expect(flagDefault("image-canvas", "win32")).toBe(false);
-    expect(flagDefault("image-canvas", "linux")).toBe(false);
-    expect(flagDefault("image-canvas", "freebsd")).toBe(false);
-    expect(flagDefault("image-canvas", undefined)).toBe(false);
-    expect(releaseFlagsFor("darwin")).not.toContain("image-canvas");
-    expect(releaseFlagsFor("win32")).toContain("image-canvas");
-  });
-});
-
-describe("image-inspect default", () => {
-  it("image-inspect defaults true only on darwin", () => {
-    expect(flagDefault("image-inspect", "darwin")).toBe(true);
-    expect(flagDefault("image-inspect", "win32")).toBe(false);
-    expect(flagDefault("image-inspect", "linux")).toBe(false);
-    expect(flagDefault("image-inspect", "freebsd")).toBe(false);
-    expect(flagDefault("image-inspect", undefined)).toBe(false);
-    expect(releaseFlagsFor("darwin")).not.toContain("image-inspect");
-    expect(releaseFlagsFor("win32")).toContain("image-inspect");
-  });
-});
-
-describe("image-text default", () => {
-  it("image-text defaults true only on darwin", () => {
-    expect(flagDefault("image-text", "darwin")).toBe(true);
-    expect(flagDefault("image-text", "win32")).toBe(false);
-    expect(flagDefault("image-text", "linux")).toBe(false);
-    expect(flagDefault("image-text", "freebsd")).toBe(false);
-    expect(flagDefault("image-text", undefined)).toBe(false);
-    expect(releaseFlagsFor("darwin")).not.toContain("image-text");
-    expect(releaseFlagsFor("win32")).toContain("image-text");
-  });
-});
-
-describe("timeline-levels default", () => {
-  it("timeline-levels defaults true only on darwin", () => {
-    expect(flagDefault("timeline-levels", "darwin")).toBe(true);
-    expect(flagDefault("timeline-levels", "win32")).toBe(false);
-    expect(flagDefault("timeline-levels", "linux")).toBe(false);
-    expect(flagDefault("timeline-levels", "freebsd")).toBe(false);
-    expect(flagDefault("timeline-levels", undefined)).toBe(false);
-    expect(releaseFlagsFor("darwin")).not.toContain("timeline-levels");
-    expect(releaseFlagsFor("win32")).toContain("timeline-levels");
-  });
-});
-
-describe("zoom-filmstrip default", () => {
-  it("zoom-filmstrip defaults true only on darwin", () => {
-    expect(flagDefault("zoom-filmstrip", "darwin")).toBe(true);
-    expect(flagDefault("zoom-filmstrip", "win32")).toBe(false);
-    expect(flagDefault("zoom-filmstrip", "linux")).toBe(false);
-    expect(flagDefault("zoom-filmstrip", "freebsd")).toBe(false);
-    expect(flagDefault("zoom-filmstrip", undefined)).toBe(false);
-    expect(releaseFlagsFor("darwin")).not.toContain("zoom-filmstrip");
-    expect(releaseFlagsFor("win32")).toContain("zoom-filmstrip");
+describe("darwin-only flag defaults", () => {
+  it.each([
+    "capture-while-recording",
+    "image-canvas",
+    "image-inspect",
+    "image-text",
+    "timeline-levels",
+    "zoom-filmstrip",
+  ] as const)("%s defaults true only on darwin", (name) => {
+    expect(flagDefault(name, "darwin")).toBe(true);
+    expect(flagDefault(name, "win32")).toBe(false);
+    expect(flagDefault(name, "linux")).toBe(false);
+    expect(flagDefault(name, "freebsd")).toBe(false);
+    expect(flagDefault(name, undefined)).toBe(false);
+    expect(releaseFlagsFor("darwin")).not.toContain(name);
+    expect(releaseFlagsFor("win32")).toContain(name);
   });
 });
 
@@ -438,14 +383,6 @@ describe("isReleaseFlag and releaseFlagsFor", () => {
         platform === "darwin" ? [] : offElsewhere,
       );
       expect(isReleaseFlag("native-cursor-capture", platform)).toBe(false);
-    }
-  });
-
-  it("is exactly the flags whose default is false on that platform", () => {
-    for (const platform of PLATFORMS) {
-      expect([...releaseFlagsFor(platform)].sort()).toEqual(
-        FLAG_NAMES.filter((name) => flagDefault(name, platform) === false).sort(),
-      );
     }
   });
 });

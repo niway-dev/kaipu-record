@@ -1600,8 +1600,10 @@ describe("recording hub — finalize into an unreachable vault", () => {
     registerRecordingHub(() => null);
     const create = mockState.ipcHandle.get(IPC_CHANNELS.recordingCreate);
     const finalize = mockState.ipcHandle.get(IPC_CHANNELS.recordingFinalize);
-    if (!create || !finalize) throw new Error("recording handlers not registered");
+    const write = mockState.ipcOn.get(IPC_CHANNELS.recordingWrite);
+    if (!create || !finalize || !write) throw new Error("recording handlers not registered");
     await create({}, "s1");
+    write({}, "s1", new TextEncoder().encode("take-bytes").buffer, 0);
     return finalize({}, "s1", { title: "t", durationSeconds: 1, durationMs: 1000 });
   }
 
@@ -1626,7 +1628,7 @@ describe("recording hub — finalize into an unreachable vault", () => {
     await expect(finalizeWithDialog({ canceled: false, filePath })).rejects.toThrow(
       FINALIZE_ELSEWHERE_MARKER,
     );
-    expect(await readFile(filePath)).toHaveLength(0);
+    expect((await readFile(filePath)).toString()).toBe("take-bytes");
   });
 });
 

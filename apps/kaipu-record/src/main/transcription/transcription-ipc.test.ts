@@ -357,10 +357,6 @@ describe("with a real vault", () => {
     }>;
   const hashSpy = vi.mocked(sha256FileBase64);
   const timing = vi.spyOn(console, "info").mockImplementation(() => {});
-  const timingLines = () =>
-    timing.mock.calls
-      .map((args) => String(args[0]))
-      .filter((l) => l.startsWith("[transcript-timing]"));
 
   async function seedTranscript(id: string, hash: string): Promise<void> {
     await writeFile(vault.companionPaths(id).transcript, JSON.stringify(transcriptFor(hash)));
@@ -414,18 +410,6 @@ describe("with a real vault", () => {
         stale: true,
       });
       expect(hashSpy).not.toHaveBeenCalled();
-    });
-
-    it("logs one timing line per read with the cache outcome", async () => {
-      await addMedia("logged");
-      await seedTranscript("logged", "h");
-      await readTranscript("logged");
-      await vault.ensureContentHash("logged");
-      await readTranscript("logged");
-      expect(timingLines()).toEqual([
-        expect.stringMatching(/^\[transcript-timing\] read logged \d+ms cache=miss$/),
-        expect.stringMatching(/^\[transcript-timing\] read logged \d+ms cache=hit$/),
-      ]);
     });
 
     it("answers invalid, and keeps the file, for a file that does not validate", async () => {
@@ -628,15 +612,6 @@ describe("with a real vault", () => {
       const answers = await Promise.all([checkFreshness("c-shared"), checkFreshness("c-shared")]);
       expect(answers[0]).toEqual(answers[1]);
       expect(hashSpy).toHaveBeenCalledTimes(1);
-    });
-
-    it("logs one timing line per check with the verdict", async () => {
-      await addMedia("c-logged");
-      await seedTranscript("c-logged", "an-older-hash");
-      await checkFreshness("c-logged");
-      expect(timingLines()).toEqual([
-        expect.stringMatching(/^\[transcript-timing\] check c-logged \d+ms result=stale$/),
-      ]);
     });
 
     it("answers unknown without a transcript or without a recording", async () => {

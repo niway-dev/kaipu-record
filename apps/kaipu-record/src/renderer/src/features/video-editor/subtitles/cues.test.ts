@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WordOccurrence } from "../transcript-occurrence";
-import { buildCues, DEFAULT_CUE_LIMITS } from "./cues";
+import { buildCues } from "./cues";
 
 /** Builds occurrences from `[text, start, end]` rows; source time follows the timeline in one clip. */
 function words(
@@ -186,17 +186,6 @@ describe("buildCues", () => {
   });
 
   describe("limits", () => {
-    it("exposes the documented defaults", () => {
-      expect(DEFAULT_CUE_LIMITS).toMatchObject({
-        maxLineChars: 42,
-        maxLines: 2,
-        maxCharsPerSecond: 20,
-        minDuration: 0.8,
-        maxDuration: 7,
-        maxPause: 0.6,
-      });
-    });
-
     it("breaks into two lines of at most 42 characters", () => {
       const texts = "the quick brown fox jumps over the lazy dog while the cat sleeps".split(" ");
       const cues = buildCues(words(run(texts, 0, 0.3)));

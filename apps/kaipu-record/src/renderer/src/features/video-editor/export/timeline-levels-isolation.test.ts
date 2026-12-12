@@ -94,8 +94,7 @@ describe("the timeline-levels flag does not reach the export", () => {
         { id: "b", kind: "clip" as const, sourceStart: 3600, sourceEnd: 3610 },
       ],
     };
-    // This checks the plan from the scene only. The source scan above keeps the flag out of export/.
-    expect(buildExportPlan.length).toBe(1);
+    // The source scan above keeps the flag out of export/.
     const plan = buildExportPlan(scene);
     expect(plan.segments[1]).toMatchObject({ kind: "clip", sourceId: "b", sourceStart: 3600 });
     expect(plan.totalDuration).toBe(20);

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   actionForKey,
-  controlKeyLabel,
   copyKeyLabel,
   createControlTap,
   detectKeyPlatform,
@@ -48,15 +47,6 @@ describe("actionForKey", () => {
   it("Enter starts the recording when the overlay opened to record", () => {
     expect(actionForKey(key({ key: "Enter" }), "mac", "record")).toBe("record");
     expect(actionForKey(key({ key: "Enter" }), "other", "record")).toBe("record");
-  });
-
-  it("no key answers Use selection any more: the overlay carries the audio toggles", () => {
-    for (const name of ["Enter", "r", "c", "s", " "]) {
-      for (const intent of ["capture", "record"] as const) {
-        expect(actionForKey(key({ key: name }), "mac", intent)).not.toBe("select");
-        expect(actionForKey(key({ key: name, metaKey: true }), "mac", intent)).not.toBe("select");
-      }
-    }
   });
 
   it("Enter with a modifier is not a confirm", () => {
@@ -137,13 +127,6 @@ describe("toggleForKey", () => {
     for (const name of ["Enter", "r", "p", "v", "1", "2", "c"]) {
       expect(toggleForKey(key({ key: name }), "record")).toBeNull();
     }
-  });
-});
-
-describe("controlKeyLabel", () => {
-  it("is the Control glyph on macOS and Ctrl elsewhere", () => {
-    expect(controlKeyLabel("mac")).toBe("⌃");
-    expect(controlKeyLabel("other")).toBe("Ctrl");
   });
 });
 

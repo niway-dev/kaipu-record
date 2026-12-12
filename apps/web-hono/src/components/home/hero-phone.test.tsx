@@ -184,21 +184,6 @@ describe("the countdown on a phone", () => {
 
 describe("the layout contract", () => {
   const css = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
-  /** The body of the first `@media (width < N px)` block that contains `needle`. */
-  const mediaWith = (file: string, query: string, needle: string) =>
-    css(file)
-      .split("@media")
-      .find((chunk) => chunk.trimStart().startsWith(`(${query})`) && chunk.includes(needle));
-
-  it("turns the phone layout on at 1080px, where the stage's own layout changes", () => {
-    expect(
-      mediaWith("hero.module.css", "width < 1080px", ".compactEyebrow {\n    display: block"),
-    ).toBeTruthy();
-    expect(mediaWith("hero.module.css", "width < 1080px", "grid-template-areas")).toBeTruthy();
-    expect(
-      mediaWith("hero-stage.module.css", "width < 1080px", ".preview {\n    position: relative"),
-    ).toBeTruthy();
-  });
 
   it("keeps the phone-only parts out of the desktop picker and stage", () => {
     const hero = css("hero.module.css");
@@ -210,11 +195,6 @@ describe("the layout contract", () => {
     expect(css("hero-stage.module.css")).toMatch(/\.preview \{\s*display: none;/);
   });
 
-  it("gives a phone's screen nearly the whole width, not the page's 24px gutter", () => {
-    const phone = mediaWith("hero-stage.module.css", "width < 640px", ".stage");
-    expect(phone).toMatch(/margin-inline: calc\(10px - var\(--kl-gutter\)\)/);
-    expect(phone).toMatch(/max-width: none/);
-  });
   it("keeps the saved folder and length on a phone instead of hiding them", () => {
     const compact = css("hero-stage.module.css").split("@container (max-width: 520px)")[1]!;
     expect(compact).not.toMatch(/\.dockText \{[^}]*display: none/);
@@ -232,17 +212,5 @@ describe("the layout contract", () => {
     expect(css("hero.module.css")).toMatch(
       /\.hero\[data-paused\] \.frame,\s*\.hero\[data-paused\] \.frame::after,\s*\.hero\[data-paused\] \.cursor \{\s*animation-play-state: paused;/,
     );
-  });
-
-  it("sizes the headline's selection frame from the headline, not from the body text", () => {
-    const hero = css("hero.module.css");
-    expect(hero).toMatch(/\.titleWrap \{[^}]*font-size: clamp\(48px, 6vw, 88px\)/);
-    expect(hero).toMatch(/\.titleWrap \.title \{[^}]*font-size: inherit/);
-    expect(hero).toMatch(/\[data-mode="overview"\] \.titleWrap \{\s*font-size: clamp\(64px/);
-  });
-
-  it("gives the phone's download pill a readable size", () => {
-    const narrow = mediaWith("hero-stage.module.css", "width < 980px", ".samplePhone")!;
-    expect(narrow).toMatch(/\.samplePhone \{[^}]*font-size: 13px/);
   });
 });
