@@ -58,7 +58,7 @@ Two regressions were each proven by running the test red against the bug, then g
 
 ## Where it runs
 
-- **Every desktop pull request that changes more than documentation:** the macOS job `Desktop - E2E tests (macOS)`
+- **Every desktop release candidate (and a manual dispatch) that changes more than documentation:** the macOS job `Desktop - E2E tests (macOS)`
   in `pr-checks.yml`. See [PR checks](/deployment/pr-checks/). It does not install `ffprobe`, so there
   the codec assertions skip and the export is proven end to end only.
 - **Every desktop release:** the `Build, sign & notarize (macOS)` job in `release-desktop.yml` runs the suite

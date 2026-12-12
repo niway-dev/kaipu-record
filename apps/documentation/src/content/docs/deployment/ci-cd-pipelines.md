@@ -190,7 +190,7 @@ Rules that follow from the table:
 - **The administrator bypass on `production` is off**, so the policy applies to the maintainer
   too. A one-off manual deploy from another branch means adding that branch to the policy first.
 - **The `main` ruleset requires a pull request** (zero approvals — the maintainer cannot approve
-  their own) and the `Release candidate verified` check (reported by the `Merge requirements` gate job); force pushes and deletion are blocked.
+  their own) and the `Release candidate verified` check (reported by the transitional `legacy-gate` job, the alias of the `Merge requirements` gate); force pushes and deletion are blocked.
 - **Fork pull requests run nothing until approved** (Actions → General, "all external
   contributors"); a fork's run holds no Environment secrets and a read-only token either way.
 - **Secret scanning, push protection and Dependabot alerts are on.** They were off while the
@@ -201,8 +201,8 @@ Rules that follow from the table:
 One workflow, `pr-checks.yml`, runs on every pull request and deploys nothing. An ordinary pull
 request gets an immediate pass from the required check; only release candidates (release-please
 pull requests and a manual dispatch) are verified, each for the component it ships. The required
-status context in the `main` ruleset is `Release candidate verified`, mirrored from the gate job
-`Merge requirements`. How the gate reports, how to reproduce it locally and the transitional
+status context in the `main` ruleset is `Release candidate verified`, reported by the transitional
+`legacy-gate` job, an alias of the `Merge requirements` gate. How the gate reports, how to reproduce it locally and the transitional
 context are in [PR checks](/deployment/pr-checks/).
 
 ## Claude review (advisory)
