@@ -59,7 +59,7 @@ verify` is the full local definition of verified (workflow rules, lint, format c
   `CLAUDE_CODE_OAUTH_TOKEN` secret. It posts inline review comments; the review focus is in
   `.github/wachiman.md` and `.wachiman.yml` sets `comments_point_to_docs: true`. Its engine lives in the
   `niway-dev/wachiman` repository, not here. (Not built: replies on review threads, because the caller
-  has no `pull_request_review_comment` trigger.) `pullfrog.yml` is manual-only and unused.
+  has no `pull_request_review_comment` trigger.) Wachiman is the only agent review.
 - Pull requests come from collaborators only (`CONTRIBUTING.md`).
 
 ## Contracts
