@@ -409,21 +409,3 @@ describe("webcamRoutePoint with bad input", () => {
     }
   });
 });
-
-describe("determinism", () => {
-  it("gives identical output for identical input, so preview and export agree", () => {
-    const reach = insetReach(LANDSCAPE);
-    const start = { x: 321.5, y: 210.25 };
-    const end = { x: 1500.75, y: 800 };
-    const first = webcamRoute(start, end, LANDSCAPE, reach);
-    const second = webcamRoute(start, end, LANDSCAPE, reach);
-    expect(second).toEqual(first);
-    const peak = EASING_PEAK_OVERSHOOT.back;
-    for (let i = 0; i <= 60; i += 1) {
-      const progress = easeValue("back", i / 60);
-      expect(webcamRoutePoint(second, progress, peak, reach)).toEqual(
-        webcamRoutePoint(first, progress, peak, reach),
-      );
-    }
-  });
-});

@@ -15,7 +15,7 @@ describe("initialScene", () => {
   });
 
   it("generates unique ids", () => {
-    expect(newId()).not.toBe(newId());
+    expect(new Set(Array.from({ length: 50 }, () => newId())).size).toBe(50);
   });
 });
 

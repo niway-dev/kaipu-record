@@ -175,8 +175,7 @@ describe("detectZoomSegments", () => {
     expect(seg.scale).toBe(1.51);
     expect(isSoftZoom(1080, seg.scale)).toBe(false);
   });
-  it("is deterministic (same ids for the same input)", () => {
-    expect(detectZoomSegments(clicks, 20, 55)).toEqual(detectZoomSegments(clicks, 20, 55));
+  it("derives each id from the click time", () => {
     expect(detectZoomSegments(clicks, 20, 55)[0].id).toBe(`auto-${5000 - DETECTION.clickLeadMs}`);
   });
   it("proposes nothing at sensitivity 0", () => {

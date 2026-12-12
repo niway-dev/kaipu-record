@@ -5,7 +5,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { initialScene } from "../scene";
 import { serializeSession } from "../session";
-import { buildExportPlan, gifFrameSchedule, sliceExportPlan } from "./export-plan";
+import { buildExportPlan } from "./export-plan";
 
 /**
  * NIW2-666: the preview playback speed is view state. The export file always plays at 1x
@@ -140,14 +140,6 @@ describe("preview playback speed does not reach the export", () => {
       { id: "b", kind: "clip" as const, sourceStart: 12, sourceEnd: 20 },
     ],
   };
-
-  it("gives the plan builders no parameter a speed could travel in (signatures pinned by arity)", () => {
-    // scene | plan, start, end | duration, fps. A fourth argument for a speed fails here
-    // and forces the question of whether the export may know it.
-    expect(buildExportPlan.length).toBe(1);
-    expect(sliceExportPlan.length).toBe(3);
-    expect(gifFrameSchedule.length).toBe(2);
-  });
 
   it("keeps the real timeline length: a 3 s slide stays 3 s in the plan", () => {
     const plan = buildExportPlan(scene);

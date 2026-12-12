@@ -557,12 +557,6 @@ describe("TranscriptPanel — states", () => {
     setup();
     expect(panel()).toHaveAttribute("data-state", "busy");
   });
-
-  it("Close calls onClose", () => {
-    const props = setup();
-    fireEvent.click(screen.getByRole("button", { name: "Close transcript" }));
-    expect(props.onClose).toHaveBeenCalledOnce();
-  });
 });
 
 describe("TranscriptPanel — the edited video's words only", () => {

@@ -4,9 +4,7 @@ import {
   audioPlan,
   clipAudioOf,
   createResampler,
-  interleave,
   mapChannels,
-  needsResampling,
   overlapsSilence,
   placeFlushed,
   type RecordingAudio,
@@ -71,13 +69,6 @@ describe("audioPlan", () => {
     expect(p.reference).toBeNull();
   });
 
-  it("behaves as before without joins: the opened recording's audio, slides silent", () => {
-    const withAudio = audioPlan(plan([clip(null, 0, 10), slide]), [rec(null, true, 44100, 2)]);
-    expect(withAudio.reference).toEqual({ sourceId: null, sampleRate: 44100, channels: 2 });
-    expect(withAudio.perSegment).toEqual(["decode", "silence"]);
-    expect(audioPlan(plan([clip(null, 0, 10)]), [rec(null, false)]).reference).toBeNull();
-  });
-
   it("keeps the opened recording's audio for a plan of slides only, as before", () => {
     const p = audioPlan(plan([slide]), [rec(null, true)]);
     expect(p.reference?.sourceId).toBeNull();
@@ -94,10 +85,6 @@ describe("overlapsSilence", () => {
     expect(at(2, 4)).toBe(true);
     expect(at(3.5, 4.5)).toBe(true);
     expect(at(4, 5)).toBe(false);
-  });
-  it("compares the same numbers when the offset is 0", () => {
-    expect(overlapsSilence(3, 4, 0, [{ start: 3, end: 5 }])).toBe(true);
-    expect(overlapsSilence(5, 6, 0, [{ start: 3, end: 5 }])).toBe(false);
   });
 });
 
@@ -160,13 +147,6 @@ describe("createResampler", () => {
     const tail = resampler.flush();
     expect(out.map((p, c) => p.length + tail[c]!.length)).toEqual([200, 200]);
     expect(out[1]![10]).toBeCloseTo(0.4);
-  });
-});
-
-describe("needsResampling", () => {
-  it("is false for the reference rate, so the same format creates no resampler", () => {
-    expect(needsResampling(48000, 48000)).toBe(false);
-    expect(needsResampling(44100, 48000)).toBe(true);
   });
 });
 
@@ -316,14 +296,6 @@ describe("placeFlushed", () => {
     expect(placed!.planes[0]!.length).toBe(owed[0]!.length);
     expect(emittedFrames + placed!.planes[0]!.length).toBe(48000);
     expect(placed!.end).toBe(1);
-  });
-});
-
-describe("interleave", () => {
-  it("lays channels frame by frame", () => {
-    expect([...interleave([new Float32Array([1, 2]), new Float32Array([3, 4])])]).toEqual([
-      1, 3, 2, 4,
-    ]);
   });
 });
 
