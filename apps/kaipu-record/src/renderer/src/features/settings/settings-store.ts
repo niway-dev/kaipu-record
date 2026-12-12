@@ -2,7 +2,7 @@ import { useCallback, useRef, useSyncExternalStore } from "react";
 import type { AppSettings } from "@shared/types";
 
 /**
- * The window's copy of the app settings (ADR 0063).
+ * The window's copy of the app settings (desktop/renderer-settings-store).
  *
  * Main broadcasts the full effective `AppSettings` to every window on each change, and the
  * preload opens one `ipcRenderer` listener per `onSettingsChanged` call. A hook that listened

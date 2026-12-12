@@ -4,10 +4,10 @@ import { describe, expect, it } from "vitest";
 import { dirnameOf, relativeId } from "../../test/source-tree";
 
 /**
- * The invariant of the renderer's settings store (ADR 0063), enforced rather than written down:
- * only `settings-store.ts` talks to `window.electronAPI.onSettingsChanged`, and only it calls the
- * bridge's `getSettings` (so a window asks main for its settings once, however many overlays,
- * panels and hooks read them).
+ * The invariant of the renderer's settings store (desktop/renderer-settings-store), enforced rather
+ * than written down: only `settings-store.ts` talks to `window.electronAPI.onSettingsChanged`, and
+ * only it calls the bridge's `getSettings` (so a window asks main for its settings once, however
+ * many overlays, panels and hooks read them).
  *
  * The preload opens one `ipcRenderer` listener per call. When every hook subscribed for itself
  * the main window reached twelve on the Record page and Node warned

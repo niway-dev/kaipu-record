@@ -1033,8 +1033,8 @@ app.whenReady().then(async () => {
     sendToRenderer,
   });
   completeBrowserSignIn = auth.completeBrowserSignIn;
-  // Admin mode (ADR 0067): the mode is decided HERE, once, from the stored session and the
-  // preference, before any window is created, and never changes for this process. Every window
+  // Admin mode (features/admin-mode): the mode is decided HERE, once, from the stored session and
+  // the preference, before any window is created, and never changes for this process. Every window
   // gets it as a launch argument (`withFlagOverrides`), so a renderer has it synchronously before
   // its first render. A sign-out or a setting change later only makes a restart pending.
   const adminMode = computeAdminMode({

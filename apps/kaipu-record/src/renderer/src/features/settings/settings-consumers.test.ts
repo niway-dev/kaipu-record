@@ -6,8 +6,9 @@ import { SETTINGS_CONSUMERS } from "./settings-consumers";
 
 /**
  * The map in `settings-consumers.ts` is the source of truth for who reads the window's settings
- * (ADR 0063), so it must match the code. A consumer is a non-test renderer file that imports the
- * store (`settings-store`) or its wrapper `useAppSettings` (`use-app-settings`) as a value.
+ * (desktop/renderer-settings-store), so it must match the code. A consumer is a non-test renderer
+ * file that imports the store (`settings-store`) or its wrapper `useAppSettings`
+ * (`use-app-settings`) as a value.
  *
  * Source inspection, kept for the same reason as `settings-store-usage.test.ts`: nothing else
  * notices a new consumer that nobody wrote down, and a stale hand-kept list is what this map

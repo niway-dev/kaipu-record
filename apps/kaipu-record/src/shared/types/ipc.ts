@@ -333,9 +333,9 @@ export interface AppSettings {
    */
   imageInspect: ImageInspectSettings;
   /**
-   * Admin mode preference (ADR 0067): the wish to run with every release flag on. It grants
-   * nothing alone: the mode is effective only when the signed-in account also holds the admin
-   * permission, and main computes that once at launch (see `shared/admin-mode.ts`).
+   * Admin mode preference (features/admin-mode): the wish to run with every release flag on. It
+   * grants nothing alone: the mode is effective only when the signed-in account also holds the
+   * admin permission, and main computes that once at launch (see `shared/admin-mode.ts`).
    */
   adminMode: boolean;
   /**
@@ -594,7 +594,7 @@ export const IPC_CHANNELS = {
   flagOverridesGet: "flags:overrides-get",
   // Main → every renderer window: the active feature-flag overrides changed.
   flagOverridesChanged: "flags:overrides-changed",
-  // Admin mode (ADR 0067). Renderer → main (invoke): the state the Settings row reads
+  // Admin mode (features/admin-mode). Renderer → main (invoke): the state the Settings row reads
   // (`AdminModeState`): stored permission, preference, the launch value and whether a restart
   // is pending.
   adminModeGetState: "admin-mode:get-state",

@@ -137,10 +137,10 @@ export function withRecordedBubble(
  * before 10 2004 (build 19041) have no `WDA_EXCLUDEFROMCAPTURE`: content protection there paints
  * the window black in captures instead of leaving it out. So there, a whole display's border
  * (inside the recorded pixels) is skipped, and the camera bubble stays in the capture with no
- * webcam file (the legacy path); an area's shade is outside the recorded crop and does not
- * matter. Linux takes the same path: Electron's content protection is macOS and Windows only,
- * and a PipeWire screen cast records the compositor's output, every window included (ADR 0068).
- * Every other platform and build: true.
+ * webcam file (the legacy path); an area's shade is outside the recorded crop and does not matter.
+ * Linux takes the same path: Electron's content protection is macOS and Windows only, and a
+ * PipeWire screen cast records the compositor's output, every window included
+ * (desktop/linux-xwayland-and-portal-capture). Every other platform and build: true.
  */
 export function canExcludeWindowFromCapture(platform: string, osRelease: string): boolean {
   if (platform === "linux") return false;

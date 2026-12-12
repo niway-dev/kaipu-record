@@ -74,9 +74,9 @@ export function flagDefault(name: FlagName, platform?: string): boolean {
 }
 
 /**
- * A release flag is one whose code default is `false` on `platform`. Admin mode (ADR 0067)
- * forces exactly these on. A flag whose default is `true` on that OS has shipped there and is
- * never touched.
+ * A release flag is one whose code default is `false` on `platform`. Admin mode
+ * (features/admin-mode) forces exactly these on. A flag whose default is `true` on that OS has
+ * shipped there and is never touched.
  */
 export function isReleaseFlag(name: FlagName, platform?: string): boolean {
   return !flagDefault(name, platform);

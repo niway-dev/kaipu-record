@@ -74,7 +74,7 @@ describe("resolveCaptureWhileRecording", () => {
   });
 });
 
-describe("Admin mode and the platform check (ADR 0067)", () => {
+describe("Admin mode and the platform check (features/admin-mode)", () => {
   // Admin mode forces the renderer's resolved `capture-while-recording` flag to true, and the
   // renderer reports that value to main. The flag only opens the feature; the platform check
   // still has the last word.

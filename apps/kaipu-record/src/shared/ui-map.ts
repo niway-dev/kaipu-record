@@ -753,7 +753,8 @@ export const UI_MAP = {
     route: "/settings/app",
     areas: {
       page: { states: ["default"] },
-      // Admin accounts only (ADR 0067); absent for everyone else, which is the default look.
+      // Admin accounts only (features/admin-mode); absent for everyone else, which is the default
+      // look.
       adminMode: { states: ["on", "restartPending"] },
       app: { states: ["default"], gatedBy: [{ setting: "showInDock" }] },
       privacy: { states: ["default"] },

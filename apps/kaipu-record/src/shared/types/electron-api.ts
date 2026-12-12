@@ -322,8 +322,8 @@ export interface KaipuElectronAPI {
     listener: (overrides: Readonly<Partial<Record<FlagName, boolean>>>) => void,
   ): () => void;
   /**
-   * The mode this window was launched in: true in Admin mode (ADR 0067). Read from a launch
-   * argument, so it is there before the first render and never changes while the app runs.
+   * The mode this window was launched in: true in Admin mode (features/admin-mode). Read from a
+   * launch argument, so it is there before the first render and never changes while the app runs.
    */
   readonly adminMode: boolean;
   /** Stored permission, preference, launch value and whether a restart is pending. */

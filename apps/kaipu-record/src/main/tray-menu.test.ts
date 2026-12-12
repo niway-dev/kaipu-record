@@ -146,7 +146,7 @@ describe("buildTrayMenuTemplate", () => {
     expect(openAdminMode).not.toHaveBeenCalled();
   });
 
-  describe("Admin mode line (ADR 0067)", () => {
+  describe("Admin mode line (features/admin-mode)", () => {
     const withAdmin = (
       admin: { isAdmin: boolean; effective: boolean } | undefined,
       a = actions(),
