@@ -10,6 +10,51 @@ import { flushSync } from "react-dom";
 export const COMPACT_BELOW_PX = 1000;
 
 /**
+ * Below this page width (while still above `COMPACT_BELOW_PX`), a toolbar carrying the Inspect
+ * mode switch and canvas controls drops secondary action and mode-switch text labels so the
+ * capture title keeps its readable 160 px minimum at the 1180 px editor floor (~1076 px content)
+ * without folding the tools into Draw and More.
+ */
+export const TIGHT_TOOLBAR_BELOW_PX = 1240;
+
+export interface EditorToolbarLayout {
+  compact: boolean;
+  tight: boolean;
+}
+
+/**
+ * Measures the page width once via a single ResizeObserver and reports both toolbar thresholds:
+ * `compact` (< `COMPACT_BELOW_PX`) and `tight` (`COMPACT_BELOW_PX <= width < TIGHT_TOOLBAR_BELOW_PX`).
+ */
+export function useEditorToolbarLayout(
+  ref: RefObject<HTMLElement | null>,
+  revision: unknown,
+  compactBelow: number = COMPACT_BELOW_PX,
+  tightBelow: number = TIGHT_TOOLBAR_BELOW_PX,
+): EditorToolbarLayout {
+  const [layout, setLayout] = useState<EditorToolbarLayout>({ compact: false, tight: false });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      if (!entry) return;
+      const width = entry.contentRect.width;
+      const compact = width > 0 && width < compactBelow;
+      const tight = !compact && width > 0 && width < tightBelow;
+      flushSync(() =>
+        setLayout((prev) =>
+          prev.compact === compact && prev.tight === tight ? prev : { compact, tight },
+        ),
+      );
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref, revision, compactBelow, tightBelow]);
+  return layout;
+}
+
+/**
  * True while the element is narrower than `below` (default `COMPACT_BELOW_PX`), from a
  * ResizeObserver on the page element: it follows what the editor was actually given, not the window. The observer reports
  * the size once as soon as it observes, so the first paint already has the right layout (the
@@ -24,18 +69,5 @@ export function useCompactEditor(
   revision: unknown,
   below: number = COMPACT_BELOW_PX,
 ): boolean {
-  const [compact, setCompact] = useState(false);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[entries.length - 1];
-      if (!entry) return;
-      const width = entry.contentRect.width;
-      flushSync(() => setCompact(width > 0 && width < below));
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [ref, revision, below]);
-  return compact;
+  return useEditorToolbarLayout(ref, revision, below, below).compact;
 }

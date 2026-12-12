@@ -49,9 +49,14 @@
   white-space: nowrap;
 }
 
-/* Compact toolbar: icon only, like the other secondary actions. */
-:global([data-compact="true"]) .label {
+/* Compact or tight toolbar: icon only, like the other secondary actions. */
+:global([data-compact="true"]) .label,
+:global([data-tight="true"]) .label {
   display: none;
+}
+
+:global([data-tight="true"]) .button {
+  padding: 0 var(--space-sm);
 }
 
 :global([data-compact="true"]) .button {

@@ -46,6 +46,10 @@
   background: var(--ie-sep);
 }
 
+:global([data-tight="true"]) .divider {
+  margin: 0 3px;
+}
+
 /* Compact (mock B3): 30px buttons. */
 .toolGroup[data-compact="true"] .tool {
   width: 30px;

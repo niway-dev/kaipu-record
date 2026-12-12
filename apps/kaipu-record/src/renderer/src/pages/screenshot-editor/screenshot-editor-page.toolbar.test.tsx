@@ -786,4 +786,28 @@ describe("tool panel: the Tool tab of the side panel", () => {
     expect(tab("Tool")).toHaveAttribute("aria-selected", "true");
     expect(within(panel()).getByText("Stroke")).toBeInTheDocument();
   });
+
+  it("tightens secondary actions and the mode switch at the 1180 px floor (~1076 px) while keeping the full row", async () => {
+    await mount(ALL);
+    setPageWidth(1076);
+    expect(toolbar()).toHaveAttribute("data-compact", "false");
+    expect(toolbar()).toHaveAttribute("data-tight", "true");
+    expect(maybeBtn("Pen")).not.toBeNull();
+    expect(btn("Save")).toHaveTextContent("Save");
+    expect(btn("Inspect (I)")).toHaveTextContent("");
+    expect(btn("Copy")).toHaveAttribute("aria-label", "Copy");
+    expect(btn("Export")).toHaveAttribute("aria-label", "Export");
+    expect(btn("PDF")).toHaveAttribute("aria-label", "PDF");
+
+    setPageWidth(1300);
+    expect(toolbar()).not.toHaveAttribute("data-tight");
+    expect(btn("Inspect (I)")).toHaveTextContent("Inspect");
+  });
+
+  it("does not tighten the classic toolbar when neither Inspect nor canvas mode is on", async () => {
+    await mount([]);
+    setPageWidth(1076);
+    expect(toolbar()).toHaveAttribute("data-compact", "false");
+    expect(toolbar()).not.toHaveAttribute("data-tight");
+  });
 });
