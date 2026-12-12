@@ -9,10 +9,10 @@ import type { StyleXStyles } from "@stylexjs/stylex";
  * the icon is positioned over padded text rather than laid out beside it.
  *
  * The icon arrives as a prop and is not imported here, for the same reason
- * ADR 0009 keeps routers and translations out: the two surfaces hold
- * incompatible major versions of `lucide-react` (the desktop ^1.18, the web
- * ^0.525), so a component that imported its own icon could only ever work on
- * one of them.
+ * the shared UI boundary keeps routers and translations out
+ * (features/shared-ui): the two surfaces hold incompatible major versions of
+ * `lucide-react` (the desktop ^1.18, the web ^0.525), so a component that
+ * imported its own icon could only ever work on one of them.
  *
  * `onSearch` is a convenience over `onChange` that hands back the value rather
  * than the event; both fire, `onChange` first.

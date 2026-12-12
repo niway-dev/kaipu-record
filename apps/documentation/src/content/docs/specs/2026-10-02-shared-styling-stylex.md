@@ -91,7 +91,7 @@ stay an inline `style`. Mixing the two is correct, not a compromise.
 **The two surfaces hold different versions of the same libraries.** `lucide-react`
 is `^1.18` on the desktop and `^0.525` on the web, so a shared component cannot
 import an icon — it takes one as a prop. Expect more of these; the rule that
-falls out is the same one ADR 0009 already states for routers and translations.
+falls out is the same one the [shared UI doc](/features/shared-ui/) states for routers and translations.
 
 ## The stages
 
@@ -133,8 +133,8 @@ So "window chrome" is almost nothing: the chrome is the operating system's. What
 stage 2 actually carries is the primitives those pieces are built on, then the
 pieces themselves. The primitives go first — migrating the controls before them
 would mean migrating the controls twice, once against CSS Modules and again when
-the primitives change API. The order and the components' dependency boundary are
-[ADR 0009](/architecture/decisions/0009-shared-ui-takes-no-dependencies/).
+the primitives change API. The order and the components' dependency boundary are in
+the [shared UI doc](/features/shared-ui/).
 
 **Stage 3 — the home's remaining CSS.** The 15 landing modules translate to
 StyleX near-1:1; `--kl-*` values fold into the unified tokens (decision 6).

@@ -54,7 +54,7 @@ a server function called from the route's `beforeLoad` on the server only:
 
 The dashboard draws with the landing's palette, like the sign-in pages (NIW2-474): the frame
 renders inside `[data-kl]` with `data-kl-theme` from the landing's theme cookie, so dark or light
-follows the visitor everywhere on kaipu.app. Styles are StyleX (ADR 0008) over typed references to
+follows the visitor everywhere on kaipu.app. Styles are StyleX ([shared UI doc](/features/shared-ui/)) over typed references to
 the `--kl-*` tokens in `components/dashboard/dashboard.stylex.ts`; nothing in the dashboard uses
 Tailwind or `@kaipu/web-ui` any more.
 

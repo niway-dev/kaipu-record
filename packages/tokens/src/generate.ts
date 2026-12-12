@@ -48,7 +48,7 @@ export function generateCss(prefix = ""): string {
 /**
  * Render the typed StyleX layer: `defineVars` with LITERAL values from the
  * same sources as the css flavors (dark is the default, matching :root), plus
- * a `createTheme` carrying the light overrides — ADR 0008, stage 1. A token
+ * a `createTheme` carrying the light overrides (features/shared-ui). A token
  * typo is a compile error; light/dark in the StyleX world is the exported
  * theme, applied by each surface at its themed root. The css flavors keep
  * being generated for every existing `var()` consumer; they retire when the
