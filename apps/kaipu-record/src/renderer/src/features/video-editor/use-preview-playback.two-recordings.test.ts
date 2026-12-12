@@ -22,7 +22,8 @@ const slide = (id: string, duration: number): TrackItem => ({
   naturalHeight: 600,
 });
 
-// The opened recording A sits at [0, 100]; B was joined at [3600, 3640] (ADR 0058).
+// The opened recording A sits at [0, 100]; B was joined at [3600, 3640]
+// (features/video-editor-timeline).
 // Timeline: a1 0-10 (A), b 10-20 (B), a2 20-30 (A).
 const ACROSS: TrackItem[] = [clip("a1", 0, 10), clip("b", 3600, 3610), clip("a2", 50, 60)];
 

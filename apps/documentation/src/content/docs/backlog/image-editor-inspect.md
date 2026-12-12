@@ -8,7 +8,7 @@ description: Inspect mode in the image editor — a loupe and the live color und
 > **Status: 🟢 Ready to validate (prod review pending) — on by default on macOS (flag image-inspect), off on Windows and Linux.**
 
 Design: [image editor canvas and inspect](../specs/2026-11-11-image-editor-canvas-and-inspect-design/), section 3.
-Decision: [ADR 0054](../architecture/decisions/0054-inspection-tools-read-the-pixels-of-a-captured-image-inside-the-editor/).
+Feature doc: [image editor canvas](/features/image-editor-canvas/).
 Issues: [NIW2-699](https://linear.app/niway/issue/NIW2-699) (M1, loupe and color) and
 [NIW2-702](https://linear.app/niway/issue/NIW2-702) (M4, ruler), milestones of NIW2-696.
 

@@ -41,7 +41,7 @@ export function setMoveProgress(progress: MoveProgress | null): void {
   set({ progress });
 }
 
-/** Ask "Move them too?" (ADR 0033, decision 15); resolves the user's answer. */
+/** Ask "Move them too?" (features/moving-items-between-workspaces); resolves the user's answer. */
 export function askAboutExports(question: Omit<ExportsPrompt, "answer">): Promise<ExportsAnswer> {
   state.prompt?.answer(null);
   return new Promise((resolve) => {

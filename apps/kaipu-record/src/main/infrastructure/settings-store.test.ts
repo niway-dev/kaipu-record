@@ -266,7 +266,7 @@ describe("side effects run only for the settings they follow", () => {
   });
 });
 
-describe("effective settings of the active workspace (ADR 0034)", () => {
+describe("effective settings of the active workspace (features/workspace-setting-overrides)", () => {
   const sent: Array<{ channel: string; payload: AppSettings }> = [];
 
   beforeEach(async () => {

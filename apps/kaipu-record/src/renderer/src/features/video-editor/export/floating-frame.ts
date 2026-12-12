@@ -1,5 +1,6 @@
 /**
- * Floating images on an exported frame (ADR 0057, spec 2026-11-13): what to draw and where,
+ * Floating images on an exported frame (features/video-editor-timeline, spec 2026-11-13): what to
+ * draw and where,
  * as pure data. The composer draws exactly this list; the selection (which items, in what
  * order, with what opacity) is `mediaAt` itself and the rectangle is `mediaBoxPx`, the two
  * functions the preview draws from, so the export cannot show an item at another time, place

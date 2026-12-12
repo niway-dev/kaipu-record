@@ -199,7 +199,7 @@ let isQuitting = false;
 /** The renderer wrote its pending saves for the close (or quit) in flight, so the re-close
  *  that follows goes through instead of asking again. Cleared once that close ended. */
 let closeFlushed = false;
-/** Holds a close or a quit for the renderer's save, once at a time, then goes on (ADR 0053). */
+/** Holds a close or a quit for the renderer's save, once at a time, then goes on (features/image-editor-canvas). */
 function flushThenContinue(window: BrowserWindow, options: { quit: boolean }): void {
   closeFlush.begin(window, options, (outcome) => {
     if (outcome === "quit") {
@@ -524,7 +524,7 @@ function createWindow(showOnReady = true): void {
     const guardTookOver = recordingCloseGuard(event) || exportCloseGuard(event);
     // A guard that took over ends this close: its own re-close flushes again if it goes on.
     if (guardTookOver) closeFlushed = false;
-    // The editor's last edits must reach the vault before the page goes (ADR 0053).
+    // The editor's last edits must reach the vault before the page goes (features/image-editor-canvas).
     const window = mainWindow;
     if (
       window &&
@@ -995,7 +995,7 @@ app.whenReady().then(async () => {
     return;
   }
 
-  // The workspace registry first (ADR 0032): the first launch after the upgrade migrates
+  // The workspace registry first (features/workspaces): the first launch after the upgrade migrates
   // the library into "Default workspace", and every window's preload reads the stamp.
   await initWorkspaces();
 
@@ -1077,8 +1077,8 @@ app.whenReady().then(async () => {
     sendToRenderer,
   });
   completeBrowserSignIn = auth.completeBrowserSignIn;
-  // Admin mode (ADR 0067): the mode is decided HERE, once, from the stored session and the
-  // preference, before any window is created, and never changes for this process. Every window
+  // Admin mode (features/admin-mode): the mode is decided HERE, once, from the stored session and
+  // the preference, before any window is created, and never changes for this process. Every window
   // gets it as a launch argument (`withFlagOverrides`), so a renderer has it synchronously before
   // its first render. A sign-out or a setting change later only makes a restart pending.
   const adminMode = computeAdminMode({
@@ -1184,7 +1184,7 @@ app.whenReady().then(async () => {
     () => mainWindow,
     (activity) => {
       setTrayRecording(activity.active);
-      // A card already on screen when a take begins goes away (ADR 0042). `hub` is assigned by now.
+      // A card already on screen when a take begins goes away (features/screenshot-capture-flow). `hub` is assigned by now.
       captureToast?.recordingChanged((hub?.isActive() || hub?.isPending()) ?? false);
     },
     setTrayCountdown,
@@ -1416,7 +1416,7 @@ app.whenReady().then(async () => {
   ipcMain.handle(IPC_CHANNELS.updateGetStatus, () => getUpdateStatus());
   ipcMain.handle(IPC_CHANNELS.updateCheck, () => checkForUpdatesNow());
   ipcMain.on(IPC_CHANNELS.updateInstall, () => {
-    // Save first, then let `quitAndInstall`'s own quit pass `before-quit` (ADR 0053).
+    // Save first, then let `quitAndInstall`'s own quit pass `before-quit` (features/image-editor-canvas).
     void (async () => {
       const window = mainWindow;
       if (
@@ -1427,7 +1427,7 @@ app.whenReady().then(async () => {
         await closeFlush.settle(window);
         closeFlushed = true;
       }
-      // No update was ready: nothing quit, so the flag must not outlive this (ADR 0053).
+      // No update was ready: nothing quit, so the flag must not outlive this (features/image-editor-canvas).
       if (!installDownloadedUpdate()) closeFlushed = false;
     })();
   });

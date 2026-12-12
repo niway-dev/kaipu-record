@@ -259,8 +259,9 @@ export function RecordingSettingsPage(): React.JSX.Element {
 }
 
 /**
- * Settings → Workspaces (was Files): one row per workspace with its folder and state, Show
- * folder, Edit (name and color) and Remove from list, and New workspace (ADR 0032). Remove changes nothing on disk.
+ * Settings → Workspaces (was Files): one row per workspace with its folder and state, Show folder,
+ * Edit (name and color) and Remove from list, and New workspace (features/workspaces). Remove
+ * changes nothing on disk.
  */
 export function WorkspacesSettingsPage(): React.JSX.Element {
   const t = useTranslations("settings");

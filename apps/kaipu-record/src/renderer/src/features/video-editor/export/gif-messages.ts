@@ -55,7 +55,8 @@ export interface GifStartMessage {
   /** The webcam file, as for the MP4 export; null without a webcam layer. */
   webcam: WebcamTrackMessage | null;
   /**
-   * The joined recordings (ADR 0058) the plan's clips read, each with its start on the source
+   * The joined recordings (features/video-editor-timeline) the plan's clips read, each with its
+   * start on the source
    * axis; `[]` for a scene without joins. Same shape as the MP4 export's.
    */
   joined: ExportStartMessage["joined"];

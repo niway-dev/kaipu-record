@@ -42,7 +42,7 @@ import type {
   UpdateStatus,
 } from "@shared/types/ipc";
 
-// ── Workspace stamp (ADR 0032) ────────────────────────────────────────────────
+// ── Workspace stamp (features/workspaces) ────────────────────────────────────────────────
 // Every item-scoped call carries the stamp this window holds: main refuses it once the
 // active workspace or the generation moved on. Read once, synchronously, before the page
 // runs, and replaced by every `workspaces:changed`.
@@ -84,7 +84,7 @@ ipcRenderer.on(
   },
 );
 
-// Close handshake: main holds a window close (or a quit) until this answers (ADR 0053).
+// Close handshake: main holds a window close (or a quit) until this answers (features/image-editor-canvas).
 let closeFlushHandler: (() => Promise<void>) | null = null;
 ipcRenderer.on(
   IPC_CHANNELS.windowCloseFlush,
@@ -148,8 +148,8 @@ const kaipuApi: KaipuElectronAPI = {
     ipcRenderer.on(IPC_CHANNELS.flagOverridesChanged, handler);
     return () => ipcRenderer.removeListener(IPC_CHANNELS.flagOverridesChanged, handler);
   },
-  // The mode this window was launched in (ADR 0067), read from the launch argument main sets
-  // before any window exists: synchronous, fixed for the session.
+  // The mode this window was launched in (features/admin-mode), read from the launch argument main
+  // sets before any window exists: synchronous, fixed for the session.
   adminMode: readAdminModeArg(process.argv),
   getAdminModeState: () => ipcRenderer.invoke(IPC_CHANNELS.adminModeGetState),
   setAdminMode: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.adminModeSet, enabled === true),

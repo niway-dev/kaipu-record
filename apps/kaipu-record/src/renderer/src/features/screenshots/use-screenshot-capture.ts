@@ -71,7 +71,8 @@ export function useScreenshotCapture(): {
           width: shot.width,
           height: shot.height,
           title: screenshotTitle(),
-          // The settings the capture started with travel to the editor (ADR 0034).
+          // The settings the capture started with travel to the editor
+          // (features/workspace-setting-overrides).
           policy: shot.policy,
         };
         openCapture(source);

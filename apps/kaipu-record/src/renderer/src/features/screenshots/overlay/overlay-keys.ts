@@ -132,7 +132,8 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 /**
  * M (microphone), A (system audio) and W (camera, "webcam") toggle an input, only while
- * recording (ADR 0056). Not C: it sits beside ⌘C and one missed ⌘ would switch the camera on.
+ * recording (features/screenshot-capture-flow). Not C: it sits beside ⌘C and one missed ⌘ would
+ * switch the camera on.
  * A held key (`repeat`), any press with a modifier and events from editable controls do
  * nothing, so a stray bare key never silently turns an input on.
  */

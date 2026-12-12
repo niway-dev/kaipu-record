@@ -153,7 +153,7 @@ Bump `ZOOM_COMPOSE_REVISION` (from Issue 01, or `"zoom3-vfr"` if shipped after I
   active pans, and 0.5 s click ripples.
 - **Last frame of a clip:** `fillUntil(segment.sourceEnd)` already fills up to the clip end;
   `gapEnd - t` duration ensures the last synthesized frame reaches `segment.sourceEnd` cleanly.
-- **Multi-recording joins (ADR 0058):** `cameraTs` is in axis seconds (`t`), matching how
+- **Multi-recording joins (features/video-editor-timeline):** `cameraTs` is in axis seconds (`t`), matching how
   `export-clip-frames.ts` already invokes `compose.clip`.
 - **High-refresh-rate displays in preview (120 Hz ProMotion):** `rAF` calls `cameraAt(path, t)`
   (3 float lerps, `< 0.01 ms`), writing directly to `el.style.transform` without React re-renders.

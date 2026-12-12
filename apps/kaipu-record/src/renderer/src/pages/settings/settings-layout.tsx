@@ -33,7 +33,10 @@ const NAV: ReadonlyArray<{
   to: string;
   labelKey: SettingsNavKey;
   Icon: typeof Settings;
-  /** The page holds settings a workspace may override (ADR 0034): it gets the blue dot. */
+  /**
+   * The page holds settings a workspace may override (features/workspace-setting-overrides): it
+   * gets the blue dot.
+   */
   perWorkspace?: boolean;
 }> = [
   { to: "general", labelKey: "general", Icon: Settings },

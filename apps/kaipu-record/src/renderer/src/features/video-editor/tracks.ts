@@ -1,5 +1,6 @@
 /**
- * Which timeline lanes a recording can show and which of them the user hid (ADR 0050).
+ * Which timeline lanes a recording can show and which of them the user hid
+ * (features/video-editor-timeline).
  * Pure. The keys and the parser live in `shared/editor-settings.ts` (the settings merge in
  * main needs them and `shared/` cannot take a value import from here); this file adds what
  * only the renderer needs. Hiding a lane is view state: the preview, the export plan and
@@ -18,7 +19,8 @@ export type { TrackKey };
 
 /**
  * The lanes a recording can show, in lane order. A new lane registers its key in
- * `TRACK_KEYS` and here (ADR 0050 decision 7): Activity needs a cursor track, Webcam needs a
+ * `TRACK_KEYS` and here (features/video-editor-timeline): Activity needs a cursor track,
+ * Webcam needs a
  * camera.
  */
 export function availableTracks(input: {
@@ -46,7 +48,7 @@ export function isTrackHidden(key: TrackKey, hidden: readonly TrackKey[]): boole
 
 /**
  * The trigger's `n/m`: the rows the timeline draws, over the rows this recording has
- * (ADR 0050 decision 5). Goes through `isTrackHidden`, so Cursor activity is not counted
+ * (features/video-editor-timeline). Goes through `isTrackHidden`, so Cursor activity is not counted
  * while Zooms is hidden even though its stored choice (and its checkbox) stays as it was.
  */
 export function visibleCount(

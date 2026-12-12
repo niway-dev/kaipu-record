@@ -24,7 +24,7 @@ import { useAppSettings } from "../use-app-settings";
 import { subscribeSettings } from "@renderer/features/settings/settings-store";
 
 /**
- * Where a Settings control writes (ADR 0034, decision 6):
+ * Where a Settings control writes (features/workspace-setting-overrides):
  * - `workspace`: two or more workspaces and one is selected. The row shows that workspace's
  *   value and edits its override.
  * - `all`: two or more workspaces and "All workspaces" is selected. The row shows the default

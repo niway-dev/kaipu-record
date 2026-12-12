@@ -304,7 +304,8 @@ describe("useGifExport", () => {
     expect(result.current.status).toBe("exporting");
   });
 
-  // ADR 0058: clip a is the opened recording (src 0-10); clip b is joined "b" at axis 3600.
+  // features/video-editor-timeline: clip a is the opened recording (src 0-10); clip b is joined "b"
+  // at axis 3600.
   describe("over a joined recording", () => {
     const JOINED_SCENE: VideoScene = {
       ...SCENE,

@@ -14,7 +14,8 @@ import enMessages from "../../../packages/i18n/messages/en.json";
 
 /*
  * Does the MP4 export carry every clip of a scene whose Clips sequence joins another Library
- * recording (NIW2-781, ADR 0058)? Exports the catalog's seeded joined scenes through the real
+ * recording (NIW2-781, features/video-editor-timeline)? Exports the catalog's seeded joined scenes
+ * through the real
  * UI, then reads the file back with ffprobe / ffmpeg: duration, size, audio stream, one frame
  * per clip, audio level per span. Nothing here looks at the preview; the file is the evidence.
  *

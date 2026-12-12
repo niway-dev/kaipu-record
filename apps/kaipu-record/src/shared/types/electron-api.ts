@@ -214,7 +214,10 @@ export type AccessibilityStatus = "granted" | "denied" | "not-required";
  */
 export type AuthAttemptResult = { ok: true; status: AuthStatus } | { ok: false; error: AuthError };
 
-/** Per-workspace setting overrides (ADR 0034). Every call names the scope or workspace it acts on. */
+/**
+ * Per-workspace setting overrides (features/workspace-setting-overrides). Every call names the
+ * scope or workspace it acts on.
+ */
 export interface SettingsScopeBridge {
   /** One scope: "all" (the All workspaces level) or a workspace id. */
   getScoped(scope: SettingsScope): Promise<ScopedSettings>;
@@ -240,7 +243,7 @@ export interface SettingsScopeBridge {
 }
 
 /**
- * Workspaces (ADR 0032). Item-scoped calls elsewhere on this bridge carry the window's
+ * Workspaces (features/workspaces). Item-scoped calls elsewhere on this bridge carry the window's
  * workspace stamp, added by the preload: a call made before a switch and answered after it
  * rejects with `stale-workspace` instead of resolving with the other workspace's data.
  */
@@ -263,8 +266,9 @@ export interface WorkspacesBridge {
     activate?: boolean;
   }): Promise<WorkspaceCreateResult>;
   /**
-   * Move items of the active workspace to `targetId`, one after another (ADR 0033). Stamped:
-   * refused when the window's workspace is no longer the active one.
+   * Move items of the active workspace to `targetId`, one after another
+   * (features/moving-items-between-workspaces). Stamped: refused when the window's workspace is no
+   * longer the active one.
    */
   moveItems(request: MoveItemsRequest): Promise<MoveItemsResult>;
   /** Stop a group move: the move in flight finishes, no further one starts. */
@@ -324,8 +328,8 @@ export interface KaipuElectronAPI {
     listener: (overrides: Readonly<Partial<Record<FlagName, boolean>>>) => void,
   ): () => void;
   /**
-   * The mode this window was launched in: true in Admin mode (ADR 0067). Read from a launch
-   * argument, so it is there before the first render and never changes while the app runs.
+   * The mode this window was launched in: true in Admin mode (features/admin-mode). Read from a
+   * launch argument, so it is there before the first render and never changes while the app runs.
    */
   readonly adminMode: boolean;
   /** Stored permission, preference, launch value and whether a restart is pending. */
@@ -444,22 +448,22 @@ export interface KaipuElectronAPI {
   /** List recordings stored in the local vault. */
   listLocalRecordings(): Promise<LocalRecording[]>;
   /**
-   * Rename a local item (NIW2-560, ADR 0035): saves the title and moves the file (and its
-   * sidecars) to a name derived from it. `recording.id` is the id to use from now on.
-   * `file` says what happened to the file; "kept-old-name" is not an error — the title
-   * was saved. `assetId` is required: main resolves the item by it under the names lock,
-   * following it if it moved since `id` was read and never touching another item that took
-   * that name. Rejects when no item has `assetId` (message carries `ITEM_NOT_FOUND_MARKER`)
-   * or when the title itself cannot be written.
+   * Rename a local item (NIW2-560, features/library-file-names): saves the title and moves the file
+   * (and its sidecars) to a name derived from it. `recording.id` is the id to use from now on.
+   * `file` says what happened to the file; "kept-old-name" is not an error — the title was saved.
+   * `assetId` is required: main resolves the item by it under the names lock, following it if it
+   * moved since `id` was read and never touching another item that took that name. Rejects when no
+   * item has `assetId` (message carries `ITEM_NOT_FOUND_MARKER`) or when the title itself cannot be
+   * written.
    */
   renameLocalRecording(id: string, assetId: string, title: string): Promise<RenameResult>;
   /** Stamp a vault item as opened in an editor now (orders the Editor home). */
   markOpenedInEditor(id: string): Promise<void>;
   /**
-   * The video editor holds this item while mounted (NIW2-560, ADR 0035): a rename keeps
-   * the file's name ("editing") until `closeEditorSession`, or until the window goes away.
-   * Serialized with renames in main; resolves the item's current id, which the editor
-   * must load and write under, or null when no local item has `assetId`.
+   * The video editor holds this item while mounted (NIW2-560, features/library-file-names): a
+   * rename keeps the file's name ("editing") until `closeEditorSession`, or until the window goes
+   * away. Serialized with renames in main; resolves the item's current id, which the editor must
+   * load and write under, or null when no local item has `assetId`.
    */
   acquireEditorSession(assetId: string): Promise<string | null>;
   closeEditorSession(id: string): void;
@@ -540,9 +544,11 @@ export interface KaipuElectronAPI {
   /** NIW2-218: main asks to cancel the running export (the user confirmed close/quit). */
   onExportCommand(callback: (command: "cancel") => void): () => void;
 
-  /** Workspaces (ADR 0032): the registry, the active one, and the switch. */
+  /** Workspaces (features/workspaces): the registry, the active one, and the switch. */
   workspaces: WorkspacesBridge;
-  /** Per-workspace setting overrides and their inheritance (ADR 0034). */
+  /**
+   * Per-workspace setting overrides and their inheritance (features/workspace-setting-overrides).
+   */
   settingsScope: SettingsScopeBridge;
   /** The signed-in account's cloud capacity; never zeros for a failed query. */
   getStorageUsage(): Promise<StorageUsageResult>;
@@ -577,7 +583,7 @@ export interface KaipuElectronAPI {
    * partial is kept when its page goes away; "export" a background export's session, whose
    * partial is discarded then, and which is not a take (the camera bubble's protection follows
    * the live take alone). "webcam" opens the open recording take's second session, for its
-   * webcam file (ADR 0037). Required, so no caller is a take by omission.
+   * webcam file (features/webcam). Required, so no caller is a take by omission.
    */
   recordingCreate(
     sessionId: string,
@@ -812,12 +818,11 @@ export interface KaipuElectronAPI {
    */
   statScreenshotCanvas(id: string): Promise<{ savedAt: number } | null>;
   /**
-   * The words recognized in one image of the editor (ADR 0055). Served from
-   * `.kaipu/<id>.text.json` when the cached hash matches the bytes; otherwise the platform
-   * backend runs (up to 30 s or more the first time on a Mac, while Vision compiles its
-   * model). A recognition failure is `{ status: "unavailable" }`, never a rejection; the call
-   * still rejects while the library is busy (maintenance, a workspace switch), like every
-   * library call.
+   * The words recognized in one image of the editor (features/image-text-recognition-warm-up).
+   * Served from `.kaipu/<id>.text.json` when the cached hash matches the bytes; otherwise the
+   * platform backend runs (up to 30 s or more the first time on a Mac, while Vision compiles its
+   * model). A recognition failure is `{ status: "unavailable" }`, never a rejection; the call still
+   * rejects while the library is busy (maintenance, a workspace switch), like every library call.
    */
   recognizeScreenshotText(request: TextRecognitionRequest): Promise<TextRecognitionResult>;
   /** NIW2-818: engine availability, the model catalog with its state here, and the running job. */
@@ -865,7 +870,7 @@ export interface KaipuElectronAPI {
       overwriteId?: string;
       overwriteAssetId?: string;
       manual?: boolean;
-      /** The editable document and assets stored beside the PNG (ADR 0053). */
+      /** The editable document and assets stored beside the PNG (features/image-editor-canvas). */
       canvas?: CanvasSavePayload;
       /** An overwrite without `canvas` that removes the stored document; otherwise it is kept. */
       clearCanvas?: boolean;

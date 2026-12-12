@@ -17,7 +17,7 @@ description: On-demand screenshots of every desktop screen, area and state, take
 - A run launches the built Electron app on the Mac mini, walks the catalog and shoots every state,
   then writes the images, a `manifest.json` and a generated `README.md`. Published, each
   version gets its own folder (`versions/<version>/`, one page per screen, a list of what
-  could not be captured and what to do) under a root index; see ADR 0045's 2026-11-05 amendment.
+  could not be captured and what to do) under a root index; see the [UI state catalog](/features/ui-state-catalog/) feature doc.
 - A deny-list lint checks the seed, the descriptions and the generated text before anything leaves
   the machine, and lists the images that embed real screen content for a look by eye.
 - Publish copies one run into the private catalog repository as a single commit; status says
@@ -40,10 +40,8 @@ Recounting after a release is a manual step of the desktop release; see
 ## Links
 
 - Spec: [UI state catalog design](/specs/2026-11-04-ui-state-catalog-design)
-- ADRs: [0044](/architecture/decisions/0044-the-ui-state-catalog-runs-the-real-app-on-the-mac-mini/)
-  (driver), [0045](/architecture/decisions/0045-ui-catalog-images-live-in-a-separate-repository/)
-  (storage), [0046](/architecture/decisions/0046-a-typed-ui-map-declares-every-screen-area-and-state/)
-  (the UI map)
+- Feature doc: [UI state catalog](/features/ui-state-catalog/) (the driver, the image storage and
+  the UI map)
 - Writing a screen's catalog: `apps/kaipu-record/ui-catalog/catalog/README.md`
 
 ## Before it counts as done

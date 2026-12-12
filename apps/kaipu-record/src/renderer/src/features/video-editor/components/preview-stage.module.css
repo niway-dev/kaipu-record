@@ -73,7 +73,8 @@
 }
 
 /* The video fills the frame's box. The opened recording has the frame's exact aspect ratio, so
-   it fills it; a joined recording of another aspect (ADR 0058) is letterboxed by
+   it fills it; a joined recording of another aspect (features/video-editor-timeline) is letterboxed
+   by
    `object-fit: contain`, scaled to fit and centred. `contain` also guards the frames decoded
    before loadedmetadata reports the real size. */
 .video {
@@ -88,7 +89,8 @@
   background: transparent;
 }
 
-/* A joined recording whose file is gone (ADR 0058): the picture says so while the playhead is on
+/* A joined recording whose file is gone (features/video-editor-timeline): the picture says so while
+   the playhead is on
    its clip. Dark and centred, readable at any zoom of the player; above the footage, under the
    cursor, webcam and chrome layers. */
 .missing {

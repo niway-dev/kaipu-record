@@ -144,7 +144,7 @@ the bubble" (`cameraBubble.replace` not called, `bubbleProtection.webcamEnded` c
 - `recorder-store.ts`: `onWebcamEnded`/`webcamReopenFailed` pick the notice by
   `handle.transport`.
 - `packages/i18n/messages/en.json`, `es.json`: `record.webcamStoppedNative` (en "Camera stopped — the rest of the video has no camera", es "La cámara se detuvo: el resto del video no tiene cámara" (owner-approved, spec decision 13)).
-- ADR 0037: a one-line pointer under decision 6 to ADR 0047 for the native transport.
+- features/webcam: a one-line pointer under decision 6 to ADR 0047 for the native transport.
 
 **Acceptance.** Tests green; under `dev:native-capture` with the camera on: a take records
 `<id>.webcam.mp4`, the screen video has no bubble, the editor shows the face as a layer and the
@@ -316,7 +316,7 @@ Branch `docs/niw2-___-native-all-sources-status`. Last.
 - Backlog page [cursor-free capture](/backlog/cursor-sprite-capture/): status line lists the
   three sources as done under the flag; the remaining gates (signed helper/TCC, pointer
   shapes, flag rollout) stay listed.
-- ADR 0047 status → Accepted with the S1/S2 numbers linked; ADR 0037 pointer (from W1) kept.
+- ADR 0047 status → Accepted with the S1/S2 numbers linked; features/webcam pointer (from W1) kept.
 - The IPC contract doc (native channels, request shape, `geometry` frame).
 - Delete this plan (git keeps it); the PR links the spec.
 

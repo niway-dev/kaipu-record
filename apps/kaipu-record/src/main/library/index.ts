@@ -71,7 +71,7 @@ function vaultPath(): string {
 
 /**
  * An item-scoped IPC handler: the preload sends the workspace stamp first, and the call
- * runs only when it names the active workspace and generation (ADR 0032, decision 6).
+ * runs only when it names the active workspace and generation (features/workspaces).
  */
 export function scoped<A extends unknown[], R>(
   fn: (...args: A) => R | Promise<R>,
@@ -81,7 +81,7 @@ export function scoped<A extends unknown[], R>(
 
 /**
  * An item-scoped handler that also enters the vault: the workspace gate binds it to the
- * active workspace and holds a switch off until it ends (ADR 0032), and inside it one
+ * active workspace and holds a switch off until it ends (features/workspaces), and inside it one
  * activity lease refuses it while "Check and fix files" runs (NIW2-561).
  */
 export function scopedAdmitted<A extends unknown[], R>(
@@ -118,7 +118,7 @@ export async function screenshotFilePath(id: string): Promise<string> {
   return currentVault().filePath(id); // resolves <id>.png
 }
 
-/** Absolute path to a recording's webcam track (may not exist; ADR 0037). */
+/** Absolute path to a recording's webcam track (may not exist; features/webcam). */
 export function webcamFilePath(id: string): string {
   return currentVault().webcamFilePath(id);
 }
@@ -375,7 +375,8 @@ export function registerLibraryVaultHandlers(deps: {
           typeof name === "string" && name.length > 0
             ? await createDragCopy(vault.directory, file, friendlyDragName(name, extname(file)))
             : file;
-        // A move of this item waits 10 s after a drag, and removes its drag folder (ADR 0033).
+        // A move of this item waits 10 s after a drag, and removes its drag folder
+        // (features/moving-items-between-workspaces).
         const workspaceId = activeWorkspace().id;
         const inDragRoot = dragFile.startsWith(dragRoot(vault.directory));
         dragLedger.record({ workspaceId, itemId: id, dir: inDragRoot ? dirname(dragFile) : null });

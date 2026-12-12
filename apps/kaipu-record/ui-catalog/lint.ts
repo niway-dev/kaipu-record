@@ -8,9 +8,10 @@ import { readRunners } from "./guard";
 
 /**
  * `bun run ui-catalog:lint [<output dir>]`: the deny-list check that runs before anything is
- * published (spec failure 7, ADR 0045). The images cannot be read as text, so this scans
- * everything that can be: the seed and fixture sources, the catalog descriptions, and the
- * run's README, manifest and log. What it cannot scan it lists, by state, for a look by eye.
+ * published (spec failure 7, features/ui-state-catalog). The images cannot be read as text, so
+ * this scans everything that can be: the seed and fixture sources, the catalog descriptions,
+ * and the run's README, manifest and log. What it cannot scan it lists, by state, for a look
+ * by eye.
  *
  * The matching is pure (`scanText`); the machine-derived entries are collected at run time
  * and are printed masked, so this log never repeats what it is protecting.

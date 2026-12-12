@@ -15,8 +15,9 @@ import { atomicWriteFile } from "../library/atomic-write";
 import { isValidScreenshotCopyMode, isValidUploadMode } from "../services/settings.service";
 
 /**
- * The two files that hold per-workspace setting overrides (ADR 0034), and the pure rules
- * around them. Nothing here touches Electron, so it is all tested against temp folders.
+ * The two files that hold per-workspace setting overrides (features/workspace-setting-overrides),
+ * and the pure rules around them. Nothing here touches Electron, so it is all tested against temp
+ * folders.
  */
 
 /** `<workspace>/.kaipu/workspace/settings.json`: beside `identity.json`, never beside a sidecar. */
@@ -164,8 +165,8 @@ export interface FolderRecord {
 }
 
 /**
- * What Settings knows about a folder's file (ADR 0034, decision 8): its overrides apply only
- * while the file's hash equals the one this Mac recorded with "use".
+ * What Settings knows about a folder's file (features/workspace-setting-overrides): its overrides
+ * apply only while the file's hash equals the one this Mac recorded with "use".
  */
 export function folderState(
   read: FolderRead,

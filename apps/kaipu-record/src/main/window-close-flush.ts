@@ -77,7 +77,7 @@ export class CloseFlush {
     });
   }
 
-  /** The quit or close this flush was held for was cancelled: its continuation must not run (ADR 0053). */
+  /** The quit or close this flush was held for was cancelled: its continuation must not run (features/image-editor-canvas). */
   cancel(): void {
     this.generation += 1;
     this.beginning = false;

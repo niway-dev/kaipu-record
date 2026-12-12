@@ -3,7 +3,7 @@ import { entitlementsSchema } from "./subscription";
 
 /**
  * What GET /me/entitlements answers: the account's entitlements plus who it is and
- * whether it may use the desktop's Admin mode (ADR 0067). Kept apart from
+ * whether it may use the desktop's Admin mode (features/admin-mode). Kept apart from
  * `entitlementsSchema`, which `getEntitlements` and storage also use.
  */
 export const meEntitlementsSchema = entitlementsSchema.extend({

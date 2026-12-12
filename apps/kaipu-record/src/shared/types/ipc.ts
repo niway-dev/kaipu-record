@@ -158,9 +158,9 @@ export function activeShortcutDefinitions(
 }
 
 /**
- * How this device treats the cloud. Mutually exclusive, per device (and, since ADR 0034, per
- * device × workspace: a workspace may override it, kept in userData and never in its folder),
- * never per account:
+ * How this device treats the cloud. Mutually exclusive, per device (and, since
+ * features/workspace-setting-overrides, per device × workspace: a workspace may override it, kept
+ * in userData and never in its folder), never per account:
  *   • local-only — files stay on this device; nothing uploads.
  *   • manual     — the user picks what to upload.
  *   • automatic  — new files upload when space allows (never existing ones, never links).
@@ -317,7 +317,8 @@ export interface AppSettings {
   microphone: { deviceId: string; label: string } | null;
   /**
    * The video editor's per-user view settings: which timeline lanes the Tracks popover
-   * hid (ADR 0050). View state only; the preview and the export never read it.
+   * hid (features/video-editor-timeline). View state only; the preview and the export never read
+   * it.
    */
   editor: EditorSettings;
   /**
@@ -332,9 +333,9 @@ export interface AppSettings {
    */
   imageInspect: ImageInspectSettings;
   /**
-   * Admin mode preference (ADR 0067): the wish to run with every release flag on. It grants
-   * nothing alone: the mode is effective only when the signed-in account also holds the admin
-   * permission, and main computes that once at launch (see `shared/admin-mode.ts`).
+   * Admin mode preference (features/admin-mode): the wish to run with every release flag on. It
+   * grants nothing alone: the mode is effective only when the signed-in account also holds the
+   * admin permission, and main computes that once at launch (see `shared/admin-mode.ts`).
    */
   adminMode: boolean;
   /**
@@ -424,8 +425,9 @@ export const IPC_CHANNELS = {
   // documented query-on-mount + subscribe pattern instead of a focus/remount
   // workaround the always-alive control-bar window never triggers.
   settingsChanged: "settings:changed",
-  // Per-workspace overrides (ADR 0034). `settings:get`, `settings:update` and `settings:changed`
-  // carry the EFFECTIVE settings of the active workspace; these reach the other levels.
+  // Per-workspace overrides (features/workspace-setting-overrides). `settings:get`,
+  // `settings:update` and `settings:changed` carry the EFFECTIVE settings of the active workspace;
+  // these reach the other levels.
   settingsGetScoped: "settings:get-scoped",
   settingsSetOverride: "settings:set-override",
   settingsResetOverrides: "settings:reset-overrides",
@@ -496,8 +498,8 @@ export const IPC_CHANNELS = {
   libraryReconcileProgress: "library:reconcile-progress",
   /** NIW2-561: main → renderer, maintenance mode ended: editors retry their pending saves. */
   libraryMaintenanceEnded: "library:maintenance-ended",
-  // Workspaces (ADR 0032). The old vault-folder channels (get/choose/reset/open) are gone:
-  // a folder is now a workspace, added and switched through these.
+  // Workspaces (features/workspaces). The old vault-folder channels (get/choose/reset/open) are
+  // gone: a folder is now a workspace, added and switched through these.
   workspacesList: "workspaces:list",
   workspacesAdd: "workspaces:add",
   workspacesSwitch: "workspaces:switch",
@@ -508,7 +510,8 @@ export const IPC_CHANNELS = {
   workspacesCheckLocation: "workspaces:check-location",
   workspacesOpenFolder: "workspaces:open-folder",
   workspacesDismissHint: "workspaces:dismiss-hint",
-  // Item-scoped (stamped): move items of the active workspace to another (ADR 0033).
+  // Item-scoped (stamped): move items of the active workspace to another
+  // (features/moving-items-between-workspaces).
   workspacesMoveItems: "workspaces:move-items",
   // Stop a group move: the move in flight finishes, no further one starts.
   workspacesCancelMove: "workspaces:cancel-move",
@@ -596,7 +599,7 @@ export const IPC_CHANNELS = {
   flagOverridesGet: "flags:overrides-get",
   // Main → every renderer window: the active feature-flag overrides changed.
   flagOverridesChanged: "flags:overrides-changed",
-  // Admin mode (ADR 0067). Renderer → main (invoke): the state the Settings row reads
+  // Admin mode (features/admin-mode). Renderer → main (invoke): the state the Settings row reads
   // (`AdminModeState`): stored permission, preference, the launch value and whether a restart
   // is pending.
   adminModeGetState: "admin-mode:get-state",
@@ -680,12 +683,12 @@ export const IPC_CHANNELS = {
   /** NIW2-218: byte size of an open writer session's temp file (Small-file size check). */
   recordingStat: "recording:stat",
   /**
-   * The take records no (more) webcam file (ADR 0037): its camera did not open, was turned
+   * The take records no (more) webcam file (features/webcam): its camera did not open, was turned
    * off, unplugged, or its encoder failed. Main puts the camera bubble back in the capture.
    */
   recordingWebcamEnded: "recording:webcam-ended",
   /**
-   * Whether this OS can record the webcam as its own file (ADR 0037): only where the camera
+   * Whether this OS can record the webcam as its own file (features/webcam): only where the camera
    * bubble can leave the screen capture. False on Windows before 10 2004 and on Linux (the legacy path).
    */
   recordingWebcamTrackSupported: "recording:webcam-track-supported",
@@ -901,7 +904,7 @@ export interface RecordingFinalizeMeta {
    */
   capture?: RecordingCapture | null;
   /**
-   * The take's webcam file (ADR 0037): where its time 0 sits against the screen's, its size
+   * The take's webcam file (features/webcam): where its time 0 sits against the screen's, its size
    * and the bubble as recorded. Set only when the webcam session holds a usable file; absent
    * or null, a webcam part is discarded. Main sanitizes it before the sidecar stores it.
    */

@@ -23,7 +23,7 @@ import { resolveEffective } from "../workspaces/settings-overrides";
 /**
  * The All workspaces level: what `userData/settings.json` holds, and the only thing ever
  * persisted. Never read it for a snapshot another module or window receives: those carry the
- * EFFECTIVE settings of the active workspace (ADR 0034, decision 5).
+ * EFFECTIVE settings of the active workspace (features/workspace-setting-overrides).
  */
 let settings: AppSettings = mergeSettings(null);
 

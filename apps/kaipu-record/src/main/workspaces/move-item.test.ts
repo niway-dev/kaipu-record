@@ -258,7 +258,7 @@ describe("moveItem — across volumes (EXDEV)", () => {
         base + offsetSeconds,
         base + offsetSeconds,
       );
-      // The copy of the image gets the copy time; the document keeps its gap to it (ADR 0053).
+      // The copy of the image gets the copy time; the document keeps its gap to it (features/image-editor-canvas).
       await moveItem({ source: src, target: dst, id: item.id }, deps({ fs: { link: exdev } }));
       const media = await stat(join(dst.directory, "Demo.mp4"));
       const doc = await stat(join(dst.directory, ".kaipu", "Demo.canvas.json"));

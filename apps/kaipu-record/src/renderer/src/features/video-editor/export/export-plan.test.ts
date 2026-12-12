@@ -22,7 +22,7 @@ const slide = (id: string, duration: number): TrackItem => ({
   naturalHeight: 600,
 });
 
-describe("withSourceDuration — the recording's length (camera blocks, ADR 0039)", () => {
+describe("withSourceDuration — the recording's length (camera blocks, features/webcam)", () => {
   const scene = { ...initialScene(10), items: [clip("a", 5, 10)] };
 
   it("carries a usable source duration, through a range slice too", () => {

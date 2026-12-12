@@ -26,8 +26,8 @@ import {
 } from "./identity";
 
 /**
- * The workspace registry (ADR 0032): which folders this Mac knows and which one is active,
- * stored as the `workspaces` key of `userData/preferences.json`, next to the existing
+ * The workspace registry (features/workspaces): which folders this Mac knows and which one is
+ * active, stored as the `workspaces` key of `userData/preferences.json`, next to the existing
  * `vaultDirectory`. Pure Node (no Electron), so it is tested against temp folders.
  *
  * Downgrade contract: `vaultDirectory` always mirrors the active path (absent when that is

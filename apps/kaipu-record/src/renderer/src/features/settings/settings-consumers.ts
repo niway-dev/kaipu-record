@@ -2,7 +2,8 @@ import type { WindowKind } from "@shared/ui-map";
 import type { AppSettings } from "@shared/types";
 
 /**
- * Every renderer file that reads the window's settings store (ADR 0063), and what each one reads.
+ * Every renderer file that reads the window's settings store (desktop/renderer-settings-store), and
+ * what each one reads.
  *
  * This is the one list. The renderer's windows each hold their own copy of the settings, kept
  * current by main's broadcast, so a change in main reaches a consumer only if main broadcasts it

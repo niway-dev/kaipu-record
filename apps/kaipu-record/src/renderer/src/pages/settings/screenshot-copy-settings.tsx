@@ -5,8 +5,8 @@ import { OverrideRow } from "./scope/scope-controls";
 
 /**
  * Auto-copy vs explicit Copy for screenshots — AppSettings.screenshotCopy, which a workspace may
- * override (ADR 0034). Deliberately independent of the save toggle above it: a capture can be
- * kept, or pasted, or both, or neither, and the editor honours all four.
+ * override (features/workspace-setting-overrides). Deliberately independent of the save toggle
+ * above it: a capture can be kept, or pasted, or both, or neither, and the editor honours all four.
  */
 export function ScreenshotCopySettings(): React.JSX.Element {
   const t = useTranslations("settings");

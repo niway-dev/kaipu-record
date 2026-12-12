@@ -29,7 +29,8 @@ function intersects(a: CaptureRect, b: CaptureRect): boolean {
 }
 
 /**
- * Where the capture widget goes (ADR 0056): centred at the bottom of the work area, 16 DIP above
+ * Where the capture widget goes (features/screenshot-capture-flow): centred at the bottom of the
+ * work area, 16 DIP above
  * its edge; at the top, 16 DIP below its edge, when the selection reaches the bottom band and
  * the top band is free; at the bottom (covering that strip) when neither is free. `selection`
  * null is Screen mode, which covers the whole work area. `height` is the widget's measured height;

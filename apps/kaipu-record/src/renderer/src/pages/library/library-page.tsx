@@ -134,8 +134,9 @@ export function LibraryPage(): React.JSX.Element {
     ...(searchTerm.trim() ? [`"${searchTerm.trim()}"`] : []),
   ];
 
-  // Select mode and "Move to" (spec decisions 13 and 20, ADR 0033). The selection follows
-  // the order on screen and clears whenever the search, a chip or the sort changes.
+  // Select mode and "Move to" (spec decisions 13 and 20, features/moving-items-between-workspaces).
+  // The selection follows the order on screen and clears whenever the search, a chip or the sort
+  // changes.
   const selectionKey = JSON.stringify([
     kindFilter,
     storageFilter,

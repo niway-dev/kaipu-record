@@ -1,5 +1,6 @@
 /**
- * The video editor's per-user view settings (ADR 0050): which timeline lanes are hidden.
+ * The video editor's per-user view settings (features/video-editor-timeline): which timeline lanes
+ * are hidden.
  * Pure and import-free on purpose, like `audio-settings.ts`: main (the settings merge),
  * the preload bundle (through `types/ipc.ts`) and the renderer all read it, and this
  * directory must never take a value import from a workspace package.

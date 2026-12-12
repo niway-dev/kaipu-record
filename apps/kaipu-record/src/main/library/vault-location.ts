@@ -40,7 +40,7 @@ function read(): StoredPreferences {
 
 /**
  * Drop the cached file: the workspace registry just wrote it (`vaultDirectory` mirrors the
- * active workspace's path, ADR 0032), so the next `vaultDirectory()` re-reads.
+ * active workspace's path, features/workspaces), so the next `vaultDirectory()` re-reads.
  */
 export function forgetCachedPreferences(): void {
   cached = null;

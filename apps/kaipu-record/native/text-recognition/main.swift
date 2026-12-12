@@ -1,4 +1,5 @@
-// Text recognition helper (ADR 0055): Apple Vision on a PNG read from stdin.
+// Text recognition helper (features/image-text-recognition-warm-up): Apple Vision on a PNG
+// read from stdin.
 //   kaipu-text-recognition --version   -> kaipu-text-recognition/1
 //   kaipu-text-recognition --stdin     -> one JSON line, rects in top-left source pixels
 // Errors go to stderr with exit 1. Build: scripts/build-text-recognition.sh
@@ -20,7 +21,7 @@ struct Output: Codable { var version: Int; var width: Int; var height: Int; var 
 
 func clamp(_ value: Double, _ low: Double, _ high: Double) -> Double { min(max(value, low), high) }
 
-// Schema limits and why long tokens are split: ADR 0055.
+// Schema limits and why long tokens are split: features/image-text-recognition-warm-up.
 let maxWordUnits = 512
 let maxWords = 20_000
 

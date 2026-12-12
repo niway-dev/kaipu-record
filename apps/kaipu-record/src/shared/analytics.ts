@@ -56,7 +56,8 @@ export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   // though a scene that already has floating items still shows and exports them. On by default on
   // macOS, off elsewhere until validated.
   "timeline-levels": { default: false, darwin: true },
-  // Zoom-aware filmstrip (NIW2-844, ADR 0064): the Clips and Webcam tiles decode a frame of their
+  // Zoom-aware filmstrip (NIW2-844, features/zoom-aware-filmstrip): the Clips and Webcam tiles
+  // decode a frame of their
   // own time when the timeline is zoomed in. On by default on macOS, off elsewhere until validated;
   // with it off the filmstrip is the 24 frames per file it always was.
   "zoom-filmstrip": { default: false, darwin: true },
@@ -73,9 +74,9 @@ export function flagDefault(name: FlagName, platform?: string): boolean {
 }
 
 /**
- * A release flag is one whose code default is `false` on `platform`. Admin mode (ADR 0067)
- * forces exactly these on. A flag whose default is `true` on that OS has shipped there and is
- * never touched.
+ * A release flag is one whose code default is `false` on `platform`. Admin mode
+ * (features/admin-mode) forces exactly these on. A flag whose default is `true` on that OS has
+ * shipped there and is never touched.
  */
 export function isReleaseFlag(name: FlagName, platform?: string): boolean {
   return !flagDefault(name, platform);
@@ -298,8 +299,8 @@ export function scrubPersonalPathsDeep<T>(value: T): T {
 }
 
 /**
- * Property names that carry a library item's id. A local item's id is a file-name stem
- * projected from its title (ADR 0035), so it can spell the recording's name. Dropped as a
+ * Property names that carry a library item's id. A local item's id is a file-name stem projected
+ * from its title (features/library-file-names), so it can spell the recording's name. Dropped as a
  * top-level property of any event or crash report; an `id` nested inside a context object is not
  * touched, so callers keep ids out of nested context.
  */

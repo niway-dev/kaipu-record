@@ -308,9 +308,9 @@ export interface CaptureToastPayload {
 }
 
 /**
- * The settings a screenshot started with (ADR 0034, decision 4): its workspace and the copy
- * mode in force there. It travels with the capture (result, kept bytes, toast, editor source)
- * and nothing re-reads the setting later, so a switch or an edit between the shot and the
+ * The settings a screenshot started with (features/workspace-setting-overrides): its workspace and
+ * the copy mode in force there. It travels with the capture (result, kept bytes, toast, editor
+ * source) and nothing re-reads the setting later, so a switch or an edit between the shot and the
  * editor changes nothing about what the editor copies.
  */
 export interface CapturePolicy {
@@ -321,7 +321,7 @@ export interface CapturePolicy {
   screenshotAfterCapture?: ScreenshotAfterCapture;
 }
 
-/** The workspace a capture is bound to when it starts (ADR 0032, decision 9). */
+/** The workspace a capture is bound to when it starts (features/workspaces). */
 export interface CaptureWorkspace {
   id: string;
   name: string;

@@ -30,7 +30,7 @@ let service: TextRecognitionService | null = null;
 let shutDown = false;
 let warmUpTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** Runs recognitions one at a time, in arrival order (ADR 0055). */
+/** Runs recognitions one at a time, in arrival order (features/image-text-recognition-warm-up). */
 function serialized(recognizer: TextRecognizer, isClosed: () => boolean): TextRecognizer {
   let tail: Promise<unknown> = Promise.resolve();
   return {

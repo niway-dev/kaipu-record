@@ -236,8 +236,8 @@ export function ScreenshotEditorPage(): React.JSX.Element {
 }
 
 /**
- * A reopened canvas document (ADR 0053), validated and ready to mount: the base asset's
- * bytes as the editor's image, and the scene it was saved with.
+ * A reopened canvas document (features/image-editor-canvas), validated and ready to mount: the base
+ * asset's bytes as the editor's image, and the scene it was saved with.
  */
 interface LoadedCanvasDoc {
   bytes: ArrayBuffer;
@@ -433,7 +433,7 @@ function ScreenshotEditorBody({
     else sc.commitAnnotation(s.id, imageCropPatch(s, s.win));
     return true;
   }, [setCropSession]);
-  // See ADR 0053, "Amendment, 2026-12-11".
+  // See features/image-editor-canvas, How it works, item 3.
   const afterRender = useRef<Array<() => void>>([]);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const settled = (committed: boolean): Promise<void> => {
@@ -589,10 +589,10 @@ function ScreenshotEditorBody({
     const settledUnavailable = recognizedRef.current.status === "unavailable";
     if (textActive || (hideActive && !settledUnavailable)) setTextPicks((n) => n + 1);
   }, [textActive, hideActive]);
-  // The auto actions come from the capture's own policy (the copy mode of the workspace it
-  // started in, bound when it started, ADR 0034). The editor never reads the setting for a
-  // capture, so a switch or a Settings edit between the shot and the editor neither copies
-  // nor skips the copy. Only a fresh capture has auto actions at all (`openKind`); one with
+  // The auto actions come from the capture's own policy (the copy mode of the workspace it started
+  // in, bound when it started, features/workspace-setting-overrides). The editor never reads the
+  // setting for a capture, so a switch or a Settings edit between the shot and the editor neither
+  // copies nor skips the copy. Only a fresh capture has auto actions at all (`openKind`); one with
   // no policy (its settings were unreadable) copies nothing.
   const autoActionsRef = useRef<AutoActions | null>(null);
   if (autoActionsRef.current === null) {
@@ -715,7 +715,7 @@ function ScreenshotEditorBody({
   // instead, flip `discarding`, let the guard lift on re-render, and navigate from the effect
   // below.
   const [discarding, setDiscarding] = useState(false);
-  // See ADR 0053, "Amendment, 2026-12-11".
+  // See features/image-editor-canvas, How it works, item 8.
   const discardingRef = useRef(discarding);
   discardingRef.current = discarding;
   const cropWindowMoved = (): boolean => {
@@ -1443,7 +1443,8 @@ function ScreenshotEditorBody({
   };
 
   /**
-   * The document and base asset a canvas-mode save stores beside the PNG (ADR 0053).
+   * The document and base asset a canvas-mode save stores beside the PNG
+   * (features/image-editor-canvas).
    *
    * The asset is the in-memory image with this session's redactions baked in; the document
    * marks every blur `locked` (see `buildCanvasDoc`). The in-memory image itself stays the
@@ -1568,7 +1569,7 @@ function ScreenshotEditorBody({
           ...(overwriteId !== undefined ? { overwriteAssetId: savedAssetIdRef.current } : {}),
           // The auto-save on open is not the user's work; every other save is.
           manual: opts.manual ?? !opts.silent,
-          // See ADR 0053, "Amendment, 2026-12-11".
+          // See features/image-editor-canvas, How it works, item 5.
           ...(canvas ? { canvas } : canvasMode ? { clearCanvas: true } : {}),
           // Only a canvas save with finished recognition: main then rewrites the text cache
           // with these words. Without it main deletes the cache, which is right whenever the
@@ -1864,18 +1865,18 @@ function ScreenshotEditorBody({
   };
   const flushEditsRef = useRef(flushEdits);
   flushEditsRef.current = flushEdits;
-  // See ADR 0053, "Amendment, 2026-12-11".
+  // See features/image-editor-canvas, How it works, item 8.
   useEffect(() => {
     const onBeforeUnload = (): void => void flushEditsRef.current();
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, []);
-  // See ADR 0053, "Amendment, 2026-12-11".
+  // See features/image-editor-canvas, How it works, item 8.
   useEffect(
     () =>
       registerSwitchFlush(async () => {
         // Repeats until a pass writes nothing: an edit made during a save is not written yet.
-        // See ADR 0053.
+        // See features/image-editor-canvas.
         for (;;) {
           await queueTail.current;
           const wrote = await flushEditsRef.current();
@@ -2229,7 +2230,7 @@ function ScreenshotEditorBody({
       ref={pageRef}
       className={styles.editor}
     >
-      {/* "IN · Work ▾" once the shot is saved in a workspace (ADR 0033). */}
+      {/* "IN · Work ▾" once the shot is saved in a workspace (features/moving-items-between-workspaces). */}
       <ItemWorkspaceChip assetId={savedId ? (savedAssetIdRef.current ?? null) : null} />
       <div
         {...uiArea("editorImage.toolbar")}

@@ -1,5 +1,6 @@
 /**
- * The editor's filmstrip frames (ADR 0064, layer 3): layer 1's {@link FrameStore} with what the
+ * The editor's filmstrip frames (features/zoom-aware-filmstrip, layer 3): layer 1's {@link
+ * FrameStore} with what the
  * UI needs around it. It mints one object URL per frame the worker posts, revokes it when the
  * store lets the frame go, publishes arrivals in batches, and tells each file's subscribers
  * separately, so a frame of one recording never re-renders the tiles of another (spec, decision 8).

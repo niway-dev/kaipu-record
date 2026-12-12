@@ -1,5 +1,6 @@
 /**
- * The joined recordings a GIF export or a frame capture reads (ADR 0058): which of the scene's
+ * The joined recordings a GIF export or a frame capture reads (features/video-editor-timeline):
+ * which of the scene's
  * joined recordings the plan's clips use, whether each can be read, and a per-id blob cache.
  * The MP4 runner does the same inline (export-runner.ts); the worker side is gif-worker.ts.
  */

@@ -556,7 +556,7 @@ describe("auth-store", () => {
     ).resolves.toEqual({ kind: "signed-out" });
   });
 
-  // ── Admin permission (ADR 0067) ───────────────────────────────────────
+  // ── Admin permission (features/admin-mode) ─────────────────────────────────
 
   const answerFor = (userId: string | undefined, admin: boolean | undefined): Entitlements =>
     ({

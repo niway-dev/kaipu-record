@@ -11,8 +11,9 @@ export const MEDIA_SCHEME = "kaipu-media";
 export type MediaKind = "recording" | "screenshot" | "thumb" | "webcam";
 
 /**
- * `kaipu-media://<kind>/<encoded id>[?<query>]`. The query carries a cache-busting `v` and
- * the workspace `w` (ADR 0032); the renderer's `mediaUrl` adds `w` for the window's workspace.
+ * `kaipu-media://<kind>/<encoded id>[?<query>]`. The query carries a cache-busting `v` and the
+ * workspace `w` (features/workspaces); the renderer's `mediaUrl` adds `w` for the window's
+ * workspace.
  */
 export function mediaUrl(kind: MediaKind, id: string, params: Record<string, string> = {}): string {
   const base = `${MEDIA_SCHEME}://${kind}/${encodeURIComponent(id)}`;

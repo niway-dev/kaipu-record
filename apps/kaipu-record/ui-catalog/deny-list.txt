@@ -1,4 +1,4 @@
-# Strings that must never reach the catalog repository (spec failure 7, ADR 0045).
+# Strings that must never reach the catalog repository (spec failure 7, features/ui-state-catalog).
 # One entry per line, matched case-insensitively as a plain substring. `#` starts a comment.
 #
 # Only generic entries live here, because this repository is public. Values that come from

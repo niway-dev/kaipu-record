@@ -1,9 +1,10 @@
 import { z } from "zod";
 
 /**
- * Text recognition (ADR 0055): words recognized in an image, with boxes in the image's own
- * pixels, top-left origin. Every backend (Apple Vision on macOS, Windows.Media.Ocr later)
- * returns this shape; anything that fails the schema is treated as "unavailable".
+ * Text recognition (features/image-text-recognition-warm-up): words recognized in an image, with
+ * boxes in the image's own pixels, top-left origin. Every backend (Apple Vision on macOS,
+ * Windows.Media.Ocr later) returns this shape; anything that fails the schema is treated as
+ * "unavailable".
  */
 
 const finite = z.number().finite();
@@ -45,7 +46,10 @@ function intersects(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-/** The words that pass `keep`, in order; repairs `continues` where a chunk was dropped (ADR 0055). */
+/**
+ * The words that pass `keep`, in order; repairs `continues` where a chunk was dropped
+ * (features/image-text-recognition-warm-up).
+ */
 export function keepWords(
   words: RecognizedWord[],
   keep: (word: RecognizedWord) => boolean,
@@ -67,7 +71,10 @@ export function wordsOutsideRects(words: RecognizedWord[], rects: Rect[]): Recog
   return keepWords(words, (word) => !rects.some((rect) => intersects(word.rect, rect)));
 }
 
-/** Words in reading order: by line, then left to right (ADR 0055 for split tokens). Returns a new array. */
+/**
+ * Words in reading order: by line, then left to right (see features/image-text-recognition-warm-up
+ * for split tokens). Returns a new array.
+ */
 export function wordsInReadingOrder(words: RecognizedWord[]): RecognizedWord[] {
   const keys: number[] = [];
   words.forEach((word, i) => {

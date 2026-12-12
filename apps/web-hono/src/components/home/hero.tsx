@@ -10,6 +10,7 @@ import {
   Play,
   Scissors,
   Share,
+  Terminal,
   Video,
   type LucideIcon,
 } from "lucide-react";
@@ -216,6 +217,14 @@ export function Hero() {
           >
             <Monitor size={17} aria-hidden />
             {t("downloadWindowsBeta")}
+          </DownloadLink>
+          <DownloadLink
+            placement="hero"
+            href={downloadUrls.linuxAppImage}
+            className={`${styles.ctaSecondary} ${styles.deskOnly}`}
+          >
+            <Terminal size={17} aria-hidden />
+            {t("downloadLinuxBeta")}
           </DownloadLink>
           <a href="#download" className={`${styles.ctaPrimary} ${styles.mobileOnly}`}>
             <Download size={17} aria-hidden />

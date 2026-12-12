@@ -2,7 +2,8 @@ import { defineConfig } from "@playwright/test";
 import { REMOTE_RECIPE, hostNames, isRunner, readRunners } from "./guard";
 
 // The same host guard as cli.ts, for anyone who starts Playwright with this config directly:
-// the tests launch Electron, which never runs outside the catalog runner (ADR 0044).
+// the tests launch Electron, which never runs outside the catalog runner
+// (features/ui-state-catalog).
 if (!isRunner(hostNames(), readRunners().runners)) {
   console.error(REMOTE_RECIPE);
   process.exit(2);

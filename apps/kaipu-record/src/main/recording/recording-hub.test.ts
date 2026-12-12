@@ -2195,7 +2195,7 @@ describe("recording hub — camera bubble size", () => {
   });
 });
 
-describe("recording hub — the webcam writer session (ADR 0037)", () => {
+describe("recording hub — the webcam writer session (features/webcam)", () => {
   async function registered() {
     const { registerSettings } = await import("../infrastructure/settings-store");
     const { registerRecordingHub } = await import("./recording-hub");
@@ -2508,7 +2508,7 @@ describe("recording hub — the webcam writer session (ADR 0037)", () => {
 });
 
 /**
- * The camera toggled mid-take (ADR 0037 § camera toggled mid-take): a running screen capture
+ * The camera toggled mid-take (features/webcam, Decisions): a running screen capture
  * leaves out only the windows that were on screen when it started, so during a take that
  * records a webcam file the bubble is parked, not destroyed, and comes back as the same window.
  */
@@ -2588,7 +2588,7 @@ describe("recording hub — the camera turned off and on mid-take", () => {
 
   it("a webcam file that ends with the bubble on screen, protected, gets a new window in its place", async () => {
     // A running capture is known to record a window created after it started; one that only
-    // drops its protection is unverified (ADR 0037). The face must land in the screen.
+    // drops its protection is unverified (features/webcam). The face must land in the screen.
     await takeWithWebcam();
     mockState.bubble.isProtected.mockReturnValue(true);
     await ipc(IPC_CHANNELS.recordingWebcamEnded, "s1");

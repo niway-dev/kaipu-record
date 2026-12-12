@@ -1,5 +1,6 @@
 /**
- * One cursor track on the scene's source axis (ADR 0058). Each recording's track is in its OWN
+ * One cursor track on the scene's source axis (features/video-editor-timeline). Each recording's
+ * track is in its OWN
  * milliseconds; the camera path, the activity marks and the pointer all read the axis, so a
  * joined recording's samples and clicks are shifted by its offset and appended after the opened
  * recording's. Pure.
@@ -67,7 +68,8 @@ const SAME_ASPECT = 1e-6;
 /**
  * A recording's track in FRAME coordinates. Its x/y are normalized to the recording's own picture
  * (display or area), but the preview frame has the OPENED recording's aspect and a recording of
- * another aspect is letterboxed inside it (ADR 0058), so the overlay, the camera path and the
+ * another aspect is letterboxed inside it (features/video-editor-timeline), so the overlay, the
+ * camera path and the
  * auto-zoom detection all need the point where the pointer is on the frame, bars included.
  * Samples and clicks are mapped once here and nothing downstream remaps them.
  *

@@ -91,7 +91,7 @@ describe("TextRecognitionWarmUp", () => {
     expect(t.recognize).not.toHaveBeenCalled();
   });
 
-  it("an Admin-forced `image-text` flag does not warm anything up off macOS (ADR 0067)", async () => {
+  it("an Admin-forced `image-text` flag does not warm up off macOS (features/admin-mode)", async () => {
     // Admin mode makes the renderer report `image-text` as on; the platform check is separate.
     for (const platform of ["win32", "linux"] as const) {
       const t = setup({ platform });

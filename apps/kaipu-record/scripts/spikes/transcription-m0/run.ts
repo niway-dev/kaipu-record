@@ -7,7 +7,8 @@
  *     --strategy single|fixed|energy --batch 4 [--rule spec|midpoint|midpoint-dedupe] \
  *     [--reference words.json] [--save-words words.json]
  *
- * Defaults are the configuration the ADR chose: --strategy fixed --batch 4 --rule midpoint-dedupe.
+ * Defaults are the configuration `desktop/local-transcription` records:
+ * --strategy fixed --batch 4 --rule midpoint-dedupe.
  * An unknown --strategy or --rule value is an error.
  *
  * See README.md for how the 5, 20 and 60 minute inputs were made.

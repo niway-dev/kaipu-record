@@ -102,7 +102,8 @@ export function useZoomEditing({
   controller: VideoSceneController;
   layout: LayoutEntry[];
   timelineDuration: number;
-  /** The source axis: a zoom is clamped to the range of the recording it is in (ADR 0058). */
+  /** The source axis: a zoom is clamped to the range of the recording it is in
+   * (features/video-editor-timeline). */
   axis: SourceAxis;
   /**
    * Every recording whose zooms can be re-detected: the opened one and each READY joined one,

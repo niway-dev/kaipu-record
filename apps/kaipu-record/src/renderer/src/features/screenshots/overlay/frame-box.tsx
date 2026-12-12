@@ -136,7 +136,8 @@ interface FrameBoxProps {
 /**
  * Frame mode: a resizable rectangle with eight handles and a draggable body, redrawn from
  * scratch by dragging on the dim sheet outside it, with the capture widget docked to the work
- * area (ADR 0056). Enter or Capture confirms it, ⌘C / Ctrl+C or Copy confirms it as a copy;
+ * area (features/screenshot-capture-flow). Enter or Capture confirms it, ⌘C / Ctrl+C or Copy
+ * confirms it as a copy;
  * Esc (handled by the overlay) cancels. A key press during a drag ends the drag first, and the
  * box is frozen while the countdown runs. Geometry is display-relative DIP; `offset` is how
  * far the OS moved the window from its display's origin, applied only to pointer input and CSS.
@@ -156,7 +157,8 @@ export function FrameBox({
     () => ({ id: query.displayId, bounds: query.bounds, workArea: query.work, scaleFactor: 1 }),
     [query],
   );
-  // The ratio chips work in both intents (ADR 0056). A recording area remembers its ratio;
+  // The ratio chips work in both intents (features/screenshot-capture-flow). A recording area
+  // remembers its ratio;
   // a screenshot frame starts free.
   const recording = chrome.intent === "record";
   const [ratio, setRatio] = useState<RecordingRatio>(() =>

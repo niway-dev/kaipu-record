@@ -17,9 +17,9 @@ export interface AdminModeIpcDeps {
 }
 
 /**
- * The plumbing the Settings UI reads (ADR 0067): the state, the preference, and "Restart now".
- * Returns `notifyChanged`, which main calls when the permission or the preference changes so every
- * open window hears the new state.
+ * The plumbing the Settings UI reads (features/admin-mode): the state, the preference, and "Restart
+ * now". Returns `notifyChanged`, which main calls when the permission or the preference changes so
+ * every open window hears the new state.
  */
 export function registerAdminModeIpc(deps: AdminModeIpcDeps): { notifyChanged: () => void } {
   const state = (): AdminModeState =>

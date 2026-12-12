@@ -27,9 +27,9 @@ export function moveCost(target: WorkspaceView, active: WorkspaceView): MoveCost
 }
 
 /**
- * The exports a move should suggest (ADR 0033, decision 15): local exports in the loaded list
- * whose source is one of the selected recordings, counted once, and not already selected.
- * Cloud-only exports are not counted, and moving an export never suggests its source.
+ * The exports a move should suggest (features/moving-items-between-workspaces): local exports in
+ * the loaded list whose source is one of the selected recordings, counted once, and not already
+ * selected. Cloud-only exports are not counted, and moving an export never suggests its source.
  */
 export function exportsToSuggest(
   selected: readonly MovableItem[],

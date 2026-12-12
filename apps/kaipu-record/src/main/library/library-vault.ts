@@ -71,7 +71,7 @@ export interface Sidecar {
   sourceTimeSeconds?: number | null;
   /**
    * The `SceneSource.id` of the joined copy the frame came from (null = the opened recording).
-   * Absent in a sidecar written before joined recordings (ADR 0058).
+   * Absent in a sidecar written before joined recordings (features/video-editor-timeline).
    */
   sourceSceneSourceId?: string | null;
   /**
@@ -115,7 +115,7 @@ export interface Sidecar {
   editorSavedAt?: number;
   /** New recordings: how the take was captured (library labels). Absent on older items. */
   capture?: RecordingCapture;
-  /** New recordings with the webcam on: the webcam file's offset and size (ADR 0037). */
+  /** New recordings with the webcam on: the webcam file's offset and size (features/webcam). */
   webcam?: WebcamTrackMeta;
   /**
    * The revision of the webcam composite the thumbnail carries (NIW2-845): set with the
@@ -134,10 +134,9 @@ export interface Sidecar {
 export const WEBCAM_THUMBNAIL_REVISION = 1;
 
 /**
- * Module-level `withLock` key that serializes every operation choosing or changing an
- * item's stem (ADR 0035): `allocateId` and `renameItem`, across every `LibraryVault`
- * instance. Always taken before a sidecar lock, never inside one, so there is no
- * lock-order cycle.
+ * Module-level `withLock` key that serializes every operation choosing or changing an item's stem
+ * (features/library-file-names): `allocateId` and `renameItem`, across every `LibraryVault`
+ * instance. Always taken before a sidecar lock, never inside one, so there is no lock-order cycle.
  */
 export const NAMES_LOCK = "vault:names";
 
@@ -274,7 +273,7 @@ export interface RenameOptions {
   isBusy?: () => boolean;
   /**
    * True while the item is open in the video editor, which holds its id for its lifetime
-   * (ADR 0035): the file then keeps its name ("editing").
+   * (features/library-file-names): the file then keeps its name ("editing").
    */
   isEditing?: (id: string, assetId: string) => boolean;
   retry?: RetryPolicy;
@@ -310,12 +309,15 @@ export interface CompanionPaths {
   cursorTrackTemp: string;
   editSession: string;
   editMeta: string;
-  /** A screenshot's editable canvas document (ADR 0053); its images live in `assetsDir`. */
+  /** A screenshot's editable canvas document (features/image-editor-canvas); images in `assetsDir`. */
   canvasDoc: string;
   assetsDir: string;
-  /** A screenshot's recognized-text cache (ADR 0055): moved and removed with the item. */
+  /**
+   * A screenshot's recognized-text cache (features/image-text-recognition-warm-up): moved and
+   * removed with the item.
+   */
   textCache: string;
-  /** The take's webcam file (ADR 0037): moved and removed with the item like the others. */
+  /** The take's webcam file (features/webcam): moved and removed with the item like the others. */
   webcam: string;
   /**
    * The recording's local transcript (derived data, like a thumbnail): moved and removed with
@@ -450,16 +452,16 @@ async function existsStrict(path: string): Promise<boolean> {
 }
 
 /**
- * Local recordings vault. An item lives as `<id><ext>` (ext ∈ ALL_EXTS) with
- * optional companions under `.kaipu/` (`<id>.json` sidecar, `<id>.jpg` thumbnail,
- * cursor track, edit session, assets). The filename *is* the id, and a rename moves
- * it (ADR 0035): the id is valid until the next rename, `assetId` is the identity.
- * Pure: no Electron — the directory is injected so it's testable against a temp folder.
+ * Local recordings vault. An item lives as `<id><ext>` (ext ∈ ALL_EXTS) with optional companions
+ * under `.kaipu/` (`<id>.json` sidecar, `<id>.jpg` thumbnail, cursor track, edit session, assets).
+ * The filename *is* the id, and a rename moves it (features/library-file-names): the id is valid
+ * until the next rename, `assetId` is the identity. Pure: no Electron — the directory is injected
+ * so it's testable against a temp folder.
  */
 export class LibraryVault {
   /**
    * `workspaceId` goes into the `kaipu-media://` URLs `describe()` hands out, so a URL cached
-   * before a switch never shows another workspace's item with the same id (ADR 0032).
+   * before a switch never shows another workspace's item with the same id (features/workspaces).
    * `reader` is how sidecars are read (a test fails a read on demand).
    */
   constructor(
@@ -499,7 +501,7 @@ export class LibraryVault {
     return join(this.metaDirectory(), `${id}.cursor.json`);
   }
 
-  /** The take's webcam, recorded as its own file beside the screen (ADR 0037). */
+  /** The take's webcam, recorded as its own file beside the screen (features/webcam). */
   webcamFilePath(id: string): string {
     return join(this.metaDirectory(), `${id}.webcam.mp4`);
   }
@@ -609,10 +611,11 @@ export class LibraryVault {
   }
 
   /**
-   * Reserve a stem for an item that arrives whole from another workspace (ADR 0033): `stem`,
-   * else `stem (2)`, `stem (3)` … (the collision tail ADR 0035 recognizes), and write `record`
-   * as its sidecar, all under NAMES_LOCK. From this moment the stem is taken and the record is
-   * durable before any media can land, so `describe()` never mints a new identity for it.
+   * Reserve a stem for an item that arrives whole from another workspace
+   * (features/moving-items-between-workspaces): `stem`, else `stem (2)`, `stem (3)` … (the
+   * collision tail features/library-file-names recognizes), and write `record` as its sidecar, all
+   * under NAMES_LOCK. From this moment the stem is taken and the record is durable before any media
+   * can land, so `describe()` never mints a new identity for it.
    */
   async reserveIncoming(stem: string, record: Sidecar): Promise<string> {
     return withLock(NAMES_LOCK, async () => {
@@ -740,8 +743,8 @@ export class LibraryVault {
   }
 
   /**
-   * Save the title and move the item — media and every companion — to the stem the
-   * title derives (ADR 0035). Holds NAMES_LOCK and the old sidecar's lock throughout.
+   * Save the title and move the item — media and every companion — to the stem the title derives
+   * (features/library-file-names). Holds NAMES_LOCK and the old sidecar's lock throughout.
    *
    * Order: title into the old sidecar → companions copied to the new stem → media
    * `rename` (the commit point) → old companions deleted. Every crash point leaves the
@@ -1723,7 +1726,7 @@ export function isAligned(stem: string, title: string, kind: CaptureKind, date: 
 
 /**
  * The title an item without a sidecar title shows. New stems are already readable
- * (ADR 0035); a legacy writer stem (`recording-2026-10-29-13-51-00`,
+ * (features/library-file-names); a legacy writer stem (`recording-2026-10-29-13-51-00`,
  * `screenshot-2026-10-29T13-51-00-800Z`) reads as the new default name, so untitled
  * legacy items look like new ones. Legacy stems were UTC; the default name is local time.
  */

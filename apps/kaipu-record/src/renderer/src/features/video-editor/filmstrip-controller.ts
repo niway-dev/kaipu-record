@@ -1,5 +1,6 @@
 /**
- * When and what the editor asks the filmstrip worker for (ADR 0064, layer 3). It turns the
+ * When and what the editor asks the filmstrip worker for (features/zoom-aware-filmstrip, layer 3).
+ * It turns the
  * timeline view and the lanes' files into worker requests:
  *
  * - **Rest first (decision 7).** A request starts only after the view has been still for

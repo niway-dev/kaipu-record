@@ -2,7 +2,8 @@ import { catalog, type Step } from "../../types";
 import { nc } from "../not-capturable";
 
 /**
- * Screen mode opens the overlay even on one display (ADR 0056): the widget confirms the
+ * Screen mode opens the overlay even on one display (features/screenshot-capture-flow): the widget
+ * confirms the
  * capture, and Enter is its primary action.
  */
 const captureScreen: Step[] = [

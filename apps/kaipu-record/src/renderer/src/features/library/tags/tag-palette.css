@@ -1,6 +1,6 @@
 /*
  * The tag palette (ADR 0020): each palette name sets `--tag` on any element that carries
- * it as `data-color`. Global on purpose: tag chips and workspace tiles (ADR 0032) both
+ * it as `data-color`. Global on purpose: tag chips and workspace tiles (features/workspaces) both
  * color themselves from it, so a retune changes both.
  */
 
@@ -34,7 +34,7 @@
 [data-color="slate"] {
   --tag: #94a3b8;
 }
-/* Kaipu's brand color: the "Default workspace" wears it (ADR 0032). */
+/* Kaipu's brand color: the "Default workspace" wears it (features/workspaces). */
 [data-color="kaipu"] {
   --tag: #f6055c;
 }

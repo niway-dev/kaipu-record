@@ -21,7 +21,7 @@ import { inspectEngineDir } from "./engine-locator";
 import { ENGINE_NOTICES_FILE, ENGINE_NOTICES_TEXT } from "./engine-notices";
 
 /**
- * Downloads and installs the speech engine (ADR 0062, amendment 2026-11-16).
+ * Downloads and installs the speech engine (desktop/local-transcription).
  *
  * The archive is staged in `<root>/<version>.partial/`: downloaded, its size and SHA-256 checked
  * BEFORE anything is extracted, extracted with the system `tar`, and only the two binaries and

@@ -104,7 +104,7 @@ export function runHelperProcess(options: HelperRunOptions): Promise<HelperRunRe
       liveHelpers.delete(child!);
       if (code === 0) finish({ ok: true, stdout: Buffer.concat(chunks).toString("utf8") });
       else {
-        // No exit code means the OS killed it (ADR 0055).
+        // No exit code means the OS killed it (features/image-text-recognition-warm-up).
         const how = signal ? `helper killed by signal ${signal}` : `exit code ${code}`;
         finish({ ok: false, stdout: "", reason: withStderr(how) });
       }

@@ -1,5 +1,6 @@
 /**
- * The filmstrip worker's file, on mediabunny (ADR 0064): opens a recording by Range through the
+ * The filmstrip worker's file, on mediabunny (features/zoom-aware-filmstrip): opens a recording by
+ * Range through the
  * media protocol, answers the planner's questions from packet metadata, and decodes a group of
  * slots in one forward pass into JPEGs. The decisions live in `filmstrip-plan.ts` and
  * `filmstrip-engine.ts`; this file only binds them to the library, so it is the part proven in

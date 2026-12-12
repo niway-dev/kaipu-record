@@ -750,7 +750,7 @@ describe("createCaptureHandler", () => {
         action,
       }));
 
-    it("Capture saves one vault item and finishes quietly in the preview card (ADR 0042)", async () => {
+    it("Capture saves one vault item and finishes quietly in the preview card (features/screenshot-capture-flow)", async () => {
       const { handler, saveToVault, copyToClipboard, windows, onQuietCapture } = setup(
         shot("capture"),
       );
@@ -917,7 +917,7 @@ describe("createCaptureHandler", () => {
       expect(takeLastQuietCapture()?.workspaceId).toBe("ws-work");
     });
 
-    describe("the capture keeps the settings it started with (ADR 0034, decision 4)", () => {
+    describe("the capture keeps the settings it started with (features/workspace-setting-overrides)", () => {
       it("reads the workspace and the copy mode once, at the start, and answers with them", async () => {
         prefs = { copy: "auto" };
         const { handler } = setup(shot("capture"));

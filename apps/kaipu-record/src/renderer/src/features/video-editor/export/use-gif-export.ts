@@ -38,9 +38,10 @@ export interface GifJobArgs {
   slideAssets: SlideAssetStore;
   cameraPath: CameraPath | null;
   cursor?: CursorLayerData | null;
-  /** The recording's webcam track, when it has one (ADR 0038), as for the MP4 export. */
+  /** The recording's webcam track, when it has one (features/webcam), as for the MP4 export. */
   webcamTrack?: ExportWebcamTrack | null;
-  /** The scene's joined recordings (ADR 0058), as for the MP4 export; `[]` without joins. */
+  /** The scene's joined recordings (features/video-editor-timeline), as for the MP4 export; `[]`
+   * without joins. */
   joined: ExportJoinedRecording[];
   /** Range in edited-timeline seconds. */
   range: { start: number; end: number };

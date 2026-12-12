@@ -35,7 +35,8 @@ interface BarState {
 }
 
 /**
- * Root of the capture preview card's window (`?window=capture-toast`, ADR 0042), shown by main
+ * Root of the capture preview card's window (`?window=capture-toast`,
+ * features/screenshot-capture-flow), shown by main
  * after every capture. The screenshot is the card. At rest it shows whether the shot was saved
  * and copied; on hover those states become buttons (Saved reveals the file, Save retries a
  * failed write, Copy copies) next to Edit and Close. A click on the image is Edit too. The card

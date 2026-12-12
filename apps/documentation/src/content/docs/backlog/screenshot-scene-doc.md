@@ -8,8 +8,8 @@ description: "Should a saved screenshot store a re-editable scene (base image + 
 > **Status: 🟢 Ready to validate, behind the `image-canvas` flag** (NIW2-700, M3 of the image
 > editor epic). A save now writes the editable document beside the flat PNG, and the editor
 > reopens it. Redaction is destructive, so this doc's "keep the original" and "Reset edits"
-> are not built; [ADR 0053](/architecture/decisions/0053-the-image-editor-is-a-canvas-saved-as-a-document-beside-its-flattened-export/)
-> records what was. Cloud sync of the document is still open.
+> are not built; [image editor canvas](/features/image-editor-canvas/)
+> records what was built. Cloud sync of the document is still open.
 >
 > The analysis below is from before the build: today's flat-PNG behaviour is the flag-off path.
 

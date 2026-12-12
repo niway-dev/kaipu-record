@@ -397,7 +397,7 @@ describe("floating-item anchors", () => {
   });
 });
 
-describe("joined recordings on one source axis (ADR 0058)", () => {
+describe("joined recordings on one source axis (features/video-editor-timeline)", () => {
   // A is the opened recording [0, 100]; B is joined at [3600, 3620].
   const axis = sourceAxis(100, [
     {

@@ -41,7 +41,7 @@ describe("laneFileInputs", () => {
     });
   });
 
-  it("splits clips by recording for joined recordings and uses each recording's offset (ADR 0058)", () => {
+  it("splits clips by recording for joined recordings and uses each recording's offset (features/video-editor-timeline)", () => {
     const recordings: ClipRecordings = new Map([
       ["a", { sourceId: null, title: "A", status: "ready", hasWebcam: false, offset: 0 }],
       ["b", { sourceId: "j1", title: "B", status: "ready", hasWebcam: false, offset: 200 }],

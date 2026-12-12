@@ -21,7 +21,8 @@ import type { FrameSource } from "./playback-media";
 
 export function useVideoFrameClock(
   /** A `<video>`, or the preview's `MediaSwitch`: either way `currentTime` and `mediaTime` are
-   *  AXIS seconds (ADR 0058), and the switch drops frames of a recording that is not on screen.
+   *  AXIS seconds (features/video-editor-timeline), and the switch drops frames of a recording that
+   *  is not on screen.
    *  The switch also reports `presentedTime`, the frame on screen while a switch is pending. */
   videoRef: React.RefObject<FrameSource | null>,
   onTime: (sourceSeconds: number) => void,

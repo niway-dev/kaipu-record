@@ -94,7 +94,7 @@ describe("reconcileWebcam", () => {
   });
 });
 
-describe("reconcileWebcam — joined recordings (ADR 0058)", () => {
+describe("reconcileWebcam — joined recordings (features/video-editor-timeline)", () => {
   it("keeps the layer when the opened recording has no track but a joined one does", () => {
     const saved = initialScene(10, WEBCAM);
     expect(reconcileWebcam(saved, null, 10, true)).toBe(saved);

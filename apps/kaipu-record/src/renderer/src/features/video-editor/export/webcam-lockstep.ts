@@ -1,5 +1,5 @@
 /**
- * Which webcam frame goes with each exported screen frame (ADR 0038, spec failure 8). The
+ * Which webcam frame goes with each exported screen frame (features/webcam, spec failure 8). The
  * MP4 worker decodes the webcam file sequentially beside the screen and asks, for every
  * screen frame it keeps, for the webcam frame on screen at that SOURCE time: the last one
  * whose `timestamp + offset ≤ sourceTs`, held until the next one is due (a 30 fps webcam
@@ -157,7 +157,7 @@ export interface WebcamFillState<T> {
  * Fills one gap (see {@link webcamFillTimes}): for each fill time, the webcam frame due
  * then (none while the layer is hidden), emitted only when it changes what is on screen —
  * a new webcam frame, the face disappearing, or the bubble moving (`moving`: a camera
- * section's slide is playing, so the same webcam frame sits in a new place, ADR 0039).
+ * section's slide is playing, so the same webcam frame sits in a new place, features/webcam).
  * `emit` re-composes the held screen frame
  * with it and returns false when it could not add the frame (the timestamp did not
  * advance, or the fps cap took the slot). Returns the new state.

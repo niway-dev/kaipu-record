@@ -37,7 +37,10 @@ function isSplittable(word: unknown): word is {
   );
 }
 
-/** Splits tokens the schema rejects for size and caps the list; see ADR 0055. Never throws. */
+/**
+ * Splits tokens the schema rejects for size and caps the list; see
+ * features/image-text-recognition-warm-up. Never throws.
+ */
 export function splitLongWords(json: unknown): unknown {
   if (!json || typeof json !== "object") return json;
   const raw = json as { words?: unknown };

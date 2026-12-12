@@ -38,7 +38,7 @@ describe("canRemoveLocalCopy", () => {
     });
   });
 
-  it("refuses while a webcam track exists, even with identical bytes (ADR 0037)", () => {
+  it("refuses while a webcam track exists, even with identical bytes (features/webcam)", () => {
     expect(
       canRemoveLocalCopy({ local, cloud, hasEditSession: false, hasWebcamTrack: true }),
     ).toEqual({ allowed: false, reason: "webcam-track" });

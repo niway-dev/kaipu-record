@@ -347,7 +347,7 @@ describe("useWebcamEditing", () => {
   });
 });
 
-describe("useWebcamEditing with a joined recording (ADR 0058)", () => {
+describe("useWebcamEditing with a joined recording (features/video-editor-timeline)", () => {
   const JOIN = { assetId: "asset-b", title: "B", durationSeconds: 20, width: 0, height: 0 };
   const joined = () => joinRecording(initialScene(20, TRACK), 20, JOIN, 20).scene;
 

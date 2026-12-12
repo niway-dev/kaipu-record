@@ -199,7 +199,8 @@ describe("gif-worker still mode", () => {
   });
 });
 
-// ADR 0058: a still decodes the recording under the playhead at that file's own seconds and
+// features/video-editor-timeline: a still decodes the recording under the playhead at that file's
+// own seconds and
 // composes at axis seconds. Opened clips 0-10 and 50-60; joined "b" at axis 3600 (clip 3600-3610).
 describe("gif-worker still mode over a joined recording", () => {
   const OPENED = new Blob(["opened"]);

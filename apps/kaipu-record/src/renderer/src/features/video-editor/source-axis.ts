@@ -1,6 +1,7 @@
 /**
  * Pure source-axis math: the ONLY place that maps a time on the scene's source axis to a
- * recording and a local second, as timeline.ts is for timeline ↔ source (ADR 0058).
+ * recording and a local second, as timeline.ts is for timeline ↔ source
+ * (features/video-editor-timeline).
  *
  * A scene has one source axis. The opened recording sits at [0, primaryDuration]; every joined
  * recording sits at its own fixed [offset, offset + duration], with a gap in between so an axis

@@ -25,7 +25,8 @@ export const meRouter = impl.router({
   // (verified email) from the cloud access repo. This route is where they are composed.
   entitlements: impl.entitlements.use(authMiddleware).handler(async ({ context }) => {
     const data = await getEntitlements({ repo, cloudAccessRepo, userId: context.user.id });
-    // `userId` and `admin` let the desktop decide whether to offer Admin mode (ADR 0067).
+    // `userId` and `admin` let the desktop decide whether to offer Admin mode
+    // (features/admin-mode).
     return {
       data: {
         ...data,

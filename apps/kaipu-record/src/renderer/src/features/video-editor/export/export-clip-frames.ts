@@ -42,7 +42,7 @@ export interface ClipFramesOptions<F extends ClipFrame, W> {
   layer: WebcamScene | null;
   /**
    * The recording's length in source seconds (the plan's `sourceDurationSeconds`), NOT this
-   * clip's end: a cut never moves a camera block (ADR 0039), so the last block's return is
+   * clip's end: a cut never moves a camera block (features/webcam), so the last block's return is
    * capped by where the recording ends. The composer is given the same value.
    */
   sourceEndSeconds?: number;
@@ -92,7 +92,7 @@ export async function exportClipFrames<F extends ClipFrame, W>(
       gridOrigin: segment.sourceStart - segment.timelineStart,
       // The same state function, with the same recording end, the composer draws from.
       visible: (t) => layer !== null && stateAt(layer, t) !== null,
-      // A slide moves the bubble between webcam frames: those fills are due too (ADR 0039).
+      // A slide moves the bubble between webcam frames: those fills are due too (features/webcam).
       moving: (t) => layer !== null && !!stateAt(layer, t)?.from,
       frameAt: (t) => (webcamCursor ? webcamCursor.frameAt(t) : Promise.resolve(null)),
       live:

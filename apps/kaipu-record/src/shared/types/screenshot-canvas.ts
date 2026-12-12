@@ -1,6 +1,6 @@
 /**
- * The image editor's canvas document on disk (ADR 0053, NIW2-700). No workspace-package
- * imports: this file is reachable from the preload bundle.
+ * The image editor's canvas document on disk (features/image-editor-canvas, NIW2-700). No
+ * workspace-package imports: this file is reachable from the preload bundle.
  *
  * A saved screenshot is three things under the vault:
  * - `<id>.png` — the flattened export, always valid on its own;

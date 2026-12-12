@@ -1,9 +1,9 @@
 /**
  * Keeping the preview's second <video> (the webcam file) in step with the main one
- * (ADR 0038 § consequences). Pure: the WebcamLayer reads the elements and applies the
+ * (features/webcam, Decisions). Pure: the WebcamLayer reads the elements and applies the
  * verdict, so the rule is testable without media.
  *
- * Offset semantics (ADR 0037): `startOffsetMs = webcamT0 − screenT0`. A webcam that started
+ * Offset semantics (features/webcam): `startOffsetMs = webcamT0 − screenT0`. A webcam that started
  * 500 ms after the screen has its first frame at screen time 0.5 s (held back to 0 s by
  * {@link WEBCAM_LEAD_IN_HOLD_SECONDS}), so for screen source time `t` the webcam time is
  * `t − startOffsetMs / 1000`.
@@ -19,7 +19,8 @@ export interface WebcamFile {
 
 /**
  * The webcam files of every recording in the scene, by `SceneSource.id` (null = the opened
- * recording), and the axis that says which recording holds an axis second (ADR 0058).
+ * recording), and the axis that says which recording holds an axis second
+ * (features/video-editor-timeline).
  */
 export interface WebcamRecordings {
   axis: SourceAxis;

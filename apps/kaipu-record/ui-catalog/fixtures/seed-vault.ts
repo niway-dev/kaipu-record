@@ -46,7 +46,8 @@ export const ASSETS = {
   /** Seeded only where `floatingImages` is on: a saved edit with two overlapping floating images. */
   floatingDemo: "c0a1a10c-0000-4000-8000-000000000009",
   /**
-   * Seeded only where `joinedRecordings` is on (ADR 0058): `joinedDemo` is a recording whose saved
+   * Seeded only where `joinedRecordings` is on (features/video-editor-timeline): `joinedDemo` is a
+   * recording whose saved
    * edit joined `joinedSecond` (clips A, B, A); `joinedMissingDemo` joined a recording that is not
    * in the vault (`JOINED_MISSING_ASSET`).
    */
@@ -200,17 +201,19 @@ interface RecordingFixture {
   tags?: TagName[];
   /** A saved edit session (a zoom and a muted range): the "edited" look in the library. */
   edited?: boolean;
-  /** A webcam track (ADR 0037): the editor's camera lane has content. */
+  /** A webcam track (features/webcam): the editor's camera lane has content. */
   webcam?: boolean;
   /** A native cursor track: what a take recorded with `native-cursor-capture` on carries. */
   cursorTrack?: boolean;
-  /** A saved edit with two overlapping floating images (ADR 0057): `FLOATING_IMAGES`. */
+  /** A saved edit with two overlapping floating images (features/video-editor-timeline):
+   * `FLOATING_IMAGES`. */
   floating?: boolean;
   /** A saved edit of one clip followed by three slides (NIW2-817): `slideScene`. */
   slides?: boolean;
   /** A saved edit of these clips, in source seconds, one after the other: `clipsScene`. */
   clips?: readonly (readonly [number, number])[];
-  /** A saved version 2 edit that joined another recording (ADR 0058): `joinedScene`. */
+  /** A saved version 2 edit that joined another recording (features/video-editor-timeline):
+   * `joinedScene`. */
   joined?: JoinedKind;
   /** The media is `FIXTURE_FILES.joinedCut` (blue, a "B"), not a cut of the opened countdown. */
   joinedVideo?: boolean;
@@ -315,7 +318,8 @@ export const JOINED_MISSING_ASSET = "c0a1a10c-0000-4000-8000-0000000000ff";
 export const JOINED_OFFSET = 3600;
 
 /**
- * The saved scene of a recording that joined a second one (ADR 0058): its clips alternate A (the
+ * The saved scene of a recording that joined a second one (features/video-editor-timeline): its
+ * clips alternate A (the
  * opened recording, seconds 0 to 5), B (the whole joined recording, on its own range from
  * `JOINED_OFFSET`) and A again (from 5 s to the end). `present` joins “Checkout bug” (7 s);
  * `missing` joins a recording that is not in the vault; `square` joins “Square recording”
@@ -749,12 +753,12 @@ function pngSize(file: Buffer): { width: number; height: number } {
 }
 
 /**
- * Writes `LOCKED_SHOT`: the flat PNG, its sidecar, and a version 2 canvas document (ADR 0053)
- * with the base asset and one locked SOLID redaction over the middle half of the image. The
- * PNG is the baked result a real save leaves: a grey window-like image whose redacted region
- * is the solid fill, so the "Permanent" tag sits beside an area that really is gone. The
- * document is written by hand, in world px, and pinned by `seed-locked-redaction.test.ts`,
- * which parses it with the editor's own reader.
+ * Writes `LOCKED_SHOT`: the flat PNG, its sidecar, and a version 2 canvas document
+ * (features/image-editor-canvas) with the base asset and one locked SOLID redaction over the middle
+ * half of the image. The PNG is the baked result a real save leaves: a grey window-like image whose
+ * redacted region is the solid fill, so the "Permanent" tag sits beside an area that really is
+ * gone. The document is written by hand, in world px, and pinned by
+ * `seed-locked-redaction.test.ts`, which parses it with the editor's own reader.
  */
 export async function seedLockedRedactionShot(
   vaultDir: string,

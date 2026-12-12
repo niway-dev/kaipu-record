@@ -3,7 +3,7 @@
 #
 # Runs the UI state catalog on the catalog runner (the Mac mini, `ssh macmini`) at one commit
 # and copies the images back to <repo root>/.evidence/ui-catalog/<short sha>/. Electron never
-# starts on this machine (ADR 0044): everything that launches it happens over ssh.
+# starts on this machine (features/ui-state-catalog): everything that launches it happens over ssh.
 #
 # On the mini it uses a worktree of its own, detached at the commit, so the mini's main
 # checkout is never touched. The run is submitted as a launchd job, because macOS grants

@@ -37,7 +37,7 @@ export interface RecordingWriterDeps {
   /**
    * The active workspace's folder, resolved ONCE per take, at `create()`: the take, its
    * finalize and its cursor track all use that folder, so a switch can never split a take
-   * (ADR 0032, decision 5). Throws when the workspace is not connected, which refuses the
+   * (features/workspaces). Throws when the workspace is not connected, which refuses the
    * take instead of saving it anywhere else.
    */
   vaultDir: () => string | Promise<string>;
@@ -138,8 +138,8 @@ export class RecordingWriter {
    * take. Every session gets its own staging file, created exclusively, so a new session can
    * never truncate a partial another one left behind.
    *
-   * `kind` "webcam" opens the take's second session, for its webcam file (ADR 0037): beside the
-   * open screen session's part, as `webcamPartFor(<screen part>)`, bound to the same folder.
+   * `kind` "webcam" opens the take's second session, for its webcam file (features/webcam): beside
+   * the open screen session's part, as `webcamPartFor(<screen part>)`, bound to the same folder.
    */
   async create(
     sessionId: string,
@@ -288,11 +288,11 @@ export class RecordingWriter {
       throw session.failed;
     }
 
-    // The folder bound at create(), never the one active now. Checked BEFORE touching the
-    // session: a vault that vanished (unplugged drive, revoked folder) must leave the take
-    // recoverable, and is never recreated (that would hide the take in an empty folder).
-    // The id is allocated from the title (ADR 0035): its stub sidecar reserves the stem, so a
-    // capture in the same second or a rename racing this one gets another name.
+    // The folder bound at create(), never the one active now. Checked BEFORE touching the session:
+    // a vault that vanished (unplugged drive, revoked folder) must leave the take recoverable, and
+    // is never recreated (that would hide the take in an empty folder). The id is allocated from
+    // the title (features/library-file-names): its stub sidecar reserves the stem, so a capture in
+    // the same second or a rename racing this one gets another name.
     const vaultDir = session.vaultDir;
     const vault = new LibraryVault(vaultDir);
     const createdAt = this.now();

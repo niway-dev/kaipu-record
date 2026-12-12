@@ -32,7 +32,7 @@ export function closeTargetFor(pathname: string): string | null {
 }
 
 /**
- * This window's part of a switch (ADR 0032, decision 7): flush every pending save, then
+ * This window's part of a switch (features/workspaces): flush every pending save, then
  * close the page that holds an item. Closing is a normal navigation, so an editor with
  * unsaved work asks through its own leave guard: Discard (or a save) lets the switch go on,
  * Keep editing cancels it. Resolves whether the window is ready.

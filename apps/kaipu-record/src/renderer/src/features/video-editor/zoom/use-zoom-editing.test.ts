@@ -146,7 +146,7 @@ describe("useZoomEditing", () => {
   });
 });
 
-describe("useZoomEditing with a joined recording (ADR 0058)", () => {
+describe("useZoomEditing with a joined recording (features/video-editor-timeline)", () => {
   /** A [0, 20] and a joined B at [3600, 3620]; timeline 0-20 plays A, 20-40 plays B. */
   const joined = () => joinRecording(initialScene(20), 20, JOIN, 20).scene;
   const JOIN = { assetId: "asset-b", title: "B", durationSeconds: 20, width: 0, height: 0 };

@@ -5,9 +5,8 @@ description: Transcribe recordings on the user's machine with NVIDIA Parakeet, s
 
 > 🟢 Ready to validate (prod review pending): [NIW2-818](https://linear.app/niway/issue/NIW2-818/local-transcription-with-parakeet-transcript-panel-and-subtitle-export).
 > Living reference: [Local transcription](/desktop/local-transcription/).
-> Design: [spec](/specs/2026-11-15-local-transcription-design/),
-> [ADR 0062](/architecture/decisions/0062-speech-recognition-runs-in-a-bundled-sherpa-onnx-cli-with-a-downloaded-pinned-model/) (engine and model download),
-> [ADR 0065](/architecture/decisions/0065-a-transcript-is-stored-per-recording-in-source-time-and-projected-through-the-edit/) (transcript file and projection).
+> Design: [spec](/specs/2026-11-15-local-transcription-design/); engine, model download, transcript
+> file and projection: [local transcription](/desktop/local-transcription/).
 
 ## What
 
@@ -21,7 +20,7 @@ transcript exports as **SRT, VTT or TXT**, timed to the edited video.
 The spec's [Phases](/specs/2026-11-15-local-transcription-design/#phases) section has the scope and
 the acceptance criteria of each.
 
-1. **M0** — spike on 5, 20 and 60 minute recordings; numbers into ADR 0062.
+1. **M0** — spike on 5, 20 and 60 minute recordings; numbers into the spike README (`apps/kaipu-record/scripts/spikes/transcription-m0/`).
 2. **M1** — the engine, the consented model download, and the transcript file.
 3. **M2** — the Transcript panel.
 4. **M3** — SRT, VTT and TXT export.

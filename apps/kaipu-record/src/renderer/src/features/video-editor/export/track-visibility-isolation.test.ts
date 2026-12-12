@@ -6,7 +6,8 @@ import { buildExportPlan, gifFrameSchedule, gifOutputSize, sliceExportPlan } fro
 import { editFingerprint } from "./export-reuse";
 
 /**
- * ADR 0050 decision 1: hiding a lane is view state. What these tests pin, honestly:
+ * features/video-editor-timeline: hiding a lane is view state. What these tests pin,
+ * honestly:
  * the plan carries every edit in the scene, the plan builders are deterministic functions of
  * the scene, and no module on the export or preview path imports the setting. They do not
  * feed any visibility input to a builder (none takes one), and the static scan cannot see

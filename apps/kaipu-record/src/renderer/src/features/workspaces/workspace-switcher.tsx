@@ -20,7 +20,7 @@ import { uiArea } from "@renderer/lib/ui-area";
 /** Where the settings page for workspaces lives (Manage workspaces…, the menu's Settings). */
 export const WORKSPACES_SETTINGS_PATH = "/settings/workspaces";
 
-/** The workspace's square: its initials on its palette color (ADR 0032, decision 12). */
+/** The workspace's square: its initials on its palette color (features/workspaces). */
 export function WorkspaceTile({
   workspace,
   size,

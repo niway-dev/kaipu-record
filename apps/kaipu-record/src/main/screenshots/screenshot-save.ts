@@ -20,10 +20,10 @@ export interface SaveScreenshotMeta {
   /** A save the user asked for (not the capture's auto-save): puts the shot on the Continue list. */
   manual?: boolean;
   /**
-   * The editable canvas document and its image assets (ADR 0053). Stored beside the PNG after
-   * it is written; a failure there never fails the save. An overwrite without it leaves a
-   * stored document alone unless `clearCanvas` is set: an editor that merely did not know about
-   * the document (the flag still unresolved) must never wipe the layers it could not see.
+   * The editable canvas document and its image assets (features/image-editor-canvas). Stored beside
+   * the PNG after it is written; a failure there never fails the save. An overwrite without it
+   * leaves a stored document alone unless `clearCanvas` is set: an editor that merely did not know
+   * about the document (the flag still unresolved) must never wipe the layers it could not see.
    */
   canvas?: CanvasSavePayload;
   /**
@@ -32,9 +32,10 @@ export interface SaveScreenshotMeta {
    */
   clearCanvas?: boolean;
   /**
-   * The recognized words for the canvas assets (ADR 0055), already stripped of every word a
-   * baked redaction touches. Every save rewrites `<id>.text.json` from it; a save without it
-   * (or without a stored canvas) deletes the file, so a hidden word never survives.
+   * The recognized words for the canvas assets (features/image-text-recognition-warm-up), already
+   * stripped of every word a baked redaction touches. Every save rewrites `<id>.text.json` from it;
+   * a save without it (or without a stored canvas) deletes the file, so a hidden word never
+   * survives.
    */
   text?: TextCacheSavePayload;
   /** A frame capture: the video it was taken from and the second on screen. New items only. */
@@ -78,8 +79,8 @@ export async function saveScreenshotToVault(
   const now = Date.now();
   let id: string;
   if (meta.overwriteId === undefined) {
-    // The file name follows the title (ADR 0035); the stub sidecar reserves it, so two
-    // shots in the same second get ` (2)` instead of overwriting each other.
+    // The file name follows the title (features/library-file-names); the stub sidecar reserves it,
+    // so two shots in the same second get ` (2)` instead of overwriting each other.
     const reservation = await vault.reserve({
       kind: "screenshot",
       title: meta.title,
@@ -156,7 +157,7 @@ export async function saveScreenshotToVault(
 }
 
 /**
- * A capture's save, bound to the workspace the capture started in (ADR 0032, decision 9):
+ * A capture's save, bound to the workspace the capture started in (features/workspaces):
  * it writes only while that workspace is the active one, and only if its folder is
  * connected. Otherwise it throws and writes nothing, anywhere. `null` binds it to the
  * active workspace now.

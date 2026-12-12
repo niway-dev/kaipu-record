@@ -8,7 +8,7 @@ description: "Proposal: put a music file under an edited recording on its own au
 > **Status: 🔵 Proposed** (2026-10-31). Owner decision 7 of the
 > [editor timeline v2 design](/specs/2026-10-31-editor-timeline-v2-design/): backlog only, no
 > design decisions yet. Phase E of that design. Builds on
-> [ADR 0040](/architecture/decisions/0040-typed-tracks-on-demand-and-stackable-media-lanes/)
+> [video editor timeline feature doc](/features/video-editor-timeline/)
 > (per-source audio lanes, export mixing). No Linear ticket (free issue limit).
 > Effort: Medium, once phase D has shipped.
 

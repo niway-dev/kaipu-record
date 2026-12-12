@@ -1,5 +1,6 @@
 /**
- * Floating images in the preview (ADR 0057, NIW2-771), drawn in PreviewStage's `media` slot:
+ * Floating images in the preview (features/video-editor-timeline, NIW2-771), drawn in
+ * PreviewStage's `media` slot:
  * above the footage and below the webcam, and like the webcam never transformed by the camera
  * path, so a zoom does not move or crop an image.
  *

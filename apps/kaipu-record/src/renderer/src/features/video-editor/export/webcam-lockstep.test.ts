@@ -286,7 +286,7 @@ describe("fillWebcamGap", () => {
     expect(emitted).toHaveLength(14);
   });
 
-  // Camera sections (ADR 0039): the bubble moves between webcam frames, so a fill is due
+  // Camera sections (features/webcam): the bubble moves between webcam frames, so a fill is due
   // even when the webcam frame due is the one already drawn.
   it("also emits while the bubble is moving, even when the webcam frame did not change", async () => {
     const emitted: number[] = [];

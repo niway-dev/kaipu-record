@@ -6,7 +6,7 @@
  *   content-pinned overlays → camera crop) → overlays on the output for direct frames
  *   → framing (fixed-canvas presets: the composed view onto the target canvas, Fit/Fill)
  *   → floating images (spec 2026-11-13), on the final canvas, inside the picture
- *   → webcam layer (ADR 0038), on the final canvas, at its size.
+ *   → webcam layer (features/webcam), on the final canvas, at its size.
  *
  * Slides: fill black → contained bitmap → overlays → framing (always Fit) → floating images.
  * No webcam.
@@ -74,7 +74,7 @@ export interface OutputComposerOptions {
    * which is then framed onto `ctx`/`width`/`height` here. Null composes straight onto `ctx`.
    */
   framing?: OutputFraming | null;
-  /** The webcam layer (ADR 0038); null for a recording without a webcam track. */
+  /** The webcam layer (features/webcam); null for a recording without a webcam track. */
   webcam?: WebcamScene | null;
   /**
    * The recording's length in source seconds (the plan's `sourceDurationSeconds`): the last
@@ -513,7 +513,7 @@ export function createOutputComposer(opts: OutputComposerOptions): OutputCompose
       }
       // Floating images: after the crop and the framer, before the webcam.
       drawFloating(target, outTs);
-      // Last, on the final canvas: after the crop and after the framer (ADR 0038).
+      // Last, on the final canvas: after the crop and after the framer (features/webcam).
       if (webcamFrame) {
         const at = webcamFrame.sourceTs;
         const plan = planWebcamDraw(

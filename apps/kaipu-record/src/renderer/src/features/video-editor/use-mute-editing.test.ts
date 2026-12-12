@@ -21,7 +21,7 @@ function setup() {
   });
 }
 
-describe("useMuteEditing with a joined recording (ADR 0058)", () => {
+describe("useMuteEditing with a joined recording (features/video-editor-timeline)", () => {
   it("mutes from the playhead in B on B's axis seconds", () => {
     const { result } = setup();
     act(() => void result.current.mutes.addAtPlayhead(25));

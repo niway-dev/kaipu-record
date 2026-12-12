@@ -257,7 +257,8 @@ describe("useStillCapture", () => {
   });
 });
 
-// ADR 0058: the opened recording is [0, 100] on the axis; "b" is joined at 3600 with a clip
+// features/video-editor-timeline: the opened recording is [0, 100] on the axis; "b" is joined at
+// 3600 with a clip
 // 3600-3610. The timeline is clip a (src 0-10), then clip b (axis 3600-3610): playhead 15 is
 // 5 s into b's own file.
 describe("useStillCapture over a joined recording", () => {

@@ -35,8 +35,9 @@ import { TagRegistryError, VaultTagRepository } from "../library/tag-repository"
 import type { SessionMeta } from "../library/video-edit-session";
 
 /**
- * The workspace mover (ADR 0033): one finished item, with every file it owns, from the
- * active workspace to another, keeping its identity, and never leaving zero copies.
+ * The workspace mover (features/moving-items-between-workspaces): one finished item, with every
+ * file it owns, from the active workspace to another, keeping its identity, and never leaving zero
+ * copies.
  *
  * Order, with the media as the commit point:
  *   1. item lock; re-check the item inside it; refusals (nothing is touched yet)
@@ -400,7 +401,7 @@ async function moveLocked(request: MoveRequest, deps: MoverDeps): Promise<MoveOu
       console.error("move: could not refresh the moved item's caches", error),
     );
 
-    // The canvas document keeps its age next to its image (ADR 0053).
+    // The canvas document keeps its age next to its image (features/image-editor-canvas).
     await keepCanvasDocAge(
       from.companionPaths(id),
       to.companionPaths(newId),
@@ -568,7 +569,7 @@ async function stampMovedMedia(
   }
 }
 
-/** The document gets the image's new time minus the gap it had (ADR 0053); a link already matches. */
+/** The document gets the image's new time minus the gap it had (features/image-editor-canvas); a link already matches. */
 async function keepCanvasDocAge(
   fromPaths: CompanionPaths,
   toPaths: CompanionPaths,
@@ -634,9 +635,9 @@ export interface HealReport {
 }
 
 /**
- * Finish every journal entry from what is on disk (ADR 0033, decision 6). Runs at startup and
- * before each move. One rule covers every case: a side is deleted only when the other side is
- * verified complete, and a phase of `copying` never justifies deleting a target.
+ * Finish every journal entry from what is on disk (features/moving-items-between-workspaces). Runs
+ * at startup and before each move. One rule covers every case: a side is deleted only when the
+ * other side is verified complete, and a phase of `copying` never justifies deleting a target.
  */
 export async function healMoves(deps: HealDeps): Promise<HealReport> {
   const fs: MoverFs = { ...defaultFs, ...deps.fs };

@@ -1,5 +1,6 @@
 /**
- * The one frame store the editor's filmstrips share, and the worker factory (ADR 0064, layer 3).
+ * The one frame store the editor's filmstrips share, and the worker factory
+ * (features/zoom-aware-filmstrip, layer 3).
  * The store outlives an editor window's mount on purpose: reopening a recording finds the frames
  * it already decoded. A workspace switch empties it (AC10, spec decision 10), whether or not an
  * editor is mounted then.
@@ -18,7 +19,8 @@ export function getFilmstripStore(): FilmstripStore {
   });
   store = created;
   // Media of another workspace must never show in this one. `onChanged` fires after a switch
-  // completes; the editor itself is closed before it (ADR 0032), so this runs with none mounted.
+  // completes; the editor itself is closed before it (features/workspaces), so this runs with none
+  // mounted.
   window.electronAPI?.workspaces?.onChanged?.(() => created.clear());
   return created;
 }

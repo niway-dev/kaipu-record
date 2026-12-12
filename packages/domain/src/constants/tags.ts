@@ -26,7 +26,7 @@ export const TAG_COLORS = [
   "orchid",
   "slate",
   // Kaipu's own brand color (#F6055C). Last, so `nextTagColor` keeps handing out the same
-  // sequence it always did; the "Default workspace" wears it (ADR 0032).
+  // sequence it always did; the "Default workspace" wears it (features/workspaces).
   "kaipu",
 ] as const;
 

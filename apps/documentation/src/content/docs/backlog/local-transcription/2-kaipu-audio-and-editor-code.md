@@ -17,7 +17,7 @@ Transcription would plug in at six points: the mono 48 kHz AAC track in each rec
 
 **Branch caveat.** HEAD (`feature/niw2-782…`) and `origin/main` (e025db93) have diverged: 130 commits on HEAD that main lacks, 124 on main that HEAD lacks.
 
-- HEAD has the joined-recordings model (`source-axis.ts`, ADR 0058). Main has no `source-axis.ts`.
+- HEAD has the joined-recordings model (`source-axis.ts`, features/video-editor-timeline). Main has no `source-axis.ts`.
 - Main has the audio waveform (NIW2-775). HEAD has no `audio-peaks.ts` or `use-audio-peaks.ts`.
 - I cite waveform lines as `origin/main:`. The two will need reconciling.
 
@@ -280,4 +280,4 @@ Transcription would plug in at six points: the mono 48 kHz AAC track in each rec
 9. **Soft subtitles are `wvtt` only.** mediabunny cannot write `mov_text`. How Apple players treat `wvtt` in MP4 is outside this repo, and I did not check it.
 10. **One export at a time, and captions force worker changes.** The worker has no layout, so cues must be pre-mapped to timeline time in the renderer. A transcript edited after an edit-session change must remap or invalidate.
 11. **Speed is preview-only, but a reorder can show the same source second twice.** Highlighting the current word needs the playhead's source time. `timelineTimeAtSource` returns the first piece on a reorder.
-12. **Workspace switching.** The sidecar and caches are per workspace (ADR 0032). The transcript read and write must go through `scopedInvoke` and the item lock (`withItemLock`, used in `video-edit-session.ts`).
+12. **Workspace switching.** The sidecar and caches are per workspace ([Workspaces](/features/workspaces/)). The transcript read and write must go through `scopedInvoke` and the item lock (`withItemLock`, used in `video-edit-session.ts`).

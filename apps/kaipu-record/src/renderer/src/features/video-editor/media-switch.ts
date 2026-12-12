@@ -1,5 +1,6 @@
 /**
- * One "video" over several recordings (ADR 0058). The preview plays a sequence whose clips come
+ * One "video" over several recordings (features/video-editor-timeline). The preview plays a
+ * sequence whose clips come
  * from the opened recording and from recordings joined after it, each with its own file and
  * `<video>`. `MediaSwitch` wraps those elements and looks like a single one that speaks AXIS
  * seconds, so the playback hook, the frame clock and every preview layer keep their logic on

@@ -1,5 +1,6 @@
 /**
- * Joined recordings in the MP4 export's audio (ADR 0058). Which recordings carry audio, which
+ * Joined recordings in the MP4 export's audio (features/video-editor-timeline). Which recordings
+ * carry audio, which
  * format the one track has, how a clip's audio is read in its own file's seconds, and how it
  * is converted to that format. The mute spans stay AXIS seconds; only the decoder reads local
  * ones.

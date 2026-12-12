@@ -37,7 +37,7 @@ every toggle; 1c (a camera card) because it doubled the camera's visual weight.
 | `cornerRadius` | 0–0.5 of the shorter side                  | 0.18     | Square and rectangle only. Missing (saved before NIW2-596) reads as 0.18.              |
 | `deviceId`     | a `videoinput` id or `null`                | `null`   | `null` opens the OS default camera.                                                    |
 
-Shapes and corners (NIW2-596, [ADR 0041](/architecture/decisions/0041-camera-shape-is-circle-square-or-portrait-with-a-corner-radius/)):
+Shapes and corners (NIW2-596, [webcam feature doc](/features/webcam/)):
 Circle · Square · Rectangle chips, and a **Corners** slider under them for the square and the
 rectangle (0 % sharp, 50 % a circle or a pill). The bubble window's width follows the shape
 (amended 2026-11-05, NIW2-638: `round(size * aspect) + 2 * pad`, so a rectangle reaches the same screen

@@ -15,7 +15,7 @@ function isStamp(value: unknown): value is WorkspaceStamp {
 }
 
 /**
- * The workspace gate (ADR 0032, decisions 6 and 7). Every item-scoped and tag call runs
+ * The workspace gate (features/workspaces). Every item-scoped and tag call runs
  * inside `run(stamp, fn)`: it runs only when its stamp names the active workspace and the
  * current generation, and never while a switch is under way. A switch `close()`s the gate,
  * which waits for the calls already running, and `commit()`s the new workspace with a new

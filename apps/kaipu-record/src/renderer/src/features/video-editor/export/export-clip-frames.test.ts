@@ -229,7 +229,7 @@ describe("exportClipFrames", () => {
   });
 });
 
-// Camera sections (ADR 0039, spec decision 6): a slide over a still screen must not freeze.
+// Camera sections (features/webcam, spec decision 6): a slide over a still screen must not freeze.
 describe("exportClipFrames — a camera section's slide", () => {
   const FRAME = { width: 1920, height: 1080 };
   const IMAGE = { width: 1280, height: 720 };

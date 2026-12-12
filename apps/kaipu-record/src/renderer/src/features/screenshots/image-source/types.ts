@@ -36,8 +36,8 @@ export type ImageSource =
        */
       origin?: "capture" | "paste" | "quiet";
       /**
-       * A capture's own settings (ADR 0034, decision 4): the copy mode in force in the
-       * workspace it started in. The editor takes its auto actions from here and never reads
+       * A capture's own settings (features/workspace-setting-overrides): the copy mode in force in
+       * the workspace it started in. The editor takes its auto actions from here and never reads
        * the setting for a capture, so a switch or a Settings edit in between changes nothing.
        */
       policy?: CapturePolicy | null;

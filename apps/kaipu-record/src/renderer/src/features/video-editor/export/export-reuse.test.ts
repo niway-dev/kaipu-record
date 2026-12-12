@@ -94,7 +94,7 @@ describe("editFingerprint — webcam", () => {
   });
 });
 
-describe("editFingerprint — camera block transitions (ADR 0039)", () => {
+describe("editFingerprint — camera block transitions (features/webcam)", () => {
   const track = {
     startOffsetMs: 0,
     offsetQuality: "exact",
@@ -525,7 +525,7 @@ describe("facelessFingerprint", () => {
   });
 });
 
-describe("editFingerprint — joined recordings (ADR 0058)", () => {
+describe("editFingerprint — joined recordings (features/video-editor-timeline)", () => {
   const plain = (): VideoScene => {
     const scene = initialScene(10);
     return {

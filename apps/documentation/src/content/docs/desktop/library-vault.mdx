@@ -1,13 +1,13 @@
 ---
 title: Library Vault
-description: El modelo de almacenamiento local-first — layout en disco, sidecars de metadata, ubicación configurable del vault, y el protocolo kaipu-media:// para reproducir.
+description: The local-first storage model — on-disk layout, metadata sidecars, configurable vault location, and the kaipu-media:// protocol for playback.
 ---
 
 # Library Vault
 
-El modelo de datos local-first del recorder. Las grabaciones son **archivos de video en una carpeta del usuario** — no hay base de datos. El archivo de video es la fuente de verdad; la metadata vive en sidecars al lado. Esto es la implementación técnica de la filosofía en [Filesystem-First Monetization](/desktop/filesystem-first-monetization).
+The recorder's local-first data model. Recordings are **video files in a user folder** — there is no database. The video file is the source of truth; metadata lives in sidecars next to it. This is the technical implementation of the philosophy in [Filesystem-First Monetization](/desktop/filesystem-first-monetization).
 
-## Layout en disco
+## On-disk layout
 
 ```
 <vault>/                          (default: ~/Videos/Kaipu Record)
@@ -25,17 +25,17 @@ El modelo de datos local-first del recorder. Las grabaciones son **archivos de v
     └── reconcile/                  ← one JSON log per "Fix all" run
 ```
 
-**The filename without its extension is the `id`**, and it follows the title ([ADR 0035](/architecture/decisions/0035-the-file-name-follows-the-title/)): `Sprint Review.mp4` → id = `Sprint Review`. There is no id table; the filesystem is the index. New captures are named `Kaipu <Kind> YYYY-MM-DD at HH.mm.ss` (local time; `Kind` ∈ `Recording`, `Screenshot`, `GIF`; `shared/default-capture-name.ts`), so the title and the file read the same from the start. Exports keep their derived title (`Sprint demo (YouTube)`), and the file follows it.
+**The filename without its extension is the `id`**, and it follows the title ([library file names and reconcile](/features/library-file-names/)): `Sprint Review.mp4` → id = `Sprint Review`. There is no id table; the filesystem is the index. New captures are named `Kaipu <Kind> YYYY-MM-DD at HH.mm.ss` (local time; `Kind` ∈ `Recording`, `Screenshot`, `GIF`; `shared/default-capture-name.ts`), so the title and the file read the same from the start. Exports keep their derived title (`Sprint demo (YouTube)`), and the file follows it.
 
-`LibraryVault` (`library/library-vault.ts:30`) es una clase **pura**: recibe el directorio inyectado, sin tocar `electron`. Por eso es testeable contra una carpeta temporal.
+`LibraryVault` (`library/library-vault.ts:30`) is a **pure** class: the directory is injected, and it never touches `electron`. That is why it is testable against a temporary folder.
 
-## Formato de video
+## Video format
 
-`VIDEO_EXTS = [".mp4", ".webm"]`, con `.mp4` primero (`library-vault.ts:7`). Al resolver un id se prueba `.mp4` y luego `.webm`; si ninguno existe todavía, se asume `.mp4`. El `.mp4` es lo que el nuevo pipeline escribe — ver [ADR 0001: Mediabunny over FFmpeg](/architecture/decisions/0001-mediabunny-over-ffmpeg). El `.webm` queda soportado para grabaciones viejas.
+`VIDEO_EXTS = [".mp4", ".webm"]`, with `.mp4` first (`library-vault.ts:7`). When resolving an id, `.mp4` is tried and then `.webm`; if neither exists yet, `.mp4` is assumed. `.mp4` is what the new pipeline writes — see [ADR 0001: Mediabunny over FFmpeg](/architecture/decisions/0001-mediabunny-over-ffmpeg). `.webm` stays supported for old recordings.
 
-## Sidecar de metadata
+## Metadata sidecar
 
-`.kaipu/<id>.json`, todos los campos opcionales:
+`.kaipu/<id>.json`, all fields optional:
 
 ```json
 { "title": "Sprint Review", "durationSeconds": 312, "createdAt": 1749938548133 }
@@ -43,7 +43,7 @@ El modelo de datos local-first del recorder. Las grabaciones son **archivos de v
 
 `describe()` merges the sidecar with the file's `stat()` and fills defaults: without a `title` it uses `humanizeId(id)` (the stem as is; a legacy `recording-2026-10-29-13-51-00` / `screenshot-…Z` stem reads as the new default name); without `createdAt` it uses `birthtimeMs`; `durationSeconds` defaults to 0. `writeMeta()` merges (never overwrites the other fields), and it never **creates** a sidecar for an id that has neither a sidecar nor a media file (`ItemGoneError`): a hash, tag or heal write queued behind a rename cannot resurrect the old stem.
 
-## Operaciones
+## Operations
 
 | Op                                   | What it does                                                                                                                                           | Touches the media                     |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
@@ -54,29 +54,29 @@ El modelo de datos local-first del recorder. Las grabaciones son **archivos de v
 | `remove(id)`                         | delete the media + every companion (`companionPaths`: sidecar, thumbnail, cursor track, edit session, edit meta, assets, webcam track)                 | yes                                   |
 | `removeLocalCopy(id)`                | delete only the media; the sidecar and companions stay (cloud-only item)                                                                               | yes                                   |
 
-`describe()` also fills `webcam` (offset, quality, size, recorded bubble from the sidecar's `webcam` field), but only while `.kaipu/<id>.webcam.mp4` exists. `probeWebcam` (`edit-project-probe.ts`) reports `present`, `missing` (the sidecar names a webcam, the file is gone) or `none`. The webcam file is a companion: a rename (ADR 0035) moves it with the item.
+`describe()` also fills `webcam` (offset, quality, size, recorded bubble from the sidecar's `webcam` field), but only while `.kaipu/<id>.webcam.mp4` exists. `probeWebcam` (`edit-project-probe.ts`) reports `present`, `missing` (the sidecar names a webcam, the file is gone) or `none`. The webcam file is a companion: a rename ([library file names and reconcile](/features/library-file-names/)) moves it with the item.
 
-`thumbnailUrl` apunta a `kaipu-media://thumb/<id>` solo si el `.jpg` existe.
+`thumbnailUrl` points to `kaipu-media://thumb/<id>` only if the `.jpg` exists.
 
-## Ubicación del vault
+## Vault location
 
-`library/vault-location.ts` — store de preferencias minúsculo en `preferences.json` dentro de `userData` (sin dependencia `electron-store`):
+`library/vault-location.ts` — a tiny preferences store in `preferences.json` inside `userData` (no `electron-store` dependency):
 
-- **Default**: `app.getPath("videos")/Kaipu Record`, con fallback a `~/Videos/Kaipu Record`.
-- **Custom**: si el usuario eligió carpeta, se guarda en `preferences.json` y `VaultDirectory.isCustom = true`.
-- `chooseVaultDirectory` abre un picker nativo; `resetVaultDirectory` borra la preferencia y vuelve al default.
+- **Default**: `app.getPath("videos")/Kaipu Record`, falling back to `~/Videos/Kaipu Record`.
+- **Custom**: if the user picked a folder, it is saved in `preferences.json` and `VaultDirectory.isCustom = true`.
+- `chooseVaultDirectory` opens a native picker; `resetVaultDirectory` deletes the preference and goes back to the default.
 
-Cada handler crea un `LibraryVault` fresco ligado al directorio **actual** (`currentVault()` en `library/index.ts:9`), así un cambio de carpeta aplica inmediato sin reiniciar.
+Each handler creates a fresh `LibraryVault` bound to the **current** directory (`currentVault()` in `library/index.ts:9`), so a folder change applies immediately without a restart.
 
-## Reproducción: `kaipu-media://`
+## Playback: `kaipu-media://`
 
-El renderer no puede leer `file://` directo (CSP + seguridad). El main expone un **esquema privilegiado streamable** (`media-protocol.ts`):
+The renderer cannot read `file://` directly (CSP + security). Main exposes a **streamable privileged scheme** (`media-protocol.ts`):
 
-- `kaipu-media://recording/<id>` → el archivo de video, Range-aware (necesario para seek en el `<video>`). A URL is valid for the **current** id only: a rename changes it (the detail page's player reloads under the new id and keeps its position). Ids are file names derived from titles, so they can hold `#`, `?` or `%`: every URL is built with `mediaUrl(kind, id, version?)` (`shared/media-url.ts`), which percent-encodes the id; never concatenate an id into a `kaipu-media://` URL.
-- `kaipu-media://thumb/<id>` → el poster `.jpg`.
-- `kaipu-media://webcam/<id>` → the take's webcam track (`.kaipu/<id>.webcam.mp4`), Range-aware like `recording`, behind the same unsafe-id guard; 404 when the take has no webcam file ([ADR 0037](/architecture/decisions/0037-webcam-is-its-own-track-and-the-bubble-is-excluded-from-capture/)).
+- `kaipu-media://recording/<id>` → the video file, Range-aware (needed for seeking in the `<video>`). A URL is valid for the **current** id only: a rename changes it (the detail page's player reloads under the new id and keeps its position). Ids are file names derived from titles, so they can hold `#`, `?` or `%`: every URL is built with `mediaUrl(kind, id, version?)` (`shared/media-url.ts`), which percent-encodes the id; never concatenate an id into a `kaipu-media://` URL.
+- `kaipu-media://thumb/<id>` → the `.jpg` poster.
+- `kaipu-media://webcam/<id>` → the take's webcam track (`.kaipu/<id>.webcam.mp4`), Range-aware like `recording`, behind the same unsafe-id guard; 404 when the take has no webcam file ([webcam feature doc](/features/webcam/)).
 
-`registerMediaScheme()` corre antes de `app.whenReady`; `registerMediaProtocol()` después. El handler mapea el id a su path real vía `recordingFilePath`/`thumbnailFilePath` y hace `net.fetch(file://…)`.
+`registerMediaScheme()` runs before `app.whenReady`; `registerMediaProtocol()` runs after. The handler maps the id to its real path via `recordingFilePath`/`thumbnailFilePath` and does `net.fetch(file://…)`.
 
 ## Identity and sidecar v2
 
@@ -112,14 +112,14 @@ This means **every recording eventually gets an `assetId`**, even legacy ones, b
 
 ### The filename is the local id, and it follows the title
 
-`assetId` is the **stable cross-machine identity** (cloud catalog, routes, tags, export provenance). The **filename** is the **local working id**: `list()` enumerates it, and every companion under `.kaipu/` is found by it. Since NIW2-560 ([ADR 0035](/architecture/decisions/0035-the-file-name-follows-the-title/)) a rename moves it:
+`assetId` is the **stable cross-machine identity** (cloud catalog, routes, tags, export provenance). The **filename** is the **local working id**: `list()` enumerates it, and every companion under `.kaipu/` is found by it. Since NIW2-560 (see [library file names and reconcile](/features/library-file-names/)) a rename moves it:
 
 - Rename the title → `renameItem({ id, assetId }, title)` first resolves the item **by identity** under the names lock (the id when it still holds that `assetId`, else the **one** local item that does; none → `ItemNotFoundError`; more than one, of any media kind — a Finder copy made with its sidecar — → `AmbiguousIdentityError` before anything changes, shown as a plain toast; a screenshot overwrite then also requires the resolved item to be a screenshot), so a stale id never renames another item that took the name. Then the title is saved in the sidecar, and the media file and every companion move to the stem the title derives. `assetId`, tags, hash cache and provenance move with the sidecar. `LocalRecording.id` changes: treat it as valid until the next rename and never persist it.
 - Title → stem (`main/library/file-stem.ts`): NFKC (no compatibility characters such as `ſ` or fullwidth letters in a file name; fullwidth `／` and `：` become the forbidden ASCII they stand for); `< > : " / \ | ? *` and control characters become spaces; dot runs collapse to one dot (so `isUnsafeId`'s `..` guard holds); leading dots and trailing dots/spaces are trimmed; Windows reserved names (`CON`, `nul`, `com1`, `Con.v2` …) get a `Kaipu ` prefix; capped at 100 code points and 180 UTF-8 bytes. Reserved stems (`isReservedStem`, compared through `fsFold` — NFKC then lower → upper → lower case — so `tagſ`, `Demo.curſor` and `ẞ`/`ß` count) are never used: a stem ending in `.edit`, `.cursor` or `.edit.meta` would have another stem's companion as its sidecar (`Demo.edit.json` is `Demo`'s edit session), so that last dot becomes a space (`Demo edit`); `tags` is `.kaipu/tags.json`, the tag registry, so it becomes `Kaipu tags`. A rename also skips any candidate whose paths overlap the source's (a legacy `Demo.edit` item renamed to `Demo`). Nothing left → the default capture name.
 - Collisions → ` (2)`, ` (3)` … up to 99, then a random 4-character tail. A stem is taken when **any** media file or companion exists for it (an orphan sidecar of a cloud-only item counts). A case-only rename of the same item is a real move; the same derived stem leaves the file alone (`file: "unchanged"`).
 - Order under the `vault:names` lock and the old sidecar's lock: title into the old sidecar → companions copied to the new stem → `fs.rename` of the media (the commit point) → old companions deleted. Every crash point leaves either the old item or the new item whole; a leftover is a sidecar without media whose `assetId` a live item also holds — invisible to `list()`, reused by the next rename of the same item. "Check and fix files" (see [below](#check-and-fix-files)) never reuses such a leftover.
 - The OS will not let go of the file (Windows `EPERM`/`EBUSY`/`EACCES`/`ETXTBSY`) → three retries (150/400/900 ms), then `file: "kept-old-name"`, `reason: "locked"`. An export running (`exportActive`) → `"kept-old-name"`, `"busy"`, without touching the disk. The item open in the video editor → `"kept-old-name"`, `"editing"`: the editor acquires its item with `acquireEditorSession(assetId)` before it loads or writes anything; main runs the acquisition under the same names lock as renames and answers the item's **current** id, so an editor opened mid-rename waits and loads under the new id. A null answer (the item is gone) or a failed acquisition loads nothing: the editor says the item is no longer available and never falls back to the route's id, which another item may have taken. A request that waited for the lock is refused if its window closed or reloaded meanwhile (`EditorSessions` keeps a per-window generation). It releases on unmount; a window that is closed, reloaded or whose renderer crashes (`render-process-gone`) releases everything it held (`EditorSessions.watch`) (`main/library/editor-sessions.ts`). A failed companion copy → `"kept-old-name"`, `"io"`, with the new companions removed. A file that appears under the new name between the plan and the commit (Finder, a sync tool) is never replaced: the media is committed through `safe-place` (a hard link then removal of the old name, or an exclusive copy where hard links are missing; a case-only rename through a verified temporary sibling), and a taken name → `"kept-old-name"`, `"taken"`, with the new companions removed. The title is saved in every case; the renderer shows a non-blocking toast with Retry.
-- Rename the `.mp4` in Finder → the id changes outside the app and the old sidecar has no media. "Check and fix files" moves it to the orphans folder and adopts the file under its new name ([ADR 0036](/architecture/decisions/0036-the-library-reconciles-with-its-folder-on-demand/)).
+- Rename the `.mp4` in Finder → the id changes outside the app and the old sidecar has no media. "Check and fix files" moves it to the orphans folder and adopts the file under its new name ([library file names and reconcile](/features/library-file-names/)).
 - Export a recording → the export gets its own id (named after its title) and `derivedFromAssetId` points to the original.
 - Remove local download → delete the media but keep the sidecar, setting `localRemovedAt`.
 
@@ -180,7 +180,7 @@ Two operations, two different outcomes:
 
 ## Check and fix files
 
-Items that existed before ADR 0035 keep their old names, and the folder can drift later (a file renamed or deleted in Finder, a restored backup, a rename that failed on a locked file). "Check and fix files" (NIW2-561, [ADR 0036](/architecture/decisions/0036-the-library-reconciles-with-its-folder-on-demand/)) catches the library up on demand. Status: implemented on the NIW2-561 branch, owner QA pending; Windows is not validated.
+Items that existed before file names followed titles keep their old names, and the folder can drift later (a file renamed or deleted in Finder, a restored backup, a rename that failed on a locked file). "Check and fix files" (NIW2-561, [library file names and reconcile](/features/library-file-names/)) catches the library up on demand. Status: implemented on the NIW2-561 branch, owner QA pending; Windows is not validated.
 
 The file name is the only link between a file and its record (the same stem). Nothing is paired by inode, hash or date, and nothing is deleted.
 
@@ -194,7 +194,7 @@ The file name is the only link between a file and its record (the same stem). No
 | ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `stale-auto-title`      | yes     | An old automatic title (`Recording — 10/29/2026, …`) is replaced by the default capture name built from the capture date, then renamed; an export of one (`… (edited)`) takes its source's new name plus the suffix |
 | `untitled-legacy`       | yes     | A record with no title and a legacy stem (`recording-2026-…`) gets `humanizeId(stem)` as title, then renamed                                                                                                        |
-| `name-mismatch`         | yes     | The file takes the title through `renameItem` (ADR 0035), with `allowLeftover: false` and `refuseSharedCompanions`                                                                                                  |
+| `name-mismatch`         | yes     | The file takes the title through `renameItem` (see [library file names and reconcile](/features/library-file-names/)), with `allowLeftover: false` and `refuseSharedCompanions`                                     |
 | `missing-sidecar`       | yes     | A media file with no record is adopted under its disk name (`adoptMedia`: one atomic sidecar write, `createdAt` from `captureDate`)                                                                                 |
 | `missing-media`         | yes     | A record with no media moves to the orphans folder; if its `assetId` is in the cached cloud catalog it becomes cloud-only instead                                                                                   |
 | `orphan-companion`      | yes     | Companions (thumbnail, cursor track, edit session, assets) with no record and no media move to the orphans folder                                                                                                   |
@@ -225,7 +225,7 @@ The orphans folder is only readable by hand through the manifest; listing and re
 `library/vault-activity.ts` holds one flag and one activity counter per process. The admission contract:
 
 - Every entry point into the vault takes a lease with `admit(kind)` before any work and releases it when everything it spawned has finished: IPC handlers (the `admitted` wrapper in `library/index.ts`), capture starts, the recording session through the cursor-track write, exports (`export:begin`), hotkey screenshots, backfill, stranded recovery and the folder change.
-- A take (a recording, or an export's output file) belongs to the page that called `recording:create`. When that page goes away without finalizing or aborting it (a reload, a dead renderer, a destroyed webContents; `onPageGone` in `main/renderer-lifetime.ts`), main ends the take by its kind (`recording:create`'s second argument). A recording's writer session is released as a forced reset does (handle closed, `.part` kept for the stranded-take sweep: a reload is not a discard, only the user's abort deletes it); an export's partial is deleted, since it can be exported again. Main then restores the recorder's stop state if that page had started the recording, and releases the lease. A take ends once however many of those events arrive, finalize included: a create still opening its file, or a finalize still placing it and writing its cursor track, keeps the lease until it settles. A create reusing an id still open or ending is refused, each take stages to its own exclusively created `.part`, and a move into the vault never replaces an existing file. Every placement at a vault path goes through `main/library/safe-place.ts` (ADR 0036, "Placing a file"): `placeNoReplace` (a hard link, else an exclusive copy that writes every byte and is flushed; a taken destination changes nothing), `renameCaseOnly`, and `replaceConfirmed`, the one replacing move, used only after the save dialog's "Replace". Each of them removes a name only while it still holds the file this operation created or opened (bigint device + inode from its own handle), flushes the destination folder before removing a source, and keeps the bytes whenever ownership is uncertain; the threat model, including the window it does not cover, is in the ADR. A placed `.part` that can be neither removed nor set aside gets a `<name>.placed.json` marker (destination and size). The marker never authorizes deleting the `.part`: while that destination exists with the same size, the stranded sweep skips recovering it and moves it into `.kaipu/tmp/placed-parts/`, where it is kept; a marker whose `.part` is gone is removed. The export lease is released the same way.
+- A take (a recording, or an export's output file) belongs to the page that called `recording:create`. When that page goes away without finalizing or aborting it (a reload, a dead renderer, a destroyed webContents; `onPageGone` in `main/renderer-lifetime.ts`), main ends the take by its kind (`recording:create`'s second argument). A recording's writer session is released as a forced reset does (handle closed, `.part` kept for the stranded-take sweep: a reload is not a discard, only the user's abort deletes it); an export's partial is deleted, since it can be exported again. Main then restores the recorder's stop state if that page had started the recording, and releases the lease. A take ends once however many of those events arrive, finalize included: a create still opening its file, or a finalize still placing it and writing its cursor track, keeps the lease until it settles. A create reusing an id still open or ending is refused, each take stages to its own exclusively created `.part`, and a move into the vault never replaces an existing file. Every placement at a vault path goes through `main/library/safe-place.ts` ([library file names](/features/library-file-names/), "Placement never replaces"): `placeNoReplace` (a hard link, else an exclusive copy that writes every byte and is flushed; a taken destination changes nothing), `renameCaseOnly`, and `replaceConfirmed`, the one replacing move, used only after the save dialog's "Replace". Each of them removes a name only while it still holds the file this operation created or opened (bigint device + inode from its own handle), flushes the destination folder before removing a source, and keeps the bytes whenever ownership is uncertain; the threat model, including the window it does not cover, is in the "Placement never replaces" decision of [library file names](/features/library-file-names/). A placed `.part` that can be neither removed nor set aside gets a `<name>.placed.json` marker (destination and size). The marker never authorizes deleting the `.part`: while that destination exists with the same size, the stranded sweep skips recovering it and moves it into `.kaipu/tmp/placed-parts/`, where it is kept; a marker whose `.part` is gone is removed. The export lease is released the same way.
 - **Vault methods take no gate.** Nested work runs under the outer lease, so there is no nested locking and no deadlock.
 - "Fix all" calls `enterMaintenance`. It **refuses to start during a recording or export** (`busy`), and a recording or export that starts while it waits makes it stop waiting with `busy`. Short operations are waited for, **cancellably** (`library:reconcile-cancel`, only before any file is touched). Once the count reaches zero the flag is set in the same synchronous step.
 - While the flag is set, **every entry is refused with `MaintenanceError`, never queued**: a queued request would wake up holding a stale id (`remove("B")` after B was renamed). The message carries `VAULT_MAINTENANCE_MARKER`. When maintenance ends main broadcasts `library:maintenance-ended` and editors retry their pending saves.
@@ -242,15 +242,14 @@ The orphans folder is only readable by hand through the manifest; listing and re
 - ⚠️ A rename "kept-old-name" is not an error: the title was saved. A rename rejects only when: no item carries the requested `assetId` (message carries `ITEM_NOT_FOUND_MARKER`; the renderer refreshes quietly); two files claim that identity (`AMBIGUOUS_IDENTITY_MARKER`; the renderer shows a plain toast and changes nothing); the arguments are invalid; or the title cannot be written (the fs error is rethrown).
 - ⚠️ If the user renames the media in Finder, the id changes outside the app and the old sidecar has no media. Nothing happens until the user runs "Check and fix files", which orphans the old record and adopts the file as a new item.
 - ⚠️ The protocol handler reads every request through `parseMediaUrl()` (`shared/media-url.ts`): it decodes the id once and answers 400 to a malformed escape or an id with `/`, `\` or `..` after decoding (`%2F` included) — the path-traversal guard. Do not bypass it.
-- ⚠️ El vault directory puede cambiar en runtime; nunca cachear un `LibraryVault` de larga vida — usar `currentVault()`.
-- ⚠️ Borrar es best-effort (`Promise.allSettled`): si el sidecar o thumb fallan, el video igual se borra. No tratar un fallo parcial como "no se borró nada".
+- ⚠️ The vault directory can change at runtime; never cache a long-lived `LibraryVault` — use `currentVault()`.
+- ⚠️ Deleting is best-effort (`Promise.allSettled`): if the sidecar or thumbnail fail, the video is still deleted. Do not treat a partial failure as "nothing was deleted".
 - ⚠️ Every new vault entry point must take an admission lease (`vaultActivity.admit`/`run`), or it can run in the middle of a fix. Never add a gate inside a `LibraryVault` method.
 - ⚠️ Windows locking behaviour (error codes under a lock, the app's own media-protocol streams not blocking a rename) is inferred from libuv and Microsoft documentation, not yet observed; the retry + `kept-old-name` path covers it either way.
 
 ## Related
 
-- [Filesystem-First Monetization](/desktop/filesystem-first-monetization) — el porqué de producto
-- [IPC Contract](/desktop/ipc-contract) — los handlers `library:*`
-- [ADR 0001: Mediabunny over FFmpeg](/architecture/decisions/0001-mediabunny-over-ffmpeg) — por qué el output es MP4
-- [ADR 0035: The vault file name follows the title](/architecture/decisions/0035-the-file-name-follows-the-title/) and the [NIW2-560 spec](/specs/2026-10-29-niw2-560-rename-renames-the-file/)
-- [ADR 0036: The library reconciles with its folder on demand](/architecture/decisions/0036-the-library-reconciles-with-its-folder-on-demand/)
+- [Filesystem-First Monetization](/desktop/filesystem-first-monetization) — the product rationale
+- [IPC Contract](/desktop/ipc-contract) — the `library:*` handlers
+- [ADR 0001: Mediabunny over FFmpeg](/architecture/decisions/0001-mediabunny-over-ffmpeg) — why the output is MP4
+- [Library file names and reconcile](/features/library-file-names/) (the vault file name follows the title; the library reconciles with its folder on demand) and the [NIW2-560 spec](/specs/2026-10-29-niw2-560-rename-renames-the-file/)

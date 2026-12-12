@@ -9,7 +9,7 @@ import type { UiAreaProps } from "@renderer/lib/ui-area";
 /**
  * The NOT CONNECTED state (design "Kaipu Workspaces v2", section 1): the active workspace's
  * folder is gone (an unplugged drive). Captures are refused, never saved anywhere else
- * (ADR 0032, decision 8), and this says so where a capture would start.
+ * (features/workspaces), and this says so where a capture would start.
  */
 export function WorkspaceNotConnectedNotice({
   ui,

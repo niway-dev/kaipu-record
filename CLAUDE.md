@@ -141,7 +141,7 @@ The web app (TanStack Start) proxies all API requests through itself to the Elys
 
 ## Desktop UI map
 
-A desktop UI PR adds its screens, areas and states to `apps/kaipu-record/src/shared/ui-map.ts`, spreads `uiArea("<AreaId>")` on each area's root, and adds a catalog state per area (`ui-catalog/catalog/`), per ADR 0046.
+A desktop UI PR adds its screens, areas and states to `apps/kaipu-record/src/shared/ui-map.ts`, spreads `uiArea("<AreaId>")` on each area's root, and adds a catalog state per area (`ui-catalog/catalog/`), per [UI state catalog](apps/documentation/src/content/docs/features/ui-state-catalog.md).
 
 ## Secrets: Infisical
 

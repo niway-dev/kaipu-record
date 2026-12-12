@@ -6,7 +6,8 @@ import { joinRecording, type JoinedRecordingInput } from "./source-axis";
 import { withJoinedWebcam } from "./scene";
 
 /**
- * The scene after joining a recording (ADR 0058), as ONE value so the caller commits it as one
+ * The scene after joining a recording (features/video-editor-timeline), as ONE value so the caller
+ * commits it as one
  * undo step: the clip and the new source (`joinRecording`), then the recording's own auto zooms
  * (`withJoinedZooms`, from its cursor `track`) and its webcam layer and hidden gaps
  * (`withJoinedWebcam`, from its `webcam` meta). Both follow the offset `joinRecording` gave the

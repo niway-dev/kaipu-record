@@ -1,5 +1,5 @@
 /**
- * The webcam layer's data (ADR 0038): one global layout plus source-anchored segments that
+ * The webcam layer's data (features/webcam): one global layout plus source-anchored segments that
  * hide it or override part of it. Pure and import-light on purpose: scene.ts, the export
  * worker and the session parser all read it, so it takes nothing but constants and types.
  *
@@ -26,7 +26,8 @@ export interface WebcamLayout {
    * follows the shape: the same for the circle and the square, 3/4 of it for the rectangle.
    */
   size: number;
-  /** Corner radius of the square and the rectangle, a share of the shorter side (ADR 0041). */
+  /** Corner radius of the square and the rectangle, a share of the shorter side
+   * (features/webcam). */
   cornerRadius: number;
   /** Normalized centre in the OUTPUT frame, 0–1. */
   position: { x: number; y: number };
@@ -43,7 +44,7 @@ export const WEBCAM_EASINGS = EASING_PRESETS;
 export type WebcamEasing = EasingPreset;
 
 /**
- * How a block's start (and its return to the default layout) plays (ADR 0039). `cut` is an
+ * How a block's start (and its return to the default layout) plays (features/webcam). `cut` is an
  * instant change. `ms` is the duration before the half-block cap of
  * {@link webcamEffectiveTransitionMs}.
  */

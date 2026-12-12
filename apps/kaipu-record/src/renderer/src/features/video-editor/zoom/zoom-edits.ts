@@ -142,7 +142,8 @@ export function applySensitivity(
 }
 
 /**
- * The same for a scene with joined recordings (ADR 0058): detection runs per recording on its
+ * The same for a scene with joined recordings (features/video-editor-timeline): detection runs per
+ * recording on its
  * own track, shifted into its range. One entry with offset 0 is `applySensitivity`.
  */
 export function applySensitivityToRecordings(

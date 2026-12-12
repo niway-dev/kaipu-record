@@ -6,7 +6,8 @@
   background: var(--bg-raised);
 }
 
-/* Cursor activity (ADR 0050 decision 4): the evidence the zooms come from, behind the blocks.
+/* Cursor activity (features/video-editor-timeline): the evidence the zooms come from,
+   behind the blocks.
    Clicks are thin amber ticks (accent-secondary: what the user did while recording, never the
    pink of what they edit) over the lane's height; pointer pauses are short muted bars
    on its floor (height = how long they lasted, set inline). Never takes a pointer event. */

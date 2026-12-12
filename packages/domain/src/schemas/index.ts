@@ -27,7 +27,7 @@ export {
   type Entitlements,
 } from "./subscription";
 
-// Admin permission in /me/entitlements (ADR 0067)
+// Admin permission in /me/entitlements (features/admin-mode)
 export { meEntitlementsSchema, parseAdminUserIds, isAdminUser, type MeEntitlements } from "./admin";
 
 // Pagination schemas
@@ -77,7 +77,7 @@ export {
   type StorageUsage,
   type UploadVerificationReason,
 } from "./cloud-asset";
-// Text recognition port (ADR 0055)
+// Text recognition port (features/image-text-recognition-warm-up)
 export {
   recognizedWordSchema,
   recognizedWordsSchema,

@@ -4,8 +4,9 @@ import { open, statfs } from "node:fs/promises";
 
 /**
  * The verified single-file download both the model store and the engine store build on
- * (ADR 0062): https only, streamed to disk while hashed, size and SHA-256 checked, cancellable.
- * It writes to the path it is given; staging and the final rename belong to the caller.
+ * (desktop/local-transcription): https only, streamed to disk while hashed, size and SHA-256
+ * checked, cancellable. It writes to the path it is given; staging and the final rename belong to
+ * the caller.
  */
 
 export type DownloadErrorCode =

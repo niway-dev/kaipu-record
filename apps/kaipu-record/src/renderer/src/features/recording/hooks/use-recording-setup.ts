@@ -93,17 +93,19 @@ export function useRecordingSetup(): RecordingSetup {
   const microphones = useMicrophones();
   const recorder = useScreenRecorder();
 
-  // The encoder quality is an app setting that depends on the workspace (ADR 0034): main hands
-  // over the EFFECTIVE value, and rebroadcasts it on a switch or an edit. Kept in a ref so the
-  // start callback never goes stale; the take reads it when it is requested, so a later change
-  // (a switch in another window, an edit) never reaches a take already running.
+  // The encoder quality is an app setting that depends on the workspace
+  // (features/workspace-setting-overrides): main hands over the EFFECTIVE value, and rebroadcasts
+  // it on a switch or an edit. Kept in a ref so the start callback never goes stale; the take reads
+  // it when it is requested, so a later change (a switch in another window, an edit) never reaches
+  // a take already running.
   const qualityRef = useRef<RecordingQuality>(DEFAULT_QUALITY);
 
   // The audio settings (mic level, noise reduction, system volume, ducking) are persisted
   // app settings too. Read from the window's settings store, which keeps them current, so a
   // level changed in the popover before pressing Record is the one the take starts with.
   const audioRef = useRef<AudioSettings>(DEFAULT_AUDIO_SETTINGS);
-  // The bubble's camera, size and framing decide the webcam file's camera and lines (ADR 0037).
+  // The bubble's camera, size and framing decide the webcam file's camera and lines
+  // (features/webcam).
   const cameraBubbleRef = useRef<CameraBubbleSettings>(DEFAULT_CAMERA_BUBBLE);
   // The microphone the user picked last (AppSettings.microphone); `undefined` until read.
   const [preferredMicrophone, setPreferredMicrophone] = useState<

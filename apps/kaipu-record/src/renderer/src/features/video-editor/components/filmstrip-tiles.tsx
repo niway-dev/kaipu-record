@@ -1,5 +1,6 @@
 /**
- * The tiles of a filmstrip with `zoom-filmstrip` on (ADR 0064, layer 3). Each tile is still an
+ * The tiles of a filmstrip with `zoom-filmstrip` on (features/zoom-aware-filmstrip, layer 3). Each
+ * tile is still an
  * `img`. What changes is where its frame comes from and when it swaps:
  *
  * - **Per file.** `FilmstripTiles` subscribes to ONE file's frames in the shared store, so a frame

@@ -1,9 +1,9 @@
 name: Text recognition (Windows)
 
 # Runs the Windows text recognition backend (Windows.Media.Ocr through Windows PowerShell,
-# ADR 0055) for real on a Windows runner: the only place this repository can execute it,
-# since every development machine is a Mac. It recognizes two 1920×1080 fixtures, checks
-# the words and their boxes, and reports the cold and warm latency.
+# features/image-text-recognition-warm-up) for real on a Windows runner: the only place this
+# repository can execute it, since every development machine is a Mac. It recognizes two 1920×1080
+# fixtures, checks the words and their boxes, and reports the cold and warm latency.
 #
 # Trigger: unlike the other test workflows (ADR 0004, workflow_dispatch only), it also runs
 # on pull requests, but only when the backend, its fixtures, its script or this file
