@@ -2,3 +2,4 @@
 # See https://github.com/niway-dev/wachiman/blob/main/docs/configuration.md
 review:
   comments_point_to_docs: true
+  adr_dir: apps/documentation/src/content/docs/architecture/decisions
