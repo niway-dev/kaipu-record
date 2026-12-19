@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/niway-dev/kaipu-record/compare/desktop-v0.20.0...desktop-v0.20.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **image-editor:** the inline text editor grows with the text, and a double-click on empty canvas adds a label ([#738](https://github.com/niway-dev/kaipu-record/issues/738)) ([08b64d2](https://github.com/niway-dev/kaipu-record/commit/08b64d2add9c2db4cf3cf26231fca0fb248ae37b))
+
 ## [0.20.0](https://github.com/niway-dev/kaipu-record/compare/desktop-v0.19.0...desktop-v0.20.0) (2026-12-12)
 
 
