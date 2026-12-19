@@ -89,3 +89,27 @@ export {
   type RecognizedWord,
   type TextRecognizer,
 } from "./text-recognition";
+
+// Workspace directory (ADR 0072): the account's optional list of workspace references
+export {
+  DIRECTORY_MAX_ENTRIES,
+  DIRECTORY_MAX_SEEN_ON,
+  DIRECTORY_PROVIDERS,
+  directoryConnectionSchema,
+  directoryEntrySchema,
+  directoryProviderSchema,
+  installationIdSchema,
+  publishEntrySchema,
+  refreshEntrySchema,
+  seenOnInputSchema,
+  seenOnLineSchema,
+  workspaceIdSchema,
+  mergeSeenOn,
+  DirectoryLimitError,
+  type DirectoryConnection,
+  type DirectoryEntry,
+  type PublishEntryInput,
+  type RefreshEntryInput,
+  type SeenOnInput,
+  type SeenOnLine,
+} from "./workspace-directory";
