@@ -1,0 +1,175 @@
+diff --git a/apps/kaipu-record/src/renderer/src/features/video-editor/initial-zooms.test.ts b/apps/kaipu-record/src/renderer/src/features/video-editor/initial-zooms.test.ts
+index 47bc33101..bc587875b 100644
+--- a/apps/kaipu-record/src/renderer/src/features/video-editor/initial-zooms.test.ts
++++ b/apps/kaipu-record/src/renderer/src/features/video-editor/initial-zooms.test.ts
+@@ -30,7 +30,7 @@ describe("withInitialZooms", () => {
+ 
+ describe("recording height", () => {
+   it("scales the opened recording's zooms to the height it is given", () => {
+-    const height = 1080;
++    const height = 720;
+     const sharp = withInitialZooms(initialScene(20), false, TRACK, 20, height).zoomSegments[0];
+     expect(sharp.scale).toBe(sharpAutoScale(height));
+     expect(sharp.scale).not.toBe(
+diff --git a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/detect-zoom-segments.test.ts b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/detect-zoom-segments.test.ts
+index 09004a520..8b5d072ea 100644
+--- a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/detect-zoom-segments.test.ts
++++ b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/detect-zoom-segments.test.ts
+@@ -172,7 +172,8 @@ describe("detectZoomSegments", () => {
+     });
+     const [seg] = detectZoomSegments(tr, 20, DETECTION.dwellSensitivityFloor, 1080);
+     expect(seg.trigger).toBe("dwell");
+-    expect(seg.scale).toBeLessThanOrEqual(1.5);
++    expect(seg.scale).toBe(1.51);
++    expect(isSoftZoom(1080, seg.scale)).toBe(false);
+   });
+   it("is deterministic (same ids for the same input)", () => {
+     expect(detectZoomSegments(clicks, 20, 55)).toEqual(detectZoomSegments(clicks, 20, 55));
+@@ -201,11 +202,11 @@ describe("click clusters", () => {
+ });
+ 
+ describe("click framing", () => {
+-  it("aims a single click's segment at the click, locked, ending its ramp as the click lands", () => {
++  it("aims a single click's segment at the click and follows from there", () => {
+     const tr = track({ clicks: [click(5000, 0.85, 0.15)] });
+     const [s, ...rest] = detectZoomSegments(tr, 20, ZOOM_DEFAULTS.sensitivity);
+     expect(rest).toEqual([]);
+-    expect(s).toMatchObject({ mode: "fixed", anchor: { x: 0.85, y: 0.15 } });
++    expect(s).toMatchObject({ mode: "follow", anchor: { x: 0.85, y: 0.15 } });
+     expect(s.start).toBeCloseTo(5 - DETECTION.clickLeadMs / 1000, 9);
+     expect(s.end).toBeCloseTo(5 + DETECTION.clickHoldMs / 1000, 9);
+   });
+@@ -216,10 +217,10 @@ describe("click framing", () => {
+     expect(s.anchor?.x).toBeCloseTo(0.35, 9);
+     expect(s.anchor?.y).toBeCloseTo(0.3, 9);
+   });
+-  it("locks a tight cluster on its centroid", () => {
++  it("starts a tight cluster on its centroid and follows", () => {
+     const tr = track({ clicks: [click(5000, 0.5, 0.5), click(5500, 0.51, 0.5)] });
+     const [s] = detectZoomSegments(tr, 20, ZOOM_DEFAULTS.sensitivity);
+-    expect(s.mode).toBe("fixed");
++    expect(s.mode).toBe("follow");
+     expect(s.anchor?.x).toBeCloseTo(0.505, 9);
+   });
+ });
+@@ -377,7 +378,7 @@ describe("resolution-aware scale", () => {
+ 
+   it("stays sharp on a 1080p recording", () => {
+     const scale = one(1080).scale;
+-    expect(scale).toBeLessThanOrEqual(1.5);
++    expect(scale).toBe(1.51);
+     expect(isSoftZoom(1080, scale)).toBe(false);
+   });
+   it("uses the maximum auto scale on 1440p and 2160p recordings", () => {
+@@ -405,7 +406,7 @@ describe("resolution-aware scale", () => {
+   it("never goes below the minimum auto scale on a small recording", () => {
+     expect(one(300).scale).toBe(DETECTION.minAutoScale);
+   });
+-  it("caps the scale so every click of a merged group fits with padding", () => {
++  it("gives a merged group the sharp scale and a following camera", () => {
+     const segs = detectZoomSegments(
+       track({
+         clicks: [
+@@ -420,8 +421,8 @@ describe("resolution-aware scale", () => {
+       2160,
+     );
+     expect(segs).toHaveLength(1);
+-    expect(segs[0].scale).toBeCloseTo(1 / (0.44 + DETECTION.clusterPadding), 9);
+-    expect(segs[0].scale).toBeLessThan(DETECTION.maxAutoScale);
++    expect(segs[0].scale).toBe(1.51);
++    expect(segs[0].mode).toBe("follow");
+   });
+ });
+ 
+diff --git a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/detect-zoom-segments.ts b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/detect-zoom-segments.ts
+index f988648de..64aae719f 100644
+--- a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/detect-zoom-segments.ts
++++ b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/detect-zoom-segments.ts
+@@ -43,13 +43,11 @@ export const DETECTION = {
+   clickEndIgnoreMs: 1200,
+   dragWindowMs: 350,
+   dragDistance: 0.12,
+-  tightClusterDiag: 0.08,
+-  clusterPadding: 0.18,
+-  clickScale: 2,
+-  dwellScale: 1.6,
++  clickScale: 1.51,
++  dwellScale: 1.51,
+   minAutoScale: 1.35,
+-  maxAutoScale: 1.85,
+-  unknownSourceScale: 1.6,
++  maxAutoScale: 1.51,
++  unknownSourceScale: 1.51,
+ } as const;
+ 
+ function clampSensitivity(sensitivity: number): number {
+@@ -308,14 +306,6 @@ export function sharpAutoScale(sourceHeight: number): number {
+   );
+ }
+ 
+-function clickScale(box: Box, sharpScale: number): number {
+-  const span = Math.max(box.maxX - box.minX, box.maxY - box.minY);
+-  return Math.max(
+-    ZOOM_LIMITS.minScale,
+-    Math.min(sharpScale, 1 / (span + DETECTION.clusterPadding)),
+-  );
+-}
+-
+ export function detectZoomSegments(
+   track: CursorTrack,
+   durationSeconds: number,
+@@ -382,11 +372,10 @@ export function detectZoomSegments(
+         anchor: null,
+       };
+     }
+-    const diag = diagDistance(track, c.box.minX, c.box.minY, c.box.maxX, c.box.maxY);
+     return {
+       ...base,
+-      scale: clickScale(c.box, sharpScale),
+-      mode: diag <= DETECTION.tightClusterDiag ? ("fixed" as const) : ("follow" as const),
++      scale: sharpScale,
++      mode: "follow" as const,
+       anchor: { x: c.box.x, y: c.box.y },
+     };
+   });
+diff --git a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/recording-zooms.test.ts b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/recording-zooms.test.ts
+index 557290e13..8409bfcac 100644
+--- a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/recording-zooms.test.ts
++++ b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/recording-zooms.test.ts
+@@ -33,7 +33,7 @@ const manual = (id: string, start: number, end: number): ZoomSegment => ({
+ 
+ describe("detectRecordingZooms", () => {
+   it("scales each recording's zooms to its own source height", () => {
+-    const height = 1080;
++    const height = 720;
+     const [seg] = detectRecordingZooms(
+       [{ offset: 0, duration: 20, track: TRACK_A, sourceHeight: height }],
+       SENSITIVITY,
+diff --git a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.test.ts b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.test.ts
+index a952660cf..d48cfd58b 100644
+--- a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.test.ts
++++ b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.test.ts
+@@ -64,3 +64,10 @@ describe("motionRamps", () => {
+     expect(rampOut).toBe(0.8);
+   });
+ });
++
++describe("isSoftZoom at the 1.51x auto scale", () => {
++  it("keeps a 1050 px source sharp at 1.51x and soft just above it", () => {
++    expect(isSoftZoom(1050, 1.51)).toBe(false);
++    expect(isSoftZoom(1050, 1.53)).toBe(true);
++  });
++});
+diff --git a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.ts b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.ts
+index b4c26f8ff..73b6f2dd6 100644
+--- a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.ts
++++ b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.ts
+@@ -54,7 +54,7 @@ export const ZOOM_DEFAULTS = {
+ } as const;
+ 
+ /** Below this many source pixels of window height, zoomed UI text looks soft. */
+-export const SHARP_WINDOW_MIN_HEIGHT = 720;
++export const SHARP_WINDOW_MIN_HEIGHT = 690;
+ 
+ /** True when a zoom of `scale` on a `sourceHeight` px recording upsamples visibly. */
+ export function isSoftZoom(sourceHeight: number, scale: number): boolean {

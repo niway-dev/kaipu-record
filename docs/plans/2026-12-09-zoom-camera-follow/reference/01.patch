@@ -1,0 +1,278 @@
+diff --git a/apps/kaipu-record/src/renderer/src/features/video-editor/export/export-reuse.ts b/apps/kaipu-record/src/renderer/src/features/video-editor/export/export-reuse.ts
+index 0b45024ff..8f6967eb0 100644
+--- a/apps/kaipu-record/src/renderer/src/features/video-editor/export/export-reuse.ts
++++ b/apps/kaipu-record/src/renderer/src/features/video-editor/export/export-reuse.ts
+@@ -69,7 +69,7 @@ export const WEBCAM_COMPOSE_REVISION = "wc3";
+ export const BACKGROUND_COMPOSE_REVISION = "bg1";
+ 
+ /** Bump policy: plans/zoom-v3/01-coupled-camera-kinematics. */
+-export const ZOOM_COMPOSE_REVISION = "zoom6-smoothed-follow";
++export const ZOOM_COMPOSE_REVISION = "zoom7-warped-ramps";
+ 
+ /**
+  * The editor's fingerprint: the scene as the export burns it in. Hashed in its saved form
+diff --git a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.test.ts b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.test.ts
+index 34b485464..a25672c51 100644
+--- a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.test.ts
++++ b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.test.ts
+@@ -6,13 +6,14 @@ import {
+   cameraVelocityAt,
+   clampAnchor,
+   cropRect,
++  easeWarp,
+   isCameraMovingAt,
+   MOTION_BLUR,
+   motionBlurSamples,
+   springStep,
+   type CameraPath,
+ } from "./camera-path";
+-import { motionRamps, type ZoomSegment } from "./zoom-model";
++import { MOTION_PROFILES, motionRamps, type ZoomSegment } from "./zoom-model";
+ 
+ const DISPLAY = { id: "1", width: 1600, height: 1000, scaleFactor: 2 };
+ 
+@@ -115,15 +116,21 @@ describe("buildCameraPath", () => {
+     it("zooms out inside the block, over the preset's ramp", () => {
+       const { rampOut } = motionRamps(fixed);
+       expect(cameraAt(path, fixed.end - rampOut - 0.01).scale).toBeCloseTo(2, 3);
+-      expect(cameraAt(path, fixed.end - rampOut / 2).scale).toBeCloseTo(Math.SQRT2, 2);
++      expect(cameraAt(path, fixed.end - rampOut / 2).scale).toBeCloseTo(
++        Math.exp(Math.log(2) * (1 - easeWarp(0.5, MOTION_PROFILES.smooth.outWarp))),
++        2,
++      );
+     });
+   });
+ 
+-  it("interpolates the scale in log space: a 4x zoom is 2x halfway", () => {
++  it("interpolates the scale in log space along the warped ramp", () => {
+     const s = seg({ start: 0.99, end: 5, scale: 4, mode: "fixed", anchor: null, preset: "smooth" });
+     const path = buildCameraPath([s], null, 8);
+-    expect(path.scale[78]).toBeCloseTo(2, 5);
+-    expect(path.scale[78]).toBeLessThan(2.1);
++    const { rampIn } = motionRamps(s);
++    expect(cameraAt(path, s.start + rampIn / 2).scale).toBeCloseTo(
++      Math.exp(Math.log(4) * easeWarp(0.5, MOTION_PROFILES.smooth.inWarp)),
++      2,
++    );
+   });
+ 
+   it("gives a very short zoom a full plateau instead of aborting the ramp", () => {
+@@ -259,7 +266,7 @@ describe("buildCameraPath", () => {
+       const path = buildCameraPath([s], tr, 9);
+       const { rampIn } = motionRamps(s);
+       const i0 = Math.round(s.start * FPS);
+-      const i1 = Math.round((s.start + rampIn) * FPS);
++      const i1 = Math.ceil((s.start + rampIn) * FPS) - 1;
+       let direction = 0;
+       for (let i = i0 + 1; i <= i1; i++) {
+         const d = path.cx[i] - path.cx[i - 1];
+@@ -275,7 +282,7 @@ describe("buildCameraPath", () => {
+       const s = seg({ start: 1, end: 8, anchor: { x: 0.3, y: 0.5 }, preset: "smooth" });
+       const path = buildCameraPath([s], tr, 9);
+       const { rampIn } = motionRamps(s);
+-      expect(cameraAt(path, s.start + rampIn).cx).toBeCloseTo(0.3, 3);
++      expect(cameraAt(path, s.start + rampIn - 1 / FPS).cx).toBeCloseTo(0.3, 3);
+     });
+ 
+     it("freezes the focus while zooming out instead of chasing a fleeing pointer", () => {
+@@ -325,7 +332,7 @@ describe("buildCameraPath", () => {
+         const b = { ...touching, start: a.end + gap, end: a.end + gap + 4 };
+         const path = buildCameraPath([a, b], null, 12);
+         let minScale = Infinity;
+-        for (let t = a.start + 1; t <= b.end - 1; t += 1 / FPS) {
++        for (let t = a.start + motionRamps(a).rampIn + 1 / FPS; t <= b.end - 1; t += 1 / FPS) {
+           minScale = Math.min(minScale, cameraAt(path, t).scale);
+         }
+         expect(minScale, `gap ${gap}`).toBeGreaterThanOrEqual(2 - 1e-5);
+@@ -425,9 +432,11 @@ describe("camera velocity", () => {
+     expect(Math.abs(plateau.vLogScale)).toBeLessThan(1e-6);
+   });
+ 
+-  it("reports d(ln scale)/dt: the quintic's peak rate halfway up the ramp", () => {
++  it("reports d(ln scale)/dt peaking before the middle of the ramp", () => {
++    const at = (share: number) => cameraVelocityAt(path, s.start + share * rampIn).vLogScale;
++    expect(at(0.4)).toBeGreaterThan(at(0.5));
++    expect(at(0.4)).toBeGreaterThan(at(0.25));
+     const v = cameraVelocityAt(path, s.start + rampIn / 2);
+-    expect(v.vLogScale).toBeCloseTo((Math.log(4) * 1.875) / rampIn, 1);
+     expect(v.vx).toBeGreaterThan(0);
+     expect(Math.abs(v.vy)).toBeLessThan(1e-6);
+   });
+@@ -518,3 +527,38 @@ describe("clampAnchor", () => {
+     expect(clampAnchor({ x: 0.9, y: 0.1 }, 2)).toEqual({ x: 0.75, y: 0.25 });
+   });
+ });
++
++describe("easeWarp", () => {
++  const quintic = (x: number) => x * x * x * (x * (6 * x - 15) + 10);
++  const peakAt = (k: number) => {
++    let best = 0;
++    let bestSlope = -Infinity;
++    for (let i = 0; i < 1000; i++) {
++      const x = i / 1000;
++      const slope = (easeWarp(x + 0.001, k) - easeWarp(x, k)) * 1000;
++      if (slope > bestSlope) {
++        bestSlope = slope;
++        best = x;
++      }
++    }
++    return best;
++  };
++
++  it("rests exactly at both ends", () => {
++    expect(easeWarp(0, 0.5)).toBe(0);
++    expect(easeWarp(1, 0.5)).toBe(1);
++  });
++  it("is strictly increasing", () => {
++    for (let i = 1; i < 100; i++)
++      expect(easeWarp(i / 99, 0.3)).toBeGreaterThan(easeWarp((i - 1) / 99, 0.3));
++  });
++  it("is the plain quintic when k is 0", () => {
++    for (let i = 0; i <= 10; i++) expect(easeWarp(i / 10, 0)).toBeCloseTo(quintic(i / 10), 12);
++  });
++  it("moves the fastest moment earlier as k grows", () => {
++    expect(peakAt(0.5)).toBeGreaterThanOrEqual(0.32);
++    expect(peakAt(0.5)).toBeLessThanOrEqual(0.38);
++    expect(peakAt(0.3)).toBeGreaterThanOrEqual(0.37);
++    expect(peakAt(0.3)).toBeLessThanOrEqual(0.43);
++  });
++});
+diff --git a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.ts b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.ts
+index 79be017ca..46a8716a2 100644
+--- a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.ts
++++ b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.ts
+@@ -82,6 +82,11 @@ function ease(x: number): number {
+   return c * c * c * (c * (c * 6 - 15) + 10);
+ }
+ 
++export function easeWarp(x: number, k: number): number {
++  const c = clamp(x, 0, 1);
++  return ease(c + k * c * (1 - c));
++}
++
+ /** What the simulation needs of a segment, resolved once per build. */
+ interface Plan {
+   id: string;
+@@ -99,6 +104,8 @@ interface Plan {
+   followOmega: number;
+   /** Deadzone half-width, in frame units, at full zoom. */
+   deadzone: number;
++  inWarp: number;
++  outWarp: number;
+ }
+ 
+ function planOf(seg: ZoomSegment): Plan {
+@@ -119,6 +126,8 @@ function planOf(seg: ZoomSegment): Plan {
+     rampOut,
+     followOmega: profile.followOmega,
+     deadzone: profile.deadzone * half,
++    inWarp: profile.inWarp,
++    outWarp: profile.outWarp,
+   };
+ }
+ 
+@@ -270,7 +279,7 @@ function simulate(
+     if (from && to) {
+       const t0 = from.end - from.rampOut;
+       const t1 = to.start + to.rampIn;
+-      const e = t1 > t0 ? ease((t - t0) / (t1 - t0)) : 1;
++      const e = t1 > t0 ? easeWarp((t - t0) / (t1 - t0), to.inWarp) : 1;
+       const [ax, ay] = exitLean(from);
+       const [bx, by] = (([x, y]) => [lean(x, to.scale), lean(y, to.scale)])(entryFocus(to, track));
+       scale = Math.exp(lerp(from.ln, to.ln, e));
+@@ -281,7 +290,7 @@ function simulate(
+       let fxNow: number;
+       let fyNow: number;
+       if (t < cur.start + cur.rampIn) {
+-        u = ease((t - cur.start) / cur.rampIn);
++        u = easeWarp((t - cur.start) / cur.rampIn, cur.inWarp);
+         [fxNow, fyNow] = entryFocus(cur, track);
+       } else {
+         enter(cur);
+@@ -302,7 +311,7 @@ function simulate(
+             [fy, vy] = springStep(fy, vy, ty, cur.followOmega, dt);
+           }
+         } else {
+-          u = 1 - ease((t - rampOutStart) / cur.rampOut);
++          u = 1 - easeWarp((t - rampOutStart) / cur.rampOut, cur.outWarp);
+         }
+         [fxNow, fyNow] = cur.fixed ? entryFocus(cur, track) : [fx, fy];
+       }
+diff --git a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.test.ts b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.test.ts
+index fb083d15e..a952660cf 100644
+--- a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.test.ts
++++ b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.test.ts
+@@ -46,9 +46,9 @@ describe("resolveMotionPreset", () => {
+ 
+ describe("motionRamps", () => {
+   it("returns the preset's own ramps when the segment is long enough", () => {
+-    expect(motionRamps(seg({ preset: "smooth" }))).toEqual({ rampIn: 0.62, rampOut: 0.68 });
+-    expect(motionRamps(seg({ preset: "quick" }))).toEqual({ rampIn: 0.42, rampOut: 0.45 });
+-    expect(motionRamps(seg({ preset: "cinematic" }))).toEqual({ rampIn: 0.88, rampOut: 0.95 });
++    expect(motionRamps(seg({ preset: "smooth" }))).toEqual({ rampIn: 1.05, rampOut: 0.8 });
++    expect(motionRamps(seg({ preset: "quick" }))).toEqual({ rampIn: 0.7, rampOut: 0.55 });
++    expect(motionRamps(seg({ preset: "cinematic" }))).toEqual({ rampIn: 1.35, rampOut: 1.05 });
+   });
+   it("scales both ramps proportionally so a 15% plateau always remains", () => {
+     const { rampIn, rampOut } = motionRamps(seg({ preset: "smooth", start: 0, end: 1 }));
+@@ -59,8 +59,8 @@ describe("motionRamps", () => {
+     );
+   });
+   it("does not scale a segment whose ramps already leave 15% plateau", () => {
+-    const { rampIn, rampOut } = motionRamps(seg({ preset: "smooth", start: 0, end: 1.53 }));
+-    expect(rampIn).toBe(0.62);
+-    expect(rampOut).toBe(0.68);
++    const { rampIn, rampOut } = motionRamps(seg({ preset: "smooth", start: 0, end: 2.18 }));
++    expect(rampIn).toBe(1.05);
++    expect(rampOut).toBe(0.8);
+   });
+ });
+diff --git a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.ts b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.ts
+index 12c65f34b..d36d54e32 100644
+--- a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.ts
++++ b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.ts
+@@ -66,12 +66,40 @@ export function isSoftZoom(sourceHeight: number, scale: number): boolean {
+  * the zoom-in and zoom-out, inside `[start, end]`: the camera is at rest on both edges.
+  */
+ export const MOTION_PROFILES = {
+-  quick: { rampInSec: 0.42, rampOutSec: 0.45, followOmega: 7.5, deadzone: 0.5 },
+-  smooth: { rampInSec: 0.62, rampOutSec: 0.68, followOmega: 4.5, deadzone: 0.58 },
+-  cinematic: { rampInSec: 0.88, rampOutSec: 0.95, followOmega: 3, deadzone: 0.65 },
++  quick: {
++    rampInSec: 0.7,
++    rampOutSec: 0.55,
++    inWarp: 0.3,
++    outWarp: 0.5,
++    followOmega: 7.5,
++    deadzone: 0.5,
++  },
++  smooth: {
++    rampInSec: 1.05,
++    rampOutSec: 0.8,
++    inWarp: 0.3,
++    outWarp: 0.5,
++    followOmega: 4.5,
++    deadzone: 0.58,
++  },
++  cinematic: {
++    rampInSec: 1.35,
++    rampOutSec: 1.05,
++    inWarp: 0.3,
++    outWarp: 0.5,
++    followOmega: 3,
++    deadzone: 0.65,
++  },
+ } as const satisfies Record<
+   ZoomMotionPreset,
+-  { rampInSec: number; rampOutSec: number; followOmega: number; deadzone: number }
++  {
++    rampInSec: number;
++    rampOutSec: number;
++    inWarp: number;
++    outWarp: number;
++    followOmega: number;
++    deadzone: number;
++  }
+ >;
+ 
+ export const MAX_RAMP_SHARE = 0.85;

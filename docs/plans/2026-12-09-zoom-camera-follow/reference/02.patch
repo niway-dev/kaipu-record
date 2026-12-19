@@ -1,0 +1,204 @@
+diff --git a/apps/kaipu-record/src/renderer/src/features/video-editor/export/export-reuse.ts b/apps/kaipu-record/src/renderer/src/features/video-editor/export/export-reuse.ts
+index 8f6967eb0..65c8e7cd0 100644
+--- a/apps/kaipu-record/src/renderer/src/features/video-editor/export/export-reuse.ts
++++ b/apps/kaipu-record/src/renderer/src/features/video-editor/export/export-reuse.ts
+@@ -69,7 +69,7 @@ export const WEBCAM_COMPOSE_REVISION = "wc3";
+ export const BACKGROUND_COMPOSE_REVISION = "bg1";
+ 
+ /** Bump policy: plans/zoom-v3/01-coupled-camera-kinematics. */
+-export const ZOOM_COMPOSE_REVISION = "zoom7-warped-ramps";
++export const ZOOM_COMPOSE_REVISION = "zoom8-continuous-follow";
+ 
+ /**
+  * The editor's fingerprint: the scene as the export burns it in. Hashed in its saved form
+diff --git a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.test.ts b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.test.ts
+index a25672c51..7ef2d8f7e 100644
+--- a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.test.ts
++++ b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.test.ts
+@@ -236,45 +236,32 @@ describe("buildCameraPath", () => {
+   });
+ 
+   describe("follow mode", () => {
+-    it("ignores pointer motion inside the deadzone", () => {
++    it("moves with a small pointer motion", () => {
+       const tr = track({
+         t: [0, 3000, 3100, 3200, 6000],
+         x: [0.5, 0.5, 0.52, 0.5, 0.5],
+         y: [0.5, 0.5, 0.5, 0.5, 0.5],
+       });
+       const path = buildCameraPath([seg({ start: 0, end: 6, preset: "smooth" })], tr, 6);
+-      expect(cameraAt(path, 3.1).cx).toBeCloseTo(0.5, 3);
++      expect(Math.abs(cameraAt(path, 3.1).cx - 0.5)).toBeGreaterThan(1e-5);
+     });
+ 
+-    it("tracks the pointer when it leaves the deadzone", () => {
++    it("tracks the pointer", () => {
+       const tr = track({
+         t: [0, 2000, 2100, 8000],
+         x: [0.3, 0.3, 0.7, 0.7],
+         y: [0.5, 0.5, 0.5, 0.5],
+       });
+       const path = buildCameraPath([seg({ start: 0, end: 8, preset: "smooth" })], tr, 8);
+-      expect(cameraAt(path, 6).cx).toBeCloseTo(0.555, 2);
++      expect(cameraAt(path, 6).cx).toBeCloseTo(0.7, 2);
+     });
+ 
+-    it("aims once at the cursor where the zoom-in is going, and never turns back during it", () => {
+-      const tr = track({
+-        t: [0, 1000, 2000, 3000, 9000],
+-        x: [0.9, 0.9, 0.2, 0.2, 0.2],
+-        y: [0.5, 0.5, 0.5, 0.5, 0.5],
+-      });
+-      const s = seg({ start: 1, end: 8, preset: "smooth" });
++    it("follows the pointer during the zoom-in", () => {
++      const tr = track({ t: [0, 9000], x: [0.3, 0.3], y: [0.5, 0.5] });
++      const s = seg({ start: 1, end: 8, anchor: { x: 0.6, y: 0.5 }, preset: "smooth" });
+       const path = buildCameraPath([s], tr, 9);
+       const { rampIn } = motionRamps(s);
+-      const i0 = Math.round(s.start * FPS);
+-      const i1 = Math.ceil((s.start + rampIn) * FPS) - 1;
+-      let direction = 0;
+-      for (let i = i0 + 1; i <= i1; i++) {
+-        const d = path.cx[i] - path.cx[i - 1];
+-        if (Math.abs(d) < 1e-7) continue;
+-        if (direction === 0) direction = Math.sign(d);
+-        expect(Math.sign(d), `step ${i}`).toBe(direction);
+-      }
+-      expect(direction).not.toBe(0);
++      expect(cameraAt(path, s.start + rampIn).cx).toBeLessThan(0.45);
+     });
+ 
+     it("uses the anchor, when the segment has one, as its first aim", () => {
+@@ -282,7 +269,38 @@ describe("buildCameraPath", () => {
+       const s = seg({ start: 1, end: 8, anchor: { x: 0.3, y: 0.5 }, preset: "smooth" });
+       const path = buildCameraPath([s], tr, 9);
+       const { rampIn } = motionRamps(s);
+-      expect(cameraAt(path, s.start + rampIn - 1 / FPS).cx).toBeCloseTo(0.3, 3);
++      expect(cameraAt(path, s.start + 0.25 * rampIn).cx).toBeLessThan(0.5);
++    });
++
++    it("keeps settling during the zoom-out toward the target it had when the zoom-out began", () => {
++      const s = seg({ start: 1, end: 8, preset: "smooth" });
++      const { rampOut } = motionRamps(s);
++      const rampOutStart = s.end - rampOut;
++      const R = rampOutStart * 1000;
++      const pathA = buildCameraPath(
++        [s],
++        track({ t: [0, R - 100, R - 99, 9000], x: [0.3, 0.3, 0.7, 0.7], y: [0.5, 0.5, 0.5, 0.5] }),
++        9,
++      );
++      const pathB = buildCameraPath(
++        [s],
++        track({
++          t: [0, R - 100, R - 99, R + 50, R + 51, 9000],
++          x: [0.3, 0.3, 0.7, 0.7, 0.1, 0.1],
++          y: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
++        }),
++        9,
++      );
++      const n = (p: CameraPath, t: number) => {
++        const c = cameraAt(p, t);
++        return (c.cx - 0.5) / (0.5 * (1 - 1 / c.scale));
++      };
++      for (let t = rampOutStart; t <= rampOutStart + 0.5 * rampOut; t += 0.05) {
++        expect(cameraAt(pathA, t).cx).toBeCloseTo(cameraAt(pathB, t).cx, 6);
++      }
++      expect(n(pathA, rampOutStart + 0.4 * rampOut)).toBeGreaterThan(
++        n(pathA, rampOutStart + 0.1 * rampOut) + 1e-3,
++      );
+     });
+ 
+     it("freezes the focus while zooming out instead of chasing a fleeing pointer", () => {
+diff --git a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.ts b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.ts
+index 46a8716a2..a81efd9f3 100644
+--- a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.ts
++++ b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/camera-path.ts
+@@ -286,35 +286,29 @@ function simulate(
+       leanX = lerp(ax, bx, e);
+       leanY = lerp(ay, by, e);
+     } else if (cur && cur.start <= t) {
++      enter(cur);
++      const rampOutStart = cur.end - cur.rampOut;
+       let u: number;
+-      let fxNow: number;
+-      let fyNow: number;
+-      if (t < cur.start + cur.rampIn) {
+-        u = easeWarp((t - cur.start) / cur.rampIn, cur.inWarp);
+-        [fxNow, fyNow] = entryFocus(cur, track);
+-      } else {
+-        enter(cur);
+-        const rampOutStart = cur.end - cur.rampOut;
++      if (t < cur.start + cur.rampIn) u = easeWarp((t - cur.start) / cur.rampIn, cur.inWarp);
++      else if (t < rampOutStart) u = 1;
++      else u = 1 - easeWarp((t - rampOutStart) / cur.rampOut, cur.outWarp);
++
++      if (!cur.fixed) {
+         if (t < rampOutStart) {
+-          u = 1;
+-          if (!cur.fixed) {
+-            const q = track ? sampleCursor(track, t * 1000) : null;
+-            if (q && isOnDisplay(q)) {
+-              if (q.x > tx + cur.deadzone) tx = q.x - cur.deadzone;
+-              else if (q.x < tx - cur.deadzone) tx = q.x + cur.deadzone;
+-              if (q.y > ty + cur.deadzone) ty = q.y - cur.deadzone;
+-              else if (q.y < ty - cur.deadzone) ty = q.y + cur.deadzone;
+-              tx = clamp(tx, cur.half, 1 - cur.half);
+-              ty = clamp(ty, cur.half, 1 - cur.half);
+-            }
+-            [fx, vx] = springStep(fx, vx, tx, cur.followOmega, dt);
+-            [fy, vy] = springStep(fy, vy, ty, cur.followOmega, dt);
++          const q = track ? sampleCursor(track, t * 1000) : null;
++          if (q && isOnDisplay(q)) {
++            if (q.x > tx + cur.deadzone) tx = q.x - cur.deadzone;
++            else if (q.x < tx - cur.deadzone) tx = q.x + cur.deadzone;
++            if (q.y > ty + cur.deadzone) ty = q.y - cur.deadzone;
++            else if (q.y < ty - cur.deadzone) ty = q.y + cur.deadzone;
++            tx = clamp(tx, cur.half, 1 - cur.half);
++            ty = clamp(ty, cur.half, 1 - cur.half);
+           }
+-        } else {
+-          u = 1 - easeWarp((t - rampOutStart) / cur.rampOut, cur.outWarp);
+         }
+-        [fxNow, fyNow] = cur.fixed ? entryFocus(cur, track) : [fx, fy];
++        [fx, vx] = springStep(fx, vx, tx, cur.followOmega, dt);
++        [fy, vy] = springStep(fy, vy, ty, cur.followOmega, dt);
+       }
++      const [fxNow, fyNow] = cur.fixed ? entryFocus(cur, track) : [fx, fy];
+       scale = Math.pow(cur.scale, u);
+       leanX = lean(fxNow, cur.scale);
+       leanY = lean(fyNow, cur.scale);
+diff --git a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.ts b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.ts
+index d36d54e32..b4c26f8ff 100644
+--- a/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.ts
++++ b/apps/kaipu-record/src/renderer/src/features/video-editor/zoom/zoom-model.ts
+@@ -71,24 +71,24 @@ export const MOTION_PROFILES = {
+     rampOutSec: 0.55,
+     inWarp: 0.3,
+     outWarp: 0.5,
+-    followOmega: 7.5,
+-    deadzone: 0.5,
++    followOmega: 5,
++    deadzone: 0,
+   },
+   smooth: {
+     rampInSec: 1.05,
+     rampOutSec: 0.8,
+     inWarp: 0.3,
+     outWarp: 0.5,
+-    followOmega: 4.5,
+-    deadzone: 0.58,
++    followOmega: 3.2,
++    deadzone: 0,
+   },
+   cinematic: {
+     rampInSec: 1.35,
+     rampOutSec: 1.05,
+     inWarp: 0.3,
+     outWarp: 0.5,
+-    followOmega: 3,
+-    deadzone: 0.65,
++    followOmega: 2.2,
++    deadzone: 0,
+   },
+ } as const satisfies Record<
+   ZoomMotionPreset,
