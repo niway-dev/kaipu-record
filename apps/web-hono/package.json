@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "check-types": "tsc --noEmit",
+    "check-types": "bun ../../scripts/tsc7.ts --noEmit",
     "test": "vitest run",
     "serve": "vite preview",
     "dev": "bash ../../scripts/require-env.sh .env && vite dev",

@@ -139,6 +139,15 @@ The web app (TanStack Start) proxies all API requests through itself to the Elys
   `locale` and the shortcut accelerators do) and pin it with a test that imports
   the package — test files are not in that bundle.
 
+## TypeScript: 7 checks, 5.9 builds
+
+Every `check-types` script runs TypeScript 7 (the native compiler) through
+`scripts/tsc7.ts`, which loads the root alias `typescript-7`. It needs about a third of the
+CPU of 5.9 for the whole workspace. The catalog's `typescript` stays 5.9.3 because tsdown's
+declaration builds and three desktop tests call the TypeScript JS API, which 7 does not ship.
+Keep tsconfigs valid in both: no `baseUrl` (`paths` are relative to the tsconfig), and an
+explicit `rootDir` when a project emits. Reopen when tsdown builds declarations with 7.
+
 ## Desktop UI map
 
 A desktop UI PR adds its screens, areas and states to `apps/kaipu-record/src/shared/ui-map.ts`, spreads `uiArea("<AreaId>")` on each area's root, and adds a catalog state per area (`ui-catalog/catalog/`), per [UI state catalog](apps/documentation/src/content/docs/features/ui-state-catalog.md).
