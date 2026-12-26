@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "bash ../../scripts/require-env.sh .env && vite dev",
     "build": "vite build",
-    "check-types": "tsc --noEmit",
+    "check-types": "bun ../../scripts/tsc7.ts --noEmit",
     "test": "vitest run",
     "wrangler:types": "wrangler types"
   },

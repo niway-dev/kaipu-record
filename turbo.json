@@ -8,7 +8,7 @@
     },
     "build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*", "$TURBO_ROOT$/scripts/tsc7.ts"],
       "outputs": ["dist/**"],
       "env": [
         "VITE_SERVER_URL",
@@ -29,7 +29,8 @@
       "dependsOn": ["transit"]
     },
     "check-types": {
-      "dependsOn": ["transit"]
+      "dependsOn": ["transit"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/tsc7.ts"]
     },
     "test": {
       "dependsOn": ["transit"]
