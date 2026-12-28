@@ -24,7 +24,7 @@ describe("createProxyHandler", () => {
     expect(forwarded().url).toBe("https://api.internal/api/v1/assets?limit=5");
   });
 
-  it("drops client-supplied address headers so only cf-connecting-ip reaches the API", async () => {
+  it("never forwards an address the client chose", async () => {
     const { handler, forwarded } = proxyWith();
     await handler(
       new Request("https://kaipu.app/api/auth/sign-in/email", {
@@ -38,8 +38,18 @@ describe("createProxyHandler", () => {
     );
     const headers = forwarded().headers;
     expect(headers.get("x-forwarded-for")).toBeNull();
-    expect(headers.get("x-real-ip")).toBeNull();
+    expect(headers.get("x-real-ip")).toBe("203.0.113.9");
     expect(headers.get("cf-connecting-ip")).toBe("203.0.113.9");
+  });
+
+  it("drops x-real-ip when the edge gave no client address", async () => {
+    const { handler, forwarded } = proxyWith();
+    await handler(
+      new Request("https://kaipu.app/api/auth/get-session", {
+        headers: { "x-real-ip": "1.2.3.4" },
+      }),
+    );
+    expect(forwarded().headers.get("x-real-ip")).toBeNull();
   });
 
   it("keeps the Origin, Sec-Fetch-Site and Cookie headers the CSRF check relies on", async () => {

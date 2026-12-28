@@ -9,6 +9,7 @@ import {
 import type { BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer } from "better-auth/plugins";
+import { liveSession } from "./live-session";
 import { hashPassword, verifyPassword } from "./password";
 
 export const baseConfig: BetterAuthOptions = {
@@ -93,5 +94,5 @@ export const baseConfig: BetterAuthOptions = {
   // tautology that accepts a raw session id. Desktop always sends the full signed cookie value
   // straight from the `set-auth-token` response header, never a hand-built token, so requiring
   // the signature costs nothing and closes that acceptance path.
-  plugins: [bearer({ requireSignature: true })],
+  plugins: [bearer({ requireSignature: true }), liveSession()],
 };

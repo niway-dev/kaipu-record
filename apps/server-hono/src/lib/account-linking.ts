@@ -213,6 +213,12 @@ export const accountLinkingHooks = {
         // while an earlier account row is still there. So sessions go first; a failure after
         // that can never leave the other person's session alive on the claimed account.
         await adapter.deleteUserSessions(userId);
+        // Half-finished ways back in that name this user: a `link-social` OAuth state, a desktop
+        // sign-in code, a password-reset token. Each is a verification row whose value holds the id.
+        await ctx.context.adapter.deleteMany({
+          model: "verification",
+          where: [{ field: "value", operator: "contains", value: userId }],
+        });
         for (const id of decision.accountIds) await adapter.deleteAccount(id);
         // Every session of this user is from before this sign-in: the new one is created only
         // after linkAccount returns (link-account.mjs). Desktop bearer sessions are DB rows too.

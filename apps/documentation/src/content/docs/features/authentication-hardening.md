@@ -22,15 +22,18 @@ rules do not apply to it; the rate limits do.
 ## How it works
 
 1. Better Auth counts requests per client address and path in the `kaipu_record_rate_limit` table.
-   The address comes only from `cf-connecting-ip`; the web proxy drops `x-forwarded-for` and
-   `x-real-ip`, and the web's server-side session check forwards `cf-connecting-ip`.
+   The address comes only from `cf-connecting-ip`; the web proxy drops `x-forwarded-for`,
+   overwrites `x-real-ip` with that address (Cloudflare can derive `cf-connecting-ip` from it
+   inside one zone), and the web's server-side session check forwards `cf-connecting-ip`.
 2. Stricter rules apply to sign-in (5 a minute), sign-up (10 an hour), reset request and
    verification send (5 an hour), reset (10 in 15 minutes) and the desktop code exchange
    (10 a minute). Everything else: 100 in 10 seconds. `/get-session` is not counted.
 3. On `/api/v1/*`, a write that carries a cookie must come from an allowed `Origin`
    (`CORS_ORIGIN`, `PUBLIC_WEB_URL`, `BETTER_AUTH_URL`), or with no `Origin`, from
    `Sec-Fetch-Site: same-origin` or `none`. Better Auth does its own check on `/api/auth/*`.
-4. The session cookie is `SameSite=Lax; Secure; HttpOnly`.
+4. The session cookie is `SameSite=Lax; Secure; HttpOnly`. Linking or unlinking an account,
+   editing the user and minting a desktop code ignore the cookie cache and read the database: the
+   `live-session` plugin removes the cache cookie from those requests before anything reads it.
 
 ## Decisions
 
@@ -52,9 +55,15 @@ rules do not apply to it; the rate limits do.
   revealing which addresses exist, or unverified accounts are abused; it needs a "check your email"
   state on the desktop done page first.
 - **Claiming an unverified address with Google removes every earlier way in** (password, every
-  linked account, sessions): whoever registered it never proved they own the inbox, and a Google
+  linked account, sessions, pending links and codes): whoever registered it never proved they own the inbox, and a Google
   account they linked would survive as a back door. _Rejected:_ removing only the password.
   _Reopen when:_ verification becomes required, so nothing can be linked before it.
+- **Endpoints that grant lasting access ignore the cookie cache** (`LIVE_SESSION_PATHS`): a
+  revoked session must not link a Google account or mint a desktop session. _Rejected:_ turning
+  the cache off (a database read on every page load). _Reopen when:_ a new Better Auth endpoint or
+  plugin grants access from a session; add it to the list.
+  The plugin works on the raw request because endpoints that validate their own query drop
+  `disableCookieCache`, and a before-hook does not see what `bearer()` changed.
 - **The CSRF check is in the API**, so it covers every entry path. _Rejected:_ the web proxy only;
   double-submit tokens. _Reopen when:_ a client must write with a cookie from another site.
 - **`SameSite=Lax`**, not `Strict` (arriving from an email link must keep the session) or `None`

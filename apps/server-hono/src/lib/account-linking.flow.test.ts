@@ -314,6 +314,30 @@ describe("Continue with Google — implicit sign-in", () => {
     expect(userByEmail(db, "squatter@example.com").id).not.toBe(user.id);
   });
 
+  it("a link the squatter started before the claim cannot be finished after it", async () => {
+    const { db, auth } = setup();
+    const email = "pending@example.com";
+    const squatterJar = await signUp(auth, email);
+    const user = userByEmail(db, email);
+    const begin = await call(auth, squatterJar, "/link-social", {
+      body: { provider: "google", callbackURL: "/", errorCallbackURL: "/auth/login" },
+    });
+    const state = new URL(((await begin.json()) as { url: string }).url).searchParams.get("state");
+
+    nextGoogle = { sub: "g-real", email, email_verified: true, name: "Real Owner" };
+    await googleRoundTrip(auth, cookieJar(), {
+      path: "/sign-in/social",
+      body: { callbackURL: "/dashboard" },
+    });
+
+    nextGoogle = { sub: "g-late", email: "late@example.com", email_verified: true, name: "S" };
+    await call(auth, squatterJar, `/callback/google?code=fake-code&state=${state}`);
+
+    expect(db.account.filter((row) => row.userId === user.id).map((row) => row.accountId)).toEqual([
+      "g-real",
+    ]);
+  });
+
   it("if the cleanup fails, the sign-in fails and nothing is linked (fails closed)", async () => {
     const { db, auth } = setup();
     const email = "flaky@example.com";
