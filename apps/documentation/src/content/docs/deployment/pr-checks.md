@@ -120,8 +120,8 @@ verify` is the full local definition of verified (workflow rules, lint, format c
   repository, not here. The called workflow excludes fork pull requests (head repository must be this
   repository) and re-checks head ownership on the on-demand path, so **Wachiman stays off for forks**
   and the owner reviews those pull requests. Wachiman is the only agent review.
-- **Pull requests from outside contributors come from forks**, and the first workflow run waits for
-  the maintainer's approval; [`CONTRIBUTING.md`](https://github.com/niway-dev/kaipu-record/blob/main/CONTRIBUTING.md)
+- **Pull requests from outside contributors come from forks**, and every workflow run waits for
+  the maintainer's approval (the repository requires it for all outside contributors); [`CONTRIBUTING.md`](https://github.com/niway-dev/kaipu-record/blob/main/CONTRIBUTING.md)
   is the contributor guide.
 
 ## Maintainer checklist

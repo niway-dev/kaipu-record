@@ -65,7 +65,14 @@ explains.
 
    If `bun run setup` reports the native rebuild is pending, run `bun run rebuild:native` from
    the repository root before recording; without it the app starts, but the global click hook
-   can freeze it. The other apps also ship a `.env.example` listing the values they read; those
+   can freeze it. Then start the desktop app from its own folder (`bun run dev` at the
+   repository root starts every app and needs all their `.env` files):
+
+   ```sh
+   cd apps/kaipu-record && bun run dev
+   ```
+
+   Run `cd ../..` to return to the root. The other apps also ship a `.env.example` listing the values they read; those
    templates need your own database and secrets filled in. `packages/infra-db/.env` has none, so
    the database scripts and database-backed suites still need Infisical access. The
    [README](README.md#getting-started) covers the same setup.
@@ -103,8 +110,9 @@ explains.
    Then open a pull request against `main` of `niway-dev/kaipu-record` from GitHub's compare
    page for your fork. Fill in the template: link the issue in the status table, describe the
    change in **What** and the problem in **Why**, add **Evidence** (screenshots, output or a
-   command that proves each claim), and state whether an AI tool wrote part of the change and
-   that you ran it. The template's `wachiman` hints are optional tooling; fill the sections by
+   command that proves each claim) and note in **Needs you** anything only the maintainer can
+   do. Keep **Agent context**, even if you wrote the change by hand, and say there whether an AI
+   tool wrote part of it and that you ran it. The template's `wachiman` hints are optional tooling; fill the sections by
    hand if you do not have it installed.
 
    Workflow runs from a fork, including the first, wait for the maintainer's approval
