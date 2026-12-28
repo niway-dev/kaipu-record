@@ -26,6 +26,7 @@
     "better-auth": "catalog:",
     "drizzle-orm": "^0.45.2",
     "hono": "catalog:",
+    "niway-admin-kit": "1.1.1",
     "zod": "catalog:"
   },
   "devDependencies": {

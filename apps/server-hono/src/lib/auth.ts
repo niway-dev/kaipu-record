@@ -2,11 +2,16 @@ import { baseConfig, getCustomSession } from "@kaipu/infra-auth";
 import { describeEmailFailure, EMAIL_TEMPLATE_VALUES, type EmailLocale } from "@kaipu/infra-email";
 import { betterAuth } from "better-auth";
 import { customSession } from "better-auth/plugins";
+import { features } from "niway-admin-kit/features";
 import { env } from "../env";
 import { desktopAuthPlugin, DESKTOP_TRUSTED_ORIGINS } from "./desktop-auth";
 import { buildResetUrl, buildVerifyUrl, tryGetEmail, webUrl } from "./email";
+import { featureRegistry } from "./feature-registry";
 import { accountLinkingHooks, accountOptions } from "./account-linking";
+import { operatorAccess, parseOperatorConfig } from "./operator";
 import { getSocialProviders } from "./social-providers";
+
+const operator = parseOperatorConfig(env);
 
 /** Best-effort locale from Accept-Language; English is the documented fallback. */
 function emailLocale(request?: Request): EmailLocale {
@@ -114,5 +119,10 @@ export const auth = betterAuth({
     customSession(getCustomSession, baseConfig),
     // Desktop sign-in through the browser (NIW2-471). Needs `verification` in the adapter map.
     desktopAuthPlugin(),
+    // Two proofs: allowlisted user id and Cloudflare Access token (features/ops-panel.md).
+    features({
+      registry: featureRegistry,
+      access: operatorAccess(operator),
+    }),
   ],
 });

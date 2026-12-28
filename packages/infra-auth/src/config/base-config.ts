@@ -5,6 +5,8 @@ import {
   sessionTable,
   verificationTable,
   rateLimitTable,
+  featureStateTable,
+  featureGrantTable,
 } from "@kaipu/infra-db/schemas";
 import type { BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -28,6 +30,9 @@ export const baseConfig: BetterAuthOptions = {
       session: sessionTable,
       verification: verificationTable,
       rateLimit: rateLimitTable,
+      // `features` add-on models; keys must match the plugin's camelCase names (ops-panel.md).
+      featureState: featureStateTable,
+      featureGrant: featureGrantTable,
     },
   }),
   session: {

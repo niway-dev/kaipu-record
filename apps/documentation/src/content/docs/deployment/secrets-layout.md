@@ -90,7 +90,10 @@ libraries used _by_ the apps that are.
 | `VITE_VERSION_GATE_URL`    | `/public`     | `kaipu-record`                                  |
 | `CONSOLE_API_URL`          | `/public`     | `console`                                       |
 | `CONSOLE_ENVIRONMENT`      | `/public`     | `console`                                       |
-| `CONSOLE_ADMIN_USER_IDS`   | `/public`     | `console`                                       |
+| `CONSOLE_ADMIN_USER_IDS`   | `/public`     | `console` `server-hono`                         |
+| `ACCESS_TEAM_DOMAIN`       | `/public`     | `server-hono`                                   |
+| `ACCESS_AUD`               | `/public`     | `server-hono`                                   |
+| `OPERATOR_ACCESS_EMAIL`    | `/public`     | `server-hono`                                   |
 | `ADMIN_USER_IDS`           | `/public`     | `server-hono`                                   |
 | `DATABASE_URL`             | `/database`   | `server-hono` `console` `db-scripts` `web-hono` |
 | `R2_ACCESS_KEY_ID`         | `/cloudflare` | `server-hono`                                   |
