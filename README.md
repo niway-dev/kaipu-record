@@ -298,10 +298,12 @@ workflow knows about and that nothing will keep in sync.
 Kaipu Record is written and maintained by **Cristian Sotomayor
 ([@csdev19](https://github.com/csdev19))** and published by **Niway S.A.C.**
 
-**Issues are open to everyone; pull requests are limited to collaborators.** Report bugs and
-request features through [issues](https://github.com/niway-dev/kaipu-record/issues) — see
-[CONTRIBUTING.md](CONTRIBUTING.md) for why, and [SECURITY.md](SECURITY.md) for reporting a
-vulnerability privately.
+Pull requests from outside contributors are welcome. Start with a
+[good first issue](https://github.com/niway-dev/kaipu-record/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
+or [help wanted](https://github.com/niway-dev/kaipu-record/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22)
+issue and follow [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs and request features through
+[issues](https://github.com/niway-dev/kaipu-record/issues), and report a vulnerability
+privately as [SECURITY.md](SECURITY.md) explains.
 
 ## License
 

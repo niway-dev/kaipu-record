@@ -25,7 +25,8 @@ is the pull request release-please opens (head branch `release-please--branches-
 dispatch of the workflow. A pull request is external when its head repository differs from this
 repository, including an empty head repository (a deleted fork); an external pull request is never a
 release candidate, even if its branch is named `release-please--branches--*`. Fork pull requests run
-every Linux check, never the macOS E2E, an environment, a secret or a cache save. A second, advisory
+every Linux check, never the macOS E2E, an environment, a secret or a cache save; their workflow runs
+wait for the maintainer's approval before they start. A second, advisory
 reviewer (an AI agent) comments on ready pull requests from this repository but never blocks a merge,
 and stays off for forks.
 
@@ -119,7 +120,22 @@ verify` is the full local definition of verified (workflow rules, lint, format c
   repository, not here. The called workflow excludes fork pull requests (head repository must be this
   repository) and re-checks head ownership on the on-demand path, so **Wachiman stays off for forks**
   and the owner reviews those pull requests. Wachiman is the only agent review.
-- Pull requests come from collaborators only (`CONTRIBUTING.md`).
+- **Pull requests from outside contributors come from forks**, and every workflow run waits for
+  the maintainer's approval (the repository requires it for all outside contributors); [`CONTRIBUTING.md`](https://github.com/niway-dev/kaipu-record/blob/main/CONTRIBUTING.md)
+  is the contributor guide.
+
+## Maintainer checklist
+
+Before approving a workflow run for a fork pull request (**Approve and run**), read its changes
+to `.github/**`, `scripts/**`, `package.json`, `bun.lock`, `patches/**` and test configs: those
+files decide what CI runs, and the security gate warns about them without blocking them.
+
+Before merging a fork pull request, check that:
+
+- the [CLA](https://github.com/niway-dev/kaipu-record/blob/main/CLA.md#how-to-sign) comment is
+  present on the author's first pull request;
+- the author disclosed whether an AI tool wrote part of the change and confirmed they ran it;
+- the pull request links the issue it resolves.
 
 ## Contracts
 
