@@ -111,7 +111,7 @@ const CI_DECIDING_PATHS = [
   /(^|\/)\.gitattributes$/,
   /(^|\/)\.gitmodules$/,
   /(^|\/)(?:\.oxlintrc\.json|oxlint\.jsonc?|oxlint\.config\.[cm]?[jt]s|\.oxfmtrc\.json|oxfmt\.jsonc?|oxfmt\.config\.[cm]?[jt]s|\.eslintrc(?:\.[^/]+)?|eslint\.config\.[cm]?[jt]s|\.prettierrc(?:\.[^/]+)?|prettier\.config\.[cm]?[jt]s|biome\.jsonc?|\.stylelintrc(?:\.[^/]+)?|stylelint\.config\.[cm]?[jt]s)$/,
-  /(^|\/)(?:(?:vite|vitest|astro)\.config\.[cm]?[jt]s|vitest[^/]*\.config\.[cm]?[jt]s|vitest\.workspace\.[cm]?[jt]s|playwright\.config\.[cm]?[jt]s|jest\.config\.[cm]?[jt]s|cypress\.config\.[cm]?[jt]s|karma\.config\.[cm]?[jt]s)$/,
+  /(^|\/)(?:(?:vite|vitest|astro|electron\.vite)\.config\.[cm]?[jt]s|vitest[^/]*\.config\.[cm]?[jt]s|vitest\.workspace\.[cm]?[jt]s|playwright\.config\.[cm]?[jt]s|jest\.config\.[cm]?[jt]s|cypress\.config\.[cm]?[jt]s|karma\.config\.[cm]?[jt]s)$/,
 ];
 
 /** True when a changed path decides what CI runs, so a reviewer should read it closely. */
@@ -210,7 +210,7 @@ export function scanText(path: string, text: string): Problem[] {
 export function scanFile(
   path: string,
   bytes: Uint8Array,
-  baseLines?: ReadonlySet<string>,
+  addedLines?: ReadonlySet<number>,
 ): Problem[] {
   if (BINARY_EXTENSIONS.has(extname(path).toLowerCase()) && bytes.includes(0)) return [];
   let text: string;
@@ -221,12 +221,8 @@ export function scanFile(
     return [{ path, message: "not valid UTF-8, so it cannot be checked" }];
   }
   const problems = scanText(path, text);
-  if (!baseLines) return problems;
-  const lines = text.split("\n");
-  return problems.filter((problem) => {
-    if (problem.line === undefined) return true;
-    return !baseLines.has(lines[problem.line - 1] ?? "");
-  });
+  if (!addedLines) return problems;
+  return problems.filter((problem) => problem.line === undefined || addedLines.has(problem.line));
 }
 
 function decodePathBytes(bytes: Uint8Array): { path: string; valid: boolean } {
@@ -406,20 +402,62 @@ function diffPaths(root: string, base: string, includeDeleted: boolean): string[
   return splitNul(gitBuffer(root, args));
 }
 
-function baseLines(root: string, base: string, path: string): Set<string> {
-  const out = spawnSync("git", ["cat-file", "-p", `${base}:${path}`], {
-    cwd: root,
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  if (out.status !== 0) return new Set();
-  try {
-    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-      out.stdout as Buffer,
-    );
-    return new Set(text.split("\n"));
-  } catch {
-    return new Set();
+/**
+ * New-side line numbers added by the change from `base`, from the hunk headers of
+ * `git diff -U0 --no-renames`. A moved or duplicated line is an added line; line text is
+ * never compared, so a PR cannot reuse a line that already carries a hidden character.
+ */
+function addedLines(root: string, base: string, path: string): Set<number> {
+  const out = spawnSync(
+    "git",
+    [
+      "--literal-pathspecs",
+      "diff",
+      "--unified=0",
+      "--no-renames",
+      "--no-color",
+      "--no-ext-diff",
+      "--no-textconv",
+      base,
+      "--",
+      path,
+    ],
+    { cwd: root, maxBuffer: 64 * 1024 * 1024 },
+  );
+  if (out.status !== 0) {
+    const stderr = out.stderr ? new TextDecoder().decode(out.stderr).trim() : "";
+    throw new Error(`git diff failed: ${stderr || out.error?.message}`);
   }
+  const text = new TextDecoder().decode(out.stdout as Buffer);
+  const lines = new Set<number>();
+  let inHunk = false;
+  let nextNew = 0;
+  for (const raw of text.split("\n")) {
+    if (raw.startsWith("@@ ")) {
+      const header = raw.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+      if (header) {
+        nextNew = Number(header[1]);
+        inHunk = true;
+      } else {
+        inHunk = false;
+      }
+      continue;
+    }
+    if (raw.startsWith("diff --git ")) {
+      inHunk = false;
+      continue;
+    }
+    if (!inHunk) continue;
+    if (raw.startsWith("+")) {
+      lines.add(nextNew);
+      nextNew++;
+    } else if (raw.startsWith(" ")) {
+      nextNew++;
+    } else if (!raw.startsWith("-") && !raw.startsWith("\\")) {
+      inHunk = false;
+    }
+  }
+  return lines;
 }
 
 export function runGate(root: string, args: string[] = []): GateResult {
@@ -478,7 +516,7 @@ export function runGate(root: string, args: string[] = []): GateResult {
       scanFile(
         path,
         readFileSync(join(root, path)),
-        base ? baseLines(root, base, path) : undefined,
+        base ? addedLines(root, base, path) : undefined,
       ),
     ),
   ];

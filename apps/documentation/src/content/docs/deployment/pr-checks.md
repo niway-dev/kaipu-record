@@ -50,13 +50,15 @@ and stays off for forks.
   CJK/Hangul/Kana; Cyrillic, fullwidth and lookalike Greek fail, and U+2800 and unusual spaces fail).
   Latin accents and the Greek symbols used by the translations and editor math (sigma, epsilon,
   delta) stay allowed; the zero-width joiner is allowed only inside an emoji in Markdown; `.icns`,
-  `.mp4`, `.webm`, `.icc`, images and fonts are binary. A character problem is reported only when its
-  line is not already in the base version of the file. It prints a warning, not a failure, for
+  `.mp4`, `.webm`, `.icc`, images and fonts are binary. Character problems are reported on added
+  lines only, taken from the hunk line numbers of `git diff -U0 --no-renames <base>` (a new file:
+  every line); line text is never compared, so a moved or duplicated line counts as added and a
+  pre-existing problem on an untouched line stays silent. It prints a warning, not a failure, for
   changed files that decide what CI runs: `.github/**`, `scripts/**`, `apps/*/scripts/**`, any
   `package.json`, `bun.lock`, `bunfig.toml`, `turbo.json`, `wrangler.jsonc`, `tsconfig*.json`,
-  `.npmrc`, `.gitattributes`, `.gitmodules`, `patches/**`, lint/format configs, vite/astro configs
-  and test-runner configs. **Honest limit:** a fork can edit the workflow that judges it, because
-  GitHub runs the workflow from the pull request's merge commit.
+  `.npmrc`, `.gitattributes`, `.gitmodules`, `patches/**`, lint/format configs, vite,
+  `electron.vite` and astro configs and test-runner configs. **Honest limit:** a fork can edit the
+  workflow that judges it, because GitHub runs the workflow from the pull request's merge commit.
   What protects the repository is owner approval before any run, no secrets, a read-only token and
   the owner reading the diff; the gate does not prevent a fork from editing the workflow.
 - **Verifying jobs** run side by side on Linux. Release candidates run them when `release == 'true'`;
@@ -66,13 +68,15 @@ and stays off for forks.
   shards), `Web and API - Workers bundle` and `Documentation - build`. One collector, `All checks
 passed` (`verify`), gathers them. External runs use `actions/cache/restore` and never the saving
   `actions/cache` action, so a fork cannot fill the shared 10 GB cache budget; fork-capable checkouts
-  set `persist-credentials: false` when `external`, every step that runs pull request code has a
-  `timeout-minutes`, and a fork pull request sees no secret and no `environment:`. A job cancelled
-  or timed out while the run itself is not cancelled is a failure for an external pull request;
-  `cancelled()` distinguishes a superseded run, which stays silent. `cache-cleanup.yml` skips forks
-  (their token is read-only, so
-  closing would fail with 403) and `text-recognition-windows.yml` skips forks because it runs pull
-  request code without the gate.
+  set `persist-credentials: false` unless `external == 'false'` (fail closed when the output is
+  empty), every step that runs pull request code has a `timeout-minutes`, and a fork pull request
+  sees no secret and no `environment:`. Every job-level concurrency group in the verification
+  chain appends the run id when the pull request is external, so concurrency never cancels an
+  external run and returns a failure on a healthy commit; `cancel-superseded` leaves them alone.
+  A cancelled or timed-out part, a failed or cancelled `changes` job and a cancelled whole run are
+  failures for an external pull request: `verify` fails on any non-success part and the gate
+  reports it. `cache-cleanup.yml` skips forks (their token is read-only, so closing would fail with 403) and `text-recognition-windows.yml` skips forks because it runs pull request code without
+  the gate.
 - **Desktop E2E.** `Desktop - E2E tests (macOS)` (`e2e_desktop`) runs for desktop candidates that
   change more than documentation, and for a dispatch; never for a fork pull request (it requires both
   `external == 'false'` and `e2e == 'true'`). The harness is described in
@@ -80,14 +84,20 @@ passed` (`verify`), gathers them. External runs use `actions/cache/restore` and 
 - **The required check.** `Merge requirements` (`gate`) reports once per commit. For an ordinary pull
   request from this repository its condition reads `release == 'false'` and `external == 'false'` and
   it passes at once. For a candidate it fails unless `verify` and the E2E (or a legitimate skip of it)
-  succeeded. For an external pull request it fails unless `verify` succeeded, and in `verify` a failed
-  or skipped `security_gate` is a failure; the gate reports that failure and never stays silent. A
-  draft or a superseded run stays silent, because the condition reads `needs.*.result` and never the
-  draft flag.
+  succeeded. An external pull request is decided from the event itself (the head repository differs
+  from this one), not from `needs.changes`, which is empty when `changes` was cancelled; the gate
+  runs with `always()` for a ready external pull request and reports FAILURE on anything other than
+  `verify == success` (`verify` cancelled, skipped or timed out, a cancelled whole run, or a failed
+  or cancelled `changes` job). In `verify`, a failed or skipped `security_gate` and any non-success
+  part are failures. The transitional alias `Release candidate verified` (`legacy-gate`) mirrors
+  the gate and reports failure for an external pull request even when the gate was cancelled,
+  skipped or timed out. An external draft stays silent; owner and release paths keep reading
+  `needs.*.result` and stay silent for a draft or superseded run.
 - **Draft handling.** Release-please opens its PRs as drafts and rewrites them on every release-worthy
   merge. A draft starts no verification runner; marking it ready for review verifies it, and
   every later revision is re-verified with the superseded run cancelled. `Cancel verification when
-returned to draft` cancels in-flight work when a PR goes back to draft.
+returned to draft` cancels in-flight owner and release verification when a PR goes back to draft;
+  external runs carry their run id in the concurrency group and are never cancelled by concurrency.
 - **Docs-only detection.** The change list is an allowlist: every path under `apps/documentation/` or
   ending in `.md` or `.mdx`, and fewer than 3000 files. An empty list or a dispatch counts as code.
   A docs-only candidate skips the E2E; an external pull request never runs the E2E either.
@@ -122,7 +132,7 @@ release` repository ruleset (checked with the GitHub API on 2026-12-12) still re
 ## Decisions
 
 - **Release candidates and pull requests from forks are verified; an ordinary pull request from this repository gets an immediate pass:** verifying every PR cost 1.5 to 2 minutes of Linux checks each and stacked PRs waited per layer. A release candidate still verifies its release scope; a fork PR verifies every Linux check after the security gate and never the macOS E2E, an environment, a secret or a cache save. The owner's own PRs keep the pre-push hook so the release PR remains the gate. Consequence: `main` can be red between releases for the owner's PRs. Measurements are in [CI usage baseline](/specs/2026-09-ci-usage-baseline/) and [CI minutes audit](/specs/2026-09-23-ci-minutes-audit/). This rewrote the earlier "only release candidates are verified" rule: forks can open pull requests, so they are checked. _Rejected:_ verifying every PR with a narrowed E2E, skipping only docs-only PRs, unit tests in pre-push, removing the required check, and skipping checks for forks. _Reopen when:_ fork checks become frequent enough to split the owner's and forks' paths, a release PR fails on an ordinary-PR regression and finding the culprit takes more than one bisect, or a second person merges to `main` regularly.
-- **An external pull request runs the base commit's security gate, and only on changed entries:** the fork is decided by the head repository before release detection, the base script is required (no fallback to the pull request's copy), and the gate checks only entries changed from base so existing Spanish copy, math symbols and skill symlinks are not false hits. Caches are restore-only and no environment or secret reaches fork code. _Rejected:_ trusting the pull request's own gate copy, scanning the whole tree, using `pull_request_target` or `workflow_run`, and running the macOS E2E for forks. _Reopen when:_ a real fork pull request shows a false positive or a delegate/secret-free path makes macOS verification safe for forks.
+- **An external pull request runs the base commit's security gate, and only on changed entries:** the fork is decided by the head repository before release detection, the base script is required (no fallback to the pull request's copy), and the gate checks only entries changed from base so existing Spanish copy, math symbols and skill symlinks are not false hits; character problems are reported on added lines from the diff hunks, never suppressed by equal line text. Caches are restore-only, credentials are not persisted unless `external == 'false'`, concurrency never cancels an external run, and no environment or secret reaches fork code. _Rejected:_ trusting the pull request's own gate copy, scanning the whole tree, suppressing a line because its text exists in base, cancelling external runs by concurrency, using `pull_request_target` or `workflow_run`, and running the macOS E2E for forks. _Reopen when:_ a real fork pull request shows a false positive or a delegate/secret-free path makes macOS verification safe for forks.
 - **The path filter is a job, never `on.pull_request.paths`:** a skipped workflow reports nothing, so the required check waits at Expected forever (the deadlock on PR #173). `scripts/check-workflow-eligibility.ts` enforces it. _Rejected:_ path-filtering the macOS job and having the gate read its output.
 - **The required check reports exactly once per commit, from a run that decided:** GitHub takes the worst conclusion across check runs of one name, so a run with no verdict must stay silent.
 - **`edited` is not a trigger:** its twin run verified nothing and reported every check skipped, and GitHub counts a skipped required check as passing (seen on PR #195, where a release PR could be merged unverified).

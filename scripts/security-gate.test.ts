@@ -347,6 +347,7 @@ describe("CI-deciding paths", () => {
       "apps/web-hono/scripts/deploy.ts",
       "wrangler.jsonc",
       "vite.config.ts",
+      "apps/kaipu-record/electron.vite.config.ts",
       "astro.config.mjs",
       "tsconfig.json",
       "apps/kaipu-record/tsconfig.web.json",
@@ -502,7 +503,7 @@ describe("the gate on a repository", () => {
     expect(result.problems.some((p) => p.message === "file path is not valid UTF-8")).toBe(true);
   });
 
-  test("--base reports a character problem only when its line is not already in the base file", () => {
+  test("--base reports problems on added lines only, from the diff hunks", () => {
     const dir = repo();
     write(dir, "src/a.ts", "// \uff21 fullwidth\nconst a = 1;\n");
     write(
@@ -513,6 +514,7 @@ describe("the gate on a repository", () => {
     git(dir, "add", "-A");
     git(dir, "commit", "-qm", "base");
     const base = git(dir, "rev-parse", "HEAD");
+    // Editing another line keeps the pre-existing offending lines untouched and silent.
     write(dir, "src/a.ts", "// \uff21 fullwidth\nconst a = 2;\n");
     write(
       dir,
@@ -521,19 +523,53 @@ describe("the gate on a repository", () => {
     );
     git(dir, "add", "-A");
     expect(runGate(dir, ["--base", base]).problems).toEqual([]);
-    write(dir, "src/a.ts", "// \uff21 fullwidth \u202e\nconst a = 3;\n");
+    // Duplicating an offending line counts as added, even though the text already existed.
+    write(dir, "src/a.ts", "// \uff21 fullwidth\n// \uff21 fullwidth\nconst a = 2;\n");
     git(dir, "add", "src/a.ts");
-    const problems = runGate(dir, ["--base", base]).problems;
-    expect(problems).toEqual(
+    expect(runGate(dir, ["--base", base]).problems).toEqual([
+      expect.objectContaining({
+        path: "src/a.ts",
+        line: 2,
+        message: expect.stringContaining("U+FF21"),
+      }),
+    ]);
+    // A new problem on an added line is reported with its new line number.
+    write(dir, "src/a.ts", "// \uff21 fullwidth\nconst a = 2;\nconst b = '\u202e';\n");
+    git(dir, "add", "src/a.ts");
+    expect(runGate(dir, ["--base", base]).problems).toEqual([
+      expect.objectContaining({
+        path: "src/a.ts",
+        line: 3,
+        message: expect.stringContaining("U+202E"),
+      }),
+    ]);
+    // Moving the offending line to another file (with --no-renames it is a new file)
+    // counts as added even though the text already existed in the base.
+    write(dir, "src/a.ts", "const a = 2;\n");
+    write(dir, "src/b.ts", "// \uff21 fullwidth\n");
+    git(dir, "add", "-A");
+    const moved = runGate(dir, ["--base", base]).problems;
+    expect(moved).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          path: "src/a.ts",
+          path: "src/b.ts",
           line: 1,
-          message: expect.stringContaining("U+202E"),
+          message: expect.stringContaining("U+FF21"),
         }),
       ]),
     );
-    expect(runGate(dir, ["--files", "src/a.ts"]).problems.length).toBeGreaterThan(0);
+    expect(moved.some((problem) => problem.path === "src/a.ts")).toBe(false);
+    expect(runGate(dir, ["--files", "src/b.ts"]).problems.length).toBeGreaterThan(0);
+  });
+
+  test("--base checks every line of a new file", () => {
+    const dir = repo();
+    const base = git(dir, "rev-parse", "HEAD");
+    write(dir, "src/new.ts", "const a = 1;\nconst b = '\u202e';\n");
+    git(dir, "add", "-A");
+    expect(runGate(dir, ["--base", base]).problems).toEqual([
+      expect.objectContaining({ path: "src/new.ts", line: 2 }),
+    ]);
   });
 
   test("warnings list changed CI-deciding files without failing the gate", () => {
@@ -676,20 +712,29 @@ describe("CI wiring", () => {
       expect(block).toContain(
         "needs.changes.outputs.external == 'true' && needs.security_gate.result == 'success'",
       );
+      expect(block).toContain(
+        "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && format('-{0}', github.run_id)",
+      );
     }
     const verify = jobBlock("verify");
     expect(verify).toContain("SECURITY_GATE: ${{ needs.security_gate.result }}");
     expect(verify).toContain('if [ "$EXTERNAL" = "true" ] && [ "$SECURITY_GATE" != "success" ]');
+    expect(verify).toContain("EXTERNAL: ${{ github.event_name == 'pull_request'");
+    expect(verify).not.toContain("!cancelled()");
     const gate = jobBlock("gate");
     expect(gate).toContain("needs.changes.outputs.external == 'false'");
     expect(gate).toContain('if [ "$RELEASE" = "false" ] && [ "$EXTERNAL" = "false" ]');
+    expect(gate).not.toContain("!cancelled()");
+    const legacy = jobBlock("legacy-gate");
+    expect(legacy).not.toContain("!cancelled()");
+    expect(jobBlock("cancel-superseded")).not.toContain("github.run_id");
   });
 
   test("fork-capable checkouts do not persist credentials, and PR-code steps have a timeout", () => {
     for (const id of ["lint", "types", "tests", "tests_desktop", "bundles", "docs"]) {
       const block = jobBlock(id);
       expect(block).toContain(
-        "persist-credentials: ${{ needs.changes.outputs.external != 'true' }}",
+        "persist-credentials: ${{ needs.changes.outputs.external == 'false' }}",
       );
       for (const match of block.matchAll(/^ {6}- name: (.+)$/gm)) {
         const after = block.slice(match.index!);
