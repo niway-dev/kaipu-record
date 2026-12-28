@@ -15,6 +15,8 @@ function isRevisionKey(key: string, prefix: string): boolean {
   return key.slice(prefix.length).split("/").length === 2;
 }
 
+export const ORPHAN_SLOT_MS = 15 * 60 * 1000;
+
 /** Storage-vs-revision orphan backstop; see docs/features/cloud-server-cleanup.md. */
 export async function sweepOrphanObjects(params: {
   assets: ICloudAssetRepository;
@@ -25,24 +27,34 @@ export async function sweepOrphanObjects(params: {
   pageLimit: number;
   deleteLimit: number;
 }): Promise<{ accounts: number; deleted: number; skipped: number }> {
-  const userIds = await params.assets.claimAccountsTouchedSince(params.since, params.accountLimit);
+  const slot = Math.floor(params.now.getTime() / ORPHAN_SLOT_MS);
+  const userIds = await params.assets.listAccountsTouchedSince(
+    params.since,
+    params.accountLimit,
+    slot,
+  );
   let deleted = 0;
   let skipped = 0;
-  let pages = 0;
-  let deleteAttempts = 0;
-  let capped = false;
+  let processedAccounts = 0;
   for (const userId of userIds) {
-    if (capped) break;
-    for (const prefix of accountPrefixes(userId)) {
-      if (capped) break;
+    const allPrefixes = accountPrefixes(userId);
+    const shift = ((slot % allPrefixes.length) + allPrefixes.length) % allPrefixes.length;
+    const prefixes = [...allPrefixes.slice(shift), ...allPrefixes.slice(0, shift)];
+    let pages = 0;
+    let deleteAttempts = 0;
+    let accountCapped = false;
+    let accountProcessed = false;
+    for (const prefix of prefixes) {
+      if (accountCapped) break;
       let cursor: string | undefined;
       while (true) {
         if (pages >= params.pageLimit) {
-          capped = true;
+          accountCapped = true;
           break;
         }
         const page = await params.storage.listObjectKeys(prefix, cursor);
         pages += 1;
+        accountProcessed = true;
         cursor = page.nextCursor ?? undefined;
         const candidates = page.keys.filter((key) => {
           if (isRevisionKey(key, prefix)) return true;
@@ -64,7 +76,7 @@ export async function sweepOrphanObjects(params: {
               continue;
             }
             if (deleteAttempts >= params.deleteLimit) {
-              capped = true;
+              accountCapped = true;
               break;
             }
             deleteAttempts += 1;
@@ -76,9 +88,10 @@ export async function sweepOrphanObjects(params: {
             }
           }
         }
-        if (capped || !cursor) break;
+        if (accountCapped || !cursor) break;
       }
     }
+    if (accountProcessed) processedAccounts += 1;
   }
-  return { accounts: userIds.length, deleted, skipped };
+  return { accounts: processedAccounts, deleted, skipped };
 }

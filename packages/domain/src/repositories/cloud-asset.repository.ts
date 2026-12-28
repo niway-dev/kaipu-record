@@ -107,8 +107,8 @@ export interface ICloudAssetRepository {
    * `keys`. Used by the orphan sweep to decide which listed objects a revision still backs.
    */
   findRevisionsByStorageKeys(userId: string, keys: string[]): Promise<CloudRevision[]>;
-  /** Claims accounts touched since `since`, oldest claim first; claimed rows move to the back. */
-  claimAccountsTouchedSince(since: Date, limit: number): Promise<string[]>;
+  /** Accounts touched since `since`, ordered by `md5(user_id || slot)` for rotating fairness. */
+  listAccountsTouchedSince(since: Date, limit: number, slot: number): Promise<string[]>;
 }
 
 /** Account purge queue, filled by the auth `beforeDelete` hook and drained by the sweep. */

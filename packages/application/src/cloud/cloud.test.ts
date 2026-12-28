@@ -1343,15 +1343,14 @@ describe("sweepOrphanObjects", () => {
     ).toEqual({ accounts: 0, deleted: 0, skipped: 0 });
   });
 
-  it("caps list pages and deletes per run", async () => {
+  it("caps list pages and deletes per account", async () => {
     const assets = makeFakeAssets();
     const storage = makeFakeStorage();
     await reserved(assets, storage);
     const imgOrphan = `img/u1/${crypto.randomUUID()}/${crypto.randomUUID()}.png`;
+    const videoOrphan = `videos/u1/${crypto.randomUUID()}/${crypto.randomUUID()}.mp4`;
     storage.land(imgOrphan, { sizeBytes: 1 });
-    storage.land(`videos/u1/${crypto.randomUUID()}/${crypto.randomUUID()}.mp4`, {
-      sizeBytes: 1,
-    });
+    storage.land(videoOrphan, { sizeBytes: 1 });
     const capped = await sweepOrphanObjects({
       assets,
       storage,
@@ -1362,7 +1361,20 @@ describe("sweepOrphanObjects", () => {
       deleteLimit: 100,
     });
     expect(capped).toEqual({ accounts: 1, deleted: 1, skipped: 0 });
-    expect(storage.objects.has(imgOrphan)).toBe(true);
+    expect(storage.objects.size).toBe(1);
+    const remaining = storage.objects.has(imgOrphan) ? imgOrphan : videoOrphan;
+    expect(storage.objects.has(remaining)).toBe(true);
+
+    await sweepOrphanObjects({
+      assets,
+      storage,
+      now: AFTER,
+      since: SINCE,
+      accountLimit: 10,
+      pageLimit: 2,
+      deleteLimit: 100,
+    });
+    expect(storage.objects.size).toBe(0);
 
     await reserved(assets, storage);
     for (const n of [1, 2]) {
@@ -1380,7 +1392,7 @@ describe("sweepOrphanObjects", () => {
     expect(deleteCapped.deleted).toBe(1);
   });
 
-  it("claims accounts in deterministic order so no account starves", async () => {
+  it("rotates account selection by time slot and processes later accounts", async () => {
     const assets = makeFakeAssets();
     const storage = makeFakeStorage();
     for (const userId of ["u1", "u2", "u3"]) {
@@ -1397,22 +1409,59 @@ describe("sweepOrphanObjects", () => {
         sizeBytes: 1,
       });
     }
-    const deletedUsers: string[] = [];
-    for (let run = 0; run < 3; run += 1) {
+    const seen = new Set<string>();
+    for (let run = 0; run < 30 && seen.size < 3; run += 1) {
+      const now = new Date(AFTER.getTime() + run * 15 * 60 * 1000);
       const before = new Set(storage.objects.keys());
       await sweepOrphanObjects({
         assets,
         storage,
-        now: AFTER,
+        now,
         since: SINCE,
         accountLimit: 1,
         pageLimit: 100,
         deleteLimit: 100,
       });
       const gone = [...before].filter((key) => !storage.objects.has(key));
-      deletedUsers.push(...gone.map((key) => key.split("/")[1]!));
+      for (const key of gone) seen.add(key.split("/")[1]!);
     }
-    expect(deletedUsers).toEqual(["u1", "u2", "u3"]);
+    expect([...seen].sort()).toEqual(["u1", "u2", "u3"]);
+  });
+
+  it("skips accounts untouched for more than the lookback window", async () => {
+    const assets = makeFakeAssets();
+    const storage = makeFakeStorage();
+    await reserved(assets, storage);
+    const orphan = `videos/u1/${crypto.randomUUID()}/${crypto.randomUUID()}.mp4`;
+    storage.land(orphan, { sizeBytes: 1 });
+    const since = new Date(AFTER.getTime() - 24 * 60 * 60 * 1000);
+    assets.touchedAt.set("u1", new Date(AFTER.getTime() - 25 * 60 * 60 * 1000));
+    expect(
+      await sweepOrphanObjects({
+        assets,
+        storage,
+        now: AFTER,
+        since,
+        accountLimit: 10,
+        pageLimit: 100,
+        deleteLimit: 100,
+      }),
+    ).toEqual({ accounts: 0, deleted: 0, skipped: 0 });
+    expect(storage.objects.has(orphan)).toBe(true);
+
+    assets.touchedAt.set("u1", new Date(AFTER.getTime() - 60_000));
+    expect(
+      await sweepOrphanObjects({
+        assets,
+        storage,
+        now: AFTER,
+        since,
+        accountLimit: 10,
+        pageLimit: 100,
+        deleteLimit: 100,
+      }),
+    ).toEqual({ accounts: 1, deleted: 1, skipped: 0 });
+    expect(storage.objects.has(orphan)).toBe(false);
   });
 });
 

@@ -7,7 +7,7 @@ import type {
 } from "@kaipu/domain/repositories";
 import type { CloudAsset, CloudRevision } from "@kaipu/domain/schemas";
 import { AssetConflictError, decodeAssetCursor, encodeAssetCursor } from "@kaipu/domain/schemas";
-import { and, desc, eq, inArray, lt, lte, or, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, lte, or, type SQL, sql } from "drizzle-orm";
 import type { DatabaseClient } from "../client";
 import { mapCloudAssetToDomain, mapCloudRevisionToDomain } from "../mappers/cloud.mapper";
 import { cloudAssetTable, cloudRevisionTable, cloudStorageAccountTable } from "../schema/cloud";
@@ -565,26 +565,17 @@ export class CloudAssetRepository implements ICloudAssetRepository {
     return rows.map(mapCloudRevisionToDomain);
   }
 
-  async claimAccountsTouchedSince(since: Date, limit: number): Promise<string[]> {
+  async listAccountsTouchedSince(since: Date, limit: number, slot: number): Promise<string[]> {
     if (limit <= 0) return [];
-    const result = await this.db.execute<{ user_id: string }>(sql`
-      with picked as (
-        select user_id, updated_at
-        from ${cloudStorageAccountTable}
-        where updated_at > ${toTimestamp(since)}::timestamp
-        order by updated_at asc, user_id asc
-        limit ${limit}
-        for update skip locked
-      ),
-      claimed as (
-        update ${cloudStorageAccountTable} a
-        set updated_at = now()
-        from picked p
-        where a.user_id = p.user_id
-        returning a.user_id, p.updated_at as picked_at
+    const rows = await this.db
+      .select({ userId: cloudStorageAccountTable.userId })
+      .from(cloudStorageAccountTable)
+      .where(gt(cloudStorageAccountTable.updatedAt, since))
+      .orderBy(
+        sql`md5(${cloudStorageAccountTable.userId} || ${String(slot)})`,
+        cloudStorageAccountTable.userId,
       )
-      select user_id from claimed order by picked_at asc, user_id asc
-    `);
-    return result.rows.map((r) => r.user_id);
+      .limit(limit);
+    return rows.map((r) => r.userId);
   }
 }

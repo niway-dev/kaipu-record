@@ -26,8 +26,9 @@ flags, so cleanup never strands files.
   cloud repositories and awaits `runScheduledJobs` with `tryGetStorage()`.
 - Four bounded jobs run in `runScheduledJobs`, each in its own `try/catch`:
   `sweepExpiredReservations` (100), `retryPendingDeletes` (100), `purgeAccountObjects`
-  (5 jobs, 5 attempts, 1000 objects) and `sweepOrphanObjects` (10 claimed accounts, 100 list
-  pages, 100 deletes; accounts touched in the last 24 h).
+  (5 jobs, 5 attempts, 1000 objects) and `sweepOrphanObjects` (10 accounts touched in the last
+  24 h, selected in `md5(user_id || slot)` order; up to 100 list pages and 100 deletes per
+  account, rotating which prefix goes first by slot).
 - A failed job logs one `cloud.sweep.failed` line naming the job and a sanitized error name,
   never skips the remaining jobs, and the run throws after the summary line when any failed so
   Cron Events records the failure. The orphan sweep logs `cloud.sweep.orphans`, and the run logs
@@ -69,13 +70,15 @@ flags, so cleanup never strands files.
   failed run without hiding any job's output. _Rejected:_ one shared `try/catch` around the
   whole sweep, per-object log lines, or throwing before the remaining jobs run. _Reopen when:_
   scheduling moves to Queues/Workflows with per-job retries and observability.
-- **The orphan sweep claims the oldest-touched accounts first, moves them to the back and caps
-  pages and deletes per run.** Why: the 24 h lookback is longer than a ticket's life, but a
-  fixed account order with a limit would starve later accounts; refreshing the claim order and
-  bounding list/delete work keeps each run inside Worker limits without starving any account.
-  _Rejected:_ arbitrary database order, scanning every account on every tick, or unbounded list
-  pages/deletes. _Reopen when:_ storage listing becomes cheap enough for a full global scan or
-  an explicit cursor can be persisted.
+- **The orphan sweep orders accounts by a hash of user id and the 15-minute run slot, caps pages
+  and deletes per account, and rotates prefix order by slot.** Why: selection is read-only and
+  has no stored cursor, so a fixed account order with a limit would starve later accounts and a
+  fixed prefix start would keep `img/` unreachable; the slot hash rotates both while per-account
+  budgets keep every selected account moving within Worker limits. _Rejected:_ writing
+  `updated_at` to claim accounts (keeps them in the 24 h window forever), arbitrary database
+  order, a shared per-run budget, or unbounded list pages/deletes. _Reopen when:_ storage
+  listing becomes cheap enough for a full global scan or a stored cursor (a schema change) is
+  allowed.
 - **Confirmation never promotes a reservation whose asset is tombstoned (`deleted_at` set).**
   Why: a ready revision behind a hidden asset cannot be listed or deleted and no sweep removes
   it; keeping it reserved lets the normal expiry release its bytes. _Rejected:_ flipping the
@@ -93,6 +96,10 @@ flags, so cleanup never strands files.
   repository still decodes defensively rather than throwing.
 - **With no control row, `status` says enabled and uploads are open.** Run `cloud:uploads off`
   against a new environment before opening the Cloud UI.
+- **An account that needs more than the per-account page cap is not fully swept in one run.**
+  The next run restarts at the beginning of the account (and of a prefix), so content past the
+  cap waits for a run where it comes into range; fixing this needs a stored cursor, a schema
+  change.
 
 ## Owner checklist before turning Cloud on
 

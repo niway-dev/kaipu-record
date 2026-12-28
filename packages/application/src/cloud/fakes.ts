@@ -16,17 +16,32 @@ import type {
   UploadTicketRequest,
 } from "@kaipu/domain/services";
 
+function fakeSlotHash(userId: string, slot: number): string {
+  let hash = 0x811c9dc5;
+  const input = `${slot}:${userId}`;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  hash ^= hash >>> 16;
+  hash = Math.imul(hash, 0x7feb352d);
+  hash ^= hash >>> 15;
+  hash = Math.imul(hash, 0x846ca68b);
+  hash ^= hash >>> 16;
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
 /** In-memory twin of CloudAssetRepository: same transitions, same counters, no SQL. */
 export function makeFakeAssets(): ICloudAssetRepository & {
   assets: Map<string, CloudAsset>;
   revisions: Map<string, CloudRevision>;
   accounts: Map<string, AccountUsage>;
+  touchedAt: Map<string, Date>;
 } {
   const assets = new Map<string, CloudAsset>();
   const revisions = new Map<string, CloudRevision>();
   const accounts = new Map<string, AccountUsage>();
-  const claimedSeq = new Map<string, number>();
-  let nextClaimSeq = 0;
+  const touchedAt = new Map<string, Date>();
   const key = (userId: string, assetId: string): string => `${userId}/${assetId}`;
   const account = (userId: string): AccountUsage => {
     let a = accounts.get(userId);
@@ -53,6 +68,7 @@ export function makeFakeAssets(): ICloudAssetRepository & {
     assets,
     revisions,
     accounts,
+    touchedAt,
     async reserve(data: ReserveRevisionData): Promise<ReserveOutcome> {
       // Mirrors the real repository: a tombstoned asset never receives new revisions, and a
       // duplicate (user, intentKey) surfaces as AssetConflictError, not a raw DB error. Neither
@@ -78,6 +94,7 @@ export function makeFakeAssets(): ICloudAssetRepository & {
       a.reservedBytes += data.reservedBytes;
       a.pendingUploads += 1;
       const now = new Date();
+      touchedAt.set(data.userId, now);
       const existing = assets.get(key(data.userId, data.assetId));
       const asset: CloudAsset = existing
         ? {
@@ -163,6 +180,7 @@ export function makeFakeAssets(): ICloudAssetRepository & {
       a.usedBytes += ready.reservedBytes;
       a.reservedBytes = Math.max(0, a.reservedBytes - ready.reservedBytes);
       a.pendingUploads = Math.max(0, a.pendingUploads - 1);
+      touchedAt.set(userId, new Date());
       const asset = assets.get(key(userId, ready.assetId));
       if (asset)
         assets.set(key(userId, ready.assetId), { ...asset, currentRevisionId: revisionId });
@@ -178,6 +196,7 @@ export function makeFakeAssets(): ICloudAssetRepository & {
       const a = account(userId);
       a.reservedBytes = Math.max(0, a.reservedBytes - flipped.reservedBytes);
       a.pendingUploads = Math.max(0, a.pendingUploads - 1);
+      touchedAt.set(userId, new Date());
       return flipped;
     },
     async beginDelete(userId, revisionId) {
@@ -198,6 +217,7 @@ export function makeFakeAssets(): ICloudAssetRepository & {
       if (!flipped) return null;
       const a = account(userId);
       a.usedBytes = Math.max(0, a.usedBytes - flipped.reservedBytes);
+      touchedAt.set(userId, new Date());
       return flipped;
     },
     async setAutoUploadExcluded(userId, assetId, excluded) {
@@ -239,6 +259,7 @@ export function makeFakeAssets(): ICloudAssetRepository & {
         pendingUploads: mine.filter((r) => r.status === "reserved").length,
       };
       accounts.set(userId, usage);
+      touchedAt.set(userId, new Date());
       return { ...usage };
     },
     async listReservedExpiredBefore(before, limit) {
@@ -259,15 +280,15 @@ export function makeFakeAssets(): ICloudAssetRepository & {
           (wanted.has(r.storageKey) || (r.thumbnailKey !== null && wanted.has(r.thumbnailKey))),
       );
     },
-    async claimAccountsTouchedSince(_since, limit) {
-      const claimed = [...accounts.keys()]
-        .sort(
-          (a, b) =>
-            (claimedSeq.get(a) ?? 0) - (claimedSeq.get(b) ?? 0) || (a < b ? -1 : a > b ? 1 : 0),
-        )
+    async listAccountsTouchedSince(since, limit, slot) {
+      return [...accounts.keys()]
+        .filter((userId) => (touchedAt.get(userId)?.getTime() ?? -Infinity) > since.getTime())
+        .sort((a, b) => {
+          const ha = fakeSlotHash(a, slot);
+          const hb = fakeSlotHash(b, slot);
+          return ha === hb ? (a < b ? -1 : a > b ? 1 : 0) : ha < hb ? -1 : 1;
+        })
         .slice(0, limit);
-      for (const userId of claimed) claimedSeq.set(userId, ++nextClaimSeq);
-      return claimed;
     },
   };
 }

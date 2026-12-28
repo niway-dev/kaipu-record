@@ -16,7 +16,7 @@ function makeDeps(overrides: { assets?: Partial<ICloudAssetRepository> } = {}) {
   const assets = {
     listReservedExpiredBefore: vi.fn(async () => []),
     listDeleting: vi.fn(async () => []),
-    claimAccountsTouchedSince: vi.fn(async () => []),
+    listAccountsTouchedSince: vi.fn(async () => []),
     ...overrides.assets,
   } as unknown as ICloudAssetRepository;
   const purge = {
@@ -56,9 +56,10 @@ describe("runScheduledJobs", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const deps = makeDeps();
     await runScheduledJobs(deps);
-    expect(deps.assets.claimAccountsTouchedSince).toHaveBeenCalledWith(
+    expect(deps.assets.listAccountsTouchedSince).toHaveBeenCalledWith(
       new Date(deps.now.getTime() - ORPHAN_LOOKBACK_MS),
       ORPHAN_ACCOUNT_BATCH,
+      Math.floor(deps.now.getTime() / (15 * 60 * 1000)),
     );
     expect(events(log).filter((e) => e.name === "cloud.sweep.orphans")).toEqual([
       expect.objectContaining({ accounts: 0, deleted: 0, skipped: 0 }),
@@ -81,7 +82,7 @@ describe("runScheduledJobs", () => {
     );
     expect(deps.assets.listDeleting).toHaveBeenCalled();
     expect(deps.purge.nextPending).toHaveBeenCalled();
-    expect(deps.assets.claimAccountsTouchedSince).toHaveBeenCalled();
+    expect(deps.assets.listAccountsTouchedSince).toHaveBeenCalled();
     const logged = events(log);
     expect(logged.filter((e) => e.name === "cloud.sweep")).toHaveLength(1);
     expect(logged.filter((e) => e.name === "cloud.sweep.failed")).toEqual([
@@ -101,7 +102,7 @@ describe("runScheduledJobs", () => {
     expect(deps.assets.listReservedExpiredBefore).not.toHaveBeenCalled();
     expect(deps.assets.listDeleting).not.toHaveBeenCalled();
     expect(deps.purge.nextPending).not.toHaveBeenCalled();
-    expect(deps.assets.claimAccountsTouchedSince).not.toHaveBeenCalled();
+    expect(deps.assets.listAccountsTouchedSince).not.toHaveBeenCalled();
     expect(events(log).filter((e) => e.name === "cloud.sweep.failed")).toHaveLength(4);
     expect(events(log).filter((e) => e.name === "cloud.sweep")).toHaveLength(1);
   });
