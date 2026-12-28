@@ -121,7 +121,7 @@ async function measureToolbar(page: Page): Promise<ToolbarLayout> {
 /**
  * Resize the editor's own window (`app.browserWindow(page)` — the capture panel is a
  * BrowserWindow too, so "the first window" is not reliably this one). `belowFloor`
- * clears the minimum size first, to reach a width the app itself would refuse.
+ * clears the minimum size permanently: see apps/documentation/src/content/docs/testing/desktop-e2e-harness.md.
  */
 async function resizeWindow(
   app: ElectronApplication,
@@ -143,28 +143,10 @@ async function resizeWindow(
 
 const ONE_CLEAN_ROW = { overflows: false, overlaps: [], outside: [], rowSpread: 0 };
 
-// A screenshot opens in the image editor, whose window (WINDOW_PRESETS.editorImage in
-// shared/window-size.ts) starts at 1440 and has a 720 floor, so both widths here are above
-// the floor. 1180 is the floor of the other /editor routes (WINDOW_PRESETS.editor), not this
-// one. Both widths must hold one clean row, and with room to spare the action labels stay.
-for (const width of [1440, 1180]) {
-  test(`the editor toolbar keeps one row, labels on, at ${width}px`, async () => {
-    const { app, page, teardown } = await launchApp();
-    try {
-      await openScreenshotEditor(page);
-      await resizeWindow(app, page, width);
-      await expectToolbar(page, { ...ONE_CLEAN_ROW, compact: "false" });
-      await expect(page.getByRole("toolbar").getByText("Save", { exact: true })).toBeVisible();
-      expect(await titleFieldWidth(page)).toBeGreaterThanOrEqual(READABLE_TITLE_WIDTH);
-    } finally {
-      await teardown();
-    }
-  });
-}
-
 // The compact row (the owner's mock B3, which supersedes NIW2-351's below-floor rule) gives
-// the title way to the tools. The image editor's floor is 720 (see above), so 900px is above
-// it: the compact row is the normal layout at this width, not a fallback for a small display.
+// the title way to the tools. The image editor's floor is 720 (`WINDOW_PRESETS.editorImage`),
+// so 900px is above it: the compact row is the normal layout at this width, not a fallback
+// for a small display.
 // Only a display whose work area is narrower than the floor clamps it further
 // (`fitPresetToDisplay`). Compact row: Save keeps its label, Copy is icon-only, the tools fold
 // into Draw and More, and the capture title input is not rendered.
@@ -182,23 +164,35 @@ async function expectCompactRow(page: Page): Promise<void> {
   await expect(toolbar.getByRole("textbox", { name: "Title" })).toHaveCount(0);
 }
 
-test("at 900px the toolbar folds into Draw and More, Save labelled, no title", async () => {
+// Toolbar viewport expectations: apps/documentation/src/content/docs/testing/desktop-e2e-harness.md.
+test("the editor toolbar adapts cleanly across 1440px, 1180px, 900px and 680px", async () => {
   const { app, page, teardown } = await launchApp();
   try {
     await openScreenshotEditor(page);
-    await resizeWindow(app, page, 900, { belowFloor: true });
-    await expectCompactRow(page);
-  } finally {
-    await teardown();
-  }
-});
 
-test("at 680px below the window floor the compact toolbar stays one clean row without overlapping", async () => {
-  const { app, page, teardown } = await launchApp();
-  try {
-    await openScreenshotEditor(page);
-    await resizeWindow(app, page, 680, { belowFloor: true });
-    await expectCompactRow(page);
+    await test.step("1440px keeps one clean row, labels on, readable title", async () => {
+      await resizeWindow(app, page, 1440);
+      await expectToolbar(page, { ...ONE_CLEAN_ROW, compact: "false" });
+      await expect(page.getByRole("toolbar").getByText("Save", { exact: true })).toBeVisible();
+      expect(await titleFieldWidth(page)).toBeGreaterThanOrEqual(READABLE_TITLE_WIDTH);
+    });
+
+    await test.step("1180px keeps one clean row, labels on, readable title", async () => {
+      await resizeWindow(app, page, 1180);
+      await expectToolbar(page, { ...ONE_CLEAN_ROW, compact: "false" });
+      await expect(page.getByRole("toolbar").getByText("Save", { exact: true })).toBeVisible();
+      expect(await titleFieldWidth(page)).toBeGreaterThanOrEqual(READABLE_TITLE_WIDTH);
+    });
+
+    await test.step("900px folds into Draw and More, Save labelled, no title", async () => {
+      await resizeWindow(app, page, 900, { belowFloor: true });
+      await expectCompactRow(page);
+    });
+
+    await test.step("680px below the window floor stays one clean row without overlapping", async () => {
+      await resizeWindow(app, page, 680, { belowFloor: true });
+      await expectCompactRow(page);
+    });
   } finally {
     await teardown();
   }

@@ -447,6 +447,7 @@ jobs:
       # with ffmpeg, which the runner image does not ship. Under CI that test fails rather
       # than skips without it, so a fixture that stops measuring right cannot pass unseen.
       - name: Install ffmpeg
+        if: ${{ matrix.shard == '1/3' }}
         timeout-minutes: 10
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
@@ -455,7 +456,13 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         timeout-minutes: 20
-        run: bun run test -- --shard="$SHARD"
+        run: bun run test -- --shard="$SHARD" --exclude="e2e/helpers/av-sync.test.ts"
+
+      - name: Run A/V sync unit test (requires ffmpeg)
+        if: ${{ matrix.shard == '1/3' }}
+        working-directory: apps/kaipu-record
+        timeout-minutes: 20
+        run: bun run test -- e2e/helpers/av-sync.test.ts
 
   # The two app bundles are otherwise built only inside release-web / release-api. Each
   # candidate bundles the Worker it ships; a desktop candidate ships none, so the job is
@@ -993,7 +1000,9 @@ jobs:
             echo "::error::MAIN_VITE_SERVER_URL is not set — add it to the testing Environment"
             exit 1
           }
-          bun run build
+          # `types` already runs `check-types` and `gate` requires `types`; see apps/documentation/src/content/docs/deployment/pr-checks.md
+          bun run build:native-capture
+          bunx electron-vite build
 
       # `playwright test` directly, not `bun run test:e2e`, so the build above is not
       # repeated. ffprobe is deliberately not installed (`brew install ffmpeg` costs macOS

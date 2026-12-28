@@ -66,7 +66,9 @@ and stays off for forks.
   external pull requests run all of them (`scope=all`) only after `security_gate` succeeded:
   `Lint, format and workflow rules` (also runs `bun run check-workflows`, including the security-gate
   tests), `Build and type-check`, `Workspace - unit tests`, `Desktop - unit tests (n/3)` (three
-  shards), `Web and API - Workers bundle` and `Documentation - build`. One collector, `All checks
+  shards), `Web and API - Workers bundle` and `Documentation - build`. Only desktop shard `1/3`
+  installs `ffmpeg` and runs the A/V sync unit test (`e2e/helpers/av-sync.test.ts`); the sharded run
+  excludes it so the other two shards do not pay for the install. One collector, `All checks
 passed` (`verify`), gathers them. External runs use `actions/cache/restore` and never the saving
   `actions/cache` action, so a fork cannot fill the shared 10 GB cache budget; fork-capable checkouts
   set `persist-credentials: false` unless `external == 'false'` (fail closed when the output is
@@ -80,7 +82,10 @@ passed` (`verify`), gathers them. External runs use `actions/cache/restore` and 
   the gate.
 - **Desktop E2E.** `Desktop - E2E tests (macOS)` (`e2e_desktop`) runs for desktop candidates that
   change more than documentation, and for a dispatch; never for a fork pull request (it requires both
-  `external == 'false'` and `e2e == 'true'`). The harness is described in
+  `external == 'false'` and `e2e == 'true'`). Its build step runs `bun run build:native-capture` and
+  `bunx electron-vite build` directly instead of `bun run build`, because the parallel `types` job
+  already type-checks `kaipu-record...` and `gate` requires `types`; this builds the same `out/`
+  bundle without repeating `check-types`. The harness is described in
   [Desktop E2E harness](/testing/desktop-e2e-harness/).
 - **The required check.** `Merge requirements` (`gate`) reports once per commit. For an ordinary pull
   request from this repository its condition reads `release == 'false'` and `external == 'false'` and
