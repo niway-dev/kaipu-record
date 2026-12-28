@@ -139,7 +139,7 @@ export interface VaultScan {
 }
 
 /** `.kaipu/` entries the vault or the OS owns, never touched (M5). */
-const META_ALLOWLIST = new Set(["tags.json", "reconcile", "orphans", "drag", "tmp"]);
+const META_ALLOWLIST = new Set(["tags.json", "reconcile", "orphans", "drag", "tmp", "trash"]);
 
 /** Companion roles a `.kaipu/` name can play, longest suffix first. */
 const COMPANION_SUFFIXES: { suffix: string; role: keyof CompanionPaths }[] = [

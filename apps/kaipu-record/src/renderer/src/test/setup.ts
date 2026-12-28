@@ -150,7 +150,9 @@ window.electronAPI = {
     },
   }),
   markOpenedInEditor: async () => {},
-  acquireEditorSession: async () => null,
+  // Screenshot fixtures name a local item's identity `a-<id>`: return the live id, as main does.
+  acquireEditorSession: async (assetId) =>
+    typeof assetId === "string" ? assetId.replace(/^a-/, "") : null,
   closeEditorSession: () => {},
   listTags: async () => [],
   createTag: async (name) => ({
@@ -167,6 +169,17 @@ window.electronAPI = {
   backfillLocalRecordingMeta: async () => null,
   writeWebcamThumbnail: async () => null,
   deleteLocalRecording: async () => {},
+  listTrash: async () => [],
+  trashLocalRecordings: async (items) =>
+    items.map((item) => ({
+      id: item.id,
+      assetId: item.assetId,
+      ok: false,
+      reason: "not-found" as const,
+    })),
+  restoreTrashEntries: async () => [],
+  deleteTrashEntry: async () => ({ ok: false, reason: "not-found" as const }),
+  emptyTrash: async () => ({ deleted: 0, skipped: 0 }),
   revealLocalRecording: async () => {},
   openLocalRecording: async () => {},
   localRecordingPath: async () => null,

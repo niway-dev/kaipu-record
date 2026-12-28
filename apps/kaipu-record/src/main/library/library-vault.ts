@@ -834,6 +834,18 @@ export class LibraryVault {
   }
 
   /**
+   * A free stem for a restored item: `stem`, `stem (2)` … (the same collision tails as every
+   * allocation), without writing a stub. The caller must hold {@link NAMES_LOCK} for the whole
+   * restore, so no rename or new item can take the name between this check and the move back.
+   */
+  async freeStem(stem: string): Promise<string> {
+    const { id } = await this.firstCandidate(stem, async (candidate) =>
+      (await this.isStemFree(candidate)) ? { id: candidate, mode: "free" } : null,
+    );
+    return id;
+  }
+
+  /**
    * Reserve a stem for a new item: derive it from `title` (or sanitize `stem`), resolve
    * collisions with ` (2)`, ` (3)` …, and write a stub sidecar — all under NAMES_LOCK.
    * From this moment the stem is taken; the caller places the media next and, if that fails,
@@ -964,7 +976,7 @@ export class LibraryVault {
   }
 
   /** Another stem with media whose companion paths overlap `id`'s, or null. */
-  private async sharesCompanionsWith(id: string): Promise<string | null> {
+  async sharesCompanionsWith(id: string): Promise<string | null> {
     for (const name of await readdir(this.directory)) {
       const ext = ALL_EXTS.find((e) => name.endsWith(e));
       if (!ext || name.startsWith(".")) continue;
@@ -1315,6 +1327,15 @@ export class LibraryVault {
       if (id === null) return null;
       return hold(id) ? id : null;
     });
+  }
+
+  /**
+   * The live id currently holding `assetId`, or null when no local item carries it. Uses the
+   * same identity rules as rename, editor holds and screenshot overwrites; the Trash resolves
+   * an asset this way before locking and re-verifies it under the item and names locks.
+   */
+  async resolveAssetId(assetId: string, kind?: LocalRecording["kind"]): Promise<string | null> {
+    return this.resolveIdentity(null, assetId, kind);
   }
 
   /**

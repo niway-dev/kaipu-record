@@ -343,6 +343,32 @@ describe("ScreenshotEditorPage — rename moves the file (NIW2-560)", () => {
     expect(exportScene.mock.calls[0]![1]).toMatchObject({ bytes: new Uint8Array([9, 9]).buffer });
   });
 
+  it("holds an editor session while a saved screenshot is open and releases it on unmount", async () => {
+    const acquire = vi.fn(async () => "shot-1");
+    const close = vi.fn();
+    const originalAcquire = window.electronAPI.acquireEditorSession;
+    const originalClose = window.electronAPI.closeEditorSession;
+    window.electronAPI.acquireEditorSession = acquire as never;
+    window.electronAPI.closeEditorSession = close;
+    try {
+      const LOCAL: ImageSource = {
+        kind: "local",
+        id: "shot-1",
+        assetId: "a-shot-1",
+        title: "Shot",
+      };
+      const { view } = mount(LOCAL);
+      await loadImage();
+      expect(acquire).toHaveBeenCalledWith("a-shot-1");
+      expect(close).not.toHaveBeenCalled();
+      view.unmount();
+      expect(close).toHaveBeenCalledWith("shot-1");
+    } finally {
+      window.electronAPI.acquireEditorSession = originalAcquire;
+      window.electronAPI.closeEditorSession = originalClose;
+    }
+  });
+
   it("says plainly when two files claim the shot it overwrites", async () => {
     const { AMBIGUOUS_IDENTITY_MARKER } = await import("@shared/types/library-storage");
     window.electronAPI.saveScreenshot = vi

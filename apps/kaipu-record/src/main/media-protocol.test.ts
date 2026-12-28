@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mediaUrl } from "@shared/media-url";
 import { LibraryVault } from "./library/library-vault";
+import { trashThumbnailPath } from "./library/vault-trash";
 
 const state = vi.hoisted(() => ({
   handler: null as null | ((request: Request) => Promise<Response>),
@@ -49,6 +50,7 @@ vi.mock("./library", () => ({
   recordingFilePath: (id: string) => currentTestVault().mediaFilePath(id),
   screenshotFilePath: (id: string) => currentTestVault().mediaFilePath(id),
   thumbnailFilePath: (id: string) => join(state.directory, ".kaipu", `${id}.jpg`),
+  trashThumbnailFilePath: (id: string) => trashThumbnailPath(currentTestVault(), id),
   webcamFilePath: (id: string) => new LibraryVault(state.directory).webcamFilePath(id),
 }));
 
@@ -174,6 +176,95 @@ describe("kaipu-media:// refuses an evicted file (synced folders, decision 15)",
     } finally {
       await rm(elsewhere, { recursive: true, force: true });
     }
+  });
+});
+
+describe("kaipu-media://trash-thumb/<entryId> (features/library-trash)", () => {
+  const entryId = "55555555-5555-4555-8555-555555555555";
+
+  async function seedEntry(
+    mediaKind: "recording" | "screenshot",
+    options: { thumbnail?: boolean } = {},
+  ): Promise<{ entry: string; media: string; thumb: string }> {
+    const id = mediaKind === "screenshot" ? "Shot" : "Clip";
+    const ext = mediaKind === "screenshot" ? "png" : "mp4";
+    const entry = join(state.directory, ".kaipu", "trash", entryId);
+    await mkdir(join(entry, ".kaipu"), { recursive: true });
+    const media = join(entry, `${id}.${ext}`);
+    const thumb = join(entry, ".kaipu", `${id}.jpg`);
+    await writeFile(media, mediaKind === "screenshot" ? "png bytes" : "video bytes");
+    if (options.thumbnail !== false) await writeFile(thumb, "thumb bytes");
+    await writeFile(
+      join(entry, "manifest.json"),
+      JSON.stringify({
+        version: 1,
+        state: "trashed",
+        kind: "trash",
+        deviceId: "d-test",
+        assetId: `asset-${id}`,
+        originalId: id,
+        originalPaths: [`${id}.${ext}`],
+        trashedAt: 1,
+        bytes: 1,
+        title: id,
+        mediaKind,
+      }),
+    );
+    return { entry, media, thumb };
+  }
+
+  beforeEach(async () => {
+    state.directory = await mkdtemp(join(tmpdir(), "kaipu-media-trash-"));
+    state.evicted = null;
+    state.streams = [];
+    registerMediaProtocol();
+  });
+  afterEach(async () => {
+    state.evicted = null;
+    await rm(state.directory, { recursive: true, force: true });
+  });
+
+  it("serves a trashed video's thumbnail", async () => {
+    await seedEntry("recording");
+    const response = await get(mediaUrl("trash-thumb", entryId, { w: "ws-a" }));
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("thumb bytes");
+  });
+
+  it("serves a trashed screenshot's PNG when it has no thumbnail", async () => {
+    await seedEntry("screenshot", { thumbnail: false });
+    const response = await get(mediaUrl("trash-thumb", entryId, { w: "ws-a" }));
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("png bytes");
+  });
+
+  it("answers 400 to an id that is not a UUID, and 404 to another workspace", async () => {
+    await seedEntry("recording");
+    expect((await get(mediaUrl("trash-thumb", "not-a-uuid", { w: "ws-a" }))).status).toBe(400);
+    expect((await get(mediaUrl("trash-thumb", entryId, { w: "ws-b" }))).status).toBe(404);
+  });
+
+  it("refuses a symlinked thumbnail and an evicted manifest or target", async () => {
+    const { entry, thumb } = await seedEntry("recording");
+    await rm(thumb);
+    const elsewhere = await mkdtemp(join(tmpdir(), "kaipu-trash-elsewhere-"));
+    try {
+      await writeFile(join(elsewhere, "secret.jpg"), "secret");
+      await symlink(join(elsewhere, "secret.jpg"), thumb);
+      expect((await get(mediaUrl("trash-thumb", entryId, { w: "ws-a" }))).status).toBe(404);
+    } finally {
+      await rm(elsewhere, { recursive: true, force: true });
+    }
+
+    await rm(thumb);
+    await writeFile(thumb, "thumb bytes");
+    state.evicted = new Set([join(entry, "manifest.json")]);
+    const evictedManifest = await get(mediaUrl("trash-thumb", entryId, { w: "ws-a" }));
+    expect(evictedManifest.status).toBe(409);
+    state.evicted = new Set([thumb]);
+    const evictedThumb = await get(mediaUrl("trash-thumb", entryId, { w: "ws-a" }));
+    expect(evictedThumb.status).toBe(409);
+    expect(state.streams).toEqual([]);
   });
 });
 

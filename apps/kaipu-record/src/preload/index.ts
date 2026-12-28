@@ -227,6 +227,11 @@ const kaipuApi: KaipuElectronAPI = {
   writeWebcamThumbnail: (id, assetId, jpeg) =>
     scopedInvoke(IPC_CHANNELS.writeWebcamThumbnail, id, assetId, jpeg),
   deleteLocalRecording: (id) => scopedInvoke(IPC_CHANNELS.deleteLocalRecording, id),
+  listTrash: () => scopedInvoke(IPC_CHANNELS.trashList),
+  trashLocalRecordings: (items, kind) => scopedInvoke(IPC_CHANNELS.trashItems, items, kind),
+  restoreTrashEntries: (entryIds) => scopedInvoke(IPC_CHANNELS.trashRestore, entryIds),
+  deleteTrashEntry: (entryId) => scopedInvoke(IPC_CHANNELS.trashDelete, entryId),
+  emptyTrash: () => scopedInvoke(IPC_CHANNELS.trashEmpty),
   revealLocalRecording: (id) => scopedInvoke(IPC_CHANNELS.revealLocalRecording, id),
   openLocalRecording: (id) => scopedInvoke(IPC_CHANNELS.openLocalRecording, id),
   localRecordingPath: (id) => scopedInvoke(IPC_CHANNELS.localRecordingPath, id),

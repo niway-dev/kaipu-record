@@ -330,7 +330,73 @@ async function loadCanvasDoc(id: string): Promise<CanvasLoad<LoadedCanvasDoc>> {
  * one, set synchronously: a clean reopen is never marked dirty and never autosaves. Until
  * the read settles this renders nothing, as the body does while its image loads.
  */
-export function ScreenshotEditor({
+export function ScreenshotEditor(props: {
+  source: ImageSource;
+  /** A capture that is not in the vault yet (`/editor/capture`), not a saved item. */
+  fresh?: boolean;
+}): React.JSX.Element {
+  if (props.source.kind === "local") {
+    return (
+      <HeldLocalScreenshotEditor
+        key={props.source.assetId}
+        source={props.source}
+        fresh={props.fresh}
+      />
+    );
+  }
+  return <ScreenshotEditorInner source={props.source} fresh={props.fresh} />;
+}
+
+/**
+ * A saved screenshot holds an editor session while open (features/library-trash): main refuses
+ * to move it to the Trash (`open-in-editor`) until the editor closes or the window goes away.
+ * Resolves the item's current id before reading or writing anything, like the video editor.
+ */
+function HeldLocalScreenshotEditor({
+  source,
+  fresh,
+}: {
+  source: Extract<ImageSource, { kind: "local" }>;
+  fresh?: boolean;
+}): React.JSX.Element {
+  const tLibrary = useTranslations("library");
+  const [held, setHeld] = useState<{ source: ImageSource } | "gone" | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    let heldId: string | null = null;
+    void (async () => {
+      try {
+        heldId = await window.electronAPI.acquireEditorSession(source.assetId);
+      } catch {
+        heldId = null;
+      }
+      if (cancelled) {
+        if (heldId !== null) window.electronAPI.closeEditorSession(heldId);
+        return;
+      }
+      if (heldId === null) {
+        setHeld("gone");
+        return;
+      }
+      setHeld({ source: { ...source, id: heldId } });
+    })();
+    return () => {
+      cancelled = true;
+      if (heldId !== null) window.electronAPI.closeEditorSession(heldId);
+    };
+  }, [source]);
+  if (held === null) return <></>;
+  if (held === "gone") {
+    return (
+      <div role="alert">
+        <p>{tLibrary("imageUnavailable")}</p>
+      </div>
+    );
+  }
+  return <ScreenshotEditorInner source={held.source} fresh={fresh} />;
+}
+
+function ScreenshotEditorInner({
   source,
   fresh = false,
 }: {

@@ -47,7 +47,12 @@ import {
 import { ROUTES } from "@shared/routes";
 import { registerRecordingSourceHandlers } from "./recording-sources";
 import { registerPermissionHandlers } from "./permissions";
-import { broadcastLibraryChanged, currentVault, registerLibraryVaultHandlers } from "./library";
+import {
+  broadcastLibraryChanged,
+  currentVault,
+  initializeVaultTrash,
+  registerLibraryVaultHandlers,
+} from "./library";
 import { resolveTranscriptionOverride } from "./transcription/dev-override";
 import { registerTranscriptionIpc } from "./transcription/transcription-ipc";
 import { registerSaveTextFileIpc } from "./save-text-file-ipc";
@@ -1256,7 +1261,10 @@ app.whenReady().then(async () => {
     auth,
     serverUrl: authServerUrl,
     isExportActive: () => exportActive,
+    isRecordingActive: () => (hub?.isActive() || hub?.isPending()) ?? false,
   });
+  // Recover any interrupted Trash move and purge expired entries before the first list.
+  await initializeVaultTrash().catch((error) => console.error("vault trash startup failed", error));
   registerCloudStorageHandlers({ auth, serverUrl: authServerUrl });
   registerSaveTextFileIpc();
   transcription = registerTranscriptionIpc({
