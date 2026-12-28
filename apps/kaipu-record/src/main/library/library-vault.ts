@@ -702,15 +702,16 @@ export class LibraryVault {
   /**
    * The file behind an item id for serving it (the media protocol). Like `filePath`, plus, in a
    * synced workspace, the outside file that stem stands for (`Photo.JPG`): the Library lists it
-   * read-only and views it through the same URL.
+   * read-only and views it through the same URL. Returns null in a synced workspace when the
+   * target is missing or is not a regular file (e.g. a symlink), so callers refuse explicitly.
    */
-  async mediaFilePath(id: string): Promise<string> {
+  async mediaFilePath(id: string): Promise<string | null> {
     const path = await this.filePath(id);
     if (!this.synced) return path;
-    // `lstat`, not `exists`: a link in a synced folder could point anywhere on this disk. A
-    // non-regular file at the exact path is answered with a path that does not exist (a 404).
+    // `lstat`, not `exists`: a link in a synced folder could point anywhere on this disk.
+    // Return an explicit null refusal rather than a fabricated path that another link could match.
     const exact = await lstat(path).catch(() => null);
-    if (exact) return exact.isFile() ? path : `${path}.not-a-file`;
+    if (exact) return exact.isFile() ? path : null;
     // The listing (or an earlier request) already read the folder: reuse its answer for a few
     // seconds, so a grid of outside photos does not read the provider's folder once per photo.
     const now = Date.now();
@@ -725,12 +726,12 @@ export class LibraryVault {
       this.copyState.rememberNames(byStem, now);
     }
     const outside = byStem.get(id);
-    if (!outside) return path;
+    if (!outside) return null;
     // A synced folder is written by other apps and Macs: a link there could point anywhere on
     // this disk, and the media protocol would stream its target. Only a regular file is served.
     const candidate = join(this.directory, outside);
     const info = await lstat(candidate).catch(() => null);
-    return info?.isFile() ? candidate : path;
+    return info?.isFile() ? candidate : null;
   }
 
   private metaDirectory(): string {
@@ -847,16 +848,21 @@ export class LibraryVault {
         (await this.isStemFree(candidate)) ? { id: candidate, mode: "free" } : null,
       );
       this.noteOwnFile(id);
-      await mkdir(this.metaDirectory(), { recursive: true });
-      const assetId = randomUUID();
-      const stub: Sidecar = {
-        sidecarVersion: 2,
-        assetId,
-        createdAt: input.createdAt,
-        title: input.title,
-      };
-      await this.writeAtomic(this.sidecarPath(id), JSON.stringify(stub, null, 2));
-      return { id, assetId };
+      try {
+        await mkdir(this.metaDirectory(), { recursive: true });
+        const assetId = randomUUID();
+        const stub: Sidecar = {
+          sidecarVersion: 2,
+          assetId,
+          createdAt: input.createdAt,
+          title: input.title,
+        };
+        await this.writeAtomic(this.sidecarPath(id), JSON.stringify(stub, null, 2));
+        return { id, assetId };
+      } catch (error) {
+        this.copyState.forgetOwn(id);
+        throw error;
+      }
     });
   }
 
@@ -873,12 +879,17 @@ export class LibraryVault {
         (await this.stemState(candidate)) === "free" ? { id: candidate, mode: "free" } : null,
       );
       this.noteOwnFile(id);
-      await mkdir(this.metaDirectory(), { recursive: true });
-      await this.writeAtomic(
-        this.sidecarPath(id),
-        JSON.stringify({ ...record, sidecarVersion: 2 }, null, 2),
-      );
-      return id;
+      try {
+        await mkdir(this.metaDirectory(), { recursive: true });
+        await this.writeAtomic(
+          this.sidecarPath(id),
+          JSON.stringify({ ...record, sidecarVersion: 2 }, null, 2),
+        );
+        return id;
+      } catch (error) {
+        this.copyState.forgetOwn(id);
+        throw error;
+      }
     });
   }
 
@@ -1594,18 +1605,22 @@ export class LibraryVault {
     // The same discovery as `list()`: an exact item wins over a same-stem outside file, and
     // case variants of one stem count once.
     const taken = new Set(own.map((f) => basename(f, ALL_EXTS.find((ext) => f.endsWith(ext))!)));
-    let count = own.length;
+    const candidates: { name: string; stem: string }[] = [];
     for (const name of entries) {
       const stem = outsideStem(name);
       if (stem === null || taken.has(stem)) continue;
-      // Like `describeOutside`: only a regular file is an item (never a link or a folder).
-      if (
-        !(await lstat(join(this.directory, name)).then(
-          (i) => i.isFile(),
-          () => false,
-        ))
-      )
-        continue;
+      candidates.push({ name, stem });
+    }
+    // Like `describeOutside`: only a regular file is an item (never a link or a folder).
+    const regular = await mapLimit(candidates, SYNCED_LIST_CONCURRENCY, ({ name, stem }) =>
+      lstat(join(this.directory, name)).then(
+        (i) => (i.isFile() ? stem : null),
+        () => null,
+      ),
+    );
+    let count = own.length;
+    for (const stem of regular) {
+      if (stem === null || taken.has(stem)) continue;
       taken.add(stem);
       count++;
     }

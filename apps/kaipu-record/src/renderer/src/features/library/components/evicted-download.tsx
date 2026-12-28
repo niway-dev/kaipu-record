@@ -17,14 +17,18 @@ export function EvictedDownload({ id }: { id: string }): React.JSX.Element | nul
   const [status, setStatus] = useState<EvictedDownloadStatus>({ state: "idle" });
 
   useEffect(() => {
-    const unsubscribe = subscribeEvictedDownload(id, setStatus);
-    // A read that began before this mounted sends nothing until its next tick: ask main where it
-    // stands. A pushed event that got here first is newer than the answer.
     let live = true;
+    let receivedEvent = false;
+    const unsubscribe = subscribeEvictedDownload(id, (next) => {
+      receivedEvent = true;
+      setStatus(next);
+    });
+    // A read that began before this mounted sends nothing until its next tick: ask main where it
+    // stands. Any pushed event (including `idle` from a cancel) that arrives first is newer.
     void window.electronAPI
       .evictedDownloadStatus(id)
       .then((current) => {
-        if (live) setStatus((prev) => (prev.state === "idle" ? current : prev));
+        if (live && !receivedEvent) setStatus((prev) => (prev.state === "idle" ? current : prev));
       })
       .catch(() => {});
     return () => {

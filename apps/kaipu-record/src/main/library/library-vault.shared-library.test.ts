@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { lstat, mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LibraryVault } from "./library-vault";
@@ -90,7 +90,7 @@ describe("LibraryVault.mediaFilePath", () => {
       await symlink(join(elsewhere, "secret.jpg"), join(directory, "Photo.JPG"));
       await writeFile(join(directory, "Real.JPG"), "x");
       const synced = new LibraryVault(directory, "ws-1", undefined, async () => new Set());
-      expect(await synced.mediaFilePath("Photo")).toBe(join(directory, "Photo.mp4"));
+      expect(await synced.mediaFilePath("Photo")).toBeNull();
       expect(await synced.mediaFilePath("Real")).toBe(join(directory, "Real.JPG"));
       expect((await synced.list()).map((r) => r.id)).toEqual(["Real"]);
     } finally {
@@ -122,9 +122,7 @@ describe("LibraryVault.mediaFilePath", () => {
       await symlink(join(elsewhere, "secret.mp4"), join(directory, "clip.mp4"));
       await writeFile(join(directory, "real.mp4"), "x");
       const synced = new LibraryVault(directory, "ws-1", undefined, async () => new Set());
-      const refused = await synced.mediaFilePath("clip");
-      expect(refused).not.toBe(join(directory, "clip.mp4"));
-      await expect(lstat(refused)).rejects.toThrow();
+      expect(await synced.mediaFilePath("clip")).toBeNull();
       expect(await synced.mediaFilePath("real")).toBe(join(directory, "real.mp4"));
       expect(await new LibraryVault(directory).mediaFilePath("clip")).toBe(
         join(directory, "clip.mp4"),
@@ -161,7 +159,7 @@ describe("LibraryVault.mediaFilePath", () => {
       // A file that arrives now is not known until the short cache expires: no second readdir.
       await writeFile(join(directory, "C.JPG"), "x");
       expect(await synced.mediaFilePath("B")).toBe(join(directory, "B.JPG"));
-      expect(await synced.mediaFilePath("C")).toBe(join(directory, "C.mp4"));
+      expect(await synced.mediaFilePath("C")).toBeNull();
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

@@ -8,13 +8,13 @@ import { isPlainItemId } from "./library-vault";
  * named like an item is refused) that sits inside the vault folder.
  */
 export async function resolveDownloadFile(
-  vault: { mediaFilePath(id: string): Promise<string> },
+  vault: { mediaFilePath(id: string): Promise<string | null> },
   vaultDir: string,
   id: string,
 ): Promise<string | null> {
   if (!isPlainItemId(id)) return null;
   const file = await vault.mediaFilePath(id);
-  if (!file.startsWith(vaultDir + sep)) return null;
+  if (!file || !file.startsWith(vaultDir + sep)) return null;
   return lstat(file).then(
     (info) => (info.isFile() ? file : null),
     () => null,

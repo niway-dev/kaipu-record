@@ -116,6 +116,9 @@ export function registerMediaProtocol(): void {
           : hostname === "webcam"
             ? webcamFilePath(id)
             : await recordingFilePath(id);
+    if (target === null) {
+      return new Response("Not found", { status: 404 });
+    }
     // A synced workspace's evicted file is never opened: reading it downloads it (decision 15).
     // That covers a URL a renderer cached before the file was evicted, for every kind.
     if (activeEvictionProbe() && (await isEvictedFile(target))) {

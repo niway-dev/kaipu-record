@@ -53,6 +53,26 @@ describe("EvictedDownload", () => {
     expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
   });
 
+  it("ignores an older downloading status response when an idle cancel event arrived first", async () => {
+    let resolveStatus!: (s: { state: "downloading"; percent: number }) => void;
+    window.electronAPI = {
+      ...window.electronAPI,
+      evictedDownloadStatus: () =>
+        new Promise((resolve) => {
+          resolveStatus = resolve;
+        }),
+    } as typeof real;
+    render(<EvictedDownload id="a" />);
+    // Download was cancelled before the initial status query resolved.
+    act(() => push({ id: "a", status: { state: "idle" } }));
+    await act(async () => {
+      resolveStatus({ state: "downloading", percent: 55 });
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("button", { name: "Download" })).toBeInTheDocument();
+    expect(screen.queryByText(/Downloading/)).toBeNull();
+  });
+
   it("shares one subscription across every item and drops it with the last one", () => {
     const unsubscribe = vi.fn();
     const subscribe = vi.fn((cb: (event: EvictedDownloadEvent) => void) => {

@@ -15,9 +15,10 @@ function setup(over: { synced?: boolean; file?: string | null; evicted?: boolean
   const changed = vi.fn();
   const invalidate = vi.fn();
   let evicted = over.evicted ?? true;
+  const resolveFile = vi.fn(async () => (over.file === undefined ? "/vault/a.mp4" : over.file));
   const service = new EvictedDownloadService({
     synced: () => over.synced ?? true,
-    resolveFile: async () => (over.file === undefined ? "/vault/a.mp4" : over.file),
+    resolveFile,
     isEvicted: async () => evicted,
     invalidate,
     spawn,
@@ -30,6 +31,7 @@ function setup(over: { synced?: boolean; file?: string | null; evicted?: boolean
     events,
     children,
     spawn,
+    resolveFile,
     changed,
     invalidate,
     setLocal: () => (evicted = false),
@@ -68,11 +70,14 @@ describe("EvictedDownloadService", () => {
     expect(t.invalidate).toHaveBeenCalledWith("/vault/a.mp4");
   });
 
-  it("status answers a window that opened mid-download with the read's current state", async () => {
+  it("status answers a window that opened mid-download with the read's current state without resolving files", async () => {
     const t = setup();
     expect(await t.service.status("a")).toEqual({ state: "idle" });
+    expect(t.resolveFile).not.toHaveBeenCalled();
     await t.service.start("a");
+    t.resolveFile.mockClear();
     expect(await t.service.status("a")).toEqual({ state: "downloading", percent: 0 });
+    expect(t.resolveFile).not.toHaveBeenCalled();
     await t.service.cancel("a");
     expect(await t.service.status("a")).toEqual({ state: "idle" });
   });

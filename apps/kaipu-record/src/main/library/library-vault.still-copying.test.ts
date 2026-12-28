@@ -92,6 +92,29 @@ describe("LibraryVault — still copying (AC5)", () => {
     expect((await synced().list())[0]!.stillCopying).toBe(true);
   });
 
+  it("clears the own-file exemption when reserve or reserveIncoming fails to write the sidecar", async () => {
+    const vault = synced();
+    // Replace `.kaipu` with a regular file so sidecar writes in `reserve` and `reserveIncoming` fail.
+    await rm(join(directory, ".kaipu"), { recursive: true, force: true });
+    await writeFile(join(directory, ".kaipu"), "not-a-dir");
+    await expect(
+      vault.reserve({ kind: "recording", title: "Failed", createdAt: Date.now() }),
+    ).rejects.toThrow();
+    await expect(
+      vault.reserveIncoming("Incoming", { assetId: "asset-inc", title: "Incoming" }),
+    ).rejects.toThrow();
+
+    await rm(join(directory, ".kaipu"));
+    await mkdir(join(directory, ".kaipu"), { recursive: true });
+    await writeFile(join(directory, "Failed.mp4"), Buffer.alloc(8));
+    await seedRecord("Failed", "asset-failed");
+    await writeFile(join(directory, "Incoming.mp4"), Buffer.alloc(8));
+    await seedRecord("Incoming", "asset-incoming");
+    const listed = await synced().list();
+    expect(listed.find((r) => r.id === "Failed")?.stillCopying).toBe(true);
+    expect(listed.find((r) => r.id === "Incoming")?.stillCopying).toBe(true);
+  });
+
   it("forgets a path the latest listing no longer sees", async () => {
     await writeFile(join(directory, "gone.mp4"), Buffer.alloc(8));
     await seedRecord("gone");

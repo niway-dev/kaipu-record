@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mediaUrl } from "@shared/media-url";
@@ -35,9 +35,19 @@ vi.mock("electron", () => ({
   },
 }));
 
+const currentTestVault = () =>
+  new LibraryVault(
+    state.directory,
+    "ws-a",
+    undefined,
+    state.evicted
+      ? async (paths: string[]) => new Set(paths.filter((p) => state.evicted!.has(p)))
+      : null,
+  );
+
 vi.mock("./library", () => ({
-  recordingFilePath: (id: string) => new LibraryVault(state.directory).filePath(id),
-  screenshotFilePath: (id: string) => new LibraryVault(state.directory).filePath(id),
+  recordingFilePath: (id: string) => currentTestVault().mediaFilePath(id),
+  screenshotFilePath: (id: string) => currentTestVault().mediaFilePath(id),
   thumbnailFilePath: (id: string) => join(state.directory, ".kaipu", `${id}.jpg`),
   webcamFilePath: (id: string) => new LibraryVault(state.directory).webcamFilePath(id),
 }));
@@ -143,6 +153,27 @@ describe("kaipu-media:// refuses an evicted file (synced folders, decision 15)",
     const response = await get(mediaUrl("screenshot", "Shot", { w: "ws-a" }));
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("bytes");
+  });
+
+  it("refuses symlinks in a synced workspace even when a .not-a-file symlink also exists, while serving regular outside photos", async () => {
+    const elsewhere = await mkdtemp(join(tmpdir(), "kaipu-elsewhere-"));
+    try {
+      await writeFile(join(elsewhere, "secret.mp4"), "secret");
+      await symlink(join(elsewhere, "secret.mp4"), join(state.directory, "clip.mp4"));
+      await symlink(join(elsewhere, "secret.mp4"), join(state.directory, "clip.mp4.not-a-file"));
+      await writeFile(join(state.directory, "Photo.JPG"), "regular-outside-photo");
+      state.evicted = new Set();
+
+      const refused = await get(mediaUrl("recording", "clip", { w: "ws-a" }));
+      expect(refused.status).toBe(404);
+      expect(state.streams).toEqual([]);
+
+      const photo = await get(mediaUrl("screenshot", "Photo", { w: "ws-a" }));
+      expect(photo.status).toBe(200);
+      expect(await photo.text()).toBe("regular-outside-photo");
+    } finally {
+      await rm(elsewhere, { recursive: true, force: true });
+    }
   });
 });
 

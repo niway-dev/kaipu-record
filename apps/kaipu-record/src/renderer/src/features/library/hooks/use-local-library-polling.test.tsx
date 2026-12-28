@@ -184,6 +184,35 @@ describe("useLocalLibrary polling (synced workspace)", () => {
     expect(result.current.isRefreshing).toBe(false);
   });
 
+  it("a manual refresh superseded by a hung quiet poll releases isRefreshing once its own call settles", async () => {
+    const { result } = renderHook(() => useLocalLibrary({ poll: true }));
+    await flush();
+    let releaseManual!: () => void;
+    list.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          releaseManual = () => r(empty);
+        }),
+    );
+    // Next call (the quiet poll) hangs forever.
+    list.mockImplementationOnce(() => new Promise(() => {}));
+    act(() => {
+      void result.current.refresh();
+    });
+    expect(result.current.isRefreshing).toBe(true);
+    // Quiet poll starts while the manual refresh is still in flight, superseding it.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIBRARY_POLL_INTERVAL_MS);
+    });
+    // Manual refresh resolves and yields to the hung poll: spinner must clear anyway.
+    await act(async () => {
+      releaseManual();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.isRefreshing).toBe(false);
+  });
+
   it("a quiet poll that fails while the first list is pending does not replace it with an empty page", async () => {
     let releaseFirst!: () => void;
     list.mockReset();

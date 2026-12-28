@@ -126,16 +126,26 @@ export function useLocalLibrary({
       // current videos on screen so open pages (detail, editor home) do not blank.
       inFlight.current += 1;
       // The header spinner means "you asked for this": a quiet re-list (a poll, a focus) skips it.
-      if (!quiet) {
+      let manualPending = !quiet;
+      if (manualPending) {
         manualInFlight.current += 1;
         setRefreshing(true);
       }
+      const releaseManual = (): void => {
+        if (!manualPending) return;
+        manualPending = false;
+        manualInFlight.current -= 1;
+        if (manualInFlight.current === 0) setRefreshing(false);
+      };
       let applied = false;
       try {
         const result = await window.electronAPI.listLibraryItems();
         // Superseded: wait for the newer list. Unless nothing has been shown yet and the newer
         // one is a quiet poll, which may fail without showing anything: this result still lands.
         if (seq !== latest.current && !(latestQuiet.current && !firstListDone.current)) {
+          // Release this manual refresh's spinner count before waiting on a newer quiet poll
+          // that may hang on a stalled provider.
+          releaseManual();
           return await latestRun.current;
         }
         applied = true;
@@ -161,6 +171,7 @@ export function useLocalLibrary({
         }
       } catch (error) {
         if (seq !== latest.current && !(latestQuiet.current && !firstListDone.current)) {
+          releaseManual();
           return await latestRun.current;
         }
         // A quiet failure before the first list lands must not end "loading" on an empty page.
@@ -174,8 +185,7 @@ export function useLocalLibrary({
         }
       } finally {
         inFlight.current -= 1;
-        if (!quiet) manualInFlight.current -= 1;
-        if (manualInFlight.current === 0) setRefreshing(false);
+        releaseManual();
         // A dropped result must not end "loading": the newer request is still in flight and
         // will, so the first paint is never an empty list read as "no recordings".
         if (applied) {

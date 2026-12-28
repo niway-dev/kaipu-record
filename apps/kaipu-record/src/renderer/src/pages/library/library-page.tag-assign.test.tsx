@@ -70,7 +70,10 @@ describe("LibraryPage tag drawer", () => {
       act(() => {
         router.navigate("/library", { replace: true, state: { again: marker } });
       });
-      // The drawer closes: nothing is left to assign through.
+      // Even if the captured onAssign from the blocked render runs before unmount, it is ignored.
+      state.assign!(["t2"]);
+      expect(state.setTags).not.toHaveBeenCalled();
+      // The drawer also closes so nothing is left to assign through.
       expect(screen.queryByText("tag-panel")).toBeNull();
       state.videos = [video];
       act(() => {

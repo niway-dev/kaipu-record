@@ -130,11 +130,11 @@ async function localRecordingFile(id: string): Promise<string | null> {
 }
 
 /** Absolute path to a recording's real video file in the current vault. */
-export async function recordingFilePath(id: string): Promise<string> {
+export async function recordingFilePath(id: string): Promise<string | null> {
   return currentVault().mediaFilePath(id);
 }
 
-export async function screenshotFilePath(id: string): Promise<string> {
+export async function screenshotFilePath(id: string): Promise<string | null> {
   return currentVault().mediaFilePath(id); // resolves <id>.png, or an outside photo in a synced workspace
 }
 

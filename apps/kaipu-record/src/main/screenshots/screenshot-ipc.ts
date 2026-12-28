@@ -304,7 +304,9 @@ export function registerScreenshotHandlers(
     IPC_CHANNELS.screenshotCopyById,
     scopedAdmitted("library", async (id: string) => {
       // An offloaded shot (synced folder) is not read: that would download it (ADR 0069).
-      const buf = await currentVault().readLocalFile(await screenshotFilePath(id));
+      const path = await screenshotFilePath(id);
+      if (!path) throw new Error("screenshot: not found");
+      const buf = await currentVault().readLocalFile(path);
       clipboard.writeImage(nativeImage.createFromBuffer(buf));
     }),
   );
@@ -330,7 +332,9 @@ export function registerScreenshotHandlers(
     IPC_CHANNELS.screenshotReadBytes,
     scopedAdmitted("library", async (id: string): Promise<ArrayBuffer> => {
       if (typeof id !== "string" || !isPlainItemId(id)) throw new Error("read: invalid id");
-      const buf = await currentVault().readLocalFile(await screenshotFilePath(id));
+      const path = await screenshotFilePath(id);
+      if (!path) throw new Error("screenshot: not found");
+      const buf = await currentVault().readLocalFile(path);
       return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
     }),
   );
