@@ -44,7 +44,11 @@ export default defineConfig({
    * real defect gets to live in the suite forever. */
   retries: process.env.CI ? 1 : 0,
   timeout: TEST_TIMEOUT_MS,
-  reporter: [["list"]],
+  /* `list` keeps console output identical; CI adds a JSON file so per-test timings can be
+   * uploaded as an artifact without scraping logs. */
+  reporter: process.env.CI
+    ? [["list"], ["json", { outputFile: "test-results/playwright-results.json" }]]
+    : [["list"]],
   use: {
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
