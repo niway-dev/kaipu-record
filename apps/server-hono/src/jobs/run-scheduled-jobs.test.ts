@@ -40,7 +40,7 @@ describe("runScheduledJobs", () => {
       SWEEP_BATCH,
     );
     expect(deps.assets.listDeleting).toHaveBeenCalledWith(RETRY_DELETES_BATCH, expect.any(Date));
-    expect(deps.purge.nextPending).toHaveBeenCalledWith(PURGE_BATCH, PURGE_MAX_ATTEMPTS);
+    expect(deps.purge.nextPending).toHaveBeenCalledWith(PURGE_BATCH, PURGE_MAX_ATTEMPTS, deps.now);
     expect(PURGE_MAX_OBJECTS).toBeGreaterThan(0);
     const sweep = events(log).filter((e) => e.name === "cloud.sweep");
     expect(sweep).toHaveLength(1);

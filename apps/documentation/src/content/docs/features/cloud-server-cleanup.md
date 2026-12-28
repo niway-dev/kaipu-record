@@ -39,9 +39,11 @@ flags, so cleanup never strands files.
   fail with SERVICE_UNAVAILABLE and `/me/storage` report `uploadsEnabled: false`; downloads,
   deletes and already-issued ticket PUTs are not cut.
 - The purge query returns only jobs whose `user` row no longer exists and whose attempts are
-  below `maxAttempts`, so exhausted jobs cannot crowd out later ones. Each prefix is re-listed
-  until empty, and a job is marked done only after every prefix comes back empty; spending the
-  per-run object budget returns `exhausted: true` without counting an attempt.
+  below `maxAttempts`, so exhausted jobs cannot crowd out later ones. It also waits a full ticket
+  window (upload ticket TTL plus reservation grace) after deletion before picking up a job, so a
+  ticket issued before deletion cannot still land an object after the purge marks it done. Each
+  prefix is re-listed until empty, and a job is marked done only after every prefix comes back
+  empty; spending the per-run object budget returns `exhausted: true` without counting an attempt.
 - On each orphan page the sweep lists storage first and looks revisions up second, because a
   revision row is inserted before its ticket is signed; the reverse order could delete a fresh
   reservation's object. Legacy one-segment keys are skipped, and an expired/deleted revision's

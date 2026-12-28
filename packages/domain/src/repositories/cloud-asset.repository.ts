@@ -120,8 +120,11 @@ export interface PurgeJob {
 }
 export interface ICloudPurgeRepository {
   enqueue(userId: string): Promise<void>;
-  /** Pending eligible jobs whose user row no longer exists. */
-  nextPending(limit: number, maxAttempts: number): Promise<PurgeJob[]>;
+  /**
+   * Pending eligible jobs whose user row no longer exists and whose `createdAt` is at least one
+   * full ticket window (upload TTL + reservation grace) before `now`.
+   */
+  nextPending(limit: number, maxAttempts: number, now: Date): Promise<PurgeJob[]>;
   markAttempt(id: string, error: string | null): Promise<void>;
   markDone(id: string): Promise<void>;
 }

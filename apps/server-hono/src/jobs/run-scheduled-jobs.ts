@@ -79,6 +79,7 @@ export async function runScheduledJobs(deps: ScheduledJobDeps): Promise<void> {
       limit: PURGE_BATCH,
       maxAttempts: PURGE_MAX_ATTEMPTS,
       maxObjects: PURGE_MAX_OBJECTS,
+      now,
     });
     summary.purged = r.done;
     summary.purgeFailed = r.failed;

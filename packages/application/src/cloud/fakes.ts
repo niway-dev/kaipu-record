@@ -1,3 +1,4 @@
+import { UPLOAD_TICKET_WINDOW_SECONDS } from "@kaipu/domain/constants";
 import type {
   AccountUsage,
   AssetPage,
@@ -326,12 +327,14 @@ export function makeFakePurge(): ICloudPurgeRepository & {
     async enqueue(userId: string) {
       state.jobs.push({ id: crypto.randomUUID(), userId, attempts: 0, createdAt: new Date() });
     },
-    async nextPending(limit: number, maxAttempts: number) {
+    async nextPending(limit: number, maxAttempts: number, now: Date) {
+      const cutoff = now.getTime() - UPLOAD_TICKET_WINDOW_SECONDS * 1000;
       return state.jobs
         .filter(
           (j) =>
             !state.done.includes(j.id) &&
             j.attempts < maxAttempts &&
+            j.createdAt.getTime() <= cutoff &&
             !state.liveUsers.has(j.userId),
         )
         .slice(0, limit);

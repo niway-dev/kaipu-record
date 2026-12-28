@@ -9,8 +9,9 @@ export async function purgeAccountObjects(params: {
   limit: number;
   maxAttempts: number;
   maxObjects: number;
+  now: Date;
 }): Promise<{ done: number; failed: number; exhausted: boolean }> {
-  const jobs = await params.purge.nextPending(params.limit, params.maxAttempts);
+  const jobs = await params.purge.nextPending(params.limit, params.maxAttempts, params.now);
   let done = 0;
   let failed = 0;
   let budget = params.maxObjects;

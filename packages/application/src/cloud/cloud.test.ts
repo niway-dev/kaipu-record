@@ -9,6 +9,7 @@ import {
   MAX_PENDING_UPLOADS_PER_ACCOUNT,
   RESERVATION_GRACE_SECONDS,
   UPLOAD_TICKET_TTL_SECONDS,
+  UPLOAD_TICKET_WINDOW_SECONDS,
 } from "@kaipu/domain/constants";
 import { cancelUpload } from "./cancel-upload";
 import { confirmUpload } from "./confirm-upload";
@@ -34,6 +35,11 @@ const NOW = new Date("2026-09-10T12:00:00Z");
 const AFTER_WINDOW = new Date(
   NOW.getTime() + (UPLOAD_TICKET_TTL_SECONDS + RESERVATION_GRACE_SECONDS) * 1000 + 1000,
 );
+/** A clock past the purge delay of every job enqueued by `purge`. */
+function purgeNow(purge: ReturnType<typeof makeFakePurge>): Date {
+  const newest = Math.max(0, ...purge.jobs.map((job) => job.createdAt.getTime()));
+  return new Date(newest + UPLOAD_TICKET_WINDOW_SECONDS * 1000 + 1000);
+}
 const grant: Entitlements = {
   ...FREE_ENTITLEMENTS,
   features: { ...FREE_ENTITLEMENTS.features, cloudUploads: true, cloudStorageBytes: 1000 },
@@ -1701,7 +1707,14 @@ describe("sweeps", () => {
     await purge.enqueue("gone");
     storage.failDeletes = true;
     expect(
-      await purgeAccountObjects({ purge, storage, limit: 5, maxAttempts: 3, maxObjects: 100 }),
+      await purgeAccountObjects({
+        purge,
+        storage,
+        limit: 5,
+        maxAttempts: 3,
+        maxObjects: 100,
+        now: purgeNow(purge),
+      }),
     ).toEqual({
       done: 0,
       failed: 1,
@@ -1709,7 +1722,14 @@ describe("sweeps", () => {
     });
     storage.failDeletes = false;
     expect(
-      await purgeAccountObjects({ purge, storage, limit: 5, maxAttempts: 3, maxObjects: 100 }),
+      await purgeAccountObjects({
+        purge,
+        storage,
+        limit: 5,
+        maxAttempts: 3,
+        maxObjects: 100,
+        now: purgeNow(purge),
+      }),
     ).toEqual({
       done: 1,
       failed: 0,
@@ -1725,7 +1745,14 @@ describe("sweeps", () => {
     storage.land("img/gone/a/t.png", { sizeBytes: 1 });
     await purge.enqueue("gone");
     const run = () =>
-      purgeAccountObjects({ purge, storage, limit: 5, maxAttempts: 3, maxObjects: 3 });
+      purgeAccountObjects({
+        purge,
+        storage,
+        limit: 5,
+        maxAttempts: 3,
+        maxObjects: 3,
+        now: purgeNow(purge),
+      });
     expect(await run()).toEqual({ done: 0, failed: 0, exhausted: true });
     expect(storage.objects.size).toBe(1);
     expect(purge.jobs[0]?.attempts).toBe(0);
@@ -1746,7 +1773,14 @@ describe("sweeps", () => {
       storage.land("videos/gone/b/late.mp4", { sizeBytes: 1 });
     };
     expect(
-      await purgeAccountObjects({ purge, storage, limit: 5, maxAttempts: 3, maxObjects: 100 }),
+      await purgeAccountObjects({
+        purge,
+        storage,
+        limit: 5,
+        maxAttempts: 3,
+        maxObjects: 100,
+        now: purgeNow(purge),
+      }),
     ).toEqual({ done: 1, failed: 0, exhausted: false });
     expect(storage.objects.size).toBe(0);
   });
@@ -1758,7 +1792,14 @@ describe("sweeps", () => {
     await purge.enqueue("alive");
     purge.liveUsers.add("alive");
     expect(
-      await purgeAccountObjects({ purge, storage, limit: 5, maxAttempts: 3, maxObjects: 100 }),
+      await purgeAccountObjects({
+        purge,
+        storage,
+        limit: 5,
+        maxAttempts: 3,
+        maxObjects: 100,
+        now: purgeNow(purge),
+      }),
     ).toEqual({ done: 0, failed: 0, exhausted: false });
     expect(storage.objects.has("videos/alive/a/r.mp4")).toBe(true);
   });
@@ -1777,8 +1818,40 @@ describe("sweeps", () => {
     }
     await purge.enqueue("gone");
     expect(
-      await purgeAccountObjects({ purge, storage, limit: 2, maxAttempts: 3, maxObjects: 100 }),
+      await purgeAccountObjects({
+        purge,
+        storage,
+        limit: 2,
+        maxAttempts: 3,
+        maxObjects: 100,
+        now: purgeNow(purge),
+      }),
     ).toEqual({ done: 1, failed: 0, exhausted: false });
+    expect(storage.objects.size).toBe(0);
+  });
+
+  it("waits for the whole ticket window before picking up a purge job", async () => {
+    const storage = makeFakeStorage();
+    const purge = makeFakePurge();
+    storage.land("videos/gone/a/r.mp4", { sizeBytes: 1 });
+    await purge.enqueue("gone");
+    const job = purge.jobs[0]!;
+    job.createdAt = new Date("2026-09-10T12:00:00Z");
+    const windowMs = UPLOAD_TICKET_WINDOW_SECONDS * 1000;
+    const runAt = (now: Date) =>
+      purgeAccountObjects({
+        purge,
+        storage,
+        limit: 5,
+        maxAttempts: 3,
+        maxObjects: 100,
+        now,
+      });
+    const inside = new Date(job.createdAt.getTime() + windowMs - 1);
+    expect(await runAt(inside)).toEqual({ done: 0, failed: 0, exhausted: false });
+    expect(storage.objects.has("videos/gone/a/r.mp4")).toBe(true);
+    const atBoundary = new Date(job.createdAt.getTime() + windowMs);
+    expect(await runAt(atBoundary)).toEqual({ done: 1, failed: 0, exhausted: false });
     expect(storage.objects.size).toBe(0);
   });
 });
