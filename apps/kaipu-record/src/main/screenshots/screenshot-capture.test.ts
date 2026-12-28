@@ -11,6 +11,7 @@ import {
   UnsupportedProvider,
   WindowsProvider,
   createScreenshotProvider,
+  displayAtPoint,
   type CapturedImage,
   type ScreenSource,
   type WindowsDeps,
@@ -20,7 +21,7 @@ const MODES: CaptureMode[] = ["frame", "window", "screen"];
 const overlay: OverlayPort = {
   pick: vi.fn(async () => ({ kind: "cancelled" as const })),
   hideAll: vi.fn(async () => {}),
-  destroyAll: vi.fn(),
+  endPick: vi.fn(),
 };
 
 describe("MacProvider", () => {
@@ -63,8 +64,8 @@ describe("MacProvider", () => {
         hideAll: vi.fn(async () => {
           log.push("hideAll");
         }),
-        destroyAll: vi.fn(() => {
-          log.push("destroyAll");
+        endPick: vi.fn(() => {
+          log.push("endPick");
         }),
       };
       runCli = vi.fn(async (_cmd, args) => {
@@ -82,19 +83,139 @@ describe("MacProvider", () => {
         settle,
       });
 
-    it("screen with one display skips the overlay and captures its bounds", async () => {
-      const out = await macProvider().capture({ mode: "screen", overlay: fake });
+    describe("instant capture", () => {
+      it("grabs the display under the cursor without opening the overlay", async () => {
+        displays = [main, left];
+        const out = await new MacProvider({
+          runCli,
+          readPng: async () => PNG,
+          fileExists,
+          tempPath: () => "/tmp/x.png",
+          getDisplays: async () => displays,
+          settle,
+          getCursorPoint: async () => ({ x: -500, y: 300 }),
+        }).capture({ mode: "screen", overlay: fake, intent: "instant" });
+        expect(out).toEqual({ kind: "captured", png: PNG, mode: "screen", action: "capture" });
+        expect(fake.pick).not.toHaveBeenCalled();
+        expect(log).toEqual([
+          "settle",
+          "hideAll",
+          "runCli:-R -1920,0,1920,1080 -x /tmp/x.png",
+          "endPick",
+        ]);
+      });
+
+      it("during a take it grabs the recorded area, not the display under the cursor", async () => {
+        displays = [main, left];
+        const getCursorPoint = vi.fn(async () => ({ x: 100, y: 100 }));
+        const out = await new MacProvider({
+          runCli,
+          readPng: async () => PNG,
+          fileExists,
+          tempPath: () => "/tmp/x.png",
+          getDisplays: async () => displays,
+          settle,
+          getCursorPoint,
+        }).capture({
+          mode: "screen",
+          overlay: fake,
+          intent: "instant",
+          recordingTarget: { displayId: 2, rect: null },
+        });
+        expect(out).toMatchObject({ kind: "captured", mode: "screen" });
+        expect(getCursorPoint).not.toHaveBeenCalled();
+        expect(runCli).toHaveBeenCalledWith("screencapture", [
+          "-R",
+          "-1920,0,1920,1080",
+          "-x",
+          "/tmp/x.png",
+        ]);
+      });
+
+      it("falls back to the first display when the cursor cannot be read", async () => {
+        displays = [main, left];
+        const out = await new MacProvider({
+          runCli,
+          readPng: async () => PNG,
+          fileExists,
+          tempPath: () => "/tmp/x.png",
+          getDisplays: async () => displays,
+          settle,
+          getCursorPoint: async () => {
+            throw new Error("no cursor");
+          },
+        }).capture({ mode: "screen", overlay: fake, intent: "instant" });
+        expect(out.kind).toBe("captured");
+        expect(log).toContain("runCli:-R 0,0,1440,900 -x /tmp/x.png");
+        expect(fake.pick).not.toHaveBeenCalled();
+      });
+    });
+
+    it.each([
+      [null, "-1920,0,1920,1080", "screen"],
+      [{ x: 100, y: 50, width: 640, height: 360 }, "-1820,50,640,360", "frame"],
+    ] as const)(
+      "captures the recording target %j without touching the overlay",
+      async (rect, region, mode) => {
+        displays = [main, left];
+        const out = await macProvider().capture({
+          mode: "frame",
+          overlay: fake,
+          recordingTarget: { displayId: 2, rect },
+        });
+        expect(fake.pick).not.toHaveBeenCalled();
+        expect(fake.hideAll).not.toHaveBeenCalled();
+        expect(fake.endPick).not.toHaveBeenCalled();
+        expect(runCli).toHaveBeenCalledWith("screencapture", ["-R", region, "-x", "/tmp/x.png"]);
+        expect(out).toMatchObject({ kind: "captured", mode, action: "capture" });
+      },
+    );
+
+    it("cancels a missing recording display without opening a selector", async () => {
+      const out = await macProvider().capture({
+        mode: "frame",
+        overlay: fake,
+        recordingTarget: { displayId: 99, rect: null },
+      });
+      expect(out).toEqual({ kind: "cancelled" });
       expect(fake.pick).not.toHaveBeenCalled();
+      expect(runCli).not.toHaveBeenCalled();
+    });
+
+    it("captures a recorded window by id without opening a selector", async () => {
+      await macProvider().capture({
+        mode: "frame",
+        overlay: fake,
+        recordingTarget: { displayId: 1, rect: null, windowId: "123" },
+      });
+      expect(fake.pick).not.toHaveBeenCalled();
+      expect(runCli).toHaveBeenCalledWith("screencapture", ["-l", "123", "-o", "-x", "/tmp/x.png"]);
+    });
+
+    it("screen with one display opens the overlay like any other pick, then captures its bounds", async () => {
+      answer = { kind: "display", mode: "screen", action: "capture", displayId: 1 };
+      const out = await macProvider().capture({ mode: "screen", overlay: fake });
+      expect(fake.pick).toHaveBeenCalledWith("screen", [main]);
       expect(log).toEqual([
-        "settle",
+        "pick:screen",
         "hideAll",
+        "settle",
         "runCli:-R 0,0,1440,900 -x /tmp/x.png",
-        "destroyAll",
+        "endPick",
       ]);
       expect(out).toEqual({ kind: "captured", png: PNG, mode: "screen", action: "capture" });
     });
 
-    it("one display waits for the settle delay before running screencapture", async () => {
+    it("screen with one display captures nothing until the overlay answers", async () => {
+      // Esc on the widget: no shot, no take.
+      const out = await macProvider().capture({ mode: "screen", overlay: fake });
+      expect(out).toEqual({ kind: "cancelled" });
+      expect(runCli).not.toHaveBeenCalled();
+      expect(log).toEqual(["pick:screen", "endPick"]);
+    });
+
+    it("one display waits for the settle delay after the answer before running screencapture", async () => {
+      answer = { kind: "display", mode: "screen", action: "capture", displayId: 1 };
       let release = (): void => {};
       settle = () => new Promise<void>((resolve) => (release = resolve));
       const pending = macProvider().capture({ mode: "screen", overlay: fake });
@@ -105,7 +226,7 @@ describe("MacProvider", () => {
       expect(runCli).toHaveBeenCalledTimes(1);
     });
 
-    it("screen with two displays picks, hides, captures the chosen display, then destroys", async () => {
+    it("screen with two displays picks, hides, captures the chosen display, then ends the pick", async () => {
       displays = [main, left];
       answer = { kind: "display", mode: "screen", action: "capture", displayId: 2 };
       const out = await macProvider().capture({ mode: "screen", overlay: fake });
@@ -114,9 +235,89 @@ describe("MacProvider", () => {
         "hideAll",
         "settle",
         "runCli:-R -1920,0,1920,1080 -x /tmp/x.png",
-        "destroyAll",
+        "endPick",
       ]);
       expect(out.kind).toBe("captured");
+    });
+
+    it.each([
+      ["record", true],
+      ["select", false],
+    ] as const)(
+      "a %s answer chooses a recording target and captures nothing",
+      async (action, start) => {
+        displays = [main, left];
+        const rect = { x: 100, y: 50, width: 640, height: 360 };
+        answer = { kind: "rect", mode: "frame", action, displayId: 2, rect };
+        const out = await macProvider().capture({ mode: "frame", overlay: fake, intent: "record" });
+        expect(fake.pick).toHaveBeenCalledWith("frame", displays, "record");
+        expect(log).toEqual(["pick:frame", "endPick"]);
+        expect(out).toEqual({ kind: "record", start, displayId: 2, rect });
+      },
+    );
+
+    it("a record answer on the Screen chooser records the whole display", async () => {
+      displays = [main, left];
+      answer = { kind: "display", mode: "screen", action: "record", displayId: 2 };
+      const out = await macProvider().capture({ mode: "screen", overlay: fake });
+      expect(out).toEqual({ kind: "record", start: true, displayId: 2, rect: null });
+      expect(runCli).not.toHaveBeenCalled();
+    });
+
+    it("carries countdownDone from a rect record answer to the record result", async () => {
+      displays = [main, left];
+      const rect = { x: 100, y: 50, width: 640, height: 360 };
+      answer = {
+        kind: "rect",
+        mode: "frame",
+        action: "record",
+        displayId: 2,
+        rect,
+        countdownDone: true,
+      };
+      const out = await macProvider().capture({ mode: "frame", overlay: fake, intent: "record" });
+      expect(out).toEqual({ kind: "record", start: true, displayId: 2, rect, countdownDone: true });
+    });
+
+    it("carries countdownDone from a display record answer to the record result", async () => {
+      displays = [main, left];
+      answer = {
+        kind: "display",
+        mode: "screen",
+        action: "record",
+        displayId: 2,
+        countdownDone: true,
+      };
+      const out = await macProvider().capture({ mode: "screen", overlay: fake });
+      expect(out).toEqual({
+        kind: "record",
+        start: true,
+        displayId: 2,
+        rect: null,
+        countdownDone: true,
+      });
+    });
+
+    it("screen with one display in the record intent opens the overlay and records what it answers", async () => {
+      // Every entry opens the widget: nothing records until the user confirms in it.
+      answer = { kind: "display", mode: "screen", action: "record", displayId: 1 };
+      const out = await macProvider().capture({ mode: "screen", overlay: fake, intent: "record" });
+      expect(fake.pick).toHaveBeenCalledWith("screen", [main], "record");
+      expect(out).toEqual({ kind: "record", start: true, displayId: 1, rect: null });
+      expect(runCli).not.toHaveBeenCalled();
+    });
+
+    it("screen with one display in the record intent starts nothing when the overlay is cancelled", async () => {
+      const out = await macProvider().capture({ mode: "screen", overlay: fake, intent: "record" });
+      expect(fake.pick).toHaveBeenCalledWith("screen", [main], "record");
+      expect(out).toEqual({ kind: "cancelled" });
+    });
+
+    it("the instant capture on one display still opens no overlay", async () => {
+      const out = await macProvider().capture({ mode: "screen", overlay: fake, intent: "instant" });
+      expect(fake.pick).not.toHaveBeenCalled();
+      expect(out).toEqual({ kind: "captured", png: PNG, mode: "screen", action: "capture" });
+      expect(log).toEqual(["settle", "hideAll", "runCli:-R 0,0,1440,900 -x /tmp/x.png", "endPick"]);
     });
 
     it("frame converts the display-relative rect to global DIP", async () => {
@@ -134,7 +335,7 @@ describe("MacProvider", () => {
         "hideAll",
         "settle",
         "runCli:-R -1820,50,640,360 -x /tmp/x.png",
-        "destroyAll",
+        "endPick",
       ]);
       expect(out).toEqual({ kind: "captured", png: PNG, mode: "frame", action: "capture" });
     });
@@ -151,12 +352,12 @@ describe("MacProvider", () => {
       expect(fake.pick).toHaveBeenCalledWith("frame", [main]);
     });
 
-    it("cancel at pick answers cancelled, captures nothing, and still destroys", async () => {
+    it("cancel at pick answers cancelled, captures nothing, and still ends the pick", async () => {
       displays = [main, left];
       expect(await macProvider().capture({ mode: "screen", overlay: fake })).toEqual({
         kind: "cancelled",
       });
-      expect(log).toEqual(["pick:screen", "destroyAll"]);
+      expect(log).toEqual(["pick:screen", "endPick"]);
     });
 
     it("a missing file after screencapture answers cancelled", async () => {
@@ -164,7 +365,7 @@ describe("MacProvider", () => {
       expect(await macProvider().capture({ mode: "screen", overlay: fake })).toEqual({
         kind: "cancelled",
       });
-      expect(log.at(-1)).toBe("destroyAll");
+      expect(log.at(-1)).toBe("endPick");
     });
 
     describe("capturing by the overlay's answer, not the requested mode", () => {
@@ -220,7 +421,7 @@ describe("MacProvider", () => {
             "hideAll",
             "settle",
             "runCli:-l 77 -o -x /tmp/x.png",
-            "destroyAll",
+            "endPick",
           ]);
           expect(out).toEqual({ kind: "captured", png: PNG, mode: "window", action: "capture" });
         });
@@ -249,7 +450,7 @@ describe("MacProvider", () => {
             "-R 1540,50,640,360 -x /tmp/x.png",
           ]);
           expect(out).toEqual({ kind: "captured", png: PNG, mode: "window", action: "capture" });
-          expect(fake.destroyAll).toHaveBeenCalledTimes(1);
+          expect(fake.endPick).toHaveBeenCalledTimes(1);
         });
 
         it("a -l grab that exits 0 without a file also retries with -R", async () => {
@@ -270,7 +471,7 @@ describe("MacProvider", () => {
           const out = await macProvider().capture({ mode: "window", overlay: fake });
           expect(out).toEqual({ kind: "cancelled" });
           expect(runCli).toHaveBeenCalledTimes(2);
-          expect(fake.destroyAll).toHaveBeenCalledTimes(1);
+          expect(fake.endPick).toHaveBeenCalledTimes(1);
         });
       });
 
@@ -282,24 +483,25 @@ describe("MacProvider", () => {
       });
     });
 
-    it("destroys the overlay and rethrows when runCli throws", async () => {
+    it("ends the pick and rethrows when runCli throws", async () => {
       runCli = vi.fn(async () => {
         log.push("runCli");
         throw new Error("boom");
       });
+      answer = { kind: "display", mode: "screen", action: "capture", displayId: 1 };
       await expect(macProvider().capture({ mode: "screen", overlay: fake })).rejects.toThrow(
         "boom",
       );
-      expect(log).toEqual(["settle", "hideAll", "runCli", "destroyAll"]);
+      expect(log).toEqual(["pick:screen", "hideAll", "settle", "runCli", "endPick"]);
     });
 
-    it("destroys the overlay when pick itself throws", async () => {
+    it("ends the pick when pick itself throws", async () => {
       displays = [main, left];
       fake.pick = vi.fn(async () => {
         throw new Error("renderer crashed");
       });
       await expect(macProvider().capture({ mode: "frame", overlay: fake })).rejects.toThrow();
-      expect(fake.destroyAll).toHaveBeenCalledTimes(1);
+      expect(fake.endPick).toHaveBeenCalledTimes(1);
     });
 
     it("waits for the settle delay after hideAll before running screencapture", async () => {
@@ -327,7 +529,7 @@ describe("MacProvider", () => {
         kind: "cancelled",
       });
       expect(runCli).not.toHaveBeenCalled();
-      expect(log.at(-1)).toBe("destroyAll");
+      expect(log.at(-1)).toBe("endPick");
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("display 2"));
     });
   });
@@ -390,8 +592,8 @@ describe("WindowsProvider", () => {
       hideAll: vi.fn(async () => {
         log.push("hideAll");
       }),
-      destroyAll: vi.fn(() => {
-        log.push("destroyAll");
+      endPick: vi.fn(() => {
+        log.push("endPick");
       }),
     };
   });
@@ -414,7 +616,29 @@ describe("WindowsProvider", () => {
     expect(MODES.map((m) => provider().supports(m))).toEqual([true, true, true]);
   });
 
-  it("frame: pick, hide, capture, destroy, in that order, cropped in physical pixels", async () => {
+  it("screen with one display in the record intent opens the overlay and records what it answers", async () => {
+    answer = { kind: "display", mode: "screen", action: "record", displayId: 1 };
+    const out = await provider().capture({ mode: "screen", overlay: fake, intent: "record" });
+    expect(fake.pick).toHaveBeenCalledWith("screen", [primary], "record");
+    expect(out).toEqual({ kind: "record", start: true, displayId: 1, rect: null });
+    expect(log).not.toContain("getSources");
+  });
+
+  it("screen with one display in the record intent starts nothing when the overlay is cancelled", async () => {
+    const out = await provider().capture({ mode: "screen", overlay: fake, intent: "record" });
+    expect(fake.pick).toHaveBeenCalledWith("screen", [primary], "record");
+    expect(out).toEqual({ kind: "cancelled" });
+    expect(log).not.toContain("getSources");
+  });
+
+  it("the instant capture on one display still opens no overlay", async () => {
+    const out = await provider().capture({ mode: "screen", overlay: fake, intent: "instant" });
+    expect(fake.pick).not.toHaveBeenCalled();
+    expect(out).toEqual({ kind: "captured", png: PNG("one"), mode: "screen", action: "capture" });
+    expect(log).toEqual(["settle", "hideAll", "getSources", "endPick"]);
+  });
+
+  it("frame: pick, hide, capture, end the pick, in that order, cropped in physical pixels", async () => {
     answer = {
       kind: "rect",
       mode: "frame",
@@ -423,7 +647,7 @@ describe("WindowsProvider", () => {
       rect: { x: 100, y: 50, width: 640, height: 360 },
     };
     const out = await provider().capture({ mode: "frame", overlay: fake });
-    expect(log).toEqual(["pick:frame", "hideAll", "settle", "getSources", "destroyAll"]);
+    expect(log).toEqual(["pick:frame", "hideAll", "settle", "getSources", "endPick"]);
     expect(crops).toEqual([{ x: 100, y: 50, width: 640, height: 360 }]);
     expect(out).toEqual({
       kind: "captured",
@@ -537,7 +761,7 @@ describe("WindowsProvider", () => {
       sources = [];
       const out = await windowsProvider().capture({ mode: "window", overlay: fake });
       expect(out).toEqual({ kind: "cancelled" });
-      expect(fake.destroyAll).toHaveBeenCalledTimes(1);
+      expect(fake.endPick).toHaveBeenCalledTimes(1);
     });
 
     it("a window spanning two displays: by-id returns the whole thumbnail untouched", async () => {
@@ -613,6 +837,7 @@ describe("WindowsProvider", () => {
   });
 
   it("falls back to the lone source when its display_id is empty", async () => {
+    answer = { kind: "display", mode: "screen", action: "capture", displayId: 1 };
     sources = [{ display_id: "", thumbnail: image({ width: 1920, height: 1080 }, "lone") }];
     const out = await provider().capture({ mode: "screen", overlay: fake });
     expect(out).toEqual({ kind: "captured", png: PNG("lone"), mode: "screen", action: "capture" });
@@ -631,14 +856,16 @@ describe("WindowsProvider", () => {
     });
   });
 
-  it("screen with one display skips the overlay, settles, hides and captures", async () => {
+  it("screen with one display opens the overlay, hides, settles and captures", async () => {
+    answer = { kind: "display", mode: "screen", action: "capture", displayId: 1 };
     const out = await provider().capture({ mode: "screen", overlay: fake });
-    expect(fake.pick).not.toHaveBeenCalled();
-    expect(log).toEqual(["settle", "hideAll", "getSources", "destroyAll"]);
+    expect(fake.pick).toHaveBeenCalledWith("screen", [primary]);
+    expect(log).toEqual(["pick:screen", "hideAll", "settle", "getSources", "endPick"]);
     expect(out).toEqual({ kind: "captured", png: PNG("one"), mode: "screen", action: "capture" });
   });
 
-  it("one display waits for the settle delay before asking for sources", async () => {
+  it("one display waits for the settle delay after the answer before asking for sources", async () => {
+    answer = { kind: "display", mode: "screen", action: "capture", displayId: 1 };
     let release = (): void => {};
     settle = () => new Promise<void>((resolve) => (release = resolve));
     const pending = provider().capture({ mode: "screen", overlay: fake });
@@ -659,21 +886,23 @@ describe("WindowsProvider", () => {
     expect(await provider().capture({ mode: "screen", overlay: fake })).toEqual({
       kind: "cancelled",
     });
-    expect(log).toEqual(["pick:screen", "hideAll", "settle", "destroyAll"]);
+    expect(log).toEqual(["pick:screen", "hideAll", "settle", "endPick"]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("display 2"));
   });
 
-  it("an empty source list answers cancelled with a warning and destroys", async () => {
+  it("an empty source list answers cancelled with a warning and ends the pick", async () => {
+    answer = { kind: "display", mode: "screen", action: "capture", displayId: 1 };
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     sources = [];
     expect(await provider().capture({ mode: "screen", overlay: fake })).toEqual({
       kind: "cancelled",
     });
     expect(warn).toHaveBeenCalled();
-    expect(log.at(-1)).toBe("destroyAll");
+    expect(log.at(-1)).toBe("endPick");
   });
 
   it("an empty thumbnail is not a match: cancelled with a warning, nothing cropped", async () => {
+    answer = { kind: "display", mode: "screen", action: "capture", displayId: 1 };
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     sources = [{ display_id: "1", thumbnail: image({ width: 0, height: 0 }, "empty") }];
     expect(await provider().capture({ mode: "screen", overlay: fake })).toEqual({
@@ -681,7 +910,7 @@ describe("WindowsProvider", () => {
     });
     expect(warn).toHaveBeenCalled();
     expect(crops).toEqual([]);
-    expect(log.at(-1)).toBe("destroyAll");
+    expect(log.at(-1)).toBe("endPick");
   });
 
   it("an image reporting isEmpty() is not a match even with a size", async () => {
@@ -697,14 +926,15 @@ describe("WindowsProvider", () => {
     });
   });
 
-  it("cancel at pick answers cancelled, captures nothing, and still destroys", async () => {
+  it("cancel at pick answers cancelled, captures nothing, and still ends the pick", async () => {
     expect(await provider().capture({ mode: "frame", overlay: fake })).toEqual({
       kind: "cancelled",
     });
-    expect(log).toEqual(["pick:frame", "destroyAll"]);
+    expect(log).toEqual(["pick:frame", "endPick"]);
   });
 
-  it("destroys the overlay and rethrows when getSources throws", async () => {
+  it("ends the pick and rethrows when getSources throws", async () => {
+    answer = { kind: "display", mode: "screen", action: "capture", displayId: 1 };
     const throwing = new WindowsProvider({
       getSources: async () => {
         throw new Error("boom");
@@ -713,7 +943,7 @@ describe("WindowsProvider", () => {
       settle,
     });
     await expect(throwing.capture({ mode: "screen", overlay: fake })).rejects.toThrow("boom");
-    expect(fake.destroyAll).toHaveBeenCalledTimes(1);
+    expect(fake.endPick).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -755,6 +985,24 @@ describe("createScreenshotProvider", () => {
   it("picks the provider by platform", () => {
     expect(createScreenshotProvider("darwin")).toBeInstanceOf(MacProvider);
     expect(createScreenshotProvider("win32")).toBeInstanceOf(WindowsProvider);
-    expect(createScreenshotProvider("linux")).toBeInstanceOf(UnsupportedProvider);
+    expect(createScreenshotProvider("linux")).toBeInstanceOf(WindowsProvider);
+    expect(createScreenshotProvider("freebsd")).toBeInstanceOf(UnsupportedProvider);
+  });
+});
+
+describe("displayAtPoint", () => {
+  const d = (id: number, x: number, width: number): Display =>
+    ({ id, bounds: { x, y: 0, width, height: 900 } }) as Display;
+  const displays = [d(1, 0, 1440), d(2, 1440, 1920)];
+
+  it("picks the display whose bounds contain the point", () => {
+    expect(displayAtPoint(displays, { x: 1500, y: 10 })?.id).toBe(2);
+    expect(displayAtPoint(displays, { x: 0, y: 0 })?.id).toBe(1);
+  });
+
+  it("falls back to the first display off every display or with no point", () => {
+    expect(displayAtPoint(displays, { x: -10, y: 10 })?.id).toBe(1);
+    expect(displayAtPoint(displays, null)?.id).toBe(1);
+    expect(displayAtPoint([], null)).toBeUndefined();
   });
 });

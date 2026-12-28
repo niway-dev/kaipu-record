@@ -5,7 +5,7 @@ description: Authenticated /account page (profile, sign-in methods, plan and sto
 
 # NIW2-220: Web account page (profile, sign-in methods, plan and storage, danger zone)
 
-> Approved spec, committed **before** implementation (ADR-0010). The full original text, with every open question, is the Linear issue: https://linear.app/niway/issue/NIW2-220. This file is the contract. Where they disagree, **this file wins**.
+> Approved spec, committed **before** implementation. The full original text, with every open question, is the Linear issue: https://linear.app/niway/issue/NIW2-220. This file is the contract. Where they disagree, **this file wins**.
 > Path: `apps/documentation/src/content/docs/specs/2026-10-11-niw2-220-web-account-page.md` · Approved: 2026-10-10 (decisions), 2026-10-11 (mocked-data rule) · Epic: NIW2-213
 
 ## Problem

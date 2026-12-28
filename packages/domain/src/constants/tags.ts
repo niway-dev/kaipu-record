@@ -1,5 +1,5 @@
 /**
- * Tags are entities (ADR 0020): a stable id, a display name, a lowercase slug
+ * Tags are entities (features/library-tags): a stable id, a display name, a lowercase slug
  * derived from the name, and a color from a fixed palette. Items reference tags
  * by id, so a rename or a recolor never touches an item.
  *
@@ -25,6 +25,9 @@ export const TAG_COLORS = [
   "iris",
   "orchid",
   "slate",
+  // Kaipu's own brand color (#F6055C). Last, so `nextTagColor` keeps handing out the same
+  // sequence it always did; the "Default workspace" wears it (features/workspaces).
+  "kaipu",
 ] as const;
 
 export type TagColor = (typeof TAG_COLORS)[number];

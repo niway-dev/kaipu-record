@@ -5,9 +5,9 @@ description: The desktop app opens kaipu.app in the system browser to sign in or
 
 # Desktop sign-in through the browser — design
 
-**Status: 🟡 In progress · 2026-10-19.** Decisions approved by Cristian in chat on 2026-10-19;
-implementation dispatched in three stacked PRs. Nothing below is on `main` yet. ADR:
-[0025](/architecture/decisions/0025-desktop-signs-in-through-the-browser/). Linear: NIW2-471
+**Status: 🟢 Built on `main`, ready to validate (design dated 2026-10-19).** Decisions approved by
+Cristian in chat on 2026-10-19; the three stacked PRs (upgrade, server and web, desktop) have landed. Feature doc:
+[Desktop sign-in through the browser](/features/desktop-browser-sign-in/). Linear: NIW2-471
 (parent NIW2-213). Amends the [desktop authentication spec](/specs/2026-09-02-desktop-authentication-design/).
 
 ## Summary (one minute)
@@ -21,17 +21,17 @@ token today. If the link does not open the app, the page shows the code to paste
 upgraded from 1.4.18 to 1.7.x first, so the flow is the official `@better-auth/electron` plugin
 rather than security code of our own.
 
-| #   | Decision                                                                           | Why                                                                               | ADR        |
-| --- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------- |
-| 1   | No password field in the desktop; sign-in and sign-up on kaipu.app                 | Google forbids embedded OAuth (RFC 8252 §8.12); payments will live on the web too | 0025 (new) |
-| 2   | Return via `kaipu://auth/callback` with a 300 s single-use code, PKCE S256 + state | The OAuth-for-native-apps pattern; a stolen code is useless without the verifier  | 0025 (new) |
-| 3   | Upgrade Better Auth to 1.7.x and use `@better-auth/electron`                       | Maintained implementation of decision 2 instead of our own                        | 0025 (new) |
-| 4   | Keep `auth.enc` + bearer as the only session store                                 | Existing API callers and existing sessions keep working unchanged                 | 0025 (new) |
-| 5   | Paste-code fallback, also the development path                                     | Blocked schemes; macOS routes custom schemes only to packaged apps                | 0025 (new) |
-| 6   | Scheme `kaipu`, trusted origin `kaipu:/`                                           | Readable; PKCE covers interception                                                | 0025 (new) |
-| 7   | Signed-in browser → "Continue as …" / "Switch account"                             | No second sign-in when the browser already has a session                          | —          |
-| 8   | One session per device, native Better Auth session rows                            | User agent and IP are already stored; `listSessions` / `revokeSession` exist      | —          |
-| 9   | `kaipu://billing/refresh` reserved, not built                                      | The billing work only needs the app to refresh                                    | 0025 (new) |
+| #   | Decision                                                                           | Why                                                                               | Lands in                                          |
+| --- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------- |
+| 1   | No password field in the desktop; sign-in and sign-up on kaipu.app                 | Google forbids embedded OAuth (RFC 8252 §8.12); payments will live on the web too | [feature doc](/features/desktop-browser-sign-in/) |
+| 2   | Return via `kaipu://auth/callback` with a 300 s single-use code, PKCE S256 + state | The OAuth-for-native-apps pattern; a stolen code is useless without the verifier  | [feature doc](/features/desktop-browser-sign-in/) |
+| 3   | Upgrade Better Auth to 1.7.x and use `@better-auth/electron`                       | Maintained implementation of decision 2 instead of our own                        | [feature doc](/features/desktop-browser-sign-in/) |
+| 4   | Keep `auth.enc` + bearer as the only session store                                 | Existing API callers and existing sessions keep working unchanged                 | [feature doc](/features/desktop-browser-sign-in/) |
+| 5   | Paste-code fallback, also the development path                                     | Blocked schemes; macOS routes custom schemes only to packaged apps                | [feature doc](/features/desktop-browser-sign-in/) |
+| 6   | Scheme `kaipu`, trusted origin `kaipu:/`                                           | Readable; PKCE covers interception                                                | [feature doc](/features/desktop-browser-sign-in/) |
+| 7   | Signed-in browser → "Continue as …" / "Switch account"                             | No second sign-in when the browser already has a session                          | —                                                 |
+| 8   | One session per device, native Better Auth session rows                            | User agent and IP are already stored; `listSessions` / `revokeSession` exist      | —                                                 |
+| 9   | `kaipu://billing/refresh` reserved, not built                                      | The billing work only needs the app to refresh                                    | [feature doc](/features/desktop-browser-sign-in/) |
 
 ## Open questions
 

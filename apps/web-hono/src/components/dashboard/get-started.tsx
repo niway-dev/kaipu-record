@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { Monitor } from "lucide-react";
+import { Monitor, Terminal } from "lucide-react";
 import { KaipuLogo } from "@kaipu/brand";
 import { useTranslations } from "@kaipu/i18n";
 import { detectDesktopOs, type DesktopOs } from "@/lib/desktop-os";
@@ -52,6 +52,7 @@ export function GetStarted({
               others={[
                 { href: downloadUrls.macX64, label: t("downloadMacIntel") },
                 { href: downloadUrls.windowsX64, label: t("downloadWindowsShort") },
+                { href: downloadUrls.linuxAppImage, label: t("downloadLinuxShort") },
               ]}
               othersLabel={t("otherDownloads")}
             />
@@ -66,10 +67,29 @@ export function GetStarted({
               others={[
                 { href: downloadUrls.macArm64, label: t("downloadMacShort") },
                 { href: downloadUrls.macX64, label: t("downloadMacIntel") },
+                { href: downloadUrls.linuxAppImage, label: t("downloadLinuxShort") },
               ]}
               othersLabel={t("otherDownloads")}
             />
           )}
+          {os === "linux" && (
+            <Downloads
+              primary={{
+                href: downloadUrls.linuxAppImage,
+                label: t("downloadLinux"),
+                mark: <Terminal size={18} aria-hidden />,
+              }}
+              others={[
+                { href: downloadUrls.linuxDeb, label: t("downloadLinuxDeb") },
+                { href: downloadUrls.linuxRpm, label: t("downloadLinuxRpm") },
+                { href: downloadUrls.macArm64, label: t("downloadMacShort") },
+                { href: downloadUrls.macX64, label: t("downloadMacIntel") },
+                { href: downloadUrls.windowsX64, label: t("downloadWindowsShort") },
+              ]}
+              othersLabel={t("otherDownloads")}
+            />
+          )}
+          {os === "linux" && <p {...stylex.props(s.note)}>{t("downloadLinuxNote")}</p>}
           {os === "other" && (
             <div {...stylex.props(s.equal)}>
               <DownloadLink
@@ -95,6 +115,14 @@ export function GetStarted({
               >
                 <WindowsMark />
                 {t("downloadWindowsShort")}
+              </DownloadLink>
+              <DownloadLink
+                placement="dashboard"
+                href={downloadUrls.linuxAppImage}
+                {...buttonProps({ size: "lg", wrap: true })}
+              >
+                <Terminal size={18} aria-hidden />
+                {t("downloadLinuxShort")}
               </DownloadLink>
             </div>
           )}
@@ -178,6 +206,7 @@ const s = stylex.create({
     marginTop: "18px",
   },
   others: { margin: 0, fontSize: "13px", color: kl.dim },
+  note: { margin: 0, marginTop: "10px", fontSize: "13px", lineHeight: 1.5, color: kl.dim },
   equal: {
     display: { default: "flex", [bp.mobile]: "grid" },
     flexWrap: "wrap",

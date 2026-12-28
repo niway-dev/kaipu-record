@@ -124,7 +124,6 @@ export function AuthPanel({
       <div {...stylex.props(s.legal)}>
         <SignupLegalNotice
           messageKey={signUp ? (emailOpen ? "signupNotice" : "googleSignupNotice") : "signinNotice"}
-          tone="inherit"
         />
       </div>
     </div>

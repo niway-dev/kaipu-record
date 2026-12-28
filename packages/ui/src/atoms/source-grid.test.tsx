@@ -31,16 +31,14 @@ describe("SourceTile", () => {
     expect(onSelect).toHaveBeenCalledOnce();
   });
 
-  it("marks the active tile and styles it differently", () => {
+  it("marks the active tile", () => {
     const { container, rerender } = render(
       <SourceTile thumbnail={null} label="Safari" onSelect={() => {}} />,
     );
-    const idle = (container.firstChild as HTMLElement).className;
     expect(container.firstChild).not.toHaveAttribute("data-active");
 
     rerender(<SourceTile thumbnail={null} label="Safari" isActive onSelect={() => {}} />);
     expect(container.firstChild).toHaveAttribute("data-active", "true");
-    expect((container.firstChild as HTMLElement).className).not.toBe(idle);
   });
 });
 

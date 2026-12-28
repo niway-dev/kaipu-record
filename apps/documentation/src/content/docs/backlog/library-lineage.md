@@ -9,12 +9,12 @@ description: "Proposal: make the source ↔ export relationship navigable in the
 > request: "on a video's detail page, see the
 > previous video it references — an edited video comes from another one and they are not
 > necessarily consecutive." Parent decision:
-> [ADR 0003 — an export never replaces the original](/architecture/decisions/0003-export-never-replaces-the-original/)
+> [library lineage](/features/library-lineage/)
 > · sibling: [edit-state indicators](./edit-state-indicators).
 
 ## Problem
 
-Because an export never replaces the original (ADR 0003), every edited video is a **new
+Because an export never replaces the original ([library lineage](/features/library-lineage/)), every edited video is a **new
 Library item** next to its source. The Library sorts by date, so the export lands at the
 top while the source may be days down the list, with three other recordings in between.
 Standing on the export, there is no way to get to the source; standing on the source,

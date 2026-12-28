@@ -1,5 +1,59 @@
 # Changelog
 
+## [0.15.0](https://github.com/niway-dev/kaipu-record/compare/web-v0.14.0...web-v0.15.0) (2026-12-12)
+
+
+### Features
+
+* **web:** offer Linux AppImage, deb and rpm downloads on kaipu.app ([#792](https://github.com/niway-dev/kaipu-record/issues/792)) ([ab868e1](https://github.com/niway-dev/kaipu-record/commit/ab868e115d8555a3458ae3b7c07dcd5f7ce0ffe5))
+
+
+### Bug Fixes
+
+* **web:** the home export card quotes the desktop's 30 fps rates again ([#808](https://github.com/niway-dev/kaipu-record/issues/808)) ([d6afa1b](https://github.com/niway-dev/kaipu-record/commit/d6afa1bd5b3a7f1521f2d70046880dcc8c13b8df))
+
+## [0.14.0](https://github.com/niway-dev/kaipu-record/compare/web-v0.13.0...web-v0.14.0) (2026-11-22)
+
+
+### Features
+
+* **web:** list the desktop 0.18 features and correct the privacy claim ([3840308](https://github.com/niway-dev/kaipu-record/commit/38403080efee0cdfd41f773d673ee1670f145712))
+* **web:** one Capture chapter, live onboarding demos, export and Private beta roadmap (NIW2-897) ([#711](https://github.com/niway-dev/kaipu-record/issues/711)) ([b1b60bb](https://github.com/niway-dev/kaipu-record/commit/b1b60bb308809209edef4feab73c8f8593c9b6a8))
+* **web:** show visitors the features shipped in desktop 0.15–0.18 and stop overclaiming privacy ([60194ee](https://github.com/niway-dev/kaipu-record/commit/60194ee7e40b7ef72ec583741ad0f81c64b8e120))
+
+## [0.13.0](https://github.com/niway-dev/kaipu-record/compare/web-v0.12.1...web-v0.13.0) (2026-11-13)
+
+
+### Features
+
+* **desktop:** add an instant capture shortcut ([93ea999](https://github.com/niway-dev/kaipu-record/commit/93ea99945de936e2b1c48602732e661a6ef6e5fa))
+
+## [0.12.1](https://github.com/niway-dev/kaipu-record/compare/web-v0.12.0...web-v0.12.1) (2026-11-11)
+
+
+### Bug Fixes
+
+* **web:** English text on the share image ([2796ca0](https://github.com/niway-dev/kaipu-record/commit/2796ca0069b48c7b8c3944f1a7820085ad77a461))
+* **web:** English text on the share image ([d8826a3](https://github.com/niway-dev/kaipu-record/commit/d8826a3934a2963c0c55146535990004f664658c))
+
+## [0.12.0](https://github.com/niway-dev/kaipu-record/compare/web-v0.11.0...web-v0.12.0) (2026-11-10)
+
+
+### Features
+
+* **web:** Kaipu Black on the landing's own palette (NIW2-617) ([2fc77b6](https://github.com/niway-dev/kaipu-record/commit/2fc77b695f07a285206dad10ca0ffaef8580b8b6))
+* **web:** Kaipu Black on the landing's own palette (NIW2-617) ([66e6f93](https://github.com/niway-dev/kaipu-record/commit/66e6f93ee9ce91c44a6f121471a981feb65b104d))
+
+
+### Bug Fixes
+
+* **web:** theme-color and token comments follow Kaipu Black (NIW2-617) ([28197bf](https://github.com/niway-dev/kaipu-record/commit/28197bf8d3c7db9541c38c1193c91e567a8e3a83))
+
+
+### Performance Improvements
+
+* **desktop:** move to React 19.3.1 so dev drags stop freezing on long takes ([da70552](https://github.com/niway-dev/kaipu-record/commit/da70552544dab6c59ac5e9f35d500464ff48db6a))
+
 ## [0.11.0](https://github.com/niway-dev/kaipu-record/compare/web-v0.10.0...web-v0.11.0) (2026-10-20)
 
 

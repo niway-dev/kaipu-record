@@ -19,8 +19,21 @@ export const ANALYTICS_EVENTS = {
   signUpCompleted: "sign_up_completed",
 } as const;
 
-export type DownloadPlatform = "mac-arm64" | "mac-x64" | "windows";
-export type DownloadPlacement = "hero" | "sticky" | "closing" | "dashboard" | "nav" | "roadmap";
+export type DownloadPlatform =
+  | "mac-arm64"
+  | "mac-x64"
+  | "windows"
+  | "linux-appimage"
+  | "linux-deb"
+  | "linux-rpm";
+export type DownloadPlacement =
+  | "hero"
+  | "sticky"
+  | "closing"
+  | "dashboard"
+  | "nav"
+  | "roadmap"
+  | "hero-demo";
 
 /** The properties each custom event carries. No PII: no email, name or user id. */
 export interface AnalyticsEventProperties {

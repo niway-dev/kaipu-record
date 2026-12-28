@@ -1,9 +1,13 @@
+/* The page fills the route and never scrolls: the header takes its height, the body takes
+   the rest, and only the panel scrolls (inside itself). It is a size container, so the small
+   window's layout follows the page's own width, not the screen's. */
 .page {
-  max-width: 880px;
-  margin: 0 auto;
+  height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-lg);
+  gap: var(--space-md);
+  container-type: inline-size;
 }
 
 /* ── States ───────────────────────────── */
@@ -28,13 +32,29 @@
   color: var(--text-primary);
 }
 
-/* ── Back ─────────────────────────────── */
+/* ── Header ───────────────────────────── */
+
+.header {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.navRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
 
 .back {
-  align-self: flex-start;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  padding: 0;
   background: none;
   border: none;
   cursor: pointer;
@@ -49,31 +69,188 @@
   color: var(--text-primary);
 }
 
-/* ── Title + meta + actions bar ───────── */
-
-.bar {
+.pager {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-lg);
+  align-items: center;
+  gap: 6px;
 }
 
-.titleBlock {
+.counter {
+  margin-right: 4px;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
+}
+
+.iconButton {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    color var(--transition);
+}
+
+.iconButton:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.iconButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
   min-width: 0;
+}
+
+/* Shrinks first and ellipsizes; the actions beside it keep their size. */
+.title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.infoWrap {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+.infoTip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: 280px;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  background: var(--bg-modal);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+  box-shadow: var(--shadow-popover);
+}
+
+.infoTip[hidden] {
+  display: none;
+}
+
+.infoButton {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+  cursor: help;
+}
+
+.infoButton:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.actions {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+/* Small window: Reveal and Open keep their icon, aria-label and tooltip, and lose the word. */
+@container (max-width: 1000px) {
+  .btnLabel {
+    display: none;
+  }
+}
+
+/* ── Metadata, tags ───────────────────── */
+
+/* Metadata, the edit badge and the tags share one wrapping row (owner QA on NIW2-669: two
+   extra rows here pushed the media down and left the area empty). Notes about the file take a
+   full row of their own, after it. */
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.details > .note,
+.details > .editingLine {
+  order: 1;
+  flex-basis: 100%;
+}
+
+.tags {
+  min-width: 0;
+}
+
+.tags > * {
+  margin-top: 0;
 }
 
 .meta {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
   flex-wrap: wrap;
 }
 
 .metaItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-family: var(--font-mono);
   font-size: var(--font-size-sm);
   color: var(--text-muted);
+}
+
+/* "From <video> at 0:33.4": a quiet link under the meta row, the video's title truncated. */
+.captureSource {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  transition: color var(--transition);
+}
+
+.captureSource:hover,
+.captureSource:focus-visible {
+  color: var(--accent-primary);
+}
+
+.captureSourceText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dot {
@@ -81,16 +258,10 @@
   opacity: 0.5;
 }
 
-.editingLine {
-  margin: 6px 0 0;
+.note {
+  margin: 0;
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
-}
-
-.actions {
-  display: flex;
-  gap: var(--space-sm);
-  flex-shrink: 0;
 }
 
 .badgeButton {
@@ -104,78 +275,235 @@
   cursor: default;
 }
 
-.lineageLabel {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  margin-right: 8px;
+/* ── Body: media | panel ──────────────── */
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 354px;
+  /* One row that takes exactly the body's height: its content can never stretch it. */
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--space-lg);
 }
 
-.lineageLink {
-  color: var(--text-primary);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+@container (max-width: 1000px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: var(--space-md);
+  }
 }
 
-.lineageLink:hover {
-  color: var(--accent-primary);
-}
-
-.exports {
-  margin-top: 24px;
-}
-
-.exportsHeading {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  margin-bottom: 10px;
-}
-
-.exportsList {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+.media {
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-sm);
 }
 
-.exportItem {
+/* The stage is a size container: the player and the viewers fit its box (cq units) whatever
+   the window's height, so nothing below the media is pushed out of view. */
+.stage {
+  flex: 1;
+  min-height: 0;
+  container-type: size;
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  overflow: hidden;
 }
 
-.exportThumb {
-  width: 64px;
-  height: 36px;
-  border-radius: 6px;
-  background: var(--bg-card);
-  object-fit: cover;
-  flex-shrink: 0;
+/* The video and its file name, centered together in the stage; the 26px is the name's line. */
+.player {
+  width: min(100cqw, calc((100cqh - 26px) * 16 / 9));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
 }
 
-/* Caption under the player on an original recording: the player shows the vault file,
-   which never contains the edits. Muted on purpose — it is an orientation note, not a
-   warning; the badge in the bar below is what warns. */
-.originalNote {
-  margin: 8px 0 0;
-  font-size: var(--font-size-sm);
+/* The image and GIF viewers fill the stage's box exactly; inside, the frame flexes and the
+   picture scales to it (screenshot-viewer.module.css). */
+div.stage > div:not(.player) {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+/* A file the provider offloaded: the stage shows why there is no picture (decision 15). */
+.notDownloaded {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
   color: var(--text-muted);
+  text-align: center;
 }
 
-.originalLabel {
+.notDownloadedTitle {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
+.notDownloadedHint {
+  margin: 0;
+  max-width: 36ch;
+  font-size: var(--font-size-sm);
+}
+
+.fileName {
+  flex-shrink: 0;
+  margin: 0;
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Panel ────────────────────────────── */
+
+.panel {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+/* Up to five tabs (Captures NIW2-764, Transcript NIW2-870) overflow the narrow 280 px panel: the row scrolls on its
+   own, without a bar, so the panel never shifts sideways and its content keeps its width. */
+.tabList {
+  flex-shrink: 0;
+  display: flex;
+  gap: var(--space-md);
+  padding: 0 var(--space-md);
+  border-bottom: 1px solid var(--line);
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.tabList::-webkit-scrollbar {
+  display: none;
+}
+
+.tabButton {
+  position: relative;
+  flex-shrink: 0;
+  padding: 11px 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--transition);
+}
+
+.tabButton:hover,
+.tabButton[data-active] {
+  color: var(--text-primary);
+}
+
+/* Inside the row's box (it scrolls, so it clips): the bar sits on the row's rule. */
+.tabButton[data-active]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent-primary);
+}
+
+.tabPanel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-md);
+}
+
+/* The Transcript tab brings its own padding and scrolls its own list: the panel is a flex column
+   it fills, not a block that grows. */
+.tabPanel[data-flush] {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Frame captures taken from this video (NIW2-764): the Captures tab's content. */
+.capturesList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ── "Saved to your Library" ─────────── */
+
+.savedNotice {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--accent-green) 35%, transparent);
+  background: color-mix(in srgb, var(--accent-green) 8%, transparent);
+}
+
+.savedIcon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent-green);
+  color: #fff;
+}
+
+.savedText {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
   color: var(--text-secondary);
-  margin-right: 8px;
+}
+
+.savedText strong {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.savedDismiss {
+  flex-shrink: 0;
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.savedDismiss:hover {
+  color: var(--text-primary);
+  background: var(--bg-card-hover);
 }
 
 /* NIW2-218: the size in amber when the file is heavy to send (over 25 MB). */
@@ -186,6 +514,7 @@
 
 /* "119 MB is heavy to send…": teal, because what it offers is the saving. */
 .heavyBanner {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: var(--space-md);
@@ -197,11 +526,15 @@
 
 .heavyIcon {
   flex-shrink: 0;
+  margin-top: 1px;
   color: var(--tone-saving);
 }
 
 .heavyText {
   flex: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
   margin: 0;
   font-size: var(--font-size-base);
   line-height: 1.45;
@@ -229,4 +562,11 @@
 .heavyAction:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/* The editing state under the metadata: "Download to edit", "Project files are missing"… */
+.editingLine {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
 }

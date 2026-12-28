@@ -14,8 +14,12 @@ const base: LibraryItem = {
   createdAt: 1,
   durationSeconds: 10,
   derivedFromAssetId: null,
+  sourceVideoAssetId: null,
+  sourceTimeSeconds: null,
   editSavedAt: null,
   editExportedSavedAt: null,
+  transcribedAt: null,
+  capture: null,
   local: null,
   cloud: null,
   availability: "unverified",
@@ -51,5 +55,15 @@ describe("isCloudUploadEligible (NIW2-217)", () => {
     expect(isCloudUploadEligible({ kind: "gif" })).toBe(false);
     expect(isCloudUploadEligible({ kind: "recording" })).toBe(true);
     expect(isCloudUploadEligible({ kind: "screenshot" })).toBe(true);
+  });
+
+  it("refuses an item whose sidecar cannot be read (NIW2-568)", () => {
+    expect(isCloudUploadEligible({ kind: "recording", local: { metadataIssue: "corrupt" } })).toBe(
+      false,
+    );
+    expect(
+      isCloudUploadEligible({ kind: "screenshot", local: { metadataIssue: "unreadable" } }),
+    ).toBe(false);
+    expect(isCloudUploadEligible({ kind: "recording", local: {} })).toBe(true);
   });
 });

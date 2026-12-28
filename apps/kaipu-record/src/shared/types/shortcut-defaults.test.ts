@@ -23,29 +23,63 @@ describe("the desktop shortcut defaults", () => {
     }
   });
 
-  it("pins the capture shortcuts to their documented macOS combos", () => {
+  it("keeps exactly the four global shortcuts, plus the flag-gated Window one", () => {
+    expect([...SHORTCUT_ACTIONS].sort()).toEqual(
+      [
+        "startRecording",
+        "bringToFront",
+        "captureScreenshot",
+        "captureInstant",
+        "captureWindow",
+      ].sort(),
+    );
+  });
+
+  it("pins the shortcuts to their documented macOS combos", () => {
     const mac = defaultShortcutsFor("darwin");
-    expect(mac.captureScreenshot).toBe("Command+Control+X");
-    expect(mac.captureScreen).toBe("Command+Control+Shift+X");
-    expect(mac.captureFrame).toBe("Command+Control+Shift+F");
-    expect(mac.captureWindow).toBe("Command+Control+W");
+    expect(mac).toEqual({
+      startRecording: "Command+Shift+2",
+      bringToFront: "Command+Control+O",
+      captureScreenshot: "Command+Shift+1",
+      captureWindow: "Command+Control+W",
+      captureInstant: "Command+Control+X",
+    });
   });
 
-  it("pins the capture shortcuts to their documented Windows combos", () => {
+  it("pins the shortcuts to their documented Windows combos", () => {
     const win = defaultShortcutsFor("win32");
-    expect(win.captureScreenshot).toBe("Control+Alt+X");
-    expect(win.captureScreen).toBe("Control+Alt+Shift+X");
-    expect(win.captureFrame).toBe("Control+Alt+Shift+F");
-    expect(win.captureWindow).toBe("Control+Alt+W");
+    expect(win).toEqual({
+      startRecording: "Control+Alt+2",
+      bringToFront: "Control+Alt+O",
+      captureScreenshot: "Control+Alt+1",
+      captureWindow: "Control+Alt+W",
+      captureInstant: "Control+Alt+X",
+    });
   });
 
-  it("keeps the new capture actions in the app group with their status words", () => {
-    const screen = SHORTCUT_DEFINITIONS.find((d) => d.action === "captureScreen");
-    const frame = SHORTCUT_DEFINITIONS.find((d) => d.action === "captureFrame");
+  it("never binds a macOS system screenshot key (Command+Shift+3, 4 or 5)", () => {
+    for (const accelerator of Object.values(defaultShortcutsFor("darwin"))) {
+      expect(accelerator).not.toMatch(/^Command\+Shift\+[345]$/);
+    }
+  });
+
+  it("has no separate stop shortcut: the record key stops a take on a second press", () => {
+    expect(SHORTCUT_ACTIONS).not.toContain("stopRecording");
+    const start = SHORTCUT_DEFINITIONS.find((d) => d.action === "startRecording");
+    expect(start).toMatchObject({
+      label: "Open capture widget · Recording",
+      description: "Press again to close, cancel or stop the recording",
+    });
+  });
+
+  it("describes the screenshot shortcut as opening the capture widget", () => {
+    const capture = SHORTCUT_DEFINITIONS.find((d) => d.action === "captureScreenshot");
     const window = SHORTCUT_DEFINITIONS.find((d) => d.action === "captureWindow");
-    expect(screen).toMatchObject({ group: "app", statusWord: "screen" });
-    expect(frame).toMatchObject({ group: "app", statusWord: "frame" });
-    expect(window).toMatchObject({ group: "app", label: "Capture window", statusWord: "window" });
+    expect(capture).toMatchObject({
+      label: "Open capture widget · Screenshot",
+      description: "Pick what to capture; press again to close",
+    });
+    expect(window).toMatchObject({ label: "Capture window", statusWord: "window" });
   });
 
   it("binds each action to the accelerator domain declares for Windows", () => {
@@ -72,15 +106,9 @@ describe("the desktop shortcut defaults", () => {
   });
 
   it("resolves win32 to the Windows pair and everything else to macOS's", () => {
-    expect(defaultShortcutsFor("win32").startRecording).toBe("Control+Alt+C");
-    expect(defaultShortcutsFor("darwin").startRecording).toBe("Command+Control+C");
+    expect(defaultShortcutsFor("win32").startRecording).toBe("Control+Alt+2");
+    expect(defaultShortcutsFor("darwin").startRecording).toBe("Command+Shift+2");
     // Linux is not a supported target yet; it falls back to the macOS pair.
     expect(defaultShortcutsFor("linux")).toEqual(defaultShortcutsFor("darwin"));
-  });
-
-  it("defines every action exactly once", () => {
-    const actions = SHORTCUT_DEFINITIONS.map((d) => d.action);
-    expect(new Set(actions).size).toBe(actions.length);
-    expect(actions).toHaveLength(SHORTCUT_ACTIONS.length);
   });
 });

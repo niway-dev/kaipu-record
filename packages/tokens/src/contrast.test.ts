@@ -28,6 +28,9 @@ const SURFACE_TOKENS = [
   "bg-modal",
 ] as const;
 
+const DARK_TEXT = ["text", "text-2", "text-3", "text-4"] as const;
+const DARK_SURFACES = ["bg-canvas", "bg-panel", "bg-raised", "bg-hover", "bg-active"] as const;
+
 describe("light theme", () => {
   it("is no longer the dark placeholder", () => {
     expect(light).not.toEqual(dark);
@@ -55,6 +58,7 @@ describe("light theme", () => {
     "accent-red",
     "accent-yellow",
     "accent-purple",
+    "accent-secondary",
   ] as const;
   const ACCENT_SURFACES = ["bg-app", "bg-card", "bg-sidebar"] as const;
 
@@ -66,7 +70,14 @@ describe("light theme", () => {
   );
 });
 
-// NOTE: the DARK palette is intentionally NOT held to this bar here — the shipped
-// dark text-muted (#6b7280) measures ~3.9:1 on bg-app, a pre-existing condition
-// outside this PR's scope (spec binds AA on the LIGHT palette only). Flagged in
-// the PR body as a known follow-up; do not "fix" dark values in this PR.
+// The dark palette (Kaipu Black) is held to the same bar for every text level,
+// `text-4` included: since NIW2-626 it carries small labels that mean something
+// (section and track names), so it has to be readable, not decorative.
+describe("dark theme", () => {
+  it.each(DARK_TEXT.flatMap((t) => DARK_SURFACES.map((s) => [t, s] as const)))(
+    "dark %s on %s meets WCAG AA (4.5:1)",
+    (text, surface) => {
+      expect(contrast(dark[text], dark[surface])).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+});

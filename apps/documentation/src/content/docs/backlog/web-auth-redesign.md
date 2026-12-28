@@ -15,7 +15,7 @@ Every `/auth/*` page renders into one shell, `AuthShell`
 (`apps/web-hono/src/components/auth/`): the brand panel on the left ("Show it." / "Get back to
 work."), the 520px form column on the right, one column below 900px. The colours are the landing's
 `--kl-*` tokens, so the pages follow the same dark/light cookie as the home; styles are StyleX
-(ADR 0008), reading the tokens through `auth.stylex.ts`.
+([shared UI doc](/features/shared-ui/)), reading the tokens through `auth.stylex.ts`.
 
 | Route                   | Design state                                                                    |
 | ----------------------- | ------------------------------------------------------------------------------- |

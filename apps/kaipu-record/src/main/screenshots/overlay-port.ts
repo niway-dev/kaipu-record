@@ -1,5 +1,5 @@
 import type { Display } from "electron";
-import type { CaptureMode, OverlayAnswer } from "@shared/types/screenshot-capture";
+import type { CaptureIntent, CaptureMode, OverlayAnswer } from "@shared/types/screenshot-capture";
 import type { WindowLister } from "./window-lister";
 
 /** What the user picked on an overlay; shared with the overlay renderer. */
@@ -7,16 +7,22 @@ export type { OverlayAnswer };
 
 /** The picking UI a provider may use; main-only, so Electron types are fine. */
 export interface OverlayPort {
-  /** Show one overlay per display in `ui` mode; resolve with the user's answer. */
-  pick(ui: CaptureMode, displays: Display[]): Promise<OverlayAnswer>;
+  /**
+   * Show one overlay per display in `ui` mode; resolve with the user's answer. `intent`
+   * (default `capture`) tells the renderer whether it opened to shoot or to record.
+   */
+  pick(ui: CaptureMode, displays: Display[], intent?: CaptureIntent): Promise<OverlayAnswer>;
   /**
    * Hide every overlay and resolve once they are off screen: hidden, one tick, and one
    * renderer animation frame (or a short cap). The backend captures only after this
-   * resolves, so no overlay ends up in the shot. `pick` never hides or destroys on its own.
+   * resolves, so no overlay ends up in the shot. `pick` never hides or ends the session on its own.
    */
   hideAll(): Promise<void>;
-  /** Destroy every overlay and end the pick session. Safe to call more than once. */
-  destroyAll(): void;
+  /**
+   * End the pick session. The overlays leave the screen and are kept hidden for the next pick
+   * when they still fit the displays (destroyed otherwise). Safe to call more than once.
+   */
+  endPick(): void;
 }
 
 /**

@@ -42,7 +42,7 @@ Routes live in `apps/web-hono/src/routes/_authenticated/dashboard/`, components 
   A failure never renders as "0 B used".
 - **Sign-in methods**: Better Auth `listAccounts` (`providerId`, `createdAt`).
 - **Sessions** (not used yet): Better Auth `listSessions` returns `userAgent`, `ipAddress`,
-  `createdAt`, `expiresAt` per session. Since [ADR 0025](/architecture/decisions/0025-desktop-signs-in-through-the-browser/)
+  `createdAt`, `expiresAt` per session. Since [desktop browser sign-in](/features/desktop-browser-sign-in/)
   every desktop sign-in is its own session row, so a "Your devices" page can list and revoke
   them. In Better Auth 1.7 `/list-sessions` sits behind `freshSessionMiddleware`: a session older
   than `freshAge` (one day) gets a 403 and must sign in again.
@@ -137,7 +137,7 @@ style (fields, buttons, pill tabs, notices).
 
 ## Brand (follow strictly)
 - Name: Kaipu (site kaipu.app). Signature: "This. Captured." Promise:
-  "Show it. Get back to work." Do not invent new taglines.
+  "From your screen. To the world." (2026-11-21; replaced "Show it. Get back to work.") Do not invent new taglines.
 - Type: Geist 400–700 for UI and headings (tight tracking on headings), Geist Mono
   500–600 for data, labels, sizes and dates (uppercase labels, .14em tracking),
   Instrument Serif italic in pink text only for a short second voice in page

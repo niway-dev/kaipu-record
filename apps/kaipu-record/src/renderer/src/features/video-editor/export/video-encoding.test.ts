@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseVideoEncoding } from "./video-encoding";
+import { chooseVideoEncoding, rampFpsFor } from "./video-encoding";
 
 const TIER = { quantizer: 30, videoBitrate: 2_500_000, keyFrameInterval: 10 };
 const FIXED = { quantizer: null, videoBitrate: 8_000_000, keyFrameInterval: 2 };
@@ -57,5 +57,26 @@ describe("chooseVideoEncoding", () => {
     expect(
       chooseVideoEncoding(max, { hardwareQuantizer: false, hardwareBitrate: true }).bitrate,
     ).toBe("high");
+  });
+});
+
+describe("rampFpsFor", () => {
+  const hardware = chooseVideoEncoding(TIER, { hardwareQuantizer: true, hardwareBitrate: true });
+  const software = chooseVideoEncoding(TIER, { hardwareQuantizer: false, hardwareBitrate: false });
+
+  it("keeps the preset's ramp rate on a hardware encoder that takes it", () => {
+    expect(rampFpsFor({ rampFps: 60 }, hardware, true)).toBe(60);
+  });
+
+  it("drops the ramp when the software encoder took the export", () => {
+    expect(rampFpsFor({ rampFps: 60 }, software, true)).toBeNull();
+  });
+
+  it("drops the ramp when the hardware encoder refuses the ramp rate", () => {
+    expect(rampFpsFor({ rampFps: 60 }, hardware, false)).toBeNull();
+  });
+
+  it("has nothing to keep for a preset without a ramp", () => {
+    expect(rampFpsFor({ rampFps: null }, hardware, true)).toBeNull();
   });
 });

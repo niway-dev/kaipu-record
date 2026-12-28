@@ -6,7 +6,8 @@ description: After bun env:pull made every local .env generated, the hand-writte
 # Environment schema without varlock — design
 
 **Status: 🔵 Proposed · 2026-10-19.** Decisions approved by Cristian in chat on 2026-10-19;
-implementation not started. ADR: [0026](/architecture/decisions/0026-zod-is-the-env-schema-no-varlock/).
+implementation not started. The standalone decision record was folded into this spec: see
+[Rejected alternatives](#rejected-alternatives-and-reopen-signals).
 Linear: NIW2-478. Builds on [#345](https://github.com/niway-dev/kaipu-record/pull/345)
 (`bun env:pull`), which must merge first.
 
@@ -22,16 +23,16 @@ undocumented variable. varlock was evaluated again, in validate-only mode, and i
 would be a second schema beside Zod, and its redaction would not have prevented the leak that
 started this discussion.
 
-| #   | Decision                                                                      | Why                                                                                       | ADR        |
-| --- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------- |
-| 1   | Zod in `@kaipu/infra-env` is the only executable env schema                   | It already validates `server-hono` and `web-hono` at start-up and in production           | 0026 (new) |
-| 2   | `console` gets `consoleEnvSchema`, parsed with `parseEnv`                     | Its four variables are read by hand with silent fallbacks today                           | 0026 (new) |
-| 3   | Delete the four `.env.example` files                                          | `bun env:pull` generates the real files; the examples are unchecked prose that drifts     | 0026 (new) |
-| 4   | The inventory in `secrets-layout.md` gains "Purpose" and "If missing" columns | Carries over what the examples explained, in the one place already listing every variable | 0026 (new) |
-| 5   | A test fails when a schema key is absent from the inventory                   | Keeps the prose honest without generating it                                              | 0026 (new) |
-| 6   | No varlock                                                                    | A second schema beside Zod; runtime integrations were the September blocker               | 0026 (new) |
-| 7   | `kaipu-record` stays without a schema                                         | Every variable is optional and the app degrades by design                                 | —          |
-| 8   | `.env.signing.example` stays                                                  | Signing is out of scope and its file is consumed by a different flow                      | —          |
+| #   | Decision                                                                      | Why                                                                                       | Lands in  |
+| --- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | --------- |
+| 1   | Zod in `@kaipu/infra-env` is the only executable env schema                   | It already validates `server-hono` and `web-hono` at start-up and in production           | this spec |
+| 2   | `console` gets `consoleEnvSchema`, parsed with `parseEnv`                     | Its four variables are read by hand with silent fallbacks today                           | this spec |
+| 3   | Delete the four `.env.example` files                                          | `bun env:pull` generates the real files; the examples are unchecked prose that drifts     | this spec |
+| 4   | The inventory in `secrets-layout.md` gains "Purpose" and "If missing" columns | Carries over what the examples explained, in the one place already listing every variable | this spec |
+| 5   | A test fails when a schema key is absent from the inventory                   | Keeps the prose honest without generating it                                              | this spec |
+| 6   | No varlock                                                                    | A second schema beside Zod; runtime integrations were the September blocker               | this spec |
+| 7   | `kaipu-record` stays without a schema                                         | Every variable is optional and the app degrades by design                                 | —         |
+| 8   | `.env.signing.example` stays                                                  | Signing is out of scope and its file is consumed by a different flow                      | —         |
 
 ## Open questions
 
@@ -43,6 +44,22 @@ started this discussion.
 - **Where the inventory test lives.** Default: `packages/infra-env/src/inventory.test.ts`, reading
   the Markdown file by path. It couples a package test to a docs file; the alternative, a root
   script in `verify`, is one more moving part.
+
+## Rejected alternatives and reopen signals
+
+- **varlock as a CLI validator, Zod kept at runtime.** Replaces the examples with an executable file,
+  but two schemas then describe each variable and need their own drift test.
+- **varlock replacing Zod.** One schema, generated types, leak scanning; but it needs varlock's runtime
+  integrations for Vite, both Cloudflare Worker shapes and electron-vite, which stopped the September
+  2026 migration (#112, #113). The October validate-only mode was set aside too: its redaction covers
+  only varlock's own output and would not have stopped the incident where an agent printed the
+  Infisical export into a transcript.
+- **Generate `.env.example` from the Zod schemas.** A third copy produced from the first; the comments
+  that make the examples useful cannot be generated.
+- **Keep the examples by hand.** Three descriptions, none checked against the others.
+- **Reopen when** a secret ends up in a client bundle or a production log, a contributor without
+  Infisical access needs a template, or varlock documents an offline-safe cache with a single
+  integration for every runtime here.
 
 ## Out of scope
 
@@ -144,7 +161,6 @@ review question, not a silent gap.
 
 ## References
 
-- [ADR 0026](/architecture/decisions/0026-zod-is-the-env-schema-no-varlock/)
 - [#345 — generate local .env files once](https://github.com/niway-dev/kaipu-record/pull/345)
 - Superseded design PRs: [#112](https://github.com/niway-dev/kaipu-record/pull/112),
   [#113](https://github.com/niway-dev/kaipu-record/pull/113)

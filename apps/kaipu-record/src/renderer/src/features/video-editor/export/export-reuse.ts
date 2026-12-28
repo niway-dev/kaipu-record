@@ -11,11 +11,24 @@
  */
 import type { LibraryVideo } from "@renderer/features/library/types";
 import type { VideoScene } from "../scene";
+import { DEFAULT_CURSOR } from "../cursor/cursor-model";
+import type { WebcamScene } from "../webcam/webcam-model";
+import { hasBackground } from "../background";
 import { parseSession, serializeSession } from "../session";
 import { encodeFingerprint, type ExportPresetId } from "./export-presets";
 
 /** Share (no editor): the whole source file, as it is on disk. */
 export const WHOLE_RECORDING_FINGERPRINT = "whole";
+/** The painter revision of a redrawn cursor; bump it when the cursor's drawing changes. */
+export const CURSOR_COMPOSE_REVISION = "cursor5";
+
+/** True for Share's fingerprints: `whole`, or `whole:<hash>` when the face is composed. */
+export function isWholeFingerprint(fingerprint: string | undefined): boolean {
+  return (
+    fingerprint === WHOLE_RECORDING_FINGERPRINT ||
+    fingerprint?.startsWith(`${WHOLE_RECORDING_FINGERPRINT}:`) === true
+  );
+}
 
 /** JSON with object keys sorted, so a scene re-read from its session file hashes the same. */
 function stableStringify(value: unknown): string {
@@ -44,13 +57,107 @@ function hash53(text: string): string {
 }
 
 /**
+ * The composer revision that draws the webcam layer; bump it when that drawing changes.
+ * wc3: a camera part's bubble slides along a curved route (it was a straight line), so an
+ * export made before this one has the bubble in other places in the middle of a slide.
+ */
+export const WEBCAM_COMPOSE_REVISION = "wc3";
+/**
+ * The composer revision that draws the background (features/video-editor-background); bump it when
+ * that drawing changes. Tagged only when a background is set: with `none` the scene is the plain
+ * picture.
+ */
+export const BACKGROUND_COMPOSE_REVISION = "bg1";
+
+/** Bump policy: plans/zoom-v3/01-coupled-camera-kinematics. */
+export const ZOOM_COMPOSE_REVISION = "zoom8-continuous-follow";
+
+/**
  * The editor's fingerprint: the scene as the export burns it in. Hashed in its saved form
  * (a session round-trip), so reopening the editor on the same edit — the scene rebuilt by
  * `parseSession` — gives the same fingerprint as the in-memory scene that was exported.
  */
-export function editFingerprint(scene: VideoScene): string {
-  const saved = parseSession(serializeSession(scene))?.scene ?? scene;
-  return `edit:${hash53(stableStringify(saved))}`;
+export function editFingerprint(scene: VideoScene, editableCursor = false): string {
+  // The background is part of the edit only when one is drawn (features/video-editor-background):
+  // with `none` its stored padding, radius and shadow are never drawn, so a plain scene hashes
+  // exactly as it did before the key existed and its old exports stay reusable. With one, the field
+  // is hashed and the fingerprint carries the composer revision that first drew it, so an export
+  // made before then (which has no frame around the picture) is never offered. Joined recordings
+  // (features/video-editor-timeline) are hashed by what the export reads: which Library recording,
+  // where on the axis and how long. The scene-local id, the title and the capture size are not, so
+  // renaming a recording never invalidates an export; a scene without joins hashes as before.
+  const zoomed = scene.zoomSegments.length > 0;
+  const { background, sources, motionBlur, ...saved } =
+    parseSession(serializeSession(scene))?.scene ?? scene;
+  const joined = sources?.length
+    ? sources.map(({ assetId, offset, durationSeconds }) => ({ assetId, offset, durationSeconds }))
+    : null;
+  const drawn = background && hasBackground(background) ? background : null;
+  const fingerprint = (revision: string | null, body: object): string =>
+    [
+      "edit",
+      revision,
+      drawn ? BACKGROUND_COMPOSE_REVISION : null,
+      zoomed ? ZOOM_COMPOSE_REVISION : null,
+      hash53(
+        stableStringify({
+          ...body,
+          ...(drawn ? { background: drawn } : {}),
+          ...(joined ? { joined } : {}),
+          ...(zoomed && motionBlur ? { motionBlur } : {}),
+        }),
+      ),
+    ]
+      .filter(Boolean)
+      .join(":");
+  // A recording without a webcam hashes as it did before the layer existed, so the exports
+  // already made from it stay reusable. With one, the layer is hashed (a layout change is a
+  // new export) and the fingerprint is tagged with the composer revision that first drew it
+  // (NIW2-575): an export made before then fingerprinted as `edit:<hash>` and has no face.
+  // Default cursor settings do not change legacy embedded-cursor exports. Eligible
+  // cursor-free sources carry a compositor revision, including with default settings,
+  // so a pre-overlay export can never be reused as an export containing the pointer.
+  const { cursor, ...rest } = saved;
+  const normalized = stableStringify(cursor) === stableStringify(DEFAULT_CURSOR) ? rest : saved;
+  const { webcam, ...withoutWebcam } = normalized;
+  // The editable-cursor export draws the webcam layer too, so with one it carries the webcam
+  // revision next to the cursor's: a bump of either makes an older file not reusable.
+  if (editableCursor) {
+    return fingerprint(
+      webcam ? `${CURSOR_COMPOSE_REVISION}:${WEBCAM_COMPOSE_REVISION}` : CURSOR_COMPOSE_REVISION,
+      normalized,
+    );
+  }
+  return webcam
+    ? fingerprint(WEBCAM_COMPOSE_REVISION, normalized)
+    : fingerprint(null, withoutWebcam);
+}
+
+/**
+ * Share's fingerprint (NIW2-576): plain `whole` for a recording without a webcam, so the
+ * Share files already made stay reusable; `whole:<hash of the seeded webcam layer>` with one.
+ * A pre-webcam "whole" export has no face and an editor export has its own `edit:` prefix,
+ * so neither is mistaken for it.
+ */
+export function wholeFingerprint(webcam: WebcamScene | null): string {
+  return webcam
+    ? `${WHOLE_RECORDING_FINGERPRINT}:${hash53(stableStringify(webcam))}`
+    : WHOLE_RECORDING_FINGERPRINT;
+}
+
+/**
+ * What an export records when the scene has a webcam layer but the file came out without the
+ * face (the webcam file was missing, unreadable or could not be decoded): its fingerprint
+ * says "with the face", so stamping it would offer a faceless file as the reusable one. Share
+ * records the plain `whole` (the source as it is on disk, which this file is); an editor
+ * export records none, so it is never reused.
+ */
+export function facelessFingerprint(fingerprint: string): string | undefined {
+  if (!isWholeFingerprint(fingerprint)) return undefined;
+  // A copy that redraws the cursor keeps that revision: the faceless file still has it.
+  return fingerprint.endsWith(`:${CURSOR_COMPOSE_REVISION}`)
+    ? `${WHOLE_RECORDING_FINGERPRINT}:${CURSOR_COMPOSE_REVISION}`
+    : WHOLE_RECORDING_FINGERPRINT;
 }
 
 /** The newest playable MP4 export of each preset whose content matches `fingerprint`. */

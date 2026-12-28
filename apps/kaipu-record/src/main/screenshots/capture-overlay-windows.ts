@@ -1,15 +1,23 @@
 import { BrowserWindow, ipcMain, screen } from "electron";
 import type { BrowserWindowConstructorOptions, Display, Rectangle } from "electron";
 import { join } from "path";
+import { withFlagOverrides } from "../flag-overrides";
 import { is } from "@electron-toolkit/utils";
+import { windowOriginOffset, type WindowOriginOffset } from "@shared/capture-geometry";
 import { IPC_CHANNELS } from "@shared/types/ipc";
 import {
   ENABLED_CAPTURE_MODES,
+  isCaptureAction,
   isCaptureMode,
+  isRecordAction,
+  isRecordingRatio,
   type CaptureAction,
+  type CaptureIntent,
   type CaptureMode,
+  type CaptureRect,
   type ListedWindow,
   type OverlayState,
+  type RecordingRatio,
 } from "@shared/types/screenshot-capture";
 import {
   NO_WINDOWS_LISTER,
@@ -17,6 +25,7 @@ import {
   type OverlayPort,
   type WindowLister,
 } from "./overlay-port";
+import { markRecordTiming } from "../recording/record-timing";
 
 export type OverlayUi = CaptureMode;
 
@@ -25,6 +34,12 @@ export const HIDDEN_ACK_CAP_MS = 250;
 
 /** How long every overlay has to reach `ready-to-show` before the pick is abandoned. */
 export const OVERLAY_READY_TIMEOUT_MS = 10_000;
+
+/** How long after a pick ends the next pick's windows start loading (the shot or take goes first). */
+export const OVERLAY_WARM_DELAY_MS = 2000;
+
+/** How often a warm-up that found the app busy (a take) tries again. */
+export const OVERLAY_WARM_RETRY_MS = 5000;
 
 /** Chromium's `ERR_ABORTED`: a navigation superseded or cancelled, not a failed load. */
 const ERR_ABORTED = -3;
@@ -54,10 +69,14 @@ export interface OverlayWindow {
     ): void;
   };
   setAlwaysOnTop(flag: boolean, level?: "screen-saver"): void;
+  setContentProtection(enable: boolean): void;
   setVisibleOnAllWorkspaces(
     visible: boolean,
     options?: { visibleOnFullScreen?: boolean; skipTransformProcessType?: boolean },
   ): void;
+  getBounds(): Rectangle;
+  setBounds(bounds: Rectangle): void;
+  setResizable?(resizable: boolean): void;
   show(): void;
   showInactive(): void;
   hide(): void;
@@ -66,6 +85,24 @@ export interface OverlayWindow {
   isDestroyed(): boolean;
   once(event: "ready-to-show", listener: () => void): void;
   on(event: "closed", listener: () => void): void;
+}
+
+/**
+ * Pre-loading the next pick's windows (spares). Each overlay window is a full renderer, and
+ * loading one per display at every pick is most of the wait before the overlay shows. With a
+ * warm-up, the windows of the most likely next pick load hidden once a pick ends, and that
+ * pick shows them at once.
+ */
+export interface OverlayWarmup {
+  /**
+   * What the next pick most likely opens, given the intent of the last one (`null` before the
+   * first): `null` when no overlay is worth pre-loading.
+   */
+  next(
+    lastIntent: CaptureIntent | null,
+  ): { ui: OverlayUi; intent: CaptureIntent; displays: Display[] } | null;
+  /** False while loading windows would compete with something (a take): tried again later. */
+  canWarm(): boolean;
 }
 
 type SenderEvent = { sender: { id: number } };
@@ -80,7 +117,10 @@ export interface CaptureOverlayDeps {
     on(channel: string, listener: IpcListener): void;
   };
   screen: {
-    on(event: "display-removed", listener: (event: unknown, display: Display) => void): void;
+    on(
+      event: "display-removed" | "display-added" | "display-metrics-changed",
+      listener: (event: unknown, display: Display) => void,
+    ): void;
   };
   /** Where the pointer is, so the overlay under it takes keyboard focus (Esc, Enter, 1/2/3). */
   cursorPoint(): { x: number; y: number };
@@ -98,6 +138,26 @@ export interface CaptureOverlayDeps {
    * never starts while `window` is missing. Defaults to `ENABLED_CAPTURE_MODES`.
    */
   enabledModes: readonly CaptureMode[];
+  /** Keep the next pick's windows loaded hidden (see `OverlayWarmup`); none when absent. */
+  warmup: OverlayWarmup | null;
+  /**
+   * Whether the overlay windows are excluded from screen capture (`capture-while-recording`,
+   * NIW2-688): true while a screenshot is taken during a take, so the selection never lands
+   * in the video. Read when a window is made and again when a pick shows it, because a spare
+   * warmed before the take must still be protected. Defaults to never (today's behaviour).
+   */
+  protectContent: () => boolean;
+  /** The warm-up's delays; tests shorten them. */
+  warmDelayMs: number;
+  warmRetryMs: number;
+  /**
+   * The widget's "More settings": main shows the Record settings page. Called after the
+   * pick was cancelled and the capture flow's own cancel path ran, so the window it shows
+   * is not hidden again by that path.
+   */
+  openRecordSettings: () => void;
+  /** The last-used display and rectangle, per intent. Defaults to remembering nothing. */
+  frameMemory: FrameMemory;
 }
 
 const electronDeps = (): CaptureOverlayDeps => ({
@@ -118,11 +178,59 @@ const electronDeps = (): CaptureOverlayDeps => ({
   readyTimeoutMs: OVERLAY_READY_TIMEOUT_MS,
   windowLister: NO_WINDOWS_LISTER,
   enabledModes: ENABLED_CAPTURE_MODES,
+  warmup: null,
+  protectContent: () => false,
+  warmDelayMs: OVERLAY_WARM_DELAY_MS,
+  warmRetryMs: OVERLAY_WARM_RETRY_MS,
+  frameMemory: NO_FRAME_MEMORY,
+  openRecordSettings: () => {},
 });
 
-type OverlayEntry = { window: OverlayWindow; displayId: number };
+type OverlayEntry = {
+  window: OverlayWindow;
+  displayId: number;
+  displayBounds: Rectangle;
+  /** The work area as of this pick; it changes with the Space, so it is sent as state. */
+  workArea: Rectangle;
+  /** Its renderer painted (`ready-to-show`): a spare that did is shown at once by its pick. */
+  ready: boolean;
+  /** Whether `setContentProtection(true)` is on, so a pick only calls it on a change. */
+  protected: boolean;
+};
+
+/** Windows loaded hidden for a pick that has not opened yet; `key` is their joined queries. */
+type Spares = { key: string; entries: OverlayEntry[] };
+
+/** A rectangle the Frame box settled on, with the display it belongs to. */
+type FrameArea = { displayId: number; rect: CaptureRect; ratio?: RecordingRatio };
+
+/**
+ * What a pick leaves behind for the next one (NIW2-878): where its frame was, and the last
+ * rectangle the user settled on on each display. Written once, when the pick ends (see `FrameMemory`).
+ */
+export interface FrameMemoryUpdate {
+  /** Screenshot (`capture`) or recording (`record`): each keeps its own last selection. */
+  intent: "capture" | "record";
+  /** The display that held the frame (or the one a Screen answer chose); null when none did. */
+  displayId: number | null;
+  /** The last rectangle drawn or resized on each display, in this intent; oldest first. */
+  areas: FrameArea[];
+}
+
+/** Where the last-used display and rectangle live (the settings, in production). */
+export interface FrameMemory {
+  /** The display the frame was last used on for `intent`, or null when none was. */
+  lastDisplay(intent: CaptureIntent): number | null;
+  /** Remember `updates` in one write. Called once per pick that closes, never while a frame is dragged. */
+  save(updates: FrameMemoryUpdate[]): void;
+}
+
+/** Remembers nothing: the frame opens under the pointer, as it did before NIW2-878. */
+const NO_FRAME_MEMORY: FrameMemory = { lastDisplay: () => null, save: () => {} };
 
 type PickSession = {
+  /** Counts picks; the renderer remounts on a new id, so a reused window starts clean. */
+  id: number;
   displays: Display[];
   displayIds: Set<number>;
   /** Set once the window lister has been asked; it is asked at most once per pick. */
@@ -133,6 +241,14 @@ type PickSession = {
   shown: number;
   /** Fires `destroyAll` when the overlays never all paint; cleared once they have. */
   watchdog: ReturnType<typeof setTimeout> | null;
+  /**
+   * What the Frame box reported (drag end, ratio chip), the latest per intent and display,
+   * oldest first: saved if the pick closes. A report belongs to the intent showing when it
+   * arrived, so a P / V switch never moves a rectangle into the other intent's memory.
+   */
+  frameReports: (FrameArea & { intent: "capture" | "record" })[];
+  /** The overlay is saving the confirmed frame itself; a cancel then writes nothing. */
+  confirming: boolean;
 };
 
 type HiddenWait = { waiting: Set<number>; done: Promise<void>; finish: () => void };
@@ -151,28 +267,24 @@ function rectParam({ x, y, width, height }: Rectangle): string {
 }
 
 /**
- * The overlay's render-target query: everything the renderer needs to draw, so it never
- * has to ask main. `index` is 1-based among the picked displays; `bounds` and `work` are
- * the display's bounds and work area in DIP. `ids` lists every picked display in order,
- * so whichever overlay has keyboard focus can map the digit N to the N-th display.
- * `frame` (Frame only) is the display that starts with the frame, so each overlay paints
- * the right thing at once instead of waiting for the first state message. `internal=1`
- * marks the built-in display, which the Screen card labels "Built-in".
+ * The query of a spare: everything that needs a reload (the display, its geometry and scale,
+ * the picked set) and nothing a loaded window can be told by message. The mode, the intent and
+ * the frame's display reach it as state when its pick opens (`sendState`), so the same spare
+ * serves Frame or Screen, record or capture, with the pointer on any display. `spare=1` makes
+ * the renderer paint nothing until that first state arrives; `ui=frame` is only a placeholder.
  */
-export function overlayQuery(
-  ui: OverlayUi,
+export function overlaySpareQuery(
   display: Display,
   index: number,
   displayIds: readonly number[],
-  frameDisplayId: number | null = null,
 ): string {
   return (
-    `?window=capture-overlay&display=${display.id}&ui=${ui}` +
+    `?window=capture-overlay&display=${display.id}&ui=frame` +
     `&index=${index}&count=${displayIds.length}` +
     `&bounds=${rectParam(display.bounds)}&work=${rectParam(display.workArea)}` +
     `&ids=${displayIds.join(",")}` +
-    (ui === "frame" && frameDisplayId !== null ? `&frame=${frameDisplayId}` : "") +
-    (display.internal ? "&internal=1" : "")
+    (display.internal ? "&internal=1" : "") +
+    `&scale=${display.scaleFactor}&spare=1`
   );
 }
 
@@ -183,7 +295,7 @@ function isFiniteNumber(value: unknown): value is number {
 function parseAction(value: unknown): CaptureAction | null {
   // An answer without an action is a plain Capture; anything else must be a known action.
   if (value === undefined) return "capture";
-  return value === "capture" || value === "copy" ? value : null;
+  return isCaptureAction(value) ? value : null;
 }
 
 function parseRect(value: unknown): Rectangle | null {
@@ -210,9 +322,14 @@ function parseAnswer(
   const action = parseAction(answer.action);
   if (!action) return null;
   const displayId = answer.displayId;
+  // The overlay already ran the countdown: kept only as the exact boolean, on a record
+  // action. Any other value or action drops it; the answer itself is never refused for it.
+  const countdownDone = answer.countdownDone === true && action === "record" ? true : undefined;
   if (answer.kind === "display") {
     if (answer.mode !== undefined && answer.mode !== "screen") return null;
-    return { kind: "display", mode: "screen", action, displayId };
+    return countdownDone
+      ? { kind: "display", mode: "screen", action, displayId, countdownDone }
+      : { kind: "display", mode: "screen", action, displayId };
   }
   if (answer.kind === "window") {
     if (answer.mode !== undefined && answer.mode !== "window") return null;
@@ -238,7 +355,17 @@ function parseAnswer(
   if (!rect) return null;
   if (answer.kind === "rect") {
     if (answer.mode !== undefined && answer.mode !== "frame") return null;
-    return { kind: "rect", mode: "frame", action, displayId, rect };
+    // A ratio is kept only when it names a chip; anything else reads as unlocked.
+    const ratio = isRecordingRatio(answer.ratio) ? answer.ratio : undefined;
+    return {
+      kind: "rect",
+      mode: "frame",
+      action,
+      displayId,
+      rect,
+      ...(ratio ? { ratio } : {}),
+      ...(countdownDone ? { countdownDone } : {}),
+    };
   }
   return null;
 }
@@ -249,10 +376,12 @@ function parseAnswer(
  * `features/screenshots/overlay/`). It only ever answers "this rectangle / this window / this display"
  * or "cancelled"; the provider captures the pixels.
  *
- * The provider drives one session: `pick` → answer → `hideAll` → capture → `destroyAll`.
- * `pick` does not destroy the windows when it settles, so the dim sheet never flashes
- * off and back before the shot; a second `pick` before `destroyAll` answers `cancelled`
- * without touching the session in progress.
+ * The provider drives one session: `pick` → answer → `hideAll` → capture → `endPick`.
+ * `pick` does not hide or destroy the windows when it settles, so the dim sheet never flashes
+ * off and back before the shot; a second `pick` before `endPick` answers `cancelled`
+ * without touching the session in progress. `endPick` keeps the windows, hidden, as the next
+ * pick's (the same as the warm-up's spares); only a change of displays, language or theme, or
+ * a broken window, makes the next pick load new ones.
  *
  * On macOS each overlay is a `panel` at the screen-saver level, so it floats over a
  * full-screen app on the Space the user is on, and it joins every Space only while it is
@@ -270,6 +399,8 @@ export class CaptureOverlayWindows implements OverlayPort {
   private hiding: Promise<void> | null = null;
   /** The mode every overlay renders right now. */
   private mode: CaptureMode = "frame";
+  /** Why the current session opened; written into every overlay's query. */
+  private intent: CaptureIntent = "capture";
   private hoverDisplayId: number | null = null;
   /** Frame mode only: the one display that shows the frame; `null` in every other mode. */
   private frameDisplayId: number | null = null;
@@ -277,50 +408,86 @@ export class CaptureOverlayWindows implements OverlayPort {
   private focusDisplayId: number | null = null;
   /** Window mode's list: `null` until the lister answers, `[]` when it found none. */
   private windows: ListedWindow[] | null = null;
+  /** The next pick's windows, loaded hidden (see `OverlayWarmup`). */
+  private spares: Spares | null = null;
+  private warmTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Why the last pick opened (after any P / V switch): the warm-up guesses the next from it. */
+  private lastIntent: CaptureIntent | null = null;
+  /** `dispose()` ran: the app is quitting, so no window is loaded again. */
+  private disposed = false;
+  /** The last pick's id; every pick gets the next one. */
+  private lastSessionId = 0;
+  /**
+   * The displays, language or theme changed while a pick was open: its windows were laid out
+   * or loaded for the old ones, so they are destroyed at the end instead of kept.
+   */
+  private keptStale = false;
+  /**
+   * True while the overlay runs its own recording countdown: Esc then belongs to the
+   * renderer (it cancels only the countdown). Reset on every session start and end.
+   */
+  private counting = false;
 
   constructor(deps: Partial<CaptureOverlayDeps> = {}) {
     this.deps = { ...electronDeps(), ...deps };
     this.registerListeners();
   }
 
-  pick(requested: OverlayUi, displays: Display[]): Promise<OverlayAnswer> {
-    if (this.session || displays.length === 0) return Promise.resolve({ kind: "cancelled" });
+  pick(
+    requested: OverlayUi,
+    displays: Display[],
+    intent: CaptureIntent = "capture",
+  ): Promise<OverlayAnswer> {
+    // Quitting: a pick that arrives now (an IPC from the main window as it closes) must not
+    // open the windows the quit would then wait on.
+    if (this.disposed || this.session || displays.length === 0) {
+      return Promise.resolve({ kind: "cancelled" });
+    }
+    this.counting = false;
     // A disabled mode opens in Frame, the same fallback the page and the tray show.
     const ui: OverlayUi = this.deps.enabledModes.includes(requested) ? requested : "frame";
 
     return new Promise<OverlayAnswer>((resolve) => {
+      this.keptStale = false;
       this.session = {
+        id: ++this.lastSessionId,
         displays,
         displayIds: new Set(displays.map((display) => display.id)),
         windowsRequested: false,
         settle: resolve,
         shown: 0,
         watchdog: null,
+        frameReports: [],
+        confirming: false,
       };
       this.mode = ui;
+      this.intent = intent;
       this.hoverDisplayId = null;
       this.windows = null;
-      const cursor = this.deps.cursorPoint();
-      const underCursor = displays.findIndex((display) => contains(display.bounds, cursor));
-      // One frame at a time: it starts where the pointer is, else on the primary display
-      // (else the first picked one), and the user moves it by clicking another display.
-      if (ui === "frame") {
-        const primary = this.deps.primaryDisplayId();
-        this.frameDisplayId = (
-          displays[underCursor] ??
-          displays.find((display) => display.id === primary) ??
-          displays[0]
-        ).id;
-      } else {
-        this.frameDisplayId = null;
-      }
+      const { frameDisplayId, underCursor } = this.initialFrame(ui, displays, intent);
+      this.frameDisplayId = frameDisplayId;
       // Keyboard focus (Esc, Enter, 1/2/3): the Frame's Enter only works in the window
       // that holds the frame, so there focus follows the frame, not the pointer.
       this.focusDisplayId = this.frameDisplayId ?? displays[Math.max(0, underCursor)].id;
-      const displayIds = displays.map((display) => display.id);
-      displays.forEach((display, index) => {
-        this.entries.push(this.createOverlay(ui, display, index + 1, displayIds));
-      });
+      // Windows kept or loaded ahead for the same displays are used as they are, whatever the
+      // mode, intent or frame display: those reach them as state. Any others (the displays
+      // changed) are thrown away, and this pick loads its own.
+      const spares = this.spares;
+      this.spares = null;
+      if (spares && spares.key === this.spareKey(displays)) {
+        markRecordTiming("overlay spares reused");
+        spares.entries.forEach((entry, index) => {
+          entry.workArea = displays[index]!.workArea;
+        });
+        this.entries.push(...spares.entries);
+      } else {
+        markRecordTiming("overlay loaded fresh");
+        this.destroySpares(spares);
+        const queries = this.spareQueries(displays);
+        displays.forEach((display, index) => {
+          this.entries.push(this.createOverlay(display, queries[index]!));
+        });
+      }
       // Window from the start: list in parallel with the overlays painting. On Windows the
       // PowerShell lister is slow to start (Add-Type compiles C#), so it starts with every
       // pick: by the time the user presses 2, the list has usually landed.
@@ -332,7 +499,121 @@ export class CaptureOverlayWindows implements OverlayPort {
         session.watchdog = null;
         if (this.session === session) this.destroyAll();
       }, this.deps.readyTimeoutMs);
+      // Spares that already painted are shown now; the others when they do.
+      for (const entry of this.entries) if (entry.ready) this.reveal(entry);
     });
+  }
+
+  /**
+   * Load the next pick's windows now, hidden (see `OverlayWarmup`). Main calls it once the
+   * app has started; every pick that ends schedules it again by itself. No-op without a
+   * warm-up, while a pick is open, or when spares are already loaded.
+   */
+  prewarm(): void {
+    this.scheduleWarm(0);
+  }
+
+  /** Throw the spares away and load them again (the next pick changed: mode, language). */
+  refreshSpares(): void {
+    // An open pick's windows are not spares yet, but they would be kept when it ends.
+    if (this.session) this.keptStale = true;
+    if (!this.spares) return;
+    this.destroySpares(this.spares);
+    this.spares = null;
+    this.scheduleWarm(this.deps.warmDelayMs);
+  }
+
+  /**
+   * One frame at a time: it starts on the display the frame was last used on for this intent
+   * (screenshot and recording each remember theirs), else where the pointer is, else on the
+   * primary display (else the first picked one), and the user moves it by clicking another
+   * display.
+   */
+  private initialFrame(
+    ui: OverlayUi,
+    displays: Display[],
+    intent: CaptureIntent,
+  ): { frameDisplayId: number | null; underCursor: number } {
+    const cursor = this.deps.cursorPoint();
+    const underCursor = displays.findIndex((display) => contains(display.bounds, cursor));
+    if (ui !== "frame") return { frameDisplayId: null, underCursor };
+    const primary = this.deps.primaryDisplayId();
+    const last = this.deps.frameMemory.lastDisplay(intent);
+    const frame =
+      displays.find((display) => display.id === last) ??
+      displays[underCursor] ??
+      displays.find((display) => display.id === primary) ??
+      displays[0];
+    return { frameDisplayId: frame!.id, underCursor };
+  }
+
+  /** Why: desktop/overlay-and-shade-windows (The spare key leaves out the work area). */
+  private spareKey(displays: Display[]): string {
+    return this.spareQueries(displays)
+      .map((query) => query.replace(/&work=[^&]*/, ""))
+      .join("|");
+  }
+
+  /** What the spares of `displays` load: independent of mode, intent and frame (`overlaySpareQuery`). */
+  private spareQueries(displays: Display[]): string[] {
+    const displayIds = displays.map((display) => display.id);
+    return displays.map((display, index) => overlaySpareQuery(display, index + 1, displayIds));
+  }
+
+  /**
+   * Quit: cancel the warm-up, drop the spares and any open pick's windows for good (no
+   * `beforeunload` round trip), and never load another. The windows this class creates after
+   * the quit began are exactly what keeps Electron's quit waiting forever (NIW2-548).
+   */
+  dispose(): void {
+    this.disposed = true;
+    if (this.warmTimer) {
+      clearTimeout(this.warmTimer);
+      this.warmTimer = null;
+    }
+    const spares = this.spares;
+    this.spares = null;
+    this.destroySpares(spares);
+    this.destroyAll();
+  }
+
+  private scheduleWarm(delayMs: number): void {
+    if (this.disposed || !this.deps.warmup || this.warmTimer) return;
+    this.warmTimer = setTimeout(() => {
+      this.warmTimer = null;
+      this.warm();
+    }, delayMs);
+  }
+
+  private warm(): void {
+    const warmup = this.deps.warmup;
+    if (!warmup || this.session || this.spares) return;
+    if (!warmup.canWarm()) {
+      this.scheduleWarm(this.deps.warmRetryMs);
+      return;
+    }
+    const next = warmup.next(this.lastIntent);
+    if (!next || next.displays.length === 0) return;
+    const queries = this.spareQueries(next.displays);
+    this.spares = {
+      key: this.spareKey(next.displays),
+      entries: next.displays.map((display, index) => this.createOverlay(display, queries[index]!)),
+    };
+  }
+
+  private destroySpares(spares: Spares | null): void {
+    for (const { window } of spares?.entries ?? []) {
+      if (!window.isDestroyed()) window.destroy();
+    }
+  }
+
+  /** A spare that broke (crash, failed load, closed): drop them all, a pick loads its own. */
+  private dropSpareFor(entry: OverlayEntry): void {
+    const spares = this.spares;
+    if (!spares?.entries.includes(entry)) return;
+    this.spares = null;
+    this.destroySpares(spares);
+    this.scheduleWarm(this.deps.warmDelayMs);
   }
 
   hideAll(): Promise<void> {
@@ -408,29 +689,95 @@ export class CaptureOverlayWindows implements OverlayPort {
       });
   }
 
+  /** True while an overlay is up waiting for the user's answer (not once it answered). */
+  isPicking(): boolean {
+    return !!this.session?.settle;
+  }
+
+  /** The intent the open pick shows right now (after any P / V switch); null with none open. */
+  currentIntent(): CaptureIntent | null {
+    return this.session?.settle ? this.intent : null;
+  }
+
+  /**
+   * Switch the open pick between Screenshot and Record, as P / V on an overlay do: every
+   * overlay re-renders and confirms with the new intent. No-op with no pick open, for the
+   * intent already showing, and for `instant`, which opens no overlay.
+   */
+  switchIntent(intent: CaptureIntent): void {
+    if (!this.session?.settle) return;
+    if ((intent !== "capture" && intent !== "record") || intent === this.intent) return;
+    this.intent = intent;
+    this.broadcastState();
+  }
+
+  /** Answer the open pick `cancelled`, exactly as Esc does; the provider tears the windows down. */
+  cancelPick(): void {
+    this.answer({ kind: "cancelled" });
+  }
+
+  /**
+   * End the pick session and keep its windows for the next one (NIW2-878): hidden, out of
+   * every Space, and told to forget the pick, so the next press shows them at once instead of
+   * waiting for a reload. The windows are destroyed instead when they cannot serve a later pick:
+   * the app is quitting, a window went away, or the displays, language or theme changed under
+   * the pick. Safe to call with no pick open.
+   */
+  endPick(): void {
+    const keep =
+      !this.disposed &&
+      !this.keptStale &&
+      this.session !== null &&
+      !this.spares &&
+      this.entries.length > 0 &&
+      this.entries.every(({ window }) => !window.isDestroyed());
+    if (!keep) {
+      this.destroyAll();
+      return;
+    }
+    const { entries, session } = this.closeSession();
+    for (const { window } of entries) {
+      window.hide();
+      this.setSpaceBehavior(window, false);
+      // The renderer drops the pick it showed, so a stale frame never flashes on the next one.
+      window.webContents.send(IPC_CHANNELS.screenshotOverlayReset);
+    }
+    this.spares = { key: this.spareKey(session!.displays), entries };
+    this.hiddenWait?.finish();
+    session!.settle?.({ kind: "cancelled" });
+  }
+
+  /** Destroy every window of the pick and schedule new spares: the pick cannot be reused. */
   destroyAll(): void {
-    const entries = this.entries;
-    this.entries = [];
-    const session = this.session;
-    this.session = null;
-    this.hoverDisplayId = null;
-    this.frameDisplayId = null;
-    this.focusDisplayId = null;
-    this.windows = null;
-    if (session?.watchdog) clearTimeout(session.watchdog);
+    const { entries, session } = this.closeSession();
     for (const { window } of entries) {
       if (!window.isDestroyed()) window.destroy();
     }
     this.hiddenWait?.finish();
     session?.settle?.({ kind: "cancelled" });
+    // The next pick's windows load once this one's shot or take is under way.
+    this.scheduleWarm(this.deps.warmDelayMs);
   }
 
-  private createOverlay(
-    ui: OverlayUi,
-    display: Display,
-    index: number,
-    displayIds: readonly number[],
-  ): OverlayEntry {
+  /** Clear everything the open pick owned except its windows, which the caller disposes of. */
+  private closeSession(): { entries: OverlayEntry[]; session: PickSession | null } {
+    const entries = this.entries;
+    this.entries = [];
+    const session = this.session;
+    this.session = null;
+    this.counting = false;
+    this.keptStale = false;
+    if (session) this.lastIntent = this.intent;
+    this.hoverDisplayId = null;
+    this.frameDisplayId = null;
+    this.focusDisplayId = null;
+    this.windows = null;
+    if (session?.watchdog) clearTimeout(session.watchdog);
+    return { entries, session };
+  }
+
+  /** One overlay window for `display`, loading `query`; shown once it paints and a pick is open. */
+  private createOverlay(display: Display, query: string): OverlayEntry {
     const darwin = this.deps.platform === "darwin";
     const window = this.deps.createWindow({
       ...display.bounds,
@@ -452,65 +799,109 @@ export class CaptureOverlayWindows implements OverlayPort {
       // macOS: the first click on an overlay that is not the key window must act (pick
       // that display, grab a handle), not merely make the window key.
       acceptFirstMouse: true,
-      webPreferences: {
+      webPreferences: withFlagOverrides({
         preload: join(__dirname, "../preload/index.js"),
         sandbox: false,
         backgroundThrottling: false,
-      },
+      }),
     });
     // Above full-screen apps on macOS and above the taskbar on Windows.
     window.setAlwaysOnTop(true, "screen-saver");
+    const protect = this.deps.protectContent();
+    if (protect) window.setContentProtection(true);
 
-    const entry: OverlayEntry = { window, displayId: display.id };
+    const entry: OverlayEntry = {
+      window,
+      displayId: display.id,
+      displayBounds: display.bounds,
+      workArea: display.workArea,
+      ready: false,
+      protected: protect,
+    };
+    this.syncBounds(entry);
     window.once("ready-to-show", () => {
-      // Answered or destroyed before it painted: never show a stale overlay.
-      if (window.isDestroyed() || !this.session?.settle) return;
-      this.setSpaceBehavior(window, true);
-      // `show()` also makes the window key, so with several displays whichever overlay
-      // painted LAST took the keyboard and Enter / ⌘C on the frame went nowhere. Only the
-      // focus target is shown active; the others never take focus on their own.
-      if (display.id === this.focusDisplayId) {
-        window.show();
-        window.focus();
-      } else {
-        window.showInactive();
-      }
-      // A renderer that loaded after the last broadcast still learns where the frame is.
-      this.sendState(window);
-      const session = this.session;
-      session.shown += 1;
-      if (session.shown >= this.entries.length && session.watchdog) {
-        clearTimeout(session.watchdog);
-        session.watchdog = null;
-      }
+      entry.ready = true;
+      // A spare waits hidden for its pick; one whose pick ended is kept, not in `entries`, and waits for the next.
+      if (this.entries.includes(entry)) this.reveal(entry);
     });
-    window.on("closed", () => this.forget(entry));
+    window.on("closed", () => {
+      this.dropSpareFor(entry);
+      this.forget(entry);
+    });
     // A crashed renderer leaves its window open: invisible, screen-covering and eating
     // clicks, with no overlay left to press Esc in. Cancel and tear the session down.
     window.webContents.on("render-process-gone", () => {
+      this.dropSpareFor(entry);
       if (this.entries.includes(entry)) this.destroyAll();
     });
     // A load that fails or a renderer that hangs leaves a window nobody can answer.
     window.webContents.on("did-fail-load", (_event, errorCode, _description, _url, isMainFrame) => {
       if (errorCode === ERR_ABORTED || isMainFrame === false) return;
+      this.dropSpareFor(entry);
       if (this.entries.includes(entry)) this.destroyAll();
     });
     window.webContents.on("unresponsive", () => {
+      this.dropSpareFor(entry);
       if (this.entries.includes(entry)) this.destroyAll();
     });
     // Esc from main, so cancelling does not depend on which renderer holds keyboard focus.
     window.webContents.on("before-input-event", (event, input) => {
       if (input.type !== "keyDown" || input.key !== "Escape") return;
       if (!this.entries.includes(entry)) return;
+      // The overlay's own countdown: the key goes to the renderer, which cancels only it.
+      if (this.counting) return;
       event.preventDefault();
       this.answer({ kind: "cancelled" });
     });
 
-    this.deps.loadRenderer(
-      window,
-      overlayQuery(ui, display, index, displayIds, this.frameDisplayId),
-    );
+    this.deps.loadRenderer(window, query);
     return entry;
+  }
+
+  /** Show a painted window of the open pick. */
+  private reveal(entry: OverlayEntry): void {
+    const { window, displayId } = entry;
+    // Answered or destroyed before it painted: never show a stale overlay.
+    if (window.isDestroyed() || !this.session?.settle) return;
+    this.setSpaceBehavior(window, true);
+    this.syncBounds(entry);
+    // A spare warmed before a take is protected now; one protected for a take that has
+    // ended is exposed again, so a plain screenshot behaves as it always did.
+    const protect = this.deps.protectContent();
+    if (protect !== entry.protected) {
+      entry.protected = protect;
+      window.setContentProtection(protect);
+    }
+    // The state first: a spare learns its mode, intent and frame display here, and it paints
+    // nothing until it has them.
+    const sentOffset = this.sendState(entry);
+    // `show()` also makes the window key, so with several displays whichever overlay
+    // painted LAST took the keyboard and Enter / ⌘C on the frame went nowhere. Only the
+    // focus target is shown active; the others never take focus on their own.
+    if (displayId === this.focusDisplayId) {
+      window.show();
+      window.focus();
+    } else {
+      window.showInactive();
+    }
+    // The OS can constrain the frame only once the window is on screen.
+    const shownOffset = this.measureOffset(entry);
+    if (shownOffset.x !== sentOffset.x || shownOffset.y !== sentOffset.y) this.sendState(entry);
+    if (this.intent === "record") markRecordTiming(`overlay shown on display ${displayId}`);
+    const session = this.session;
+    session.shown += 1;
+    if (session.shown >= this.entries.length && session.watchdog) {
+      clearTimeout(session.watchdog);
+      session.watchdog = null;
+    }
+  }
+
+  /** Why: desktop/overlay-and-shade-windows (Overlay bounds are asked again when shown). */
+  private syncBounds({ window, displayBounds }: OverlayEntry): void {
+    if (this.deps.platform !== "darwin" || window.isDestroyed()) return;
+    window.setResizable?.(true);
+    window.setBounds(displayBounds);
+    window.setResizable?.(false);
   }
 
   /** Join every Space, full-screen ones included, while shown; leave them when hidden. */
@@ -532,27 +923,77 @@ export class CaptureOverlayWindows implements OverlayPort {
     this.answer({ kind: "cancelled" });
   }
 
-  private sendState(window: OverlayWindow): void {
+  private measureOffset({ window, displayBounds }: OverlayEntry): WindowOriginOffset {
+    return windowOriginOffset(window.getBounds(), displayBounds);
+  }
+
+  private sendState(entry: OverlayEntry): WindowOriginOffset {
+    const windowOffset = this.measureOffset(entry);
     const state: OverlayState = {
+      session: this.session?.id ?? 0,
       mode: this.mode,
+      intent: this.intent,
+      work: entry.workArea,
       hoverDisplayId: this.hoverDisplayId,
       frameDisplayId: this.frameDisplayId,
       windows: this.windows,
       // Window: where the pointer is now, so a picker can highlight under a still pointer.
       ...(this.windows !== null ? { cursor: this.deps.cursorPoint() } : {}),
+      ...(windowOffset.x !== 0 || windowOffset.y !== 0 ? { windowOffset } : {}),
     };
-    window.webContents.send(IPC_CHANNELS.screenshotOverlayState, state);
+    entry.window.webContents.send(IPC_CHANNELS.screenshotOverlayState, state);
+    return windowOffset;
   }
 
   private broadcastState(): void {
-    for (const { window } of this.liveEntries()) this.sendState(window);
+    for (const entry of this.liveEntries()) this.sendState(entry);
   }
 
   private answer(answer: OverlayAnswer): void {
     const settle = this.session?.settle;
     if (!this.session || !settle) return;
     this.session.settle = null;
+    this.remember(this.session, answer);
     settle(answer);
+  }
+
+  /**
+   * The one write a pick makes to the frame memory (NIW2-878). Closing without an answer (Esc,
+   * a second press of the key) keeps the display the frame was on, for the intent the pick
+   * closed in, and the last rectangle the Frame box reported on each display, for the intent
+   * it was drawn in. A Screen answer keeps the display it chose. A confirmed frame is written
+   * by the overlay with its answer, so nothing is saved here for it, and nothing is ever
+   * saved while a frame is dragged.
+   */
+  private remember(session: PickSession, answer: OverlayAnswer): void {
+    const updates: FrameMemoryUpdate[] = [];
+    if (answer.kind === "cancelled") {
+      // The overlay is already writing the confirmed frame (and its display): a second write
+      // for the same close would only repeat it.
+      if (session.confirming) return;
+      const closing = this.intent === "record" ? "record" : "capture";
+      for (const intent of ["capture", "record"] as const) {
+        const areas = session.frameReports
+          .filter((report) => report.intent === intent)
+          .map(({ intent: _intent, ...area }) => area);
+        // The closing intent keeps the display the frame is on; the other keeps where it was drawn.
+        const displayId =
+          intent === closing ? this.frameDisplayId : (areas.at(-1)?.displayId ?? null);
+        if (displayId !== null || areas.length > 0) updates.push({ intent, displayId, areas });
+      }
+    } else if (answer.kind === "display") {
+      updates.push({
+        intent: isRecordAction(answer.action) ? "record" : "capture",
+        displayId: answer.displayId,
+        areas: [],
+      });
+    }
+    if (updates.length === 0) return;
+    try {
+      this.deps.frameMemory.save(updates);
+    } catch (error) {
+      console.warn("[screenshot] could not remember the frame", error);
+    }
   }
 
   private ackFrom(senderId: number | null): void {
@@ -589,10 +1030,54 @@ export class CaptureOverlayWindows implements OverlayPort {
   }
 
   private registerListeners(): void {
+    // The renderer's listener is attached now: whatever state went out before it is resent.
+    this.deps.ipc.on(IPC_CHANNELS.screenshotOverlayStateRequest, (event) => {
+      if (!this.session) return;
+      const entry = this.liveEntries().find(
+        ({ window }) => window.webContents.id === event.sender.id,
+      );
+      if (entry) this.sendState(entry);
+    });
+
     this.deps.ipc.on(IPC_CHANNELS.screenshotOverlayAnswer, (event, payload) => {
       if (!this.session?.settle || !this.ownsSender(event)) return;
+      // A window kept from the previous pick may still be answering it: drop that.
+      const from = (payload as { session?: unknown } | undefined)?.session;
+      if (from !== undefined && from !== this.session.id) return;
       const answer = parseAnswer(payload, this.session.displayIds, this.windows);
       if (answer) this.answer(answer);
+    });
+
+    // Frame mode: the box settled (a drag ended, a ratio was chosen). Kept in memory only; it
+    // is saved, once, if the pick closes.
+    this.deps.ipc.on(IPC_CHANNELS.screenshotOverlayFrame, (event, payload) => {
+      if (!this.session?.settle || !this.ownsSender(event)) return;
+      const report = payload as
+        | {
+            displayId?: unknown;
+            rect?: unknown;
+            ratio?: unknown;
+            session?: unknown;
+            confirming?: unknown;
+          }
+        | undefined;
+      // Only the Frame box sends this, and it always knows its pick: no id, no report.
+      if (!report || report.session !== this.session.id) return;
+      const displayId = report.displayId;
+      if (!isFiniteNumber(displayId) || !this.session.displayIds.has(displayId)) return;
+      const rect = parseRect(report.rect);
+      if (!rect) return;
+      const ratio = isRecordingRatio(report.ratio) ? report.ratio : undefined;
+      if (report.confirming === true) this.session.confirming = true;
+      // The latest report of a display replaces the one before and moves to the end, so the
+      // order is how recently each display was used.
+      const intent = this.intent === "record" ? "record" : "capture";
+      this.session.frameReports = [
+        ...this.session.frameReports.filter(
+          (earlier) => earlier.intent !== intent || earlier.displayId !== displayId,
+        ),
+        { intent, displayId, rect, ...(ratio ? { ratio } : {}) },
+      ];
     });
 
     this.deps.ipc.on(IPC_CHANNELS.screenshotOverlayHover, (event, payload) => {
@@ -643,6 +1128,31 @@ export class CaptureOverlayWindows implements OverlayPort {
       this.broadcastState();
     });
 
+    // P / V or the switch on one overlay: every overlay confirms with the same intent, so a
+    // click on another display never takes a screenshot after the user chose Record.
+    this.deps.ipc.on(IPC_CHANNELS.screenshotOverlayIntent, (event, payload) => {
+      if (!this.session?.settle || this.displayOf(event) === null) return;
+      const intent = (payload as { intent?: unknown } | undefined)?.intent;
+      // The overlay only switches between the two choices it offers; `instant` opens none.
+      if (intent === "capture" || intent === "record") this.switchIntent(intent);
+    });
+
+    // The overlay's own countdown started or ended: while it runs, main does not take Esc.
+    this.deps.ipc.on(IPC_CHANNELS.screenshotOverlayCounting, (event, payload) => {
+      if (!this.session?.settle || !this.ownsSender(event)) return;
+      const active = (payload as { active?: unknown } | undefined)?.active;
+      if (active === true || active === false) this.counting = active;
+    });
+
+    // "More settings": cancel exactly as Esc does, then show the settings once that has run.
+    this.deps.ipc.on(IPC_CHANNELS.screenshotOverlayOpenRecordSettings, (event) => {
+      if (!this.session?.settle || !this.ownsSender(event)) return;
+      this.answer({ kind: "cancelled" });
+      // The cancel travels through the pick's promise chain (microtasks) to the capture
+      // flow's `afterCapture`, which leaves the main window hidden; showing it after that.
+      setImmediate(() => this.deps.openRecordSettings());
+    });
+
     this.deps.ipc.on(IPC_CHANNELS.screenshotOverlayHiddenAck, (event) => {
       if (this.ownsSender(event)) this.ackFrom(event.sender.id);
     });
@@ -650,8 +1160,12 @@ export class CaptureOverlayWindows implements OverlayPort {
     // Failure 6: a display going away while the overlay is up cancels the whole pick,
     // and its window (now orphaned off-screen) goes with the rest.
     this.deps.screen.on("display-removed", (_event, display) => {
+      // Spares were laid out for the old displays.
+      this.refreshSpares();
       if (!this.session?.settle || !this.session.displayIds.has(display.id)) return;
       this.destroyAll(); // settles the pick with `cancelled`
     });
+    this.deps.screen.on("display-added", () => this.refreshSpares());
+    this.deps.screen.on("display-metrics-changed", () => this.refreshSpares());
   }
 }

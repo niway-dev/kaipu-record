@@ -7,7 +7,7 @@ import type { VideoEditorSource } from "@renderer/pages/video-editor/video-edito
 
 /**
  * The one way into the Editor workspace. Every "Edit" in the app — the library
- * detail page, the library card and row, the ⌃⌘X capture — goes through here,
+ * detail page, the library card and row, the ⌘⇧1 capture — goes through here,
  * so the route an item lands on is decided in one place.
  */
 
@@ -16,7 +16,12 @@ export type EditableItem = Pick<
   LibraryVideo,
   "id" | "assetId" | "kind" | "title" | "durationSeconds" | "thumbnailUrl"
 > &
-  Partial<Pick<LibraryVideo, "fileSizeBytes">>;
+  Partial<
+    Pick<
+      LibraryVideo,
+      "fileSizeBytes" | "webcam" | "capture" | "evicted" | "notInLibrary" | "stillCopying"
+    >
+  >;
 
 /**
  * Whether an item can open in an editor: it needs a local copy, and a video
@@ -25,6 +30,10 @@ export type EditableItem = Pick<
  */
 export function canOpenInEditor(item: EditableItem): boolean {
   if (item.id === null) return false;
+  // A synced workspace's offloaded media: opening it would read it, which downloads it.
+  if (item.evicted === "media") return false;
+  // A shared library's outside file has no record to edit, and a file still arriving is not whole.
+  if (item.notInLibrary || item.stillCopying) return false;
   return item.kind === "screenshot" || item.durationSeconds > 0;
 }
 
@@ -44,6 +53,8 @@ export function videoSourceFor(item: EditableItem): VideoEditorSource | null {
     durationSeconds: item.durationSeconds,
     ...(item.fileSizeBytes ? { sizeBytes: item.fileSizeBytes } : {}),
     ...(item.thumbnailUrl ? { thumbnailUrl: item.thumbnailUrl } : {}),
+    ...(item.capture ? { capture: item.capture } : {}),
+    ...(item.webcam ? { webcam: item.webcam } : {}),
   };
 }
 
@@ -58,6 +69,7 @@ export function imageSourceFor(item: EditableItem): ImageSource | null {
   return {
     kind: "local",
     id: item.id,
+    assetId: item.assetId,
     title: item.title,
     version: Number.isFinite(v) ? v : undefined,
   };

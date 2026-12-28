@@ -126,7 +126,7 @@ like the macOS screenshot widget but lands in our own editor.
 
 > **Superseded on 2026-10-15** by the
 > [screenshot capture modes design](/specs/2026-10-15-screenshot-capture-modes-design/) and
-> ADR 0022: three modes (area, screen, frame), native `screencapture` on macOS,
+> [screenshot capture flow](/features/screenshot-capture-flow/): three modes (area, screen, frame), native `screencapture` on macOS,
 > `desktopCapturer` on Windows, one shared overlay. The text below is kept as the record of
 > the v1 decision.
 
@@ -396,8 +396,8 @@ Following the app's main/preload/renderer split:
 Not yet executed. Screen and Frame on macOS need a real desktop (overlays, Spaces,
 several displays), so these are manual checks.
 
-- [ ] One display: Screen captures it directly, with no overlay.
-- [ ] Two displays: Screen shows the chooser; pressing a digit or clicking picks that display and the shot is of it.
+- [ ] One display: Screen opens the capture widget on it and captures only on confirm (NIW2-750); the instant capture is the one entry with no overlay.
+- [ ] Two displays: Screen shows a card on each display; clicking a display, or Enter with the pointer on it, is the confirm, and the shot is of that display. Digits do not pick a display.
 - [ ] One Retina display and one non-Retina display: each shot has the right pixel size and no offset.
 - [ ] Frame on each display: the shot matches the frame box exactly, including on a display left of or above the main one.
 - [ ] Frame is remembered across two captures in a row.

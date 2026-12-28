@@ -9,6 +9,9 @@ files:
   - "!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}"
   - "!{.env,.env.*,.npmrc,pnpm-lock.yaml}"
   - "!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}"
+  # The speech engine downloads at run time. A checkout where the old fetch script ran still has
+  # this folder, and it must not land in any installer.
+  - "!resources/native/sherpa-onnx/**"
 # The kaipu:// scheme the browser sign-in returns through. electron-builder writes it into the
 # macOS Info.plist (CFBundleURLTypes), the NSIS installer's registry entries and the Linux
 # desktop file. Dev builds do not get it (macOS only routes custom schemes to packaged apps);
@@ -31,6 +34,10 @@ nsis:
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
+  # The one-click installer's progress banner shows no icon unless given one. Same file
+  # as the .exe, installer and uninstaller icon: scripts/generate-app-icons.sh derives it
+  # from packages/brand, so it cannot fall behind the logo the app shows.
+  installerHeaderIcon: build/icon.ico
   # Shown as the installer's first page: SignPath's signing terms require software that
   # sends data off the device to show its privacy notice during installation. Kept as
   # UTF-8 with BOM, or electron-builder rewrites it in place on every build.
@@ -55,14 +62,44 @@ dmg:
   # ${arch} is required: arm64 + x64 builds would otherwise collide on one name.
   artifactName: ${name}-${version}-${arch}.${ext}
 linux:
+  executableName: kaipu-record
+  syncDesktopName: true
+  # Keep AppImage first: backlog/linux-desktop, Release builds (Package type).
   target:
     - AppImage
-    - snap
     - deb
-  maintainer: electronjs.org
-  category: Utility
-appImage:
-  artifactName: ${name}-${version}.${ext}
+    - rpm
+  maintainer: Niway <contacto@niway.dev>
+  vendor: Niway
+  category: AudioVideo
+  # Hyphens on both sides of the version: backlog/linux-desktop, Decisions.
+  artifactName: ${name}-${version}-${arch}.${ext}
+# electron-builder's defaults plus libXt and libXrandr: backlog/linux-desktop, Decisions.
+deb:
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+    - libxt6
+    - libxrandr2
+rpm:
+  depends:
+    - gtk3
+    - libnotify
+    - nss
+    - libXScrnSaver
+    - (libXtst or libXtst6)
+    - xdg-utils
+    - at-spi2-core
+    - (libuuid or libuuid1)
+    - libXt
+    - libXrandr
 npmRebuild: false
 publish:
   provider: generic

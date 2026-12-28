@@ -1,12 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@kaipu/i18n";
+import {
+  displayRectToWindowLocal,
+  windowPointToDisplay,
+  ZERO_WINDOW_OFFSET,
+  type WindowOriginOffset,
+} from "@shared/capture-geometry";
 import type { CaptureOverlayBridge } from "@shared/types/electron-api";
 import type { CaptureAction, CaptureRect, ListedWindow } from "@shared/types/screenshot-capture";
 import type { SendAnswer } from "./capture-overlay";
-import { isCaptureKey, isCopyKey } from "./overlay-keys";
-import { workAreaInWindow, type OverlayQuery } from "./overlay-query";
-import { CHROME_GAP_DIP, SelectionToolbar, type OverlayChrome } from "./selection-chrome";
+import { actionForKey } from "./overlay-keys";
+import { workAreaInDisplay, type OverlayQuery } from "./overlay-query";
+import { CaptureWidget } from "./capture-widget";
+import type { OverlayChrome } from "./overlay-chrome";
+import { devicePixelSize } from "./ratio-geometry";
 import styles from "./capture-overlay.module.css";
+import { uiArea } from "@renderer/lib/ui-area";
 
 /** Room the title label needs above the highlight before it moves inside. */
 const LABEL_ROOM_DIP = 30;
@@ -51,11 +60,14 @@ interface WindowPickerProps {
   cursor: { x: number; y: number } | null;
   chrome: OverlayChrome;
   send: SendAnswer;
+  /** Where the OS put this window relative to its display; the rects stay display-relative. */
+  offset?: WindowOriginOffset;
 }
 
 /**
  * Window mode: the window under the pointer is highlighted (accent fill, 2 px accent border,
- * its title above it) with the mode pill and the action bar attached. A click captures the
+ * its title above it) with the capture widget docked to the work area
+ * (features/screenshot-capture-flow). A click captures the
  * window under the click; a click where there is no window answers nothing. Enter and
  * ⌘C / Ctrl+C capture or copy the highlighted one.
  *
@@ -71,9 +83,13 @@ export function WindowPicker({
   cursor,
   chrome,
   send,
+  offset = ZERO_WINDOW_OFFSET,
 }: WindowPickerProps): React.JSX.Element {
   const t = useTranslations("screenshots");
-  const area = useMemo(() => workAreaInWindow(query), [query]);
+  const area = useMemo(
+    () => displayRectToWindowLocal(workAreaInDisplay(query), offset),
+    [query, offset],
+  );
   const onDisplay = useMemo(
     () => (windows ?? []).filter((window) => window.displayId === query.displayId),
     [windows, query.displayId],
@@ -123,10 +139,15 @@ export function WindowPicker({
   const latest = useRef({ hovered, answer });
   latest.current = { hovered, answer };
   const platform = chrome.platform;
+  const intent = chrome.intent;
 
-  useEffect(() => {
+  // Layout effect: the picker hears Enter from the commit that paints it (see FrameBox).
+  useLayoutEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      const action = isCaptureKey(event) ? "capture" : isCopyKey(event, platform) ? "copy" : null;
+      // A window is captured, never recorded from here (Window keeps the thumbnail picker).
+      // Opened to record, Enter means "use selection", which a window cannot be: nothing.
+      const keyed = actionForKey(event, platform, intent);
+      const action = keyed === "capture" || keyed === "copy" ? keyed : null;
       const target = latest.current.hovered;
       if (!action || !target) return;
       event.preventDefault();
@@ -134,36 +155,24 @@ export function WindowPicker({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [platform]);
+  }, [platform, intent]);
 
   const track = (event: React.PointerEvent<HTMLDivElement>): void => {
     pointerSeen.current = true;
     reportPointerHere();
-    const { clientX: x, clientY: y } = event;
+    const { x, y } = windowPointToDisplay({ x: event.clientX, y: event.clientY }, offset);
     const next = windowAt(onDisplay, query.displayId, x, y);
     if (next?.id === hovered?.id) return;
-    // The toolbar sits 10 DIP outside the highlight: crossing that gap on the way
-    // to them must not hand the highlight to the window behind (the chrome itself keeps
-    // its pointer moves to itself).
-    if (hovered) {
-      const { rect } = hovered;
-      const gap = CHROME_GAP_DIP;
-      const bridged = {
-        x: rect.x - gap,
-        y: rect.y - gap,
-        width: rect.width + 2 * gap,
-        height: rect.height + 2 * gap,
-      };
-      if (!contains(rect, x, y) && contains(bridged, x, y)) return;
-    }
     setHovered(next);
   };
 
   const onClick = (event: React.MouseEvent<HTMLDivElement>): void => {
-    const target = windowAt(onDisplay, query.displayId, event.clientX, event.clientY);
+    const { x, y } = windowPointToDisplay({ x: event.clientX, y: event.clientY }, offset);
+    const target = windowAt(onDisplay, query.displayId, x, y);
     if (target) answer(target, "capture");
   };
 
+  const local = hovered ? displayRectToWindowLocal(hovered.rect, offset) : null;
   const status =
     windows === null
       ? t("overlay.findingWindows")
@@ -173,6 +182,7 @@ export function WindowPicker({
 
   return (
     <div
+      {...uiArea("captureOverlay.windowPicker")}
       className={`${styles.sheet} ${hovered ? styles.clear : ""} ${styles.windowSheet}`}
       data-testid="window-picker"
       onPointerMove={track}
@@ -186,40 +196,44 @@ export function WindowPicker({
           </span>
         </div>
       )}
-      {hovered && (
+      {hovered && local && (
         <>
           <div
             className={styles.windowHighlight}
             data-testid="window-highlight"
             data-window-id={hovered.id}
             style={{
-              left: hovered.rect.x,
-              top: hovered.rect.y,
-              width: hovered.rect.width,
-              height: hovered.rect.height,
+              left: local.x,
+              top: local.y,
+              width: local.width,
+              height: local.height,
             }}
           />
           <div
             className={styles.windowLabel}
             style={{
-              left: hovered.rect.x,
-              top:
-                hovered.rect.y - LABEL_ROOM_DIP < area.y
-                  ? hovered.rect.y + 8
-                  : hovered.rect.y - LABEL_ROOM_DIP,
-              marginLeft: hovered.rect.y - LABEL_ROOM_DIP < area.y ? 8 : 0,
+              left: local.x,
+              top: local.y - LABEL_ROOM_DIP < area.y ? local.y + 8 : local.y - LABEL_ROOM_DIP,
+              marginLeft: local.y - LABEL_ROOM_DIP < area.y ? 8 : 0,
             }}
           >
             {windowLabel(hovered)}
           </div>
-          <SelectionToolbar
-            chrome={chrome}
-            selection={hovered.rect}
-            area={area}
-            onAction={(action) => answer(hovered, action)}
-          />
         </>
       )}
+      <CaptureWidget
+        chrome={chrome}
+        selection={local}
+        area={area}
+        ratio="free"
+        size={devicePixelSize(hovered?.rect ?? { width: 0, height: 0 }, query.scaleFactor ?? 1)}
+        // See desktop/recording-pipeline.
+        canRecord={false}
+        onAction={(action) => {
+          if (hovered) answer(hovered, action);
+        }}
+        devices={chrome.devices}
+      />
     </div>
   );
 }

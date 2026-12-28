@@ -49,7 +49,7 @@ watermark, it is just off unless asked for.
 
 ## What did not change
 
-- The **entitlements vertical** ([ADR 0002](/architecture/decisions/0002-plan-entitlements-separate-from-auth/),
+- The **entitlements vertical** ([plans decisions](/features/plans/#decisions),
   `deriveEntitlements`, the `subscription` table, `GET /api/v1/me/entitlements`, the desktop
   cache) is intact. It now has no local consumer; its next consumers are the cloud features
   (`cloudUploads`, `cloudStorageBytes`) that already ride on the same map.

@@ -1,38 +1,42 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { useTranslations } from "@kaipu/i18n";
-import {
-  BACKGROUNDS,
-  backgroundCss,
-  PADDING_RANGE,
-  RADIUS_RANGE,
-  SHADOW_RANGE,
-} from "./backgrounds";
+import { PADDING_RANGE, RADIUS_RANGE, SHADOW_RANGE } from "./backgrounds";
+import { BackgroundSwatches } from "./background-swatches";
 import type { BeautifyController } from "./use-beautify";
 import styles from "./beautify-panel.module.css";
+import { uiArea } from "@renderer/lib/ui-area";
 
 /** The right-side "Beautify" panel: background swatches + the three sliders. */
-export function BeautifyPanel({ beautify }: { beautify: BeautifyController }): React.JSX.Element {
+export function BeautifyPanel({
+  beautify,
+  canvasMode = false,
+  embedded = false,
+}: {
+  beautify: BeautifyController;
+  /** Canvas mode (`image-canvas`): the tip explains what the export box covers (mock A2). */
+  canvasMode?: boolean;
+  /**
+   * Inside the tabbed side panel (NIW2-714): the panel brings the width, border and padding,
+   * and the "Beautify" tab names this one, so the heading is dropped.
+   */
+  embedded?: boolean;
+}): React.JSX.Element {
   const t = useTranslations("screenshots");
   const { state, commit, beginEdit, setLive, endEdit } = beautify;
 
   return (
-    <aside className={styles.panel}>
-      <p className={styles.heading}>{t("beautifyHeading")}</p>
+    <aside
+      {...uiArea("editorImage.beautify")}
+      className={`${styles.panel} ${embedded ? styles.embedded : ""}`}
+    >
+      {!embedded && <p className={styles.heading}>{t("beautifyHeading")}</p>}
 
       <p className={styles.label}>{t("background")}</p>
-      <div className={styles.swatches}>
-        {BACKGROUNDS.map((bg) => (
-          <button
-            key={bg.id}
-            type="button"
-            title={t(bg.nameKey)}
-            aria-label={t(bg.nameKey)}
-            className={`${styles.swatch} ${state.bg === bg.id ? styles.selected : ""}`}
-            style={{ background: backgroundCss(bg.id) }}
-            onClick={() => commit({ bg: bg.id })}
-          />
-        ))}
-      </div>
+      <BackgroundSwatches
+        value={state.bg}
+        onSelect={(bg) => commit({ bg })}
+        className={styles.swatchesSpacing}
+      />
 
       <Slider
         label={t("padding")}
@@ -62,10 +66,21 @@ export function BeautifyPanel({ beautify }: { beautify: BeautifyController }): R
         onEnd={endEdit}
       />
 
-      <p className={styles.tip}>{t("beautifyTip")}</p>
+      <p className={styles.tip}>{t(canvasMode ? "beautifyTipCanvas" : "beautifyTip")}</p>
     </aside>
   );
 }
+
+const SLIDER_KEYS = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+]);
 
 function Slider({
   label,
@@ -84,6 +99,9 @@ function Slider({
   onLive: (value: number) => void;
   onEnd: () => void;
 }): React.JSX.Element {
+  const end = useRef(onEnd);
+  end.current = onEnd;
+  useEffect(() => () => end.current(), []);
   return (
     <div className={styles.control}>
       <div className={styles.controlHead}>
@@ -101,8 +119,19 @@ function Slider({
         value={value}
         onPointerDown={onBegin}
         onPointerUp={onEnd}
-        onKeyDown={onBegin}
-        onKeyUp={onEnd}
+        // A lost key-up or pointer-up must not leave the edit open: an open edit blocks Undo.
+        onPointerCancel={onEnd}
+        onBlur={onEnd}
+        onKeyDown={(e) => {
+          // Only a key that moves the thumb opens an edit. Any other key (Tab, or the Undo chord)
+          // would open one that no key-up on this slider closes, and an open edit blocks Undo.
+          // Modifiers do not matter: a modified arrow may still move the thumb, and that change
+          // needs its history entry. The Undo chord is excluded already (Z is not a slider key).
+          if (SLIDER_KEYS.has(e.key) && !e.repeat) onBegin();
+        }}
+        onKeyUp={(e) => {
+          if (SLIDER_KEYS.has(e.key)) onEnd();
+        }}
         onChange={(e) => onLive(Number(e.target.value))}
       />
     </div>

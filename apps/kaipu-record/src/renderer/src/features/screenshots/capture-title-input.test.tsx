@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { CaptureTitleInput } from "./capture-title-input";
 import { useCaptureTitle } from "./use-capture-title";
 
-const AUTO = "Screenshot — 2026-10-07";
+const AUTO = "Kaipu Screenshot 2026-10-07 at 15.04.05";
 
 /** The input driven by the real hook, with the rename side effect injected. */
 function Harness({ onRename }: { onRename: ((title: string) => void) | null }): React.JSX.Element {
@@ -25,6 +25,14 @@ describe("CaptureTitleInput", () => {
     render(<Harness onRename={null} />);
     expect(field()).toHaveValue(AUTO);
     expect(field()).toHaveAttribute("placeholder", AUTO);
+  });
+
+  it("shows the full name in its tooltip, so a truncated name stays readable", async () => {
+    render(<Harness onRename={null} />);
+    expect(field().title.split("\n")[0]).toBe(AUTO);
+    await userEvent.clear(field());
+    await userEvent.type(field(), "Login bug");
+    expect(field().title.split("\n")[0]).toBe("Login bug");
   });
 
   it("commits the typed name on Enter", async () => {

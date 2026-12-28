@@ -4,6 +4,8 @@ import {
   handleMainWindowClose,
   isQuitShortcut,
   secondInstanceAction,
+  shouldFlushBeforeClose,
+  shouldFlushBeforeQuit,
   shouldQuitOnAllWindowsClosed,
   shouldShowTrayHint,
 } from "./window-close-policy";
@@ -168,5 +170,51 @@ describe("secondInstanceAction", () => {
 
   it("brings the main window back when idle", () => {
     expect(secondInstanceAction({ ready: true, recording: false })).toBe("show");
+  });
+});
+
+describe("shouldFlushBeforeClose", () => {
+  const base = {
+    platform: "darwin" as const,
+    isQuitting: false,
+    guardTookOver: false,
+    flushed: false,
+    rendererReady: true,
+  };
+
+  it("flushes the editor before a close that will really close the window", () => {
+    expect(shouldFlushBeforeClose(base)).toBe(true);
+    expect(shouldFlushBeforeClose({ ...base, platform: "linux" })).toBe(true);
+  });
+
+  it("does not flush for a close that only hides the window to the tray (the editor stays alive)", () => {
+    expect(shouldFlushBeforeClose({ ...base, platform: "win32" })).toBe(false);
+  });
+
+  it("flushes on Windows once the app is really quitting", () => {
+    expect(shouldFlushBeforeClose({ ...base, platform: "win32", isQuitting: true })).toBe(true);
+  });
+
+  it("leaves a close a guard took over alone", () => {
+    expect(shouldFlushBeforeClose({ ...base, guardTookOver: true })).toBe(false);
+  });
+
+  it("flushes only once per close: the re-close after the flush goes through", () => {
+    expect(shouldFlushBeforeClose({ ...base, flushed: true })).toBe(false);
+  });
+
+  it("does not wait on a page that has not come up: nothing there can answer", () => {
+    expect(shouldFlushBeforeClose({ ...base, rendererReady: false })).toBe(false);
+  });
+});
+
+describe("shouldFlushBeforeQuit", () => {
+  it("flushes a quit once, when the page is up", () => {
+    expect(shouldFlushBeforeQuit({ flushed: false, rendererReady: true })).toBe(true);
+    expect(shouldFlushBeforeQuit({ flushed: true, rendererReady: true })).toBe(false);
+  });
+
+  it("does not hold a quit for a page that has not come up", () => {
+    expect(shouldFlushBeforeQuit({ flushed: false, rendererReady: false })).toBe(false);
   });
 });

@@ -5,7 +5,7 @@ description: The legacy reference capture/encode pipeline, the current stub stat
 
 # Recording Pipeline
 
-> **Estado (2026-06-26).** El core real **ya está construido** (rama `feat/screen-recording-control-bar`) sobre **mediabunny/WebCodecs** — MP4 H.264/AAC seekable, escrito a disco posicionalmente, con una **barra flotante de control**. Ver [Arquitectura implementada](#arquitectura-implementada-kaipu-record) abajo. La decisión mediabunny-no-FFmpeg está en el [ADR 0001](../architecture/decisions/0001-mediabunny-over-ffmpeg). Las secciones de **Captura / Encoder / Data handling** que siguen describen el **recorder legacy** (`workspace-temp/legacy-kaipu-recorder`) como referencia histórica, no el estado actual.
+> **Estado (2026-06-26).** El core real **ya está construido** (rama `feat/screen-recording-control-bar`) sobre **mediabunny/WebCodecs** — MP4 H.264/AAC seekable, escrito a disco posicionalmente, con una **barra flotante de control**. Ver [Arquitectura implementada](#arquitectura-implementada-kaipu-record) abajo. La decisión mediabunny-no-FFmpeg está en el [mediabunny decision](#why-mediabunny-and-not-ffmpeg). Las secciones de **Captura / Encoder / Data handling** que siguen describen el **recorder legacy** (`workspace-temp/legacy-kaipu-recorder`) como referencia histórica, no el estado actual.
 
 Auditoría técnica del pipeline de captura y encode legacy (referencia).
 
@@ -125,7 +125,7 @@ Ventana principal (oculta)                  Barra flotante (ventana aparte)
  useScreenRecorder                           ControlBar  timer · 5 barras · ⏸/▶ · ■
   getUserMedia(chromeMediaSourceId) ─┐
   getUserMedia(mic) + sys audio ─────┤─► MediaStreamVideo/AudioTrackSource
-  AudioContext mix + AnalyserNode    └─► Output(Mp4OutputFormat, StreamTarget)
+  AudioContext graph (gains) + mic AnalyserNode └─► Output(Mp4OutputFormat, StreamTarget)
                                           → chunks { data, position } ─┐
         ┌──────────────────────── main process ───────────────────────┘
         │ recording-writer  fd.write(buf, 0, len, position)  (posicional, no append)
@@ -136,7 +136,7 @@ Ventana principal (oculta)                  Barra flotante (ventana aparte)
 
 **Piezas:**
 
-- `features/recording/recorder-store.ts` — **module-singleton** que posee el engine, la sesión del writer y el countdown 3-2-1. Deliberadamente vive fuera de React (mismo patrón que `ui/toast-store.ts`): sobrevive a navegación, remounts de página y desvíos al editor de screenshots. Ver [El engine ya no vive en la página](#el-engine-ya-no-vive-en-la-página) abajo.
+- `features/recording/recorder-store.ts` — **module-singleton** que posee el engine, la sesión del writer y el countdown (3-2-1 por defecto; Settings → Recording lo cambia a 5 s o lo apaga con 0, y se lee al pedir el inicio). Deliberadamente vive fuera de React (mismo patrón que `ui/toast-store.ts`): sobrevive a navegación, remounts de página y desvíos al editor de screenshots. Ver [El engine ya no vive en la página](#el-engine-ya-no-vive-en-la-página) abajo.
 - `features/recording/hooks/use-screen-recorder.ts` — binding fino de React sobre el store vía `useSyncExternalStore`; ya no tiene lógica propia.
 - `features/recording/recorder-engine.ts` — captura + mezcla de audio + encode mediabunny (MP4 H.264/AAC). Seam `videoProvider`/`audioProvider` para meter cámara/watermark después sin tocar lo de abajo.
 - `features/recording/elapsed.ts` + `audio-levels.ts` — lógica pura testeada (clock con pausa, RMS→5 barras).
@@ -145,9 +145,53 @@ Ventana principal (oculta)                  Barra flotante (ventana aparte)
 - `main/recording/control-bar-window.ts` — `BrowserWindow` frameless/transparent/always-on-top, abajo-centro de la pantalla.
 - `main/recording/recording-hub.ts` — relay de estado/comandos + oculta/muestra la ventana principal.
 
-**IPC nuevo:** `recording:create|write|finalize|abort` (writer) · `recording:report-tick` → `control:tick` (estado → barra) · `control:command` → `recording:command` (botones → grabador) · `recording:start|stop` (mostrar/ocultar ventanas).
+**IPC nuevo:** `recording:create|write|finalize|abort` (writer) · `recording:report-tick` → `control:tick` (estado → barra) · `control:command` → `recording:command` (botones → grabador) · `recording:start|stop` (mostrar/ocultar ventanas) · `recording:hide-main-window` (invoke at the end of the countdown: hides the main window and answers whether it was on screen).
 
 **Vault:** ahora es agnóstico de extensión (`.mp4`/`.webm`), con sidecar de duración + thumbnail; `kaipu-media://thumb/<id>` sirve el póster.
+
+### Audio graph
+
+The engine mixes the microphone and the system audio in one `AudioContext` into a single
+destination track. Each stage has its own `GainNode`, so mute, level and ducking never overwrite
+each other (settings and decisions: [Mic and System audio settings](/backlog/mic-and-system-audio-settings/)).
+
+```
+mic stream    → mic AnalyserNode (meter + ducking; raw device signal, hears the voice while muted)
+mic stream    → micLevelGain (micLevel / 100) → micMuteGain (on/off ramp) → destination
+system stream → sysVolumeGain (volume / 100) → sysDuckGain → sysMuteGain (on/off ramp) → destination
+```
+
+- `micLevelGain` is `AppSettings.audio.micLevel / 100` (0–2, 1 = unchanged). The mic analyser is
+  tapped straight off the source, **before** the level gain: it hears the signal after the
+  device's and Chromium's noise processing but not the level slider, so the ducking threshold does
+  not move with the slider and the meter means the same before and during a take.
+- Noise suppression is the `noiseSuppression` constraint of the mic's `getUserMedia`. Chromium
+  cannot reconfigure the processing of a live track, so changing it mid-take **reopens the same
+  device** (the live track's `deviceId`, exact) with the new value, connects the new source to
+  the same level gain and analyser, and only then disconnects the old source and stops its tracks.
+  Calls are serialized. If the reopen fails, the old source keeps recording, the engine answers
+  `"unavailable"` and the store writes the value actually in effect back to `AppSettings.audio`
+  (only for the latest request). The device itself is never switched mid-take.
+- `sysDuckGain` follows `ducking.ts`: every 50 ms the engine reads the mic analyser's RMS; above
+  about -40 dBFS the gain ramps to 0.3 over 80 ms, and after 400 ms below it ramps back to 1 over
+  300 ms. A muted mic never ducks. The loop starts only when the take begins (after
+  `output.start()` resolves): a take prepared during the countdown remembers a ducking toggle and
+  starts the loop with the take. A start that fails after the `AudioContext` exists, and a
+  prepared take that is released, clear the loop, stop the compositor and every acquired track,
+  and close the context.
+- `readMicLevels()` returns 5 bars from the mic analyser only (not the mix). They do **not** ride
+  `RecordingActivity` (that broadcast re-rendered every window ~10 times a second). A window calls
+  `subscribeMicLevels(callback)` (preload; counted per webContents in main, dropped when the
+  webContents is destroyed); main tells the recorder over `mic-levels:listening` whether anyone
+  subscribed; only then the recorder reads the bars and sends them (`mic-levels:report`, rounded,
+  identical bars skipped), and main relays them to the subscribed windows alone
+  (`mic-levels:data`, `main/recording/mic-level-relay.ts`).
+- Changes to `AppSettings.audio` reach the take through `recorder-store.ts`
+  (`forwardLiveSettings`), serialized on the same queue as the other live settings. The forwarder
+  attaches as soon as the engine is acquired — during the countdown, on the `PreparedEngine`,
+  which has the same live controls as the running take — so a change made during the countdown is
+  in effect before the first frame. Changes made while the engine is still being acquired are
+  tracked from the start of the acquisition and applied once it exists.
 
 ### El engine ya no vive en la página
 
@@ -179,9 +223,10 @@ navegación. Con esto:
   **bloquea con un toast** si el store no está `idle` — cubre tanto una
   grabación activa como el propio countdown/`starting`, donde antes el
   selector nativo de región corría contra el arranque del engine.
-- La ventana principal se oculta (`recordingStart` IPC) **antes** de que el
-  engine adquiera streams, no después — antes se veía la propia app en los
-  primeros ~0.5-1s de cada grabación.
+- The main window is hidden (`recording:hide-main-window` + `recordingStart`)
+  **before the take encodes its first frame**, not after — the app itself used to
+  show in the first ~0.5-1 s of every recording. See
+  [Start sequence](#start-sequence-acquiring-during-the-countdown).
 - `fastStart: false` (antes `"in-memory"`) — mediabunny escribe a disco
   progresivamente en vez de bufferear la grabación completa en RAM del
   renderer hasta el stop (eso hacía OOM-crashear grabaciones largas y perder
@@ -263,7 +308,7 @@ imports de electron/node/react), compartido por main (validación) y renderer (U
   `settings:get/update`), validado por `sanitizeQuality` en `mergeSettings`.
 - **Wiring al encoder:** `qualityToEngine(quality)` → `{ width, height, frameRate,
 videoBitrate }`. `use-recording-setup` lo lee en mount (ref) y lo pasa por `StartInput` →
-  `useScreenRecorder` → `startEngine`. El engine usa esos valores en las constraints
+  `useScreenRecorder` → `prepareEngine`. El engine usa esos valores en las constraints
   `maxWidth/maxHeight/maxFrameRate` y en el bitrate del track. **El `maxWidth/Height` es un
   techo: no upscalea** sobre la resolución nativa de la pantalla.
 - **Una sola fuente para los números de encode:** el engine **no reescribe** ningún valor —
@@ -300,7 +345,7 @@ incluido) no sabe de planes ni flags.
   encoder. **Costo cero cuando está apagado:** si `enabled === false` se encodea el screen
   track directo (sin canvas). La detección de fallas sigue mirando el `screenTrack` original.
 - **Wiring:** `useWatermark()` → `use-recording-setup` (ref) → `StartInput.watermark` →
-  `startEngine`. `EngineOptions.watermark` decide compositar o no; `stop()` corta el draw loop.
+  `prepareEngine`. `EngineOptions.watermark` decide compositar o no; `stop()` corta el draw loop.
 - **Config** (`watermark.ts`, sets `as const`): variant (wordmark/mark), position, tint
   (white/original), opacity, height/margin ratios. Default: wordmark · centro-derecha · white.
 
@@ -311,13 +356,14 @@ entitlement). El seam ya está, así que enchufarlo no toca nada más.
 
 Las rutas de error restauran **siempre** el estado de la app:
 
-- **Falla al arrancar** (permiso denegado, `getDisplayMedia` falla): la ventana se oculta
-  optimistamente **antes** de que el engine adquiera streams (ver
-  [El engine ya no vive en la página](#el-engine-ya-no-vive-en-la-página)), así que el
-  `catch` de `beginEngine` debe deshacer ese hide explícitamente — llama a
-  `recordingStop()` (mostrar ventana + restaurar Dock + esconder barra) y aborta la
-  sesión — y vuelve a `idle` (no queda en un estado `error` separado), así el botón Start
-  es usable de inmediato.
+- **Start failure** (permission denied, `getUserMedia` fails, the screen capture ends):
+  the window is hidden optimistically when the countdown ends, before the take is set up
+  (see [Start sequence](#start-sequence-acquiring-during-the-countdown)), so `beginTake`'s
+  `catch` undoes that hide explicitly — it calls `recordingStop()` (show window + restore
+  Dock + hide bar), releases the engine and aborts the session — and goes back to `idle`
+  (no separate `error` state), so Start is usable at once. A failure during the countdown
+  is held (`PendingStart.failure`, or the rejected acquisition) and fails the start when
+  the countdown ends, the same way.
 - **Falla al finalizar:** `recordingStop()` se llama **siempre**, fuera del try/catch.
 - **Falla a mitad de grabación** (encoder error, o el track de pantalla termina porque el
   usuario corta el screen-share): el engine la expone vía `onError` (el `errorPromise` de
@@ -351,12 +397,68 @@ La visibilidad en el Dock/switcher es ahora un **setting persistido** (`showInDo
 `infrastructure/settings-store.ts` (la primera infra de settings persistidos de la app) y
 se togglea desde Settings.
 
+### Start sequence: acquiring during the countdown
+
+A take's acquisition — session file (`recording:create`), screen `getUserMedia`, frame-size
+measurement, compositor, mic, audio mix, encoder, cursor track — costs about a second. It
+used to start when the countdown reached 0, so every take spent that second in
+"Starting…". It now runs **during** the countdown, and the take starts within tens of
+milliseconds of the countdown's end.
+
+1. **Countdown on screen** (`countdownVisible`): the clock of the numbers starts, and
+   `acquireDuringCountdown` resolves the input and calls `acquireStart`: it creates the
+   session file, then `prepareEngine` and `beginCursorTrackSession` concurrently. Nothing
+   is encoded and the app is not hidden. The mark `acquired during countdown` says it
+   finished before 0.
+2. **Countdown ends** (`startTake`): the input is resolved again — that one is the take's.
+   If something a prepared engine cannot change live differs (`needsNewAcquisition`: source,
+   area, quality, watermark, or a switch from one mic to another), the early acquisition is
+   released and the take acquires again, as it did before. Mic and system audio on/off and the
+   audio settings are not in that list: the live-settings forwarder, attached once the engine
+   was acquired, applies them to the prepared engine (`sync` brings the toggles in line with
+   the input before the take begins). The status goes to `"starting"`.
+3. **Hide the app**: `recording:hide-main-window` (invoke) is sent, then `recordingStart`
+   (bar, shade, Esc released). Main answers the invoke before handling `recordingStart`
+   (same IPC pipe, in order) with whether the window was on screen. On the Record page's
+   countdown it was: the take waits `WINDOW_HIDE_SETTLE_MS` (50 ms) so the frames in flight
+   when the window is ordered out are not its first. For a region countdown the window was
+   already hidden and nothing is waited.
+4. **Begin** (`beginTake`): once acquired and hidden, `PreparedEngine.begin()` calls
+   `output.start()` (a few ms), the clock starts and the first tick goes to the bar at once,
+   so it leaves "Starting…" immediately. Marks: `clock started at countdown end +Nms`, then
+   `status recording`.
+
+**How the countdown stays out of the file.** `prepareEngine` builds the `Output` and its
+`MediaStreamVideo/AudioTrackSource`s but does not start the output; no frame is read from
+the tracks until `begin()`. The sources are not started-and-paused instead, because
+mediabunny cannot pause a source before its first frame: the frame-rate sampler's `tick`
+asserts on a time base that only the first unpaused frame sets, and the take fails when it
+resumes. With `timestampBase: "synced-zero"`, the first frame after `begin()` sets
+`_firstMediaStreamTimestamp`, so the take's duration (`startElapsed` right after `begin`),
+its video time 0 and the cursor track's anchor (`firstMediaTimestamp`) all start at the end
+of the countdown. The poster thumbnail is also taken in `begin()`: during a Record-page
+countdown the screen still shows the app. Pointer samples and clicks taken during the
+countdown are before the anchor and are dropped by `buildCursorTrack`.
+
+**Cancel and failure.** A cancel during the countdown (Esc, Stop, the cancel button) calls
+`discardStart`: the settings listeners stop, `PreparedEngine.release()` stops the screen and
+mic tracks, the compositor, the ducking loop and the audio context, and `recording:abort` deletes the session file and discards main's
+cursor track. An acquisition still in flight is released when it settles. `release()` after
+`begin()` stops the take instead, so a cancel at any moment leaves no device open. An engine
+`onError` during the countdown (the screen capture ends) is held in `PendingStart.failure`
+and fails the start the usual way when the countdown ends. macOS shows its recording
+indicator from acquisition on, so during the countdown too.
+
+With the countdown off nothing changes: the take acquires at once, after the hide is asked
+for, and starts when acquired.
+
 ### El hueco "starting" después del countdown
 
-Tras el countdown `3·2·1`, el grabador entra en estado **`"starting"`** mientras
-adquiere los streams y arma el encoder — ahí `isRecording` todavía es `false` y la
-ventana **aún no se ocultó**, así que el botón Start quedaba visible y clickeable
-~0.5–1s (se podía disparar una segunda grabación). Se cierra por tres lados:
+After the countdown (`3·2·1` by default, `5·4·3·2·1` or none per Settings), the recorder is
+in **`"starting"`** until the take encodes: tens of milliseconds when the countdown covered
+the acquisition (above), as long as the acquisition still needs otherwise. There
+`isRecording` is still `false`, so the Start button used to be visible and clickable for
+~0.5–1 s (a second recording could be triggered). It is closed from three sides:
 
 - El **overlay del countdown sigue arriba durante `"starting"`** mostrando un
   spinner (su `value` pasa de número a `null`). Como el overlay es un backdrop que
@@ -371,12 +473,12 @@ ventana **aún no se ocultó**, así que el botón Start quedaba visible y click
 `useRecordingSetup` expone `recordingStatus` (el `RecorderStatus` completo) para que
 el Record page distinga "starting". El número del countdown usa el color de acento.
 
-**Cancelable en todo momento.** `CountdownOverlay` tiene un botón "Cancel" visible y un
-handler de Escape, ambos wireados a `stopOrCancelRecording()` — la misma función que
-maneja el stop de la barra/atajo global. Es una sola rama de código para las tres fases:
-durante `"counting"` cancela el intervalo al instante; durante `"starting"` (el hueco de
-arriba, sin engine todavía) marca un flag que se consume apenas el engine resuelve, en
-vez de dejar que la grabación arranque igual; con un engine vivo, finaliza normalmente.
+**Cancelable at any moment.** `CountdownOverlay` has a visible "Cancel" button and an
+Escape handler, both wired to `stopOrCancelRecording()` — the same function the bar and the
+global stop shortcut use. One code path for the three phases: during `"counting"` it clears
+the interval and releases whatever the countdown acquired; during `"starting"` it restores
+the app at once and releases the start whenever its acquisition settles, instead of letting
+the recording start anyway; with a live engine, it finalizes normally.
 
 ### Después de grabar: navegación + estado "Saving"
 
@@ -388,6 +490,14 @@ en clips cortos). Luego dispara `onComplete(recording)` que navega a
 `/library/:id` **antes** de volver a mostrar la ventana principal, para aterrizar
 directo en el detalle del video (sin flash del Record page). El detalle tiene su
 propio "Loading…" mientras `useLocalLibrary` re-lista el vault.
+
+The bar window is hidden on stop, not destroyed, so it would otherwise keep that
+"Saving…" into the next take. Its other state is **"Starting…"** (muted dot, Stop
+only, no timer): `ControlBarWindow.hide()` and the hub's `recordingStart` reset it
+to `CONTROL_BAR_STARTING_TICK`, and a new bar window opens on it. It lasts until the
+recorder's first tick, sent the moment the take encodes — right at the end of the countdown
+when the countdown acquired the take. Stop there cancels the
+pending start. A bar hidden before its first window painted stays hidden.
 
 ### Ventanas flotantes transparentes (barra y burbuja)
 
@@ -431,19 +541,46 @@ los mensajes `[OpenH264]` **desaparecen** de la consola. (Los warnings
 `representedObject is not a WeakPtrToElectronMenuModelAsNSObject` y
 `sysctlbyname ... kern.hv_vmm_present failed` son ruido inofensivo de Electron/macOS.)
 
-### Por qué mediabunny y no FFmpeg
+### Why mediabunny and not FFmpeg
 
-No portamos el stack `MediaRecorder`+FFmpeg del legacy. Gran parte del rol de FFmpeg ahí era **parchear lo que `MediaRecorder` rompe** (WebM sin duration header → remux). mediabunny no usa `MediaRecorder`, así que esos parches no nacen.
+The legacy recorder used `MediaRecorder` and leaned on FFmpeg to patch what `MediaRecorder`
+breaks (WebM without a duration header, fixed by a remux). mediabunny does not use
+`MediaRecorder`, so those patches never arise.
 
-| Aspecto          | Legacy                     | Implementado (mediabunny)                   |
-| ---------------- | -------------------------- | ------------------------------------------- |
-| Encoder          | `MediaRecorder` VP9/Opus   | WebCodecs H.264/AAC (HW, ~8× más rápido)    |
-| Output           | WebM roto → remux FFmpeg   | MP4 seekable de un solo paso                |
-| Hot path a disco | base64 → IPC → WriteStream | bytes crudos posicionados (`StreamTarget`)  |
-| Compositing      | FFmpeg `filter_complex`    | canvas + `CanvasSource` en vivo (follow-up) |
-| Bundle           | ~50–80MB binarios por arch | mediabunny tree-shakable, sin deps          |
+| Aspect      | Legacy                      | Implemented (mediabunny)                 |
+| ----------- | --------------------------- | ---------------------------------------- |
+| Encoder     | `MediaRecorder` VP9/Opus    | WebCodecs H.264/AAC, hardware            |
+| Output      | broken WebM, FFmpeg remux   | seekable MP4 in one pass                 |
+| Hot path    | base64 over IPC to a stream | raw bytes written at their position      |
+| Compositing | FFmpeg `filter_complex`     | canvas and `CanvasSource`, live          |
+| Bundle      | per-architecture binaries   | one tree-shakable library, no dependency |
 
-Detalle y alternativas descartadas: [ADR 0001 — Mediabunny over FFmpeg](../architecture/decisions/0001-mediabunny-over-ffmpeg).
+#### Decisions
+
+- **The live capture path is mediabunny over WebCodecs, with no `MediaRecorder` and no FFmpeg.**
+  Capture tracks feed `MediaStreamVideoTrackSource` and `MediaStreamAudioTrackSource` into an
+  `Output` with the MP4 format and a `StreamTarget`, so the file is a seekable MP4 from the first
+  byte. Encode runs in the renderer, where WebCodecs is native; main writes each chunk at its
+  `position` and never appends, because `StreamTarget` may rewrite earlier byte regions. The same
+  library probes imports, heals orphaned files, builds the filmstrip, decodes audio for
+  transcription and runs the export compositor on a canvas. _Rejected:_ porting the legacy
+  `MediaRecorder` and FFmpeg stack (it carries the broken-WebM problem, the base64 hot path, the
+  per-architecture binaries and a second CPU-bound encode pass); `MediaRecorder` for capture with
+  mediabunny only as muxer (keeps the root cause and the remux); ffmpeg.wasm for the live path
+  (far slower than hardware encode, pins the CPU and needs gigabytes of memory). _Reopen when:_
+  a codec or filter graph the WebCodecs path cannot produce is required.
+- **Compositing is canvas work, not a filter graph.** The webcam layer and the watermark are drawn
+  per frame and fed to a `CanvasSource`, in real time on hardware and without a second encode
+  pass. The cost is more code than a one-line filter graph.
+- **An optional FFmpeg tool for offline post-processing (Not built).** Variable-to-constant frame
+  rate normalization, exotic codecs and filter graphs the canvas cannot cover were to be served by
+  a lazy, on-demand FFmpeg that is never bundled by default. No dependency or call site exists.
+
+#### Gotchas
+
+- Imports accept more containers than the recording path writes: the vault lists `.mp4`, `.webm`,
+  `.mov` and `.m4v`, while a recording is always MP4.
+- `MediaRecorder` survives only in a cursor-capture diagnostics page, not in any recording path.
 
 ### Pendiente (follow-ups diseñados)
 
@@ -451,3 +588,71 @@ Detalle y alternativas descartadas: [ADR 0001 — Mediabunny over FFmpeg](../arc
 - **Watermark** — pasada de dibujo extra en el mismo compositor.
 - **Grabar desde el Capture Panel** — hoy su botón abre la ventana principal (el encode no debe correr en la ventana transparente del menu-bar); falta el IPC panel→main para arrancar.
 - **Calidad configurable** — resolución/fps/bitrate están hardcodeados (1080p/30/auto), sin cablear a Settings.
+
+## Area recording
+
+A recording can cover part of one display. The source is still that display's whole
+`screen:` capture; the area travels in `RecordingSettings.area` and `RecordingStartInfo.area`
+(display id, display-relative DIP rectangle, display size).
+
+- **Who sets it.** Only main, in `selectArea`, together with that display's `screen:` source.
+  A window's settings patch can clear the area but not set one, and a patch that changes the
+  source clears it, so the area always names the display the source records. A display
+  unplugged or resized after the choice drops the area and its source (after the take, if
+  one is running); the next take asks again instead of cropping with the old size.
+
+- **Crop.** After `getUserMedia`, the engine measures the track and `areaEncodePlan` maps the
+  area to physical pixels of that track (`cropForSize`, the same DPI arithmetic the Windows
+  screenshot backend uses), then caps its height with `fitToCap`. With an area the compositor
+  always runs and draws only that source rectangle; display and window recordings call it
+  exactly as before.
+- **Shade.** While an area records, main shows `recording-shade-window.ts` on its display:
+  clear inside the area with a 2 px accent outline, dimmed at 60 % outside, click-through,
+  content-protected and one level below the control bar and the camera bubble.
+- **Camera bubble.** Anchored to the area's bottom-left corner; hidden while the area cannot
+  hold it (the bubble shrinks to a 120 px minimum inside 24 px of window padding and 32 px of
+  margin, so an area whose smaller side is under 232 px hides it), back in its corner at stop.
+- **Cursor sidecar.** Normalized to the area, so `track.display` is the area's size and the
+  editor's zoom needs no offset; an optional `region` keeps the area's origin.
+- **Entry points.** The capture overlay's Record button when it is open in the `record`
+  intent (switchable in place) and every recording selector (`triggerRecordSelector`: Start
+  recording, the Record page, the tray's Record items).
+- **Aspect locks.** The overlay's frame box offers Free, 16:9, 9:16 and 1:1 when it opens to
+  record. A lock only shapes the rectangle; the crop is unchanged.
+- **Target shape.** Today the target is `RecordingSettings.area` beside `selectedSource`: a
+  display recording has no area, and a window recording uses the thumbnail picker (the overlay
+  cancels a record answer in window mode). A single typed display, area or window target
+  replacing `selectedSource` (Not built) was designed but never implemented.
+
+### Decisions
+
+- **The area is cropped in the recording compositor, on the same DPI geometry function the
+  Windows screenshot backend uses.** The engine records the whole display and draws only the
+  source rectangle, so macOS and Windows share one path and no native module is added.
+  _Rejected:_ a native crop at the source as the default (two platform bindings, each with its
+  own Electron rebuild, for one source rectangle in a draw call the app already runs);
+  Chromium Region Capture (`cropTo` only crops tab captures, not screen or window sources);
+  cropping in the editor or at export (it would keep the full-display file, and the player,
+  thumbnails, zoom and every export would have to honour the crop; that is a different
+  feature, cropping a video). _Reopen when:_ the compositor shows sustained dropped frames
+  for a 1280x720 area at the default preset after the draw loop moved off
+  `requestAnimationFrame`, or Chromium extends Region Capture to screen sources. Area itself
+  is reconsidered if it is used in fewer than 1 in 20 recordings three months after launch;
+  presets and exact dimensions are not built on its account.
+- **The cursor sidecar is normalized to the recorded rectangle once, at the writer.** Pause
+  detection, the camera path and click markers read it unchanged. _Rejected:_ normalizing to
+  the display and subtracting the region in every consumer, which would spread the offset
+  across all of them.
+- **The capture overlay stays shared UI that only answers.** It returns the rectangle or
+  display plus the action pressed, and main decides what happens; recording runs in the
+  engine. _Rejected:_ a separate recording picker.
+
+### Gotchas
+
+- With an area the compositor always runs, even when no resize or watermark is needed, so it
+  costs frames on every area take.
+- On macOS the compositor crop is only the Chromium fallback. The native transport crops at
+  the source with `sourceRect`, and the engine runs the canvas only when the native path is
+  not in use; see [native cursor capture](/features/native-cursor-capture/).
+- A display unplugged or resized after the choice drops the area; never crop with a stale
+  display size.

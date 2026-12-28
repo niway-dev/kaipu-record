@@ -1,19 +1,40 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@kaipu/i18n";
-import { clampFrameToDisplay } from "@shared/capture-geometry";
-import type { CaptureAction, CaptureRect } from "@shared/types/screenshot-capture";
+import {
+  clampFrameToDisplay,
+  displayRectToWindowLocal,
+  windowPointToDisplay,
+  ZERO_WINDOW_OFFSET,
+  type WindowOriginOffset,
+} from "@shared/capture-geometry";
+import type {
+  CaptureAction,
+  CaptureRect,
+  RecordingRatio,
+  RememberedArea,
+} from "@shared/types/screenshot-capture";
 import { cropHandles, hitCropHandle, moveCrop, resizeCrop } from "../annotations/crop";
 import { handleCursor, type HandleId, type Pt, type Size } from "../annotations/handles";
 import type { CropRect } from "../annotations/scene";
-import { isCaptureKey, isCopyKey } from "./overlay-keys";
-import { workAreaInWindow, type OverlayQuery } from "./overlay-query";
-import { SelectionToolbar, type OverlayChrome } from "./selection-chrome";
+import { MIN_AREA_SIZE } from "@shared/capture-geometry";
+import { isRecordAction } from "@shared/types/screenshot-capture";
+import { actionForKey } from "./overlay-keys";
+import {
+  devicePixelSize,
+  fitRatio,
+  ratioValue,
+  resizeWithRatio,
+  spanWithRatio,
+} from "./ratio-geometry";
+import { CameraPreview, cameraPreviewPlacement } from "./camera-preview";
+import { CaptureWidget } from "./capture-widget";
+import type { OverlayChrome } from "./overlay-chrome";
+import { workAreaInDisplay, type OverlayQuery } from "./overlay-query";
 import styles from "./capture-overlay.module.css";
+import { uiArea } from "@renderer/lib/ui-area";
 
 /** How close (DIP) the pointer must be to a handle to grab it. */
 const HANDLE_HIT_DIP = 8;
-/** Room the size pill needs above the frame before it moves inside. */
-const PILL_ROOM_DIP = 30;
 
 /** A press that moves less than this (DIP) on both axes is a click, not a drag. */
 export const MIN_DRAG_DIP = 4;
@@ -29,7 +50,7 @@ export function initialFrame(
   query: Pick<OverlayQuery, "displayId" | "bounds" | "work">,
   remembered: CaptureRect | null,
 ): CaptureRect {
-  const area = workAreaInWindow(query);
+  const area = workAreaInDisplay(query);
   const margin = (1 - DEFAULT_BOX_SHARE) / 2;
   const fallback = {
     x: area.x + area.width * margin,
@@ -95,59 +116,119 @@ const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta"]);
 
 interface FrameBoxProps {
   query: OverlayQuery;
-  remembered: CaptureRect | null;
+  /** The remembered rectangle; a recording area also carries the ratio it was drawn with. */
+  remembered: RememberedArea | null;
   chrome: OverlayChrome;
-  /** The confirmed frame, display-relative DIP, with the action bar's choice. */
-  onConfirm(rect: CaptureRect, action: CaptureAction): void;
+  offset?: WindowOriginOffset;
+  /**
+   * The confirmed frame, display-relative DIP, with the action bar's choice and, when the
+   * overlay opened to record, the ratio the box was locked to.
+   */
+  onConfirm(rect: CaptureRect, action: CaptureAction, ratio?: RecordingRatio): void;
+  /**
+   * The box settled: a drag ended with a different rectangle, or a ratio chip was chosen. Never
+   * called while a drag is in progress, so a listener can treat each call as one final value
+   * (NIW2-878: main keeps the latest and saves it once if the pick closes).
+   */
+  onSettled?(rect: CaptureRect, ratio?: RecordingRatio): void;
 }
 
 /**
  * Frame mode: a resizable rectangle with eight handles and a draggable body, redrawn from
- * scratch by dragging on the dim sheet outside it, with the mode pill and the action bar
- * attached. Enter or Capture confirms it, ⌘C / Ctrl+C or Copy confirms it as a copy; Esc
- * (handled by the overlay) cancels. A key press during a drag ends the drag first. Geometry
- * is window-local DIP, which is display-relative because the window covers the display.
+ * scratch by dragging on the dim sheet outside it, with the capture widget docked to the work
+ * area (features/screenshot-capture-flow). Enter or Capture confirms it, ⌘C / Ctrl+C or Copy
+ * confirms it as a copy;
+ * Esc (handled by the overlay) cancels. A key press during a drag ends the drag first, and the
+ * box is frozen while the countdown runs. Geometry is display-relative DIP; `offset` is how
+ * far the OS moved the window from its display's origin, applied only to pointer input and CSS.
  */
 export function FrameBox({
   query,
   remembered,
   chrome,
+  offset = ZERO_WINDOW_OFFSET,
   onConfirm,
+  onSettled,
 }: FrameBoxProps): React.JSX.Element {
   const t = useTranslations("screenshots");
-  const area = useMemo(() => workAreaInWindow(query), [query]);
+  const area = useMemo(() => workAreaInDisplay(query), [query]);
   const size: Size = useMemo(() => ({ w: area.width, h: area.height }), [area]);
   const display = useMemo(
     () => ({ id: query.displayId, bounds: query.bounds, workArea: query.work, scaleFactor: 1 }),
     [query],
   );
-  const [frame, setFrame] = useState<CaptureRect>(() => initialFrame(query, remembered));
+  // The ratio chips work in both intents (features/screenshot-capture-flow). A recording area
+  // remembers its ratio;
+  // a screenshot frame starts free.
+  const recording = chrome.intent === "record";
+  const [ratio, setRatio] = useState<RecordingRatio>(() =>
+    recording ? (remembered?.ratio ?? "free") : "free",
+  );
+  const [frame, setFrame] = useState<CaptureRect>(() => {
+    const start = initialFrame(query, remembered);
+    return recording ? fitRatio(start, remembered?.ratio ?? "free", area) : start;
+  });
+  const locked = ratioValue(ratio);
   const drag = useRef<Drag | null>(null);
 
   // Latest frame for the window-level Enter listener without re-subscribing per move.
   const latest = useRef(frame);
   latest.current = frame;
+  const latestRatio = useRef(ratio);
+  latestRatio.current = ratio;
   const confirm = useRef(onConfirm);
   confirm.current = onConfirm;
   const platform = chrome.platform;
+  const intent = chrome.intent;
 
+  // Reported once per settle, from an effect so it sees the render that holds the final box.
+  // The tick moves only when a drag really ended or a ratio was chosen: a drag cut short by a
+  // key (restored to its origin) and a click that did not move the box report nothing.
+  const [settleTick, setSettleTick] = useState(0);
+  const settled = useRef(onSettled);
+  settled.current = onSettled;
+  // `recording` is read through a ref, not listed in the deps: a P / V switch after a settle
+  // must not re-run the effect, or main (which attributes a report to the intent it holds when
+  // it arrives) would save the unchanged box under the new intent.
+  const recordingNow = useRef(recording);
+  recordingNow.current = recording;
+  const reported = useRef<{ rect: CaptureRect; ratio?: RecordingRatio }>({
+    rect: frame,
+    ratio: recording ? ratio : undefined,
+  });
   useEffect(() => {
+    if (settleTick === 0) return;
+    const rect = latest.current;
+    const nextRatio = recordingNow.current ? latestRatio.current : undefined;
+    const before = reported.current;
+    if (sameRect(before.rect, rect) && before.ratio === nextRatio) return;
+    reported.current = { rect, ratio: nextRatio };
+    settled.current?.(rect, nextRatio);
+  }, [settleTick]);
+
+  // A layout effect, not a passive one: the listener is attached in the commit that paints
+  // the box, so a box that says "Enter to capture" always hears Enter. A passive effect
+  // runs a task later, and a key that lands in that gap is dropped — the desktop-v0.15.0
+  // release verify failed exactly there (a test pressed Enter the moment the box appeared).
+  useLayoutEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (MODIFIER_KEYS.has(event.key)) return;
       // Whatever the key does next (confirm, switch mode, cancel), the drag ends first.
       const dragging = drag.current;
       drag.current = null;
-      const action = isCaptureKey(event) ? "capture" : isCopyKey(event, platform) ? "copy" : null;
+      const action = actionForKey(event, platform, intent);
       if (action) {
         event.preventDefault();
-        confirm.current(latest.current, action);
+        // A box under the recording minimum can be shot, never recorded.
+        if (isRecordAction(action) && !recordable(latest.current)) return;
+        confirm.current(latest.current, action, recording ? latestRatio.current : undefined);
         return;
       }
       if (dragging) setFrame(dragging.origin);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [platform]);
+  }, [platform, intent, recording]);
 
   const fromCrop = (crop: CropRect): CaptureRect =>
     clampFrameToDisplay(
@@ -160,17 +241,24 @@ export function FrameBox({
       display,
     );
 
+  const pointerOf = (event: React.PointerEvent<HTMLDivElement>): Pt =>
+    windowPointToDisplay({ x: event.clientX, y: event.clientY }, offset);
+
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0) return;
+    // The countdown records the box it started with: a drag now would show one area and
+    // record another.
+    if (chrome.countdown !== null) return;
+    const pointer = pointerOf(event);
     const crop = toCrop(frame, area);
-    const point = toPoint(event.clientX, event.clientY, area);
+    const point = toPoint(pointer.x, pointer.y, area);
     const tol = { x: HANDLE_HIT_DIP / area.width, y: HANDLE_HIT_DIP / area.height };
     const handle = hitCropHandle(crop, point, tol, size);
     const inside =
-      event.clientX >= frame.x &&
-      event.clientX <= frame.x + frame.width &&
-      event.clientY >= frame.y &&
-      event.clientY <= frame.y + frame.height;
+      pointer.x >= frame.x &&
+      pointer.x <= frame.x + frame.width &&
+      pointer.y >= frame.y &&
+      pointer.y <= frame.y + frame.height;
     const origin = frame;
     if (handle) drag.current = { origin, kind: "resize", handle, start: crop };
     else if (inside) drag.current = { origin, kind: "move", from: point, start: crop };
@@ -179,7 +267,7 @@ export function FrameBox({
       drag.current = {
         origin,
         kind: "draw",
-        from: { x: event.clientX, y: event.clientY },
+        from: pointer,
         moved: false,
       };
     }
@@ -189,21 +277,28 @@ export function FrameBox({
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>): void => {
     const current = drag.current;
     if (!current) return;
+    const pointer = pointerOf(event);
     if (current.kind === "draw") {
       const { from } = current;
       // A click that barely moves keeps the box it found; only a real drag replaces it.
       if (!current.moved) {
-        const travelled = Math.max(
-          Math.abs(event.clientX - from.x),
-          Math.abs(event.clientY - from.y),
-        );
+        const travelled = Math.max(Math.abs(pointer.x - from.x), Math.abs(pointer.y - from.y));
         if (travelled < MIN_DRAG_DIP) return;
         current.moved = true;
       }
-      setFrame(drawnRect(from, { x: event.clientX, y: event.clientY }, workAreaInWindow(query)));
+      setFrame(
+        locked === null
+          ? drawnRect(from, pointer, area)
+          : spanWithRatio(from, pointer, locked, area),
+      );
       return;
     }
-    const point = toPoint(event.clientX, event.clientY, area);
+    if (current.kind === "resize" && locked !== null) {
+      // The box as it was when the drag began, resized with the ratio locked.
+      setFrame(resizeWithRatio(current.origin, current.handle, pointer, locked, area));
+      return;
+    }
+    const point = toPoint(pointer.x, pointer.y, area);
     const next =
       current.kind === "resize"
         ? resizeCrop(current.start, current.handle, point, size)
@@ -212,11 +307,27 @@ export function FrameBox({
   };
 
   const endDrag = (): void => {
+    if (drag.current) setSettleTick((tick) => tick + 1);
     drag.current = null;
   };
 
   const handles = cropHandles(toCrop(frame, area), size);
-  const pillInside = frame.y - PILL_ROOM_DIP < 0;
+  const localFrame = displayRectToWindowLocal(frame, offset);
+  const localArea = displayRectToWindowLocal(area, offset);
+  const placed =
+    recording && chrome.toggles?.camera
+      ? cameraPreviewPlacement(
+          frame,
+          chrome.toggles.cameraBubble.size,
+          chrome.toggles.cameraBubble.shape,
+        )
+      : null;
+  const preview = placed ? displayRectToWindowLocal(placed, offset) : null;
+  const chooseRatio = (next: RecordingRatio): void => {
+    setRatio(next);
+    setFrame((current) => fitRatio(current, next, area));
+    setSettleTick((tick) => tick + 1);
+  };
 
   return (
     <div
@@ -229,16 +340,27 @@ export function FrameBox({
       <div
         role="group"
         aria-label={t("overlay.frame")}
+        {...uiArea("captureOverlay.frameBox")}
         data-testid="capture-frame"
-        className={styles.frameBox}
-        style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}
+        className={recording ? `${styles.frameBox} ${styles.frameBoxRecord}` : styles.frameBox}
+        style={{
+          left: localFrame.x,
+          top: localFrame.y,
+          width: localFrame.width,
+          height: localFrame.height,
+        }}
       />
       {/* Marching ants over the pink border; drawn in window pixels so the dashes keep
           their length whatever the frame's size. */}
       <svg
         className={styles.ants}
         aria-hidden
-        style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}
+        style={{
+          left: localFrame.x,
+          top: localFrame.y,
+          width: localFrame.width,
+          height: localFrame.height,
+        }}
       >
         <rect
           x={0.5}
@@ -252,28 +374,39 @@ export function FrameBox({
           key={handle.id}
           className={styles.handle}
           style={{
-            left: area.x + handle.x * area.width,
-            top: area.y + handle.y * area.height,
+            left: localArea.x + handle.x * area.width,
+            top: localArea.y + handle.y * area.height,
             cursor: handleCursor(handle.id),
           }}
         />
       ))}
-      <div
-        className={styles.sizePill}
-        style={{
-          left: frame.x,
-          top: pillInside ? frame.y + 8 : frame.y - PILL_ROOM_DIP,
-          marginLeft: pillInside ? 8 : 0,
-        }}
-      >
-        {frame.width} × {frame.height}
-      </div>
-      <SelectionToolbar
+      {preview && (
+        <CameraPreview
+          rect={preview}
+          shape={chrome.toggles?.cameraBubble.shape}
+          cornerRadius={chrome.toggles?.cameraBubble.cornerRadius}
+        />
+      )}
+      <CaptureWidget
         chrome={chrome}
-        selection={frame}
-        area={area}
-        onAction={(action) => onConfirm(frame, action)}
+        selection={localFrame}
+        area={localArea}
+        ratio={ratio}
+        onRatio={chooseRatio}
+        size={devicePixelSize(frame, query.scaleFactor ?? 1)}
+        canRecord={recordable(frame)}
+        onAction={(action) => onConfirm(frame, action, recording ? ratio : undefined)}
+        devices={chrome.devices}
       />
     </div>
   );
+}
+
+function sameRect(a: CaptureRect, b: CaptureRect): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
+/** Big enough to record (desktop/recording-pipeline): at least `MIN_AREA_SIZE` DIP on each side. */
+function recordable(frame: CaptureRect): boolean {
+  return frame.width >= MIN_AREA_SIZE && frame.height >= MIN_AREA_SIZE;
 }

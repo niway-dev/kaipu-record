@@ -1,0 +1,188 @@
+/*
+ * The window's title bar (title-bar.tsx). Its height is TITLE_BAR_HEIGHT in
+ * main/window-chrome.ts: the traffic lights are centred in it and the Windows overlay
+ * is that tall.
+ */
+.bar {
+  /* Queried by the collapse rules at the end of this file. */
+  container: titlebar / inline-size;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  /* Windows / Linux: the overlay reports where the caption buttons are not. Outside a
+     window-controls overlay (macOS, a test) the fallbacks leave the right side free. */
+  padding-left: max(16px, env(titlebar-area-x, 16px));
+  padding-right: calc(
+    100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 16px))
+  );
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-sidebar);
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+/* The traffic lights: 20 px from the edge, three 12 px buttons 8 px apart (about 74 px),
+   then 30 px of air before the logo. */
+.bar[data-platform="darwin"] {
+  padding-left: 104px;
+}
+
+.name {
+  font-weight: var(--font-weight-semibold);
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+/* "👑 Admin" (Admin mode): a dark amber pill with light amber text, about 11:1 contrast in
+   both themes, so it reads as a status and never as a button. */
+.adminBadge {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border: 1px solid #b7791f;
+  border-radius: 999px;
+  background: #3b2a06;
+  color: #ffd98a;
+  font-weight: var(--font-weight-semibold);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.separator {
+  color: var(--text-muted);
+  opacity: 0.6;
+  font-size: 15px;
+  margin: 0 4px;
+}
+
+/* Back and Forward through the in-app history (history-arrows.tsx): two ghost icon
+   buttons after the logo, as a browser or Finder places them. They never collapse. */
+.history {
+  gap: 2px;
+  margin-left: -4px;
+}
+
+.historyButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    color var(--transition);
+}
+
+.historyButton:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-primary);
+}
+
+.historyButton:active:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+}
+
+.historyButton:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Without this the OS takes the click and drags the window instead. */
+.interactive {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  -webkit-app-region: no-drag;
+}
+
+.actions,
+.end {
+  margin-left: auto;
+}
+
+/* A page's actions may shrink (the editor's toolbar clips its icon group, never Export). */
+.actions {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* With actions showing they take the free space; the chip follows them. */
+.actions:not(:empty) + .end {
+  margin-left: 0;
+}
+
+/* An empty slot must not punch a no-drag hole into the bar. */
+.actions:empty,
+.end:empty {
+  display: none;
+}
+
+/*
+ * A crowded bar degrades instead of overflowing (NIW2-619). Only while a page's actions
+ * are in it (the video editor): pieces collapse lowest priority first as the window
+ * narrows toward its 720 px minimum. Each piece marks itself with data-collapse:
+ *
+ *   badge-early  ORIGINAL UNTOUCHED, when the Transcribe button shares the bar
+ *              (video-editor-page.tsx)
+ *   transcribe-label  the word on the editor's Transcribe button; its icon stays
+ *              (transcribe-button.tsx)
+ *   badge      ORIGINAL UNTOUCHED, when it is alone (video-editor-page.tsx)
+ *   location   the switcher's "This Mac" (workspace-switcher.tsx)
+ *   save       the save state, unless it failed and offers a retry (video-editor-page.tsx)
+ *   .name      "Kaipu Record" and its separator (here)
+ *   chip-name  the item chip's "In" and name; its tile and chevron stay (item-workspace-chip.tsx)
+ *
+ * Export is last and never shrinks (editor-toolbar.module.css).
+ */
+/* At the default 1440 px window the pill, the announcement banner and the workspace chip left
+   the Transcribe button no room, so the bar clipped it away: the pill, a reminder and not a
+   control, goes first, and the word follows it (with the banner showing, "Transcribed" is still
+   cut by Export at 1440 px; the icon keeps its tooltip and accessible name). Only the editor
+   that shows the button marks its pill "badge-early". */
+@container titlebar (max-width: 1500px) {
+  .bar:has(.actions:not(:empty)) [data-collapse~="badge-early"],
+  .bar:has(.actions:not(:empty)) [data-collapse~="transcribe-label"] {
+    display: none;
+  }
+}
+
+/* The pill with no Transcribe button beside it: where it always went. */
+@container titlebar (max-width: 1260px) {
+  .bar:has(.actions:not(:empty)) [data-collapse~="badge"] {
+    display: none;
+  }
+}
+
+@container titlebar (max-width: 1120px) {
+  .bar:has(.actions:not(:empty)) [data-collapse~="location"] {
+    display: none;
+  }
+}
+
+@container titlebar (max-width: 1020px) {
+  .bar:has(.actions:not(:empty)) [data-collapse~="save"]:not([data-state="failed"]) {
+    display: none;
+  }
+}
+
+@container titlebar (max-width: 940px) {
+  .bar:has(.actions:not(:empty)) .name,
+  .bar:has(.actions:not(:empty)) .separator {
+    display: none;
+  }
+}
+
+@container titlebar (max-width: 840px) {
+  .bar:has(.actions:not(:empty)) [data-collapse~="chip-name"] {
+    display: none;
+  }
+}

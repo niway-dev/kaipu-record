@@ -1,20 +1,22 @@
 import {
   isCaptureMode,
+  type CaptureIntent,
   type CaptureMode,
   type CaptureRect,
 } from "@shared/types/screenshot-capture";
 
 /**
  * Everything a capture overlay window needs to draw, read from its URL query (built by
- * `overlayQuery` in `main/screenshots/capture-overlay-windows.ts`):
+ * `overlaySpareQuery` in `main/screenshots/capture-overlay-windows.ts`; every window loads it,
+ * and the mode, intent and frame display arrive as `OverlayState`, see `spare` below):
  *
- *   ?window=capture-overlay&display=<id>&ui=<mode>&index=<1-based>&count=<n>
- *    &bounds=x,y,w,h&work=x,y,w,h&ids=<id1>,<id2>,…[&frame=<id>][&internal=1]
+ *   ?window=capture-overlay&display=<id>&ui=frame&index=<1-based>&count=<n>
+ *    &bounds=x,y,w,h&work=x,y,w,h&ids=<id1>,<id2>,…[&internal=1]&scale=<n>&spare=1
  *
  * `bounds` and `work` are the display's bounds and work area in DIP, absolute in screen
- * coordinates (x can be negative). The window covers `bounds`, so window-local (0,0) is
- * `bounds.x, bounds.y`. `ids` lists every picked display in order. `internal=1` marks the
- * built-in display (the Screen card says "Built-in" or "External").
+ * coordinates (x can be negative); window-local (0,0) is `bounds` plus `OverlayState.windowOffset`.
+ * `ids` lists every picked display in order. `internal=1` marks the built-in display (the
+ * Screen card says "Built-in" or "External").
  */
 export interface OverlayQuery {
   displayId: number;
@@ -26,10 +28,25 @@ export interface OverlayQuery {
   work: CaptureRect;
   /** Every picked display's id in order: digit N on any overlay picks `ids[N - 1]`. */
   ids: number[];
-  /** Frame only: the display that starts with the frame; null when absent or malformed. */
+  /** Never written by main (the frame display arrives as state); null when absent or malformed. */
   frame: number | null;
   /** True for the built-in display (a laptop's panel), false for an external one. */
   internal: boolean;
+  /**
+   * Why the overlay opened. Main never writes it (the intent arrives as state, `spare` below);
+   * `record` is read when present, and anything else is a screenshot.
+   */
+  intent: CaptureIntent;
+  /**
+   * The display's scale factor (`&scale=`, always written by main): the Frame
+   * box's size readout prints device pixels. Absent or malformed reads as 1.
+   */
+  scaleFactor?: number;
+  /**
+   * `&spare=1`: a window loaded ahead of its pick. `ui`, `intent` and `frame` are placeholders
+   * then; the real ones arrive as the first state message, and nothing paints before it.
+   */
+  spare?: boolean;
 }
 
 function parseIds(value: string | null): number[] | null {
@@ -76,11 +93,19 @@ export function parseOverlayQuery(search: string): OverlayQuery | null {
     ids,
     frame: parseInteger(params.get("frame")),
     internal: params.get("internal") === "1",
+    intent: params.get("intent") === "record" ? "record" : "capture",
+    scaleFactor: parseScale(params.get("scale")),
+    spare: params.get("spare") === "1",
   };
 }
 
-/** The work area in the window's own (display-relative) coordinates. */
-export function workAreaInWindow(query: Pick<OverlayQuery, "bounds" | "work">): CaptureRect {
+function parseScale(value: string | null): number {
+  const scale = value === null ? Number.NaN : Number(value);
+  return Number.isFinite(scale) && scale > 0 ? scale : 1;
+}
+
+/** The work area in display-relative DIP; subtract the window's offset to paint it. */
+export function workAreaInDisplay(query: Pick<OverlayQuery, "bounds" | "work">): CaptureRect {
   return {
     x: query.work.x - query.bounds.x,
     y: query.work.y - query.bounds.y,

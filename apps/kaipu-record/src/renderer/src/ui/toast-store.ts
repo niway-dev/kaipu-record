@@ -11,8 +11,12 @@ export interface ToastAction {
 export interface ToastSpec {
   id: string;
   message: string;
+  /** A second, muted line under the message. */
+  detail?: string;
   action?: ToastAction;
   durationMs: number;
+  /** Optional tone; "success" puts a green check before the message. */
+  tone?: "success";
 }
 
 const DEFAULT_DURATION_MS = 5000;
@@ -30,12 +34,24 @@ function emit(): void {
 /** Show a toast; returns its id. Auto-dismisses after `durationMs` (default 5s). */
 export function showToast(spec: {
   message: string;
+  detail?: string;
   action?: ToastAction;
   durationMs?: number;
+  tone?: "success";
 }): string {
   const id = `toast-${++counter}`;
   const durationMs = spec.durationMs ?? DEFAULT_DURATION_MS;
-  toasts = [...toasts, { id, message: spec.message, action: spec.action, durationMs }];
+  toasts = [
+    ...toasts,
+    {
+      id,
+      message: spec.message,
+      detail: spec.detail,
+      action: spec.action,
+      durationMs,
+      tone: spec.tone,
+    },
+  ];
   timers.set(
     id,
     setTimeout(() => dismissToast(id), durationMs),

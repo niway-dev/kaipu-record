@@ -17,8 +17,11 @@ function video(partial: Partial<LibraryVideo> & { assetId: string }): LibraryVid
     editing: "project-available",
     transfer: { state: "idle" },
     derivedFromAssetId: null,
+    sourceVideoAssetId: null,
+    sourceTimeSeconds: null,
     editSavedAt: null,
     editExportedSavedAt: null,
+    transcribedAt: null,
     ...partial,
   };
 }

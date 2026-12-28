@@ -6,6 +6,7 @@
  * Pure — imported by main and renderer.
  */
 import type { LocalRecording } from "./library-storage";
+import type { RecordingCapture } from "../recording-capture";
 
 export const AVAILABILITIES = [
   "local",
@@ -74,6 +75,11 @@ export interface LibraryItem {
   createdAt: number;
   durationSeconds: number;
   derivedFromAssetId: string | null;
+  /** Frame captures (local sidecar only, never in the cloud catalog): the source video. */
+  sourceVideoAssetId: string | null;
+  sourceTimeSeconds: number | null;
+  /** See `LocalRecording.sourceSceneSourceId`. */
+  sourceSceneSourceId?: string | null;
   /**
    * Epoch ms of the last video-edit-session save on this device, or null when there is
    * no session (or no local copy). Compared against the item's exports to say
@@ -86,6 +92,18 @@ export interface LibraryItem {
    * `SessionMeta.exportedSavedAt` for why this is a stamp and not a date comparison.
    */
   editExportedSavedAt: number | null;
+  /**
+   * Modification time (epoch ms) of `.kaipu/<id>.transcript.json`, or null when the item has
+   * no transcript or no local copy. Only the file's mtime is read, so the list can say
+   * "Transcribed" for every card without opening any transcript.
+   */
+  transcribedAt: number | null;
+  /**
+   * How the recording was captured (screen / area / window, output size, ratio), from the
+   * local sidecar. The cloud catalog does not carry it, so a cloud-only item reads null,
+   * as does any recording made before this metadata existed.
+   */
+  capture: RecordingCapture | null;
   /** The local copy, when the file is present and readable. */
   local: LocalRecording | null;
   /** The cloud copy as last seen in the catalog cache. */
@@ -104,8 +122,11 @@ export interface LibraryItem {
  * local-only in v1 (NIW2-217); the cloud upload flow (NIW2-214) must check this both in
  * the UI and in the main-process handler.
  */
-export function isCloudUploadEligible(item: Pick<LibraryItem, "kind">): boolean {
-  return item.kind !== "gif";
+export function isCloudUploadEligible(
+  item: Pick<LibraryItem, "kind"> & { local?: Pick<LocalRecording, "metadataIssue"> | null },
+): boolean {
+  // An item whose sidecar cannot be read has no real assetId to upload under (NIW2-568).
+  return item.kind !== "gif" && !item.local?.metadataIssue;
 }
 
 export function hasLocalCopy(item: Pick<LibraryItem, "availability">): boolean {
@@ -129,12 +150,27 @@ export interface LibraryListResult {
 }
 
 export type CatalogRefreshResult =
-  | { ok: true; verifiedAt: number }
+  | {
+      ok: true;
+      verifiedAt: number;
+      /** False when the server catalog equals the cached one, or the call was throttled. */
+      changed: boolean;
+    }
   | { ok: false; reason: "signed-out" | "unauthorized" | "network" };
 
 export type RemoveLocalCopyResult =
-  | { ok: true }
+  /**
+   * `revealed`: the workspace is synced, so nothing was deleted; the file was shown in Finder
+   * and the user frees the space with the provider's own command.
+   */
+  | { ok: true; revealed?: true }
   | {
       ok: false;
-      reason: "no-cloud-copy" | "different-bytes" | "hash-unknown" | "edit-project" | "not-found";
+      reason:
+        | "no-cloud-copy"
+        | "different-bytes"
+        | "hash-unknown"
+        | "edit-project"
+        | "webcam-track"
+        | "not-found";
     };

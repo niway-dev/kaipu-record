@@ -150,181 +150,6 @@
   border-radius: 2px;
 }
 
-.sizePill {
-  position: absolute;
-  padding: 4px 8px;
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  font-variant-numeric: tabular-nums;
-  color: #fff;
-  white-space: nowrap;
-  background: var(--overlay-pill-bg);
-  border: 1px solid var(--overlay-pill-line);
-  border-radius: 6px;
-  pointer-events: none;
-}
-
-.captureButton {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 13px;
-  font-family: inherit;
-  font-size: var(--font-size-base);
-  font-weight: var(--font-weight-semibold);
-  color: #fff;
-  background: var(--overlay-accent);
-  border: 0;
-  border-radius: 7px;
-  cursor: pointer;
-}
-
-.captureButton:hover {
-  background: #ff3d82;
-}
-
-.copyButton {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 12px;
-  font-family: inherit;
-  font-size: var(--font-size-base);
-  font-weight: var(--font-weight-semibold);
-  color: #f3f3f5;
-  background: transparent;
-  border: 1px solid var(--overlay-pill-line);
-  border-radius: 7px;
-  cursor: pointer;
-}
-
-.copyButton:hover {
-  border-color: rgba(255, 255, 255, 0.32);
-}
-
-.kbd {
-  padding: 1px 5px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: inherit;
-  background: rgba(255, 255, 255, 0.14);
-  border-radius: 4px;
-  opacity: 0.85;
-}
-
-/* ── Chrome attached to the selection (Frame box, highlighted window) ── */
-
-/* The one toolbar, 10 DIP below (or above) the selection, centred on it. */
-.toolbar {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px;
-  white-space: nowrap;
-  background: var(--overlay-pill-bg);
-  border: 1px solid var(--overlay-pill-line);
-  border-radius: 10px;
-  box-shadow: 0 20px 44px -16px rgba(0, 0, 0, 0.8);
-  cursor: default;
-}
-
-/* The segmented mode group: one button per enabled mode, the active one filled. */
-.toolbarModes {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.toolbarMode {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 8px;
-  font-family: inherit;
-  font-size: var(--font-size-base);
-  font-weight: var(--font-weight-semibold);
-  color: #d4d4da;
-  background: transparent;
-  border: 0;
-  border-radius: 7px;
-  cursor: pointer;
-}
-
-.toolbarMode:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.toolbarMode[aria-pressed="true"] {
-  color: #fff;
-  background: var(--overlay-accent);
-}
-
-.modeBadge {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  line-height: 1;
-  color: var(--overlay-muted);
-}
-
-.toolbarMode[aria-pressed="true"] .modeBadge {
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.cancelButton {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  color: #d4d4da;
-  background: transparent;
-  border: 0;
-  border-radius: 7px;
-  cursor: pointer;
-}
-
-.cancelButton:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.barDivider {
-  width: 1px;
-  height: 20px;
-  margin: 0 2px;
-  background: var(--overlay-pill-line);
-}
-
-.recordButton {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px;
-  font-family: inherit;
-  font-size: var(--font-size-base);
-  color: var(--overlay-muted);
-  background: transparent;
-  border: 0;
-  border-radius: 7px;
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.soonTag {
-  padding: 1px 5px;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  border: 1px solid var(--overlay-pill-line);
-  border-radius: 4px;
-}
-
 /* ── Window mode ───────────────────────────────────────────────── */
 
 .windowSheet {
@@ -391,87 +216,41 @@
   gap: 12px;
 }
 
-.cardButtons {
-  display: flex;
-  gap: 8px;
-}
-
-.cardCapture {
-  flex: 2;
-  justify-content: center;
-}
-
-.cardCopy {
-  flex: 1;
-  justify-content: center;
-}
-
-.modeRow {
-  display: flex;
-  padding: 3px;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 8px;
-}
-
-.modeSegment {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 26px;
-  font-family: inherit;
-  font-size: var(--font-size-xs);
-  color: #d4d4da;
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.modeSegment[aria-pressed="true"] {
-  color: #fff;
-  background: var(--overlay-accent);
-}
-
-.cardRecord {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.1em;
-  text-align: center;
-  text-transform: uppercase;
-  color: var(--overlay-muted);
-  opacity: 0.7;
-  cursor: default;
-}
-
-/* ── Every overlay ─────────────────────────────────────────────── */
-
-.hintPill {
-  position: fixed;
-  left: 50%;
-  bottom: 18px;
-  padding: 7px 14px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: #d4d4da;
-  white-space: nowrap;
-  background: var(--overlay-pill-bg);
-  border: 1px solid var(--overlay-pill-line);
-  border-radius: 999px;
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-
+/* Under the capture widget (z-index 2) and below its docked edge: the widget is docked 16 DIP
+   above the work area's bottom edge, and a wide toolbar reaches this corner. */
 .displayLabel {
   position: fixed;
   left: 10px;
-  bottom: 8px;
+  bottom: 4px;
+  z-index: 1;
+  line-height: 1;
   font-family: var(--font-mono);
   font-size: 9.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.6);
+  pointer-events: none;
+}
+
+/* ── Opened to record (Claude Design "Kaipu Record Modes") ─────────── */
+
+/* The box dims less while choosing what to record: 32 % outside, as the design fixes. */
+.frameBoxRecord {
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.32);
+}
+
+/* Where the camera bubble will be recorded (inside the box, bottom-left). */
+.cameraPreview {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  color: rgba(255, 255, 255, 0.55);
+  background: linear-gradient(160deg, #2a2233, #17141c);
+  border: 3px solid var(--overlay-accent);
+  border-radius: 50%;
+  box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.6);
   pointer-events: none;
 }
 

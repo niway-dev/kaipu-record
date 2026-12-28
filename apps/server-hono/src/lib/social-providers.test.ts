@@ -12,22 +12,13 @@ const ID = "test-client-id";
 const SECRET = "test-client-secret";
 
 describe("buildSocialProviders", () => {
-  it("returns {} when neither Google variable is set", () => {
-    expect(buildSocialProviders({})).toEqual({});
-  });
-
-  it("returns {} when only the client id is set", () => {
-    expect(buildSocialProviders({ GOOGLE_CLIENT_ID: ID })).toEqual({});
-  });
-
-  it("returns {} when only the client secret is set", () => {
-    expect(buildSocialProviders({ GOOGLE_CLIENT_SECRET: SECRET })).toEqual({});
-  });
-
-  it("treats empty strings as missing", () => {
-    expect(buildSocialProviders({ GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: SECRET })).toEqual(
-      {},
-    );
+  it.each([
+    ["neither variable is set", {}],
+    ["only the client id is set", { GOOGLE_CLIENT_ID: ID }],
+    ["only the client secret is set", { GOOGLE_CLIENT_SECRET: SECRET }],
+    ["a variable is an empty string", { GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: SECRET }],
+  ])("returns {} when %s", (_name, env) => {
+    expect(buildSocialProviders(env)).toEqual({});
   });
 
   it("returns the google block with select_account when both are set", () => {

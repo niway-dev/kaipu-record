@@ -1,6 +1,7 @@
 import { cleanup, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { nonStyleXClassNames } from "@/test/stylex-classes";
 import { renderWithProviders } from "@/test/render";
 
 const context = vi.hoisted(() => ({ hasSessionCookie: false }));
@@ -34,5 +35,16 @@ describe("LandingNav account link", () => {
     renderWithProviders(<LandingNav />);
     expect(screen.getByRole("link", { name: "Dashboard" }).getAttribute("href")).toBe("/dashboard");
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+  });
+});
+
+describe("LandingNav styling", () => {
+  it("styles the nav, its links and its buttons with StyleX", () => {
+    context.hasSessionCookie = false;
+    const { container } = renderWithProviders(<LandingNav />);
+    expect(nonStyleXClassNames(container.querySelector("nav") as Element)).toEqual([]);
+    for (const link of screen.getAllByRole("link")) {
+      expect(nonStyleXClassNames(link)).toEqual([]);
+    }
   });
 });

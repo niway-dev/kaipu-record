@@ -1,24 +1,27 @@
 name: Release Desktop
 
 # Builds the desktop app for macOS (arm64 + x64, signed with Developer ID and
-# notarized) and Windows (x64 NSIS installer), then publishes both to R2 and to one
-# GitHub Release. ADR 0023 (/architecture/decisions/0023-one-release-workflow-per-os-build-jobs-one-publisher):
+# notarized), Windows (x64 NSIS installer) and Linux (x64 AppImage, .deb and .rpm), then
+# publishes all three to R2 and to one GitHub Release (deployment/release-pipeline):
 #
-#   verify -> build-mac || build-win -> publish
+#   verify -> build-mac || build-win || build-linux -> publish
 #
 # The build jobs only build and upload their `dist/` as a workflow artifact
-# (`desktop-mac`, `desktop-win`). `publish` is the only job that touches R2 or the
+# (`desktop-mac`, `desktop-win`, `desktop-linux`). `publish` is the only job that touches R2 or the
 # GitHub Release, so two parallel jobs can never create two draft releases for one tag.
 #
 # Trigger: push a `desktop-v*` tag (e.g. `desktop-v0.1.0`), or run manually from
-# the Actions tab while tuning the pipeline. A manual run builds both platforms and
+# the Actions tab while tuning the pipeline. A manual run builds all three platforms and
 # keeps the artifacts for 3 days; `publish` is skipped because there is no tag.
 #
-# Release gate (ADR 0004, /architecture/decisions/0004-local-first-release-verification):
-# a Linux `verify` job (lint, types, unit tests) must pass on this exact SHA, then the
+# Release gate (deployment/release-pipeline):
+# a Linux `verify` job (lint, types, unit tests of the desktop app and its dependencies)
+# must pass on this exact SHA, then the
 # macOS job builds and runs the Playwright E2E against that build, and only then signs
-# and notarizes. Windows has no E2E (ADR 0023, ADR 0006): it is verified by the build
-# plus a manual QA checklist. PR-time cloud checks were retired; this is where the
+# and notarizes. Windows and Linux have no E2E: they are verified by the
+# build plus a manual QA checklist (backlog/linux-desktop). `build-linux` sits in
+# `publish.needs`, so a transient apt or download error there blocks the tag until that job is
+# re-run from the Actions tab; the macOS and Windows artifacts survive for 3 days meanwhile. PR-time cloud checks were retired; this is where the
 # cloud validates the code that ships.
 #
 # Secrets live in the `production` GitHub Environment (hence `environment:` below):
@@ -49,10 +52,12 @@ permissions:
   contents: read # least privilege; only `publish` gets write
 
 jobs:
-  # Release gate (ADR 0004): the same `bun run verify` the Lefthook pre-push runs, on the
-  # exact SHA being released, in a clean Linux environment. Nothing below starts until it
-  # passes, so a red gate publishes nothing. If it fails after the tag exists, fix forward
-  # and cut a patch release; do not delete tags.
+  # Release gate (deployment/release-pipeline): lint, format, types and unit tests of the
+  # desktop component and its workspace dependencies only (`bun run verify:release desktop`),
+  # on the exact SHA being released, in a clean Linux environment. It is the scope the release
+  # pull request verified, not the whole workspace, so an unrelated component's flaky test cannot
+  # block this tag. Nothing below starts until it passes, so a red gate publishes nothing.
+  # If it fails after the tag exists, fix forward and cut a patch release; do not delete tags.
   verify:
     name: Verify (lint, types, tests)
     runs-on: ubuntu-latest
@@ -91,8 +96,13 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # e2e/helpers/av-sync.test.ts decodes committed fixtures with ffmpeg and, under CI,
+      # fails without it instead of skipping. The runner image does not ship ffmpeg.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Verify
-        run: bun run verify
+        run: bun run verify:release desktop
 
   build-mac:
     name: Build, sign & notarize (macOS)
@@ -112,13 +122,27 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Rebuilds uiohook-napi against Electron's ABI. This was a postinstall until it
-      # was made explicit (scripts/rebuild-native.sh). It MUST stay here: this is a
-      # macOS runner and `electron-builder.yml` sets `npmRebuild: false`, so without
-      # it the signed artifact ships a module built for the wrong ABI — a failure
-      # that surfaces on a user's machine, not in this job.
+      # Compiles the PATCHED uiohook-napi sources against Electron. This was a
+      # postinstall until it was made explicit (scripts/rebuild-native.sh). It MUST
+      # stay here: `electron-builder.yml` sets `npmRebuild: false`, so without it the
+      # signed artifact ships the unpatched N-API prebuild — Electron loads it fine,
+      # start() deadlock included — a failure that surfaces on a user's machine, not
+      # in this job.
       - name: Rebuild native dependencies for Electron
         run: bash scripts/rebuild-native.sh
+
+      # Same check as the Windows job: if the rebuild above is ever dropped or silently
+      # skipped, the .dmg still builds, with the unpatched prebuild inside. The stamp is
+      # Electron version + patch hash (scripts/native-deps-stamp.sh); a mismatch fails here.
+      - name: Check native dependencies were rebuilt for this Electron and patch set
+        run: |
+          EXPECTED="$(bash scripts/native-deps-stamp.sh)"
+          BUILT_FOR="$(cat apps/kaipu-record/node_modules/.native-deps-electron-version 2>/dev/null || echo "")"
+          if [ "$BUILT_FOR" != "$EXPECTED" ]; then
+            echo "::error::native dependencies stamp is '${BUILT_FOR}', expected '${EXPECTED}' — the rebuild step did not run or did not finish"
+            exit 1
+          fi
+          echo "uiohook-napi built for ${EXPECTED}"
 
       - name: Prepare Apple API key file
         # @electron/notarize wants the .p8 as a file path, so materialize it to the
@@ -146,6 +170,13 @@ jobs:
           # The website the browser sign-in opens (https://kaipu.app/auth/desktop). Frozen into
           # the binary like the server URL.
           MAIN_VITE_WEB_URL: ${{ vars.MAIN_VITE_WEB_URL }}
+          # PostHog project key and host, shared with the web (release-web.yml). The renderer
+          # reads VITE_*, main reads MAIN_VITE_*; both are inlined at build time. Without them
+          # PostHog never starts in the shipped app: no feature flags, analytics or errors.
+          VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST }}
+          MAIN_VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
+          MAIN_VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST }}
         run: |
           # Fail here rather than ship: an unset value inlines as `undefined`, and the
           # main process throws on startup (src/main/index.ts), so the app would open
@@ -159,16 +190,36 @@ jobs:
             echo "::error::MAIN_VITE_WEB_URL is not set — add it to the production Environment"
             exit 1
           }
+          # Without it every remote flag falls back to its code default, silently.
+          test -n "$VITE_POSTHOG_KEY" || {
+            echo "::error::VITE_POSTHOG_KEY is not set — add it to the production Environment"
+            exit 1
+          }
           bun run build
 
-      # Release gate, second half (ADR 0004): Playwright drives the build above — the very
-      # bundle that gets signed — on the platform users run. This is the only place the
-      # export path is exercised in the cloud: on Linux runners it self-skips (no WebCodecs
-      # H.264 encoder). `playwright test` is called directly rather than `bun run test:e2e`
-      # so the build is not repeated. ffprobe is deliberately NOT installed (`brew install
-      # ffmpeg` costs macOS minutes): the export still runs end to end and only the codec
-      # assertion is skipped, with a visible annotation. Add the install when quota allows.
-      # The auth specs self-skip when no server answers their health check.
+      # `build:native-capture` only warns when it cannot compile the native capture
+      # helper, so a dev machine without Swift still builds. A release must not: without
+      # the helper every take silently falls back to Chromium and loses the editable
+      # cursor. Fail here if the universal binary is missing.
+      - name: Check the native capture helper was built
+        working-directory: apps/kaipu-record
+        run: |
+          for HELPER in resources/native/kaipu-encoded-capture resources/native/kaipu-text-recognition; do
+            test -x "$HELPER" || { echo "::error::$HELPER was not built"; exit 1; }
+            ARCHS="$(lipo -archs "$HELPER")"
+            for ARCH in arm64 x86_64; do
+              [[ " $ARCHS " == *" $ARCH "* ]] || { echo "::error::$HELPER lacks $ARCH (has: $ARCHS)"; exit 1; }
+            done
+          done
+
+      # Release gate, second half (deployment/release-pipeline): Playwright drives the build above —
+      # the very bundle that gets signed — on the platform users run. This is the only place the
+      # export path is exercised in the cloud: on Linux runners it self-skips (no WebCodecs H.264
+      # encoder). `playwright test` is called directly rather than `bun run test:e2e` so the build
+      # is not repeated. ffprobe is deliberately NOT installed (`brew install ffmpeg` costs macOS
+      # minutes): the export still runs end to end and only the codec assertion is skipped, with a
+      # visible annotation. Add the install when quota allows. The auth specs self-skip when no
+      # server answers their health check.
       # Invoked through node by path, never `bunx playwright`: a bun runtime loads
       # Playwright's modules twice, every test() registers against an instance the
       # runner never reads, and the run ends "No tests found" — a gate that tests
@@ -198,6 +249,25 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: bunx electron-builder --mac --arm64 --x64 --publish never
+
+      # macOS refuses to launch an unsigned or ad-hoc-signed helper under the hardened
+      # runtime, and the app then falls back to Chromium capture with no visible error.
+      # Check every packaged app carries the helper, signed with the runtime flag.
+      - name: Check the native capture helper is signed in every packaged app
+        working-directory: apps/kaipu-record
+        run: |
+          shopt -s nullglob
+          APPS=(dist/mac*/*.app)
+          [[ ${#APPS[@]} -gt 0 ]] || { echo "::error::no packaged .app under dist/"; exit 1; }
+          for APP in "${APPS[@]}"; do
+            for NAME in kaipu-encoded-capture kaipu-text-recognition; do
+              HELPER="$APP/Contents/Resources/app.asar.unpacked/resources/native/$NAME"
+              test -x "$HELPER" || { echo "::error::$HELPER missing"; exit 1; }
+              codesign --verify --strict --verbose=2 "$HELPER"
+              codesign -dv "$HELPER" 2>&1 | grep -q 'flags=.*runtime' ||
+                { echo "::error::$HELPER is not signed with the hardened runtime"; exit 1; }
+            done
+          done
 
       # Always uploaded, tag or not: `publish` downloads it. Short retention because the
       # tag's copy lives on in R2 and the GitHub Release; this one only has to survive
@@ -241,19 +311,20 @@ jobs:
         run: bash scripts/rebuild-native.sh
 
       # Failure 8 of the Windows release design: if the rebuild above is ever dropped or
-      # silently skipped, the installer still builds and click-hook.ts degrades to "no
-      # clicks" on every user's machine. The stamp is what scripts/rebuild-native.sh writes
-      # and scripts/setup-dev.sh reads; a mismatch with the installed Electron fails here.
-      - name: Check native dependencies were rebuilt for this Electron
-        working-directory: apps/kaipu-record
+      # silently skipped, the installer still builds and ships the UNPATCHED N-API
+      # prebuild — Electron loads it fine, with the start() deadlock the bun patch fixes —
+      # on every user's machine. The stamp is what scripts/rebuild-native.sh writes
+      # and scripts/setup-dev.sh reads: Electron version + patch hash
+      # (scripts/native-deps-stamp.sh); a mismatch fails here.
+      - name: Check native dependencies were rebuilt for this Electron and patch set
         run: |
-          ELECTRON_VERSION="$(node -p "require('./node_modules/electron/package.json').version")"
-          BUILT_FOR="$(cat node_modules/.native-deps-electron-version 2>/dev/null || echo "")"
-          if [ "$BUILT_FOR" != "$ELECTRON_VERSION" ]; then
-            echo "::error::native dependencies were built for '${BUILT_FOR}', installed Electron is '${ELECTRON_VERSION}' — the rebuild step did not run or did not finish"
+          EXPECTED="$(bash scripts/native-deps-stamp.sh)"
+          BUILT_FOR="$(cat apps/kaipu-record/node_modules/.native-deps-electron-version 2>/dev/null || echo "")"
+          if [ "$BUILT_FOR" != "$EXPECTED" ]; then
+            echo "::error::native dependencies stamp is '${BUILT_FOR}', expected '${EXPECTED}' — the rebuild step did not run or did not finish"
             exit 1
           fi
-          echo "uiohook-napi built for Electron ${ELECTRON_VERSION}"
+          echo "uiohook-napi built for ${EXPECTED}"
 
       - name: Build
         working-directory: apps/kaipu-record
@@ -264,6 +335,13 @@ jobs:
           # The website the browser sign-in opens (https://kaipu.app/auth/desktop). Frozen into
           # the binary like the server URL.
           MAIN_VITE_WEB_URL: ${{ vars.MAIN_VITE_WEB_URL }}
+          # PostHog project key and host, shared with the web (release-web.yml). The renderer
+          # reads VITE_*, main reads MAIN_VITE_*; both are inlined at build time. Without them
+          # PostHog never starts in the shipped app: no feature flags, analytics or errors.
+          VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST }}
+          MAIN_VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
+          MAIN_VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST }}
         run: |
           test -n "$MAIN_VITE_SERVER_URL" || {
             echo "::error::MAIN_VITE_SERVER_URL is not set — add it to the production Environment"
@@ -274,9 +352,14 @@ jobs:
             echo "::error::MAIN_VITE_WEB_URL is not set — add it to the production Environment"
             exit 1
           }
+          # Without it every remote flag falls back to its code default, silently.
+          test -n "$VITE_POSTHOG_KEY" || {
+            echo "::error::VITE_POSTHOG_KEY is not set — add it to the production Environment"
+            exit 1
+          }
           bun run build
 
-      # No E2E here (ADR 0023, ADR 0006): the macOS job is the gate. Windows is verified
+      # No E2E here (deployment/release-pipeline): the macOS job is the gate. Windows is verified
       # by this build plus the manual QA checklist in the Windows release design.
       - name: Package (NSIS installer)
         working-directory: apps/kaipu-record
@@ -305,14 +388,144 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  build-linux:
+    name: Build (Linux)
+    needs: verify
+    # Not ubuntu-latest: backlog/linux-desktop, Decisions.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    environment: production # MAIN_VITE_SERVER_URL lives here, as for the other builds
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.4
+
+      # X11 headers: uiohook-napi links X11, Xrandr, Xtst and Xt. rpm, xz-utils, libcrypt1 and
+      # squashfs-tools: electron-builder's fpm (.rpm, .deb compression) and AppImage tooling.
+      # rpm and cpio are what the verify step below reads the .rpm with (`rpm2cpio | cpio`).
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libx11-dev libxrandr-dev libxtst-dev libxt-dev rpm cpio xz-utils libcrypt1 squashfs-tools
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Same reason as on macOS and Windows: `npmRebuild: false`, so this is the only place
+      # uiohook-napi is built against Electron's ABI. Without it the installers ship the
+      # unpatched N-API prebuild, with the start() deadlock the bun patch fixes.
+      - name: Rebuild native dependencies for Electron
+        run: bash scripts/rebuild-native.sh
+
+      # Fails the job if the rebuild above is ever dropped or silently skipped
+      # (scripts/native-deps-stamp.sh: Electron version + patch hash).
+      - name: Check native dependencies were rebuilt for this Electron and patch set
+        run: |
+          EXPECTED="$(bash scripts/native-deps-stamp.sh)"
+          BUILT_FOR="$(cat apps/kaipu-record/node_modules/.native-deps-electron-version 2>/dev/null || echo "")"
+          if [ "$BUILT_FOR" != "$EXPECTED" ]; then
+            echo "::error::native dependencies stamp is '${BUILT_FOR}', expected '${EXPECTED}' — the rebuild step did not run or did not finish"
+            exit 1
+          fi
+          echo "uiohook-napi built for ${EXPECTED}"
+
+      - name: Build
+        working-directory: apps/kaipu-record
+        env:
+          # Same variables and same guards as build-mac and build-win: inlined into the bundle
+          # at build time, and an unset value opens no window on every user's machine.
+          MAIN_VITE_SERVER_URL: ${{ vars.MAIN_VITE_SERVER_URL }}
+          MAIN_VITE_WEB_URL: ${{ vars.MAIN_VITE_WEB_URL }}
+          VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST }}
+          MAIN_VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
+          MAIN_VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST }}
+        run: |
+          test -n "$MAIN_VITE_SERVER_URL" || {
+            echo "::error::MAIN_VITE_SERVER_URL is not set — add it to the production Environment"
+            exit 1
+          }
+          test -n "$MAIN_VITE_WEB_URL" || {
+            echo "::error::MAIN_VITE_WEB_URL is not set — add it to the production Environment"
+            exit 1
+          }
+          test -n "$VITE_POSTHOG_KEY" || {
+            echo "::error::VITE_POSTHOG_KEY is not set — add it to the production Environment"
+            exit 1
+          }
+          bun run build
+
+      # No E2E here (deployment/release-pipeline): the macOS job is the gate. Linux is verified by
+      # this build plus the manual QA checklist in backlog/linux-desktop. One run writes the
+      # AppImage, the .deb, the .rpm and latest-linux.yml (which lists all three).
+      - name: Package (AppImage, deb, rpm)
+        working-directory: apps/kaipu-record
+        run: bunx electron-builder --linux --x64 --publish never
+
+      # Why each package must carry its own package-type: backlog/linux-desktop, Release builds.
+      - name: Check each package carries its own package-type
+        working-directory: apps/kaipu-record
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          DEB="dist/kaipu-record-${VERSION}-amd64.deb"
+          RPM="dist/kaipu-record-${VERSION}-x86_64.rpm"
+          APPIMAGE="dist/kaipu-record-${VERSION}-x86_64.AppImage"
+          for F in "$DEB" "$RPM" "$APPIMAGE" dist/latest-linux.yml; do
+            test -f "$F" || { echo "::error::$F was not built"; exit 1; }
+          done
+
+          DEB_TYPE="$(dpkg-deb --fsys-tarfile "$DEB" | tar -xO --wildcards './opt/*/resources/package-type')"
+          [ "$DEB_TYPE" = "deb" ] || { echo "::error::the .deb carries package-type '${DEB_TYPE}', expected 'deb'"; exit 1; }
+
+          RPM_TYPE="$(rpm2cpio "$RPM" | cpio -i --to-stdout './opt/*/resources/package-type' 2>/dev/null)"
+          [ "$RPM_TYPE" = "rpm" ] || { echo "::error::the .rpm carries package-type '${RPM_TYPE}', expected 'rpm'"; exit 1; }
+
+          EXTRACT_DIR="$(mktemp -d)"
+          trap 'rm -rf "$EXTRACT_DIR"' EXIT
+          chmod +x "$APPIMAGE"
+          (cd "$EXTRACT_DIR" && "$OLDPWD/$APPIMAGE" --appimage-extract >/dev/null)
+          test -d "$EXTRACT_DIR/squashfs-root" || { echo "::error::could not extract the AppImage"; exit 1; }
+          # Captured, not piped into `grep -q`: under `bash -eo pipefail` a SIGPIPE reads as no match.
+          APPIMAGE_PKG_TYPES="$(find "$EXTRACT_DIR/squashfs-root" -name package-type -path '*resources*')"
+          if [ -n "$APPIMAGE_PKG_TYPES" ]; then
+            echo "::error::the AppImage carries a package-type file (${APPIMAGE_PKG_TYPES}), so electron-updater would pick the deb or rpm updater"
+            exit 1
+          fi
+
+          # Anchored: the defaults already hold libxtst6 and libXtst, which a substring match would count.
+          DEB_DEPS="$(dpkg-deb -f "$DEB" Depends)"
+          grep -Eq '(^|,[[:space:]]*)libxt6($|,|[[:space:]])' <<< "$DEB_DEPS" || { echo "::error::the .deb does not depend on libxt6"; exit 1; }
+          grep -Eq '(^|,[[:space:]]*)libxrandr2($|,|[[:space:]])' <<< "$DEB_DEPS" || { echo "::error::the .deb does not depend on libxrandr2"; exit 1; }
+          RPM_REQS="$(rpm -qp --requires "$RPM")"
+          grep -Eq '^libXt($|[[:space:]])' <<< "$RPM_REQS" || { echo "::error::the .rpm does not require libXt"; exit 1; }
+          grep -Eq '^libXrandr($|[[:space:]])' <<< "$RPM_REQS" || { echo "::error::the .rpm does not require libXrandr"; exit 1; }
+          echo "package-type and runtime dependencies are correct in all three Linux packages"
+
+      - name: Upload build as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux
+          path: |
+            apps/kaipu-record/dist/*.AppImage
+            apps/kaipu-record/dist/*.deb
+            apps/kaipu-record/dist/*.rpm
+            apps/kaipu-record/dist/latest-linux.yml
+          if-no-files-found: error
+          retention-days: 3
+
   publish:
     name: Publish (R2 + GitHub Release)
-    needs: [build-mac, build-win]
+    needs: [build-mac, build-win, build-linux]
     # Only tag pushes release. A manual dispatch stops after the builds and leaves the
-    # two workflow artifacts behind.
+    # three workflow artifacts behind.
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: write # create the GitHub Release and upload assets
     environment: production # the R2 secrets live in this Environment
@@ -332,6 +545,12 @@ jobs:
         with:
           name: desktop-win
           path: artifacts/win
+
+      - name: Download Linux build
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-linux
+          path: artifacts/linux
 
       # Failure 2 of the Windows release design: a tag must never publish with a platform
       # (or part of one) missing. upload-artifact already errors on no files; this is the
@@ -363,6 +582,10 @@ jobs:
           need "artifacts/win/kaipu-record-${VERSION}-setup.exe"
           need "artifacts/win/kaipu-record-${VERSION}-setup.exe.blockmap"
           need "artifacts/win/latest.yml"
+          need "artifacts/linux/kaipu-record-${VERSION}-x86_64.AppImage"
+          need "artifacts/linux/kaipu-record-${VERSION}-amd64.deb"
+          need "artifacts/linux/kaipu-record-${VERSION}-x86_64.rpm"
+          need "artifacts/linux/latest-linux.yml"
           exit "$MISSING"
 
       - name: Publish update feed + installers to R2
@@ -382,13 +605,17 @@ jobs:
           # so a tag/package version drift can never point at a nonexistent file.
           VERSION="$(node -p "require('./apps/kaipu-record/package.json').version")"
           # Update feed -> updates/. One explicit --include list per platform (never a
-          # blanket --recursive copy): latest.yml and latest-mac.yml share this prefix and
-          # must each come from their own artifact, never overwrite one another.
+          # blanket --recursive copy): latest.yml, latest-mac.yml and latest-linux.yml share this
+          # prefix and must each come from their own artifact, never overwrite one another.
           aws s3 cp artifacts/mac/ "s3://${R2_BUCKET}/updates/" --recursive \
             --exclude "*" --include "*-mac.zip" --include "*-mac.zip.blockmap" --include "latest-mac.yml" \
             --endpoint-url "$ENDPOINT"
           aws s3 cp artifacts/win/ "s3://${R2_BUCKET}/updates/" --recursive \
             --exclude "*" --include "*-setup.exe" --include "*-setup.exe.blockmap" --include "latest.yml" \
+            --endpoint-url "$ENDPOINT"
+          # The AppImage carries its blockmap inside it, so there is no separate .blockmap file.
+          aws s3 cp artifacts/linux/ "s3://${R2_BUCKET}/updates/" --recursive \
+            --exclude "*" --include "*.AppImage" --include "*.deb" --include "*.rpm" --include "latest-linux.yml" \
             --endpoint-url "$ENDPOINT"
           # Installers -> download/<version>/ and download/latest/
           for arch in arm64 x64; do
@@ -399,6 +626,17 @@ jobs:
           WIN_SRC="artifacts/win/kaipu-record-${VERSION}-setup.exe"
           aws s3 cp "$WIN_SRC" "s3://${R2_BUCKET}/download/${VERSION}/kaipu-setup.exe" --endpoint-url "$ENDPOINT"
           aws s3 cp "$WIN_SRC" "s3://${R2_BUCKET}/download/latest/kaipu-setup.exe" --endpoint-url "$ENDPOINT"
+          # Linux: the file names carry the arch the way the distros do (x86_64 for AppImage and
+          # rpm, amd64 for deb), which is also what the website's download links point at.
+          for LINUX_SRC in \
+            "kaipu-record-${VERSION}-x86_64.AppImage:kaipu-x86_64.AppImage" \
+            "kaipu-record-${VERSION}-amd64.deb:kaipu-amd64.deb" \
+            "kaipu-record-${VERSION}-x86_64.rpm:kaipu-x86_64.rpm"; do
+            SRC="artifacts/linux/${LINUX_SRC%%:*}"
+            DEST="${LINUX_SRC##*:}"
+            aws s3 cp "$SRC" "s3://${R2_BUCKET}/download/${VERSION}/${DEST}" --endpoint-url "$ENDPOINT"
+            aws s3 cp "$SRC" "s3://${R2_BUCKET}/download/latest/${DEST}" --endpoint-url "$ENDPOINT"
+          done
 
       - name: Prune old release artifacts (keep last N versions)
         # download/<version>/ and updates/ accumulate one entry per release forever
@@ -428,9 +666,11 @@ jobs:
               [ -z "$v" ] && continue
               echo "Pruning release artifacts for v${v} (keeping last ${KEEP_VERSIONS} versions)"
               aws s3 rm "s3://${R2_BUCKET}/download/${v}/" --recursive --endpoint-url "$ENDPOINT"
-              # Version-scoped update-feed files only (mac zip + blockmaps, Windows exe + blockmap).
-              # latest-mac.yml and latest.yml have no version segment in their names, so they are
-              # never matched here. The Windows installer and blockmap do (`*-<v>-setup.exe`).
+              # Version-scoped update-feed files only (mac zip + blockmaps, Windows exe + blockmap,
+              # Linux AppImage, deb and rpm). latest-mac.yml, latest.yml and latest-linux.yml have
+              # no version segment in their names, so they are never matched here. The Windows
+              # installer and blockmap do (`*-<v>-setup.exe`), and so do the Linux packages
+              # (`*-<v>-x86_64.AppImage`), because the artifact name keeps the arch after the version.
               aws s3 rm "s3://${R2_BUCKET}/updates/" --recursive --endpoint-url "$ENDPOINT" \
                 --exclude "*" --include "*-${v}-*"
             done
@@ -457,3 +697,7 @@ jobs:
             artifacts/win/*.exe
             artifacts/win/*.blockmap
             artifacts/win/latest.yml
+            artifacts/linux/*.AppImage
+            artifacts/linux/*.deb
+            artifacts/linux/*.rpm
+            artifacts/linux/latest-linux.yml

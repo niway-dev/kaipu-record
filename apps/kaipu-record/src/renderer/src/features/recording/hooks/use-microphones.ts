@@ -11,18 +11,21 @@ import type { Microphone } from "@renderer/features/recording/types";
  * the OS is still hiding every label, which is the one case where there is no other way
  * to ask. Once permission has been granted, `enumerateDevices` returns real labels on its
  * own and the probe never runs again.
+ *
+ * `enabled` false reads nothing and never reaches the probe above. The screenshot overlay
+ * passes false while it is on capture intent. Switching it to Record passes true, which
+ * enables the enumeration and, if every label is blank, the probe.
  */
-export function useMicrophones(): Microphone[] {
+export function useMicrophones(enabled = true): Microphone[] {
   const [microphones, setMicrophones] = useState<Microphone[]>([]);
 
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
 
     const audioInputs = async (): Promise<MediaDeviceInfo[]> => {
       const devices = await navigator.mediaDevices.enumerateDevices();
-      return devices.filter(
-        (device) => device.kind === "audioinput" && device.deviceId !== "default",
-      );
+      return systemDefaultFirst(devices.filter((device) => device.kind === "audioinput"));
     };
 
     const load = async (): Promise<void> => {
@@ -31,7 +34,7 @@ export function useMicrophones(): Microphone[] {
       // Every label blank means the OS has not granted the microphone yet (a granted
       // device keeps its name without a live stream). Opening one briefly is the only
       // way to ask, so it stays — as a fallback, not as the default path.
-      if (inputs.length > 0 && inputs.every((device) => device.label === "")) {
+      if (!cancelled && inputs.length > 0 && inputs.every((device) => device.label === "")) {
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
           stream.getTracks().forEach((track) => track.stop());
@@ -55,7 +58,27 @@ export function useMicrophones(): Microphone[] {
       cancelled = true;
       navigator.mediaDevices.removeEventListener("devicechange", load);
     };
-  }, []);
+  }, [enabled]);
 
   return microphones;
+}
+
+/**
+ * The audio inputs without the "default" alias, the system's default input first. The
+ * alias is the same device under a second id (Chromium gives it the real one's `groupId`);
+ * listing it would show that device twice. First, because a first launch picks the head of
+ * the list: the input macOS uses by default, not whichever one it happens to list first.
+ */
+export function systemDefaultFirst(inputs: MediaDeviceInfo[]): MediaDeviceInfo[] {
+  const alias = inputs.find((device) => device.deviceId === "default");
+  const devices = inputs.filter((device) => device.deviceId !== "default");
+  if (!alias) return devices;
+  // By group when Chromium gives one; by name otherwise ("Default - Yeti Nano" → "Yeti Nano").
+  const index = devices.findIndex((device) =>
+    alias.groupId !== ""
+      ? device.groupId === alias.groupId
+      : device.label !== "" && alias.label.endsWith(device.label),
+  );
+  if (index <= 0) return devices;
+  return [devices[index]!, ...devices.slice(0, index), ...devices.slice(index + 1)];
 }

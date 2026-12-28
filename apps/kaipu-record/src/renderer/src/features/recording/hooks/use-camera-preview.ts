@@ -1,10 +1,32 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 
-/** A small, square-ish preview is all the UI shows, so we cap the resolution. */
-const PREVIEW_CONSTRAINTS: MediaStreamConstraints = {
-  video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 } },
-  audio: false,
-};
+/**
+ * `DEFAULT_PREVIEW_LINES` is the hook's fallback. The bubble never asks for less than the
+ * webcam track records (`bubblePreviewLines`: at least 720, more with framing), because the
+ * camera is shared with the recorder. The request is 16:9, the
+ * webcam track's shape: Chromium shares one capture per device, so a 4:3 preview would hold
+ * the camera at 4:3 and the recorded webcam file could only be cut down from it (features/webcam).
+ * The bubble crops with `object-fit: cover`, so its shape is unchanged; on cameras that make
+ * 16:9 by cropping a 4:3 sensor (the MacBook camera among them) the face looks slightly closer.
+ */
+export const DEFAULT_PREVIEW_LINES = 480;
+
+/** How long the wanted lines must stay put before the stream is reopened for them. */
+const LINES_SETTLE_MS = 400;
+
+function previewSize(lines: number): { width: { ideal: number }; height: { ideal: number } } {
+  return { width: { ideal: Math.round((lines * 16) / 9) }, height: { ideal: lines } };
+}
+
+/** The chosen camera when there is one; otherwise the user-facing default. */
+function previewConstraints(deviceId: string | null, lines: number): MediaStreamConstraints {
+  return {
+    video: deviceId
+      ? { deviceId: { exact: deviceId }, ...previewSize(lines) }
+      : { facingMode: "user", ...previewSize(lines) },
+    audio: false,
+  };
+}
 
 export interface CameraPreview {
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -14,11 +36,26 @@ export interface CameraPreview {
 /**
  * Opens a live camera stream while `enabled` and wires it to a <video> ref.
  * Stops all tracks when disabled or on unmount so the camera light turns off.
+ * A `deviceId` change reopens the stream on that camera; a device that is gone
+ * (unplugged since it was picked) falls back to the default camera.
+ * `lines` is the image height asked for: a change reopens the stream only once it has
+ * stayed the same for a moment, so dragging a zoom slider does not restart the camera.
  */
-export function useCameraPreview(enabled: boolean): CameraPreview {
+export function useCameraPreview(
+  enabled: boolean,
+  deviceId: string | null = null,
+  lines: number = DEFAULT_PREVIEW_LINES,
+): CameraPreview {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [hasStream, setHasStream] = useState(false);
+  const [settledLines, setSettledLines] = useState(lines);
+
+  useEffect(() => {
+    if (lines === settledLines) return;
+    const timer = setTimeout(() => setSettledLines(lines), LINES_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [lines, settledLines]);
 
   useEffect(() => {
     // Tear down whatever is currently open and detach it from the element.
@@ -41,7 +78,17 @@ export function useCameraPreview(enabled: boolean): CameraPreview {
 
     const open = async (): Promise<void> => {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia(PREVIEW_CONSTRAINTS);
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(
+            previewConstraints(deviceId, settledLines),
+          );
+        } catch (error) {
+          if (!deviceId || controller.signal.aborted) throw error;
+          stream = await navigator.mediaDevices.getUserMedia(
+            previewConstraints(null, settledLines),
+          );
+        }
         if (controller.signal.aborted) {
           for (const track of stream.getTracks()) track.stop();
           return;
@@ -60,7 +107,7 @@ export function useCameraPreview(enabled: boolean): CameraPreview {
       controller.abort();
       releaseStream();
     };
-  }, [enabled]);
+  }, [enabled, deviceId, settledLines]);
 
   return { videoRef, hasStream };
 }

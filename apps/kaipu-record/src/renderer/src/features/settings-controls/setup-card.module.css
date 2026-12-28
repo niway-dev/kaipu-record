@@ -1,0 +1,180 @@
+/* A card of the Capture page's Recording setup row. Hairline border; the accent marks only
+   what is on, and the open card takes a stronger border and tint. */
+
+.card {
+  flex: 1 1 0%;
+  display: flex;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--text-muted);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.card[data-active] {
+  background: rgba(246, 5, 92, 0.06);
+  border-color: rgba(246, 5, 92, 0.32);
+  color: var(--accent-primary);
+}
+
+/* An open card that is OFF takes a neutral stronger border: the pink means ON only. */
+.card[data-open] {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.card[data-active][data-open] {
+  background: rgba(246, 5, 92, 0.14);
+  border-color: rgba(246, 5, 92, 0.6);
+}
+
+.card[data-blocked] {
+  border-color: rgba(248, 81, 73, 0.4);
+  color: #f88b85;
+  background: var(--bg-input);
+}
+
+/* A blocked card is the one the user opens to fix it: its open state keeps a stronger border
+   and tint, in red, instead of reading closed. */
+.card[data-blocked][data-open] {
+  border-color: rgba(248, 81, 73, 0.7);
+  background: rgba(248, 81, 73, 0.1);
+}
+
+/* The left zone: the one switch. Icon, name and the ON/OFF readout. */
+.toggle {
+  flex: 0 0 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px 10px 10px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.icon {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.name {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
+.detail {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.status {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--text-4);
+}
+
+.card[data-active] .status {
+  color: var(--accent-primary);
+}
+
+.card[data-blocked] .status {
+  color: #f88b85;
+}
+
+/* The right zone: the current device and the chevron. It only opens the panel. */
+.device {
+  flex: 1 1 0%;
+  min-width: 32px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 0 0 8px;
+  background: transparent;
+  border: none;
+  border-left: 1px solid var(--border);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  color: inherit;
+  font: inherit;
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.card[data-active] .device {
+  border-left-color: rgba(246, 5, 92, 0.32);
+}
+
+.card[data-blocked] .device {
+  border-left-color: rgba(248, 81, 73, 0.4);
+}
+
+.chevron {
+  flex: 0 0 auto;
+  margin-right: 8px;
+  transition: transform 120ms ease;
+}
+
+.device[data-open] .chevron {
+  transform: rotate(180deg);
+}
+
+/* Each zone lights up on its own, with a tint and a 1px ring, so the pointer shows which of the
+   two a click will use. The ring is inset, so it never moves the layout. */
+.toggle:hover:not(:disabled):not([aria-disabled="true"]),
+.device:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+
+.card[data-active] .toggle:hover:not(:disabled):not([aria-disabled="true"]),
+.card[data-active] .device:hover:not(:disabled) {
+  background: rgba(246, 5, 92, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(246, 5, 92, 0.55);
+}
+
+.toggle[aria-disabled="true"],
+.toggle:disabled,
+.device:disabled {
+  cursor: not-allowed;
+}
+
+.toggle:disabled,
+.device:disabled {
+  opacity: 0.45;
+}
+
+.toggle:focus-visible,
+.device:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}

@@ -1,5 +1,6 @@
 /**
- * Lists the on-screen windows for Window mode without a native module (ADR 0024, decision 1).
+ * Lists the on-screen windows for Window mode without a native module
+ * (features/screenshot-capture-flow).
  *
  * - macOS: `osascript -l JavaScript` calling `CGWindowListCopyWindowInfo`; bounds are global
  *   points, which are already DIP.

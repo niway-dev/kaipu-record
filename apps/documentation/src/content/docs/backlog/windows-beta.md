@@ -12,7 +12,7 @@ description: "Ship the working Windows build as a recording-only beta instead of
 > landing and /roadmap link to it. Owner QA on Windows hardware (design decision 10) starts
 > on that build. Decision: ship what works as a labelled beta.
 > Parent: [Product growth](./product-growth). **Design (2026-10-15):**
-> [Windows release design](/specs/2026-10-15-windows-release-design/) and ADR 0023 turn the
+> [Windows release design](/specs/2026-10-15-windows-release-design/) and the [Release pipeline](/deployment/release-pipeline/) turn the
 > steps below into tickets; screenshots on Windows come from the
 > [screenshot capture modes design](/specs/2026-10-15-screenshot-capture-modes-design/).
 > **Per-capability state:** [Platform parity](/desktop/platform-parity/) lists what each
@@ -108,6 +108,25 @@ App behaviours on `feat/windows-release` (landed, unvalidated on Windows hardwar
       the tray, the tray menu's Quit is the way out. 🟡 Landed, unvalidated.
 - [ ] Tray icon visible on a dark and a light taskbar (light-glyph `.ico` files). 🟡 Landed,
       unvalidated.
+
+## Owner install notes (2026-10-29)
+
+The owner installed the Windows build on real hardware and reported three things:
+
+- [x] **The old play-mark icon** on the installer, the `.exe`, the uninstaller and the
+      shortcuts. `build/icon.ico` was a hand export the icon script never produced. It is now
+      generated from `packages/brand` with the other OS icons, and the progress banner of the
+      one-click installer shows it too (`nsis.installerHeaderIcon`). 🟢 Fixed, ready to validate
+      on the next Windows build.
+- [ ] **The install is very slow.** 🔵 Not measured yet. Unverified hypotheses: the one-click
+      installer unpacks a 7z of the whole app (a 115 MB `setup.exe` for 0.15.1) file by file,
+      and Defender scans each file of an unsigned installer as it lands. Next step: time each
+      phase on the same machine (SmartScreen prompt, extraction, first launch) before changing
+      anything.
+- [ ] **The installer looks plain.** 🔵 Proposed. Today it is electron-builder's one-click
+      NSIS installer: the privacy notice page, then a progress banner. A designed installer
+      (assisted installer with sidebar and header art, or a custom UI) is design work and needs
+      a spec first.
 
 ## Non-goals
 

@@ -99,6 +99,29 @@
   color: var(--kl-faint);
 }
 
+/* Native packages for Linux: a quiet text row under the buttons, not a second set of buttons. */
+.linuxPackages {
+  margin-top: 18px;
+  font-size: 14px;
+  color: var(--kl-faint);
+}
+
+.packageLink {
+  color: var(--kl-dim);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.packageLink:hover {
+  color: var(--kl-pink-tx);
+}
+
+.packageLink:focus-visible {
+  outline: 2px solid var(--kl-pink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
 /* The unsigned Windows beta's one hurdle, said before anyone meets it. Body font
  * rather than mono: it is an instruction to follow, not a spec line. */
 .smartscreen {

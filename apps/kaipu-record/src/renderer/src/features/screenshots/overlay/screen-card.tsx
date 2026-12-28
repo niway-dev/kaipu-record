@@ -1,13 +1,20 @@
-import { useEffect, useRef } from "react";
-import { Camera, Copy } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslations } from "@kaipu/i18n";
+import {
+  displayRectToWindowLocal,
+  ZERO_WINDOW_OFFSET,
+  type WindowOriginOffset,
+} from "@shared/capture-geometry";
 import type { CaptureOverlayBridge } from "@shared/types/electron-api";
 import type { CaptureAction } from "@shared/types/screenshot-capture";
 import type { SendAnswer } from "./capture-overlay";
-import { copyKeyLabel, isCaptureKey, isCopyKey } from "./overlay-keys";
-import type { OverlayQuery } from "./overlay-query";
-import { keepPointer, ModeRow, type OverlayChrome } from "./selection-chrome";
+import { CaptureWidget } from "./capture-widget";
+import type { OverlayChrome } from "./overlay-chrome";
+import { actionForKey, primaryAction } from "./overlay-keys";
+import { workAreaInDisplay, type OverlayQuery } from "./overlay-query";
+import { devicePixelSize } from "./ratio-geometry";
 import styles from "./capture-overlay.module.css";
+import { uiArea } from "@renderer/lib/ui-area";
 
 interface ScreenCardProps {
   query: OverlayQuery;
@@ -16,13 +23,14 @@ interface ScreenCardProps {
   hoverDisplayId: number | null;
   chrome: OverlayChrome;
   send: SendAnswer;
+  offset?: WindowOriginOffset;
 }
 
 /**
- * Screen mode: each overlay shows one card for its display — number, "Display n",
- * `W × H · Built-in/External`, Capture · n and Copy, the mode row, and the reserved
- * "Record this display · soon". A click anywhere on the display captures it. Enter and
- * ⌘C / Ctrl+C capture or copy the hovered display (this one when none is hovered). The
+ * Screen mode: each overlay shows a slim badge for its display (number, "Display n", `W × H ·
+ * Built-in/External`) and the capture widget docked to the bottom of its work area
+ * (features/screenshot-capture-flow). A click anywhere on the display answers the primary action.
+ * Enter and ⌘C / Ctrl+C capture or copy the hovered display (this one when none is hovered). The
  * pointer's display is reported to main, which broadcasts it back, so exactly one display
  * highlights.
  */
@@ -32,6 +40,7 @@ export function ScreenCard({
   hoverDisplayId,
   chrome,
   send,
+  offset = ZERO_WINDOW_OFFSET,
 }: ScreenCardProps): React.JSX.Element {
   const t = useTranslations("screenshots");
   const { displayId, index } = query;
@@ -49,10 +58,12 @@ export function ScreenCard({
   const latest = useRef({ answer, hoverDisplayId });
   latest.current = { answer, hoverDisplayId };
   const platform = chrome.platform;
+  const intent = chrome.intent;
 
-  useEffect(() => {
+  // Layout effect: the card hears Enter from the commit that paints it (see FrameBox).
+  useLayoutEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      const action = isCaptureKey(event) ? "capture" : isCopyKey(event, platform) ? "copy" : null;
+      const action = actionForKey(event, platform, intent);
       if (!action) return;
       event.preventDefault();
       const { answer: send, hoverDisplayId: hovered } = latest.current;
@@ -60,7 +71,7 @@ export function ScreenCard({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [platform]);
+  }, [platform, intent]);
 
   const report = (next: number | null): void => {
     if (reported.current === next) return;
@@ -68,6 +79,11 @@ export function ScreenCard({
     bridge.hover(next);
   };
 
+  const area = useMemo(
+    () => displayRectToWindowLocal(workAreaInDisplay(query), offset),
+    [query, offset],
+  );
+  const pixels = devicePixelSize(query.bounds, query.scaleFactor ?? 1);
   const size = `${query.bounds.width} × ${query.bounds.height}`;
   const kind = query.internal ? t("overlay.builtIn") : t("overlay.external");
 
@@ -79,9 +95,13 @@ export function ScreenCard({
       onPointerEnter={() => report(displayId)}
       onPointerMove={() => report(displayId)}
       onPointerLeave={() => report(null)}
-      onClick={() => answer("capture")}
+      onClick={() => answer(primaryAction(intent))}
     >
-      <div className={styles.screenCard} data-testid="screen-card">
+      <div
+        {...uiArea("captureOverlay.screenCard")}
+        className={styles.screenCard}
+        data-testid="screen-card"
+      >
         <div className={styles.cardHeader}>
           <span className={styles.chooserNumber} aria-hidden>
             {index}
@@ -94,35 +114,20 @@ export function ScreenCard({
             </span>
           </span>
         </div>
-        <div className={styles.cardButtons} {...keepPointer}>
-          <button
-            type="button"
-            className={`${styles.captureButton} ${styles.cardCapture}`}
-            aria-label={t("overlay.captureDisplay", { index })}
-            onClick={() => answer("capture")}
-          >
-            <Camera size={14} aria-hidden />
-            {t("overlay.captureNumber", { index })}
-          </button>
-          <button
-            type="button"
-            className={`${styles.copyButton} ${styles.cardCopy}`}
-            aria-label={t("overlay.copy")}
-            onClick={() => answer("copy")}
-          >
-            <Copy size={14} aria-hidden />
-            {t("overlay.copy")}
-            <kbd className={styles.kbd} aria-hidden>
-              {copyKeyLabel(platform)}
-            </kbd>
-          </button>
-        </div>
-        <ModeRow chrome={chrome} />
-        {/* The reserved Record seat: it answers nothing, so a click on it captures nothing. */}
-        <span className={styles.cardRecord} {...keepPointer}>
-          {t("overlay.recordDisplaySoon")}
-        </span>
       </div>
+      <CaptureWidget
+        chrome={chrome}
+        selection={null}
+        area={area}
+        ratio="free"
+        size={pixels}
+        canRecord
+        // The display this widget sits on; Screen mode has no display switching, the pointer
+        // picks the display and each display's overlay shows its own chip.
+        display={{ name: t("overlay.displayLabel", { index }), resolution: size, kind }}
+        onAction={(action) => answer(action)}
+        devices={chrome.devices}
+      />
     </div>
   );
 }

@@ -9,58 +9,27 @@ import {
   activeShortcutDefinitions,
   type ShortcutAction,
   type ShortcutDefinition,
-  type ShortcutGroup,
 } from "@shared/types";
 import type { CaptureMode } from "@shared/types/screenshot-capture";
 import { defaultShortcutsFor } from "@shared/shortcut-defaults";
 import styles from "./shortcuts-page.module.css";
+import { uiArea } from "@renderer/lib/ui-area";
 
 /** action → `shortcuts` namespace keys (labels/descriptions live in i18n, not the shared defs). */
 const LABEL_KEY = {
   startRecording: "startRecordingLabel",
-  stopRecording: "stopRecordingLabel",
   bringToFront: "bringToFrontLabel",
   captureScreenshot: "captureScreenshotLabel",
-  captureScreen: "captureScreenLabel",
-  captureFrame: "captureFrameLabel",
   captureWindow: "captureWindowLabel",
-  toggleMicrophone: "toggleMicrophoneLabel",
-  toggleSystemAudio: "toggleSystemAudioLabel",
-  toggleCamera: "toggleCameraLabel",
+  captureInstant: "captureInstantLabel",
 } as const;
 const DESC_KEY = {
   startRecording: "startRecordingDesc",
-  stopRecording: "stopRecordingDesc",
   bringToFront: "bringToFrontDesc",
   captureScreenshot: "captureScreenshotDesc",
-  captureScreen: "captureScreenDesc",
-  captureFrame: "captureFrameDesc",
   captureWindow: "captureWindowDesc",
-  toggleMicrophone: "toggleMicrophoneDesc",
-  toggleSystemAudio: "toggleSystemAudioDesc",
-  toggleCamera: "toggleCameraDesc",
+  captureInstant: "captureInstantDesc",
 } as const;
-
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}): React.JSX.Element {
-  return (
-    <div className={styles.section}>
-      <h2 className={styles.sectionTitle}>{title}</h2>
-      <Card>{children}</Card>
-    </div>
-  );
-}
-
-const shortcutsInGroup = (
-  group: ShortcutGroup,
-  enabledModes?: readonly CaptureMode[],
-): readonly ShortcutDefinition[] =>
-  activeShortcutDefinitions(enabledModes).filter((def) => def.group === group);
 
 /**
  * Dedicated page for the global keyboard shortcuts. Each binding is rebindable
@@ -76,12 +45,6 @@ export function ShortcutsPage({
   const t = useTranslations("shortcuts");
   const { settings, update } = useAppSettings();
   const shortcuts = settings?.shortcuts ?? defaultShortcutsFor(window.electronAPI.platform);
-
-  // On-screen sections, in order. Their rows come from SHORTCUT_DEFINITIONS, minus switched-off actions.
-  const GROUPS: ReadonlyArray<{ key: ShortcutGroup; title: string }> = [
-    { key: "recording", title: t("groupRecording") },
-    { key: "app", title: t("groupApp") },
-  ];
 
   // Which global shortcuts actually registered (false = another app owns it).
   // Re-query whenever the bindings change (main re-registers on update).
@@ -152,18 +115,14 @@ export function ShortcutsPage({
   };
 
   return (
-    <div className={styles.page}>
+    <div {...uiArea("shortcuts.page")} className={styles.page}>
       <div className={styles.pageHeader}>
         <h1 className={styles.pageTitle}>{t("title")}</h1>
         <p className={styles.pageSubtitle}>{t("subtitle")}</p>
       </div>
 
-      <div className={styles.sections}>
-        {GROUPS.map(({ key, title }) => (
-          <Section key={key} title={title}>
-            {shortcutsInGroup(key, enabledModes).map(renderRow)}
-          </Section>
-        ))}
+      <div {...uiArea("shortcuts.list")} className={styles.list}>
+        <Card>{activeShortcutDefinitions(enabledModes).map(renderRow)}</Card>
       </div>
     </div>
   );

@@ -9,6 +9,11 @@ description: "Production audit of the desktop capture flow (v0.14.0) and the fix
 > "save automatically or on click" preference ([settings-screenshots](./settings-screenshots)).
 > Parent: [screenshots](./screenshots).
 
+> **Superseded in part (2026-11-02):** [screenshot capture flow](/features/screenshot-capture-flow/)
+> sends Capture to the [preview card](./capture-preview-card) instead of the editor
+> ([NIW2-606](https://linear.app/niway/issue/NIW2-606)). The Capture row below no longer holds once that
+> ships; the rest of this page does.
+
 ## What production (desktop v0.14.0) did
 
 | Report                                                       | Cause                                                                                                                                                                                                                                                                                                  |

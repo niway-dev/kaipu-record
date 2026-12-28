@@ -5,7 +5,7 @@
  * and those are two different apps. The web cannot import from
  * `apps/kaipu-record`, so before this existed the landing carried the glyphs as
  * typed characters — and all three of them were wrong (it advertised ⌘⇧P for a
- * shortcut that is ⌘⌃C). Nothing failed, because nothing was comparing them.
+ * shortcut that was ⌘⌃C at the time). Nothing failed, because nothing was comparing them.
  * Domain is pure and both apps can depend on it, so one definition removes the
  * class of bug rather than the instance.
  *
@@ -17,15 +17,10 @@
 
 export const SHORTCUT_ACTIONS = [
   "startRecording",
-  "stopRecording",
   "bringToFront",
   "captureScreenshot",
-  "captureScreen",
-  "captureFrame",
   "captureWindow",
-  "toggleMicrophone",
-  "toggleSystemAudio",
-  "toggleCamera",
+  "captureInstant",
 ] as const;
 
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
@@ -40,14 +35,19 @@ export type ShortcutPlatform = "mac" | "windows";
  * Electron accelerator strings. The desktop app registers these; the landing
  * renders them.
  *
- * The macOS family uses `Command+Control` because it avoids the combinations
- * macOS reserves (screenshots, VoiceOver's Control+Option) and the crowded
- * Command+Shift space browsers and editors lean on — which matters more than
- * usual here, since a global shortcut overrides whatever app is being recorded.
+ * The macOS recording family uses `Command+Control` because it avoids the
+ * combinations macOS reserves (screenshots, VoiceOver's Control+Option) and the
+ * crowded Command+Shift space browsers and editors lean on — which matters more
+ * than usual here, since a global shortcut overrides whatever app is being
+ * recorded. The two capture-widget keys are the deliberate exception: `Command+Shift+1`
+ * (the widget ready for a screenshot) and `Command+Shift+2` (`startRecording`, the widget
+ * ready to record) sit next to the system's own screenshot keys. macOS owns Cmd+Shift+3, 4
+ * and 5; 1 and 2 are free, and the digits read as "the capture keys" beside them. The
+ * instant capture, which opens no widget, keeps the `Command+Control` family on X.
  *
  * Windows uses `Control+Alt` for the same intent. `CommandOrControl` was
- * rejected: it collapses to plain `Ctrl` on Windows, which would put Ctrl+C —
- * copy — on "start recording", globally.
+ * rejected: it collapses to plain `Ctrl` on Windows, which would put Ctrl+X —
+ * cut — on the instant capture, globally.
  *
  * The Windows column is **unvalidated**. Nobody has tested these against
  * Windows' own reserved shortcuts, because there is no Windows build yet. It is
@@ -56,28 +56,18 @@ export type ShortcutPlatform = "mac" | "windows";
  */
 export const DEFAULT_ACCELERATORS: Record<ShortcutPlatform, Record<ShortcutAction, string>> = {
   mac: {
-    startRecording: "Command+Control+C",
-    stopRecording: "Command+Control+S",
+    startRecording: "Command+Shift+2",
     bringToFront: "Command+Control+O",
-    captureScreenshot: "Command+Control+X",
-    captureScreen: "Command+Control+Shift+X",
-    captureFrame: "Command+Control+Shift+F",
+    captureScreenshot: "Command+Shift+1",
     captureWindow: "Command+Control+W",
-    toggleMicrophone: "Command+Control+M",
-    toggleSystemAudio: "Command+Control+A",
-    toggleCamera: "Command+Control+K",
+    captureInstant: "Command+Control+X",
   },
   windows: {
-    startRecording: "Control+Alt+C",
-    stopRecording: "Control+Alt+S",
+    startRecording: "Control+Alt+2",
     bringToFront: "Control+Alt+O",
-    captureScreenshot: "Control+Alt+X",
-    captureScreen: "Control+Alt+Shift+X",
-    captureFrame: "Control+Alt+Shift+F",
+    captureScreenshot: "Control+Alt+1",
     captureWindow: "Control+Alt+W",
-    toggleMicrophone: "Control+Alt+M",
-    toggleSystemAudio: "Control+Alt+A",
-    toggleCamera: "Control+Alt+K",
+    captureInstant: "Control+Alt+X",
   },
 };
 
@@ -98,8 +88,8 @@ const GLYPHS: Record<ShortcutPlatform, Record<string, string>> = {
 };
 
 /**
- * Render an accelerator the way the platform writes it: `Command+Control+C`
- * becomes `⌘⌃C` on macOS and stays `Ctrl+Alt+C` on Windows.
+ * Render an accelerator the way the platform writes it: `Command+Control+X`
+ * becomes `⌘⌃X` on macOS and stays `Ctrl+Alt+X` on Windows.
  *
  * Unknown parts pass through unchanged rather than being dropped, so a binding
  * this function does not recognise still shows something true.

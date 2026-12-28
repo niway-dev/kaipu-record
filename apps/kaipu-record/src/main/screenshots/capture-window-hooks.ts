@@ -6,9 +6,11 @@ export interface CaptureMainWindow {
   isVisible(): boolean;
   hide(): void;
   showInactive(): void;
+  minimize(): void;
 }
 
 export interface CaptureWindowHooksDeps {
+  platform?: NodeJS.Platform;
   /** The main window, or null when it was closed (macOS keeps the app alive in the tray). */
   mainWindow(): CaptureMainWindow | null;
   hideCapturePanel(): void;
@@ -19,6 +21,12 @@ export interface CaptureWindowHooksDeps {
   dismissToast(): void;
   hideCameraBubble(): void;
   restoreCameraBubble(): void;
+  /**
+   * A take's countdown holds a global Esc. While the capture overlay is open it must not:
+   * Esc cancels only the selection (`capture-while-recording`). No-ops without a countdown.
+   */
+  suspendTakeEscape?(): void;
+  resumeTakeEscape?(): void;
   /** Show and focus the main window, recreating it when it was closed. */
   showMainWindow(): void;
   /** Bring the whole app to the front (the editor asked for it). */
@@ -32,14 +40,23 @@ export interface CaptureWindowHooksDeps {
  *
  * - `editor`: the renderer reveals the window itself once the editor shows.
  * - `cancelled`: a window that was up comes back, focused, as before the capture.
- * - `quiet` (failure 7): a window that was up comes back WITHOUT focus (`showInactive`),
- *   so the app the user was in keeps the foreground and ⌘V pastes there.
+ * - `quiet`: the main window stays off screen. `showInactive` would raise it in the window
+ *   stack even without focus, covering the app where the user wants to paste. On macOS it
+ *   stays hidden (the Dock icon keeps the app reachable); on Windows a window that was up
+ *   comes back minimized, because a hidden window has no taskbar button.
+ * - `recording`: the overlay started a take; the window stays hidden (the countdown is drawn
+ *   on the chosen region) and comes back when the take stops, like any recording.
+ * - `handedOver`: a newer pick opened while this capture was saving; nothing is restored and
+ *   `capturing` stays set, because the newest capture inherits the restore (NIW2-878).
  *
  * A window that was hidden stays hidden on every path.
  */
-export function createCaptureWindowHooks(deps: CaptureWindowHooksDeps): CaptureWindowHooks {
+export function createCaptureWindowHooks(
+  deps: CaptureWindowHooksDeps,
+): CaptureWindowHooks & { isCapturing(): boolean } {
   /** Whether the main window was visible before the capture, to restore it after. */
   let wasVisible = false;
+  let capturing = false;
 
   const liveWindow = (): CaptureMainWindow | null => {
     const window = deps.mainWindow();
@@ -47,9 +64,14 @@ export function createCaptureWindowHooks(deps: CaptureWindowHooksDeps): CaptureW
   };
 
   return {
+    isCapturing: () => capturing,
     beforeCapture: () => {
       const window = liveWindow();
-      wasVisible = window?.isVisible() ?? false;
+      // Still capturing: a hand-over left the first capture's windows hidden, so what is
+      // visible now says nothing about what the user had before.
+      if (!capturing) wasVisible = window?.isVisible() ?? false;
+      capturing = true;
+      deps.suspendTakeEscape?.();
       // Failure: the last quiet capture's toast is always on top and would land in this shot.
       deps.dismissToast();
       deps.hideCapturePanel();
@@ -59,8 +81,17 @@ export function createCaptureWindowHooks(deps: CaptureWindowHooksDeps): CaptureW
       deps.hideCameraBubble();
     },
     afterCapture: (ending: CaptureEnding) => {
+      // A newer pick is open: it inherits the hidden windows, the held Esc and `capturing`.
+      if (ending === "handedOver") return;
+      capturing = false;
+      deps.resumeTakeEscape?.();
       if (wasVisible && ending === "cancelled") deps.showMainWindow();
-      if (wasVisible && ending === "quiet") liveWindow()?.showInactive();
+      if (wasVisible && ending === "quiet" && deps.platform === "win32") {
+        // A hidden Windows window has no taskbar button, so the app looks closed.
+        // Electron shows a hidden window straight into the minimized state, so the
+        // taskbar button comes back without the window covering the paste target.
+        liveWindow()?.minimize();
+      }
       deps.restoreCameraBubble();
     },
     reveal: () => deps.bringAppToFront(),

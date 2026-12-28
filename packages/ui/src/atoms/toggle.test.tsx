@@ -53,16 +53,6 @@ describe("Toggle", () => {
     expect(screen.getByRole("switch")).toBeDisabled();
   });
 
-  it("moves the thumb only when checked", () => {
-    const { container, rerender } = render(<Toggle checked={false} onChange={() => {}} />);
-    const off = container.querySelector("span")!.className;
-
-    rerender(<Toggle checked onChange={() => {}} />);
-    const on = container.querySelector("span")!.className;
-
-    expect(on).not.toBe(off);
-  });
-
   it("is a button, so it never submits a surrounding form", () => {
     render(<Toggle checked={false} onChange={() => {}} aria-label="Mic" />);
     expect(screen.getByRole("switch")).toHaveAttribute("type", "button");

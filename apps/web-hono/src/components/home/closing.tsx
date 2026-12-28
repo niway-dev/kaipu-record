@@ -1,4 +1,4 @@
-import { Apple, Monitor } from "lucide-react";
+import { Apple, Monitor, Terminal } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { KaipuLogo } from "@kaipu/brand";
 import { useTranslations } from "@kaipu/i18n";
@@ -53,10 +53,37 @@ export function Closing() {
               <Monitor size={19} aria-hidden />
               {t("downloadWindowsBeta")}
             </DownloadLink>
+            <DownloadLink
+              placement="closing"
+              href={downloadUrls.linuxAppImage}
+              className={styles.secondary}
+            >
+              <Terminal size={19} aria-hidden />
+              {t("downloadLinuxAppImage")}
+            </DownloadLink>
           </div>
+          <p className={styles.linuxPackages}>
+            {t("downloadLinuxPackagesLabel")}{" "}
+            <DownloadLink
+              placement="closing"
+              href={downloadUrls.linuxDeb}
+              className={styles.packageLink}
+            >
+              {t("downloadLinuxDeb")}
+            </DownloadLink>
+            {" · "}
+            <DownloadLink
+              placement="closing"
+              href={downloadUrls.linuxRpm}
+              className={styles.packageLink}
+            >
+              {t("downloadLinuxRpm")}
+            </DownloadLink>
+          </p>
 
           <p className={styles.footnote}>{t("homeCtaFootnote")}</p>
           <p className={styles.smartscreen}>{t("downloadWindowsSmartScreen")}</p>
+          <p className={styles.smartscreen}>{t("downloadLinuxNote")}</p>
         </div>
       </section>
 

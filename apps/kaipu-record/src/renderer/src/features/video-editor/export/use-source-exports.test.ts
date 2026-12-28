@@ -11,8 +11,11 @@ function item(assetId: string, derivedFromAssetId: string | null): LibraryItem {
     createdAt: 1,
     durationSeconds: 5,
     derivedFromAssetId,
+    sourceVideoAssetId: null,
+    sourceTimeSeconds: null,
     editSavedAt: null,
     editExportedSavedAt: null,
+    transcribedAt: null,
     local: null,
     cloud: null,
     availability: "local",
@@ -20,6 +23,7 @@ function item(assetId: string, derivedFromAssetId: string | null): LibraryItem {
     comparison: "same",
     editing: "exported-only",
     sharing: "private",
+    capture: null,
   };
 }
 

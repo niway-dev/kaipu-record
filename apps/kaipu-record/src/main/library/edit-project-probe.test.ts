@@ -9,7 +9,13 @@ vi.mock("./vault-location", () => ({
 }));
 
 import { saveSession, sessionMetaPath } from "./video-edit-session";
-import { hasEditSession, probeEditing, probeEditSession } from "./edit-project-probe";
+import {
+  hasEditSession,
+  probeEditing,
+  probeEditSession,
+  probeTranscribedAt,
+  probeWebcam,
+} from "./edit-project-probe";
 
 describe("probeEditing", () => {
   let dir: string;
@@ -86,6 +92,46 @@ describe("probeEditing", () => {
     expect(await probeEditing(dir, local("corrupt"))).toBe("missing-dependencies");
   });
 
+  it("reads .edit.meta.json through the reader it is given (a synced workspace's bounded one)", async () => {
+    await writeFile(join(dir, "r.mp4"), "v");
+    await writeFile(join(dir, ".kaipu", "r.edit.json"), "{}");
+    await writeFile(sessionMetaPath(dir, "r"), "{}");
+    const read: string[] = [];
+    const info = await stat(join(dir, "r.mp4"));
+    const reader = async (path: string): Promise<string> => {
+      read.push(path);
+      return JSON.stringify({
+        sourceSizeBytes: info.size,
+        sourceMtimeMs: info.mtimeMs,
+        assetIds: [],
+        savedAt: 7,
+      });
+    };
+    expect(await probeEditing(dir, local("r"), reader)).toBe("project-available");
+    expect((await probeEditSession(dir, "r", reader)).savedAt).toBe(7);
+    expect(read).toEqual([sessionMetaPath(dir, "r"), sessionMetaPath(dir, "r")]);
+  });
+
+  it("an offloaded or stalled .edit.meta.json is unknown, not missing-dependencies", async () => {
+    await writeFile(join(dir, "r.mp4"), "v");
+    await writeFile(join(dir, ".kaipu", "r.edit.json"), "{}");
+    await writeFile(sessionMetaPath(dir, "r"), "{}");
+    for (const code of ["EVICTED", "ETIMEDOUT"]) {
+      const refuse = async (): Promise<string> => {
+        throw Object.assign(new Error("not readable now"), { code });
+      };
+      // Unknown counts as fine: the same answer as a session saved before the meta existed.
+      expect(await probeEditing(dir, local("r"), refuse)).toBe("project-available");
+      expect(await probeEditSession(dir, "r", refuse)).toEqual({
+        savedAt: null,
+        exportedSavedAt: null,
+      });
+    }
+    // A file that was read and is corrupt is still a real problem.
+    const corrupt = async (): Promise<string> => "{not json";
+    expect(await probeEditing(dir, local("r"), corrupt)).toBe("missing-dependencies");
+  });
+
   it("probeEditSession returns the session's savedAt, or null without a session", async () => {
     await writeFile(join(dir, "r.mp4"), "v");
     expect(await probeEditSession(dir, "r")).toEqual({ savedAt: null, exportedSavedAt: null });
@@ -136,5 +182,86 @@ describe("probeEditing", () => {
     } finally {
       clock.mockRestore();
     }
+  });
+});
+
+describe("probeWebcam", () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "kaipu-probe-webcam-"));
+    await mkdir(join(dir, ".kaipu"), { recursive: true });
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const sidecar = (id: string, data: object) =>
+    writeFile(join(dir, ".kaipu", `${id}.json`), JSON.stringify(data));
+
+  it("none for a recording that never had a webcam", async () => {
+    await sidecar("r", { title: "x" });
+    expect(await probeWebcam(dir, "r")).toBe("none");
+    expect(await probeWebcam(dir, "no-sidecar")).toBe("none");
+  });
+
+  it("present when the file exists", async () => {
+    await sidecar("r", { webcam: { startOffsetMs: 0 } });
+    await writeFile(join(dir, ".kaipu", "r.webcam.mp4"), "w");
+    expect(await probeWebcam(dir, "r")).toBe("present");
+  });
+
+  it("reads the sidecar through the reader it is given (a synced workspace's bounded one)", async () => {
+    await sidecar("r", { webcam: { startOffsetMs: 0 } });
+    const read: string[] = [];
+    const reader = async (path: string): Promise<string> => {
+      read.push(path);
+      throw Object.assign(new Error("not downloaded"), { code: "EVICTED" });
+    };
+    // A refused read is "no webcam recorded", and nothing was read behind the reader's back.
+    expect(await probeWebcam(dir, "r", reader)).toBe("none");
+    expect(read).toEqual([join(dir, ".kaipu", "r.json")]);
+  });
+
+  it("missing when the sidecar names a webcam but the file is gone", async () => {
+    await sidecar("r", {
+      webcam: { startOffsetMs: 0, offsetQuality: "exact", width: 1280, height: 720, fps: 30 },
+    });
+    expect(await probeWebcam(dir, "r")).toBe("missing");
+  });
+
+  it("none when the sidecar's webcam field is malformed, as describe() reads it", async () => {
+    await sidecar("r", { webcam: { startOffsetMs: 0 } });
+    expect(await probeWebcam(dir, "r")).toBe("none");
+  });
+});
+
+describe("probeTranscribedAt", () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "kaipu-probe-transcript-"));
+    await mkdir(join(dir, ".kaipu"), { recursive: true });
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("returns the transcript file's mtime without reading it", async () => {
+    const path = join(dir, ".kaipu", "r.transcript.json");
+    // Not valid JSON on purpose: the probe must not parse the file.
+    await writeFile(path, "not json");
+    expect(await probeTranscribedAt(dir, "r")).toBe(Math.trunc((await stat(path)).mtimeMs));
+  });
+
+  it("is null when the item has no transcript file", async () => {
+    expect(await probeTranscribedAt(dir, "r")).toBeNull();
+  });
+
+  it("is null when the metadata folder does not exist", async () => {
+    expect(await probeTranscribedAt(join(dir, "missing"), "r")).toBeNull();
+  });
+
+  it("is null when the transcript path is not a regular file", async () => {
+    await mkdir(join(dir, ".kaipu", "r.transcript.json"));
+    expect(await probeTranscribedAt(dir, "r")).toBeNull();
   });
 });

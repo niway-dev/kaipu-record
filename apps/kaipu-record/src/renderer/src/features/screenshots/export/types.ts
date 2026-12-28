@@ -1,3 +1,4 @@
+import type { CanvasAssets } from "../annotations/redaction";
 import type { Scene } from "../annotations/scene";
 
 /**
@@ -15,6 +16,21 @@ export interface ExportInput {
   bytes: ArrayBuffer;
   /** On-screen width of the shot; beautify px are display-relative (see compositor). */
   displayedW: number;
+  /**
+   * Canvas mode (NIW2-698, behind `image-canvas`): export the content box, windowed by
+   * `scene.exportFrame`. Absent = today's export. Part of the memo key.
+   */
+  canvas?: boolean;
+  /**
+   * Canvas mode (NIW2-703): the PNG bytes of every added image, by asset id. Part of the
+   * memo key (by identity, like `bytes`).
+   */
+  assets?: CanvasAssets;
+  /**
+   * Resolution multiplier over the frame's natural pixels (NIW2-852: the image exporter's 2×).
+   * Absent or 1 = today's 1:1 PNG, which is what Copy and Save use. Part of the memo key.
+   */
+  rasterScale?: number;
 }
 
 export interface Exporter {

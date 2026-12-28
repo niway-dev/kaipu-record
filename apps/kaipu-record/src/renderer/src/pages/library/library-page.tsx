@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  Check,
   Library,
   LayoutGrid,
   LayoutList,
   AlertTriangle,
   RefreshCw,
   Search,
+  SquareCheck,
   Tags,
 } from "lucide-react";
 import { useTranslations } from "@kaipu/i18n";
@@ -15,6 +17,7 @@ import * as stylex from "@stylexjs/stylex";
 import { SearchInput } from "@kaipu/ui";
 import { Button } from "@kaipu/ui";
 import { VideoCard } from "@renderer/features/library/components/video-card";
+import { ReadyCopyCard } from "@renderer/features/library/components/ready-copy-card";
 import { VideoRow } from "@renderer/features/library/components/video-row";
 import { DeleteConfirmDialog } from "@renderer/features/library/components/delete-confirm-dialog";
 import { SortMenu } from "@renderer/features/library/components/sort-menu";
@@ -22,11 +25,38 @@ import { FilterChip } from "@renderer/features/library/components/filter-chip";
 import { TagPanel, type TagPanelTab } from "@renderer/features/library/components/tag-panel";
 import { useLocalLibrary } from "@renderer/features/library/hooks/use-local-library";
 import { useLibraryFilters } from "@renderer/features/library/hooks/use-library-filters";
+import { useRememberedScroll } from "@renderer/features/library/hooks/use-remembered-scroll";
+import { useOptionalWorkspaces } from "@renderer/features/workspaces/workspaces-context";
 import { resolveTags, useTags } from "@renderer/features/library/hooks/use-tags";
 import { TagChip } from "@renderer/features/library/tags/tag-chip";
 import { buildLineage, editBadge } from "@renderer/features/library/lineage";
 import { canOpenInEditor, useOpenInEditor } from "@renderer/features/editor/open-in-editor";
+import { preparePath } from "@renderer/features/prepare/prepare-path";
+import { asPreparable } from "@renderer/features/prepare/use-prepare-copy";
+import { copyDestinationOf } from "@renderer/features/prepare/copy-destination";
+import {
+  dismissReadyCard,
+  markCopySeen,
+  noteCopyActedOn,
+  noteReadyCardsShown,
+  readyCards,
+  type ReadyCopy,
+  unseenCopyIds,
+  useReadyCopies,
+} from "@renderer/features/video-editor/export/ready-copies";
+import { ReconcileBanner } from "@renderer/features/library/reconcile/reconcile-banner";
+import { WorkspaceNotConnectedNotice } from "@renderer/features/workspaces/not-connected-notice";
+import { ItemMoveMenu } from "@renderer/features/workspaces/move/item-move-menu";
+import { SelectionBar } from "@renderer/features/workspaces/move/selection-bar";
+import { useMoveItems } from "@renderer/features/workspaces/move/use-move-items";
+import { useMoveUi } from "@renderer/features/workspaces/move/move-store";
+import { notMovableReason } from "@renderer/features/workspaces/move/move-flow";
+import { useLibrarySelection } from "@renderer/features/library/hooks/use-library-selection";
+import type { ItemSelection } from "@renderer/features/library/components/select-check";
+import type { LibraryVideo } from "@renderer/features/library/types";
 import styles from "./library-page.module.css";
+import { uiArea } from "@renderer/lib/ui-area";
+import { SyncedLibraryNotice } from "@renderer/features/library/synced-library-notice";
 
 /** The search field's share of the toolbar, moved out of the module: the shared
  *  SearchInput takes StyleX styles, not a className. */
@@ -39,17 +69,44 @@ const sxLibrary = stylex.create({
   },
 });
 
+/** Whether an item can be checked in select mode and moved (cloud-only and unreadable cannot). */
+const canMove = (video: LibraryVideo): boolean => notMovableReason(video) === null;
+
 export function LibraryPage(): React.JSX.Element {
   const t = useTranslations("library");
+  const tMove = useTranslations("move");
+  const tCopy = useTranslations("backgroundCopy");
   const navigate = useNavigate();
   const { openItem } = useOpenInEditor();
-  const { videos, isLoading, hasError, refresh, remove, setTags } = useLocalLibrary();
+  const {
+    videos,
+    isLoading,
+    isRefreshing,
+    isCheckingFolder,
+    hasError,
+    refresh,
+    sync,
+    remove,
+    setTags,
+  } = useLocalLibrary({ poll: true });
   const tagApi = useTags();
+  const workspaceId = useOptionalWorkspaces()?.active?.id ?? "";
+  // Outside videos come in through Export, the door for any video: the Library only lists.
   const canShowVaultBanner = hasError && videos.length > 0;
   // Built from the unfiltered `videos`, not `visibleItems`: an export filtered out of
   // the current view must still count toward its source's badge.
   const lineage = useMemo(() => buildLineage(videos), [videos]);
   const showFullPageError = hasError && videos.length === 0;
+  // NIW2-586: finished copies not opened yet — a chip by the title, and their cards outlined.
+  // Only those still in the Library count (a deleted copy has nothing to point at).
+  const readyCopies = useReadyCopies();
+  const unseenCopies = useMemo(() => unseenCopyIds(readyCopies), [readyCopies]);
+  const unseenCount = videos.filter((v) => unseenCopies.has(v.assetId)).length;
+  // What the runner knew about each finished copy (its destination, its size), by asset id.
+  const readyInfo = useMemo(
+    () => new Map<string, ReadyCopy>(readyCopies.copies.map((c) => [c.assetId, c])),
+    [readyCopies],
+  );
   const {
     kindFilter,
     storageFilter,
@@ -68,7 +125,10 @@ export function LibraryPage(): React.JSX.Element {
     tagFacetCounts,
     hasActiveFilters,
     clearFilters,
-  } = useLibraryFilters(videos, tagApi.tags);
+    layout: view,
+    setLayout: setView,
+    viewKey,
+  } = useLibraryFilters(videos, tagApi.tags, workspaceId);
 
   // What the summary line says is narrowing the list, so changed counts read as
   // "filtered", not "files went missing".
@@ -84,7 +144,80 @@ export function LibraryPage(): React.JSX.Element {
     ...(searchTerm.trim() ? [`"${searchTerm.trim()}"`] : []),
   ];
 
-  const [view, setView] = useState<"grid" | "list">("grid");
+  // Select mode and "Move to" (spec decisions 13 and 20, features/moving-items-between-workspaces).
+  // The selection follows the order on screen and clears whenever the search, a chip or the sort
+  // changes.
+  const selectionKey = JSON.stringify([
+    kindFilter,
+    storageFilter,
+    sortKey,
+    searchTerm,
+    selectedTags,
+  ]);
+  const selection = useLibrarySelection(visibleItems, selectionKey, canMove);
+  const move = useMoveItems();
+  const { progress: moveProgress } = useMoveUi();
+  const runMove = async (items: LibraryVideo[], target: string | "new"): Promise<void> => {
+    const result = await move({ items, target, library: videos });
+    if (!result || !selection.active) return;
+    // What stayed stays selected, so a retry is one click.
+    const stayed = new Set([...result.failed.map((f) => f.id), ...result.skipped]);
+    selection.replace(items.filter((v) => v.id !== null && stayed.has(v.id)).map((v) => v.assetId));
+  };
+  const selectionFor = (video: LibraryVideo): ItemSelection | undefined => {
+    if (!selection.active) return undefined;
+    const blocked = notMovableReason(video);
+    return {
+      checked: selection.isChecked(video.assetId),
+      disabledReason:
+        blocked === "cloud"
+          ? tMove("notMovableCloud")
+          : blocked === "record"
+            ? tMove("notMovableRecord")
+            : blocked === "still-copying"
+              ? tMove("notMovableStillCopying")
+              : blocked === "evicted"
+                ? tMove("notMovableEvicted")
+                : null,
+      label: tMove("selectItem", { title: video.title || t("untitled") }),
+      onToggle: (range) => selection.toggle(video.assetId, range),
+    };
+  };
+  const moveMenuFor = (video: LibraryVideo): React.ReactNode =>
+    selection.active ? undefined : (
+      <ItemMoveMenu item={video} onPick={(target) => void runMove([video], target)} />
+    );
+
+  // A copy that just finished leads the grid as a "Ready to upload" card, newest first, in
+  // place of its regular card — until it is opened, its card is closed, or the user leaves
+  // the Library (`retireReadyCards`) after the card was on screen. Only copies the current
+  // filters show, and only in the grid: a card noted shown here is one the user could see.
+  const leading = useMemo(() => {
+    // Select mode lists every item in plain order: a shift-click range follows what is shown.
+    if (selection.active) return [];
+    const visible = new Map(visibleItems.map((v) => [v.assetId, v]));
+    return readyCards(readyCopies).flatMap((copy) => {
+      const video = visible.get(copy.assetId);
+      return video ? [{ video, copy }] : [];
+    });
+  }, [readyCopies, visibleItems, selection.active]);
+  const leadingIds = new Set(leading.map(({ video }) => video.assetId));
+  // The detail page's "N of M" and previous/next walk the list as displayed: the ready
+  // cards first in the grid, then the rest, in the active filter and sort.
+  const displayedIds =
+    view === "grid"
+      ? [
+          ...leading.map(({ video }) => video.assetId),
+          ...visibleItems.filter((v) => !leadingIds.has(v.assetId)).map((v) => v.assetId),
+        ]
+      : visibleItems.map((v) => v.assetId);
+  const openDetail = (assetId: string): void => {
+    void navigate(`/library/${assetId}`, { state: { order: displayedIds } });
+  };
+  const leadingKey = leading.map(({ video }) => video.assetId).join("\n");
+  useEffect(() => {
+    if (view === "grid" && leadingKey) noteReadyCardsShown(leadingKey.split("\n"));
+  }, [view, leadingKey]);
 
   // A 0-height marker right above the sticky bar: once it scrolls out of view the
   // bar is stuck, and gets a divider so the cards do not run into the filters.
@@ -97,6 +230,12 @@ export function LibraryPage(): React.JSX.Element {
     observer.observe(marker);
     return () => observer.disconnect();
   }, []);
+  useRememberedScroll(
+    stuckSentinel,
+    workspaceId,
+    !isLoading && tagApi.loaded && visibleItems.length > 0,
+    viewKey,
+  );
 
   // The tag drawer: open on an item (by asset id, so it survives a rescan) or on
   // the "all tags" tab alone. The item is looked up in `videos`, not
@@ -107,6 +246,11 @@ export function LibraryPage(): React.JSX.Element {
   const taggingId = tagDrawer?.assetId ?? null;
   const tagging = taggingId ? (videos.find((v) => v.assetId === taggingId) ?? null) : null;
   const closeTagPanel = useCallback(() => setTagDrawer(null), []);
+  // A re-list can mark the item being tagged while its drawer is open: it is read-only then.
+  const taggingBlocked = tagging !== null && (tagging.notInLibrary || tagging.stillCopying);
+  useEffect(() => {
+    if (taggingBlocked) setTagDrawer(null);
+  }, [taggingBlocked]);
   const openTagPanel = (assetId: string): void => setTagDrawer({ assetId, tab: "item" });
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
 
@@ -117,32 +261,52 @@ export function LibraryPage(): React.JSX.Element {
   };
 
   return (
-    <div className={styles.page}>
+    <div {...uiArea("library.page")} className={styles.page}>
+      <WorkspaceNotConnectedNotice ui={uiArea("library.workspaceNotice")} />
       <div className={styles.pageHeader}>
         <div className={styles.pageHeaderText}>
-          <h1 className={styles.pageTitle}>{t("title")}</h1>
-          <p className={styles.pageSubtitle}>{t("subtitle")}</p>
+          <div className={styles.pageTitleRow}>
+            <h1 className={styles.pageTitle}>{t("title")}</h1>
+            {unseenCount > 0 && (
+              <span className={styles.copiesReady} role="status">
+                <Check size={12} strokeWidth={2.4} aria-hidden />
+                {tCopy("libraryChip", { count: unseenCount })}
+              </span>
+            )}
+            <SyncedLibraryNotice checking={isCheckingFolder === true} />
+          </div>
         </div>
-        <button
-          className={styles.headerSyncButton}
-          title={t("rescan")}
-          type="button"
-          onClick={() => void refresh()}
-        >
-          <RefreshCw
-            size={15}
-            strokeWidth={1.8}
-            className={isLoading ? styles.spinning : undefined}
-          />
-          {t("sync")}
-        </button>
+        <div className={styles.headerActions}>
+          <button
+            className={styles.headerSyncButton}
+            type="button"
+            aria-pressed={selection.active}
+            onClick={() => (selection.active ? selection.stop() : selection.start())}
+          >
+            <SquareCheck size={15} strokeWidth={1.8} />
+            {selection.active ? tMove("selectDone") : tMove("select")}
+          </button>
+          <button
+            className={styles.headerSyncButton}
+            title={t("rescan")}
+            type="button"
+            onClick={() => void sync()}
+          >
+            <RefreshCw
+              size={15}
+              strokeWidth={1.8}
+              className={isLoading || isRefreshing ? styles.spinning : undefined}
+            />
+            {t("sync")}
+          </button>
+        </div>
       </div>
 
       {/* Search, filters and the summary stay in view while the collection scrolls
           under them; the title above scrolls away to leave room. */}
       <div ref={stuckSentinel} aria-hidden />
       <div className={styles.stickyBar} data-stuck={stuck}>
-        <div className={styles.toolbar}>
+        <div {...uiArea("library.toolbar")} className={styles.toolbar}>
           <SearchInput
             placeholder={t("searchPlaceholder")}
             value={searchTerm}
@@ -150,7 +314,7 @@ export function LibraryPage(): React.JSX.Element {
             icon={<Search size={14} strokeWidth={1.8} />}
             style={sxLibrary.search}
           />
-          <SortMenu sort={sortKey} onChange={setSortKey} />
+          <SortMenu ui={uiArea("library.sortMenu")} sort={sortKey} onChange={setSortKey} />
           <div className={styles.viewToggle}>
             <button
               className={styles.viewToggleButton}
@@ -174,7 +338,12 @@ export function LibraryPage(): React.JSX.Element {
         </div>
 
         <div className={styles.filterRow}>
-          <div className={styles.filterGroup} role="group" aria-label={t("filterKind")}>
+          <div
+            {...uiArea("library.kindFilter")}
+            className={styles.filterGroup}
+            role="group"
+            aria-label={t("filterKind")}
+          >
             <span className={styles.groupLabel} title={t("filterKindHint")}>
               {t("filterKind")}
             </span>
@@ -197,7 +366,12 @@ export function LibraryPage(): React.JSX.Element {
             </FilterChip>
           </div>
 
-          <div className={styles.filterGroup} role="group" aria-label={t("filterStorage")}>
+          <div
+            {...uiArea("library.storageFilter")}
+            className={styles.filterGroup}
+            role="group"
+            aria-label={t("filterStorage")}
+          >
             <span
               className={styles.groupLabel}
               title={t(isWindowsHost() ? "filterStorageHintWindows" : "filterStorageHint")}
@@ -229,7 +403,12 @@ export function LibraryPage(): React.JSX.Element {
         </div>
 
         <div className={styles.filterRow}>
-          <div className={styles.tagGroup} role="group" aria-label={t("filterTags")}>
+          <div
+            {...uiArea("library.tagFilter")}
+            className={styles.tagGroup}
+            role="group"
+            aria-label={t("filterTags")}
+          >
             <span className={styles.groupLabel} title={t("filterTagsHint")}>
               {t("filterTags")}
             </span>
@@ -264,6 +443,8 @@ export function LibraryPage(): React.JSX.Element {
           </div>
         </div>
 
+        <ReconcileBanner ui={uiArea("library.reconcileBanner")} />
+
         {canShowVaultBanner && (
           <div className={styles.vaultBanner} role="status" aria-live="polite">
             <AlertTriangle size={14} strokeWidth={2} />
@@ -294,7 +475,7 @@ export function LibraryPage(): React.JSX.Element {
       </div>
 
       {showFullPageError ? (
-        <div className={styles.empty}>
+        <div {...uiArea("library.emptyState")} className={styles.empty}>
           <AlertTriangle size={48} className={styles.emptyIcon} />
           <h3 className={styles.emptyTitle}>{t("errorTitle")}</h3>
           <p className={styles.emptySubtitle}>{t("errorSubtitle")}</p>
@@ -304,7 +485,7 @@ export function LibraryPage(): React.JSX.Element {
           </Button>
         </div>
       ) : visibleItems.length === 0 ? (
-        <div className={styles.empty}>
+        <div {...uiArea("library.emptyState")} className={styles.empty}>
           <Library size={48} className={styles.emptyIcon} />
           {videos.length === 0 ? (
             <>
@@ -329,38 +510,77 @@ export function LibraryPage(): React.JSX.Element {
           )}
         </div>
       ) : view === "grid" ? (
-        <div className={styles.grid}>
-          {visibleItems.map((video) => (
-            <VideoCard
+        <div {...uiArea("library.grid")} className={styles.grid}>
+          {leading.map(({ video, copy }) => (
+            <ReadyCopyCard
+              ui={uiArea("library.readyCopyCard")}
               key={video.assetId}
               video={video}
-              badge={editBadge(video, lineage)}
-              onNavigate={() => navigate(`/library/${video.assetId}`)}
-              onEdit={canOpenInEditor(video) ? () => openItem(video) : undefined}
-              onTags={video.id !== null ? () => openTagPanel(video.assetId) : undefined}
-              selected={video.assetId === taggingId}
-              tags={resolveTags(video.tagIds, tagApi.byId)}
-              onDelete={() => {
-                const { id, title } = video;
-                if (id !== null) setPendingDelete({ id, title });
+              copy={copy}
+              destination={copyDestinationOf(video, copy.destination)}
+              onOpen={() => {
+                markCopySeen(video.assetId);
+                openDetail(video.assetId);
               }}
+              onDismiss={() => dismissReadyCard(video.assetId)}
+              onActed={() => noteCopyActedOn(video.assetId)}
             />
           ))}
+          {visibleItems
+            .filter((video) => !leadingIds.has(video.assetId))
+            .map((video) => (
+              <VideoCard
+                ui={uiArea("library.videoCard")}
+                key={video.assetId}
+                video={video}
+                destination={copyDestinationOf(video, readyInfo.get(video.assetId)?.destination)}
+                badge={editBadge(video, lineage)}
+                onNavigate={() => (video.stillCopying ? undefined : openDetail(video.assetId))}
+                onEdit={canOpenInEditor(video) ? () => openItem(video) : undefined}
+                onPrepare={
+                  asPreparable(video) ? () => navigate(preparePath(video.assetId)) : undefined
+                }
+                onTags={
+                  video.id !== null && !video.notInLibrary && !video.stillCopying
+                    ? () => openTagPanel(video.assetId)
+                    : undefined
+                }
+                selected={video.assetId === taggingId}
+                justReady={unseenCopies.has(video.assetId)}
+                tags={resolveTags(video.tagIds, tagApi.byId)}
+                moveMenu={moveMenuFor(video)}
+                selection={selectionFor(video)}
+                onDelete={() => {
+                  const { id, title } = video;
+                  if (id !== null) setPendingDelete({ id, title });
+                }}
+              />
+            ))}
         </div>
       ) : (
-        <div className={styles.scrollContainer}>
+        <div {...uiArea("library.list")} className={styles.scrollContainer}>
           <div className={styles.listContainer}>
             {visibleItems.map((video, i) => (
               <VideoRow
+                ui={uiArea("library.videoRow")}
                 key={video.assetId}
                 video={video}
                 isLast={i === visibleItems.length - 1}
                 badge={editBadge(video, lineage)}
-                onNavigate={() => navigate(`/library/${video.assetId}`)}
+                onNavigate={() => (video.stillCopying ? undefined : openDetail(video.assetId))}
                 onEdit={canOpenInEditor(video) ? () => openItem(video) : undefined}
-                onTags={video.id !== null ? () => openTagPanel(video.assetId) : undefined}
+                onPrepare={
+                  asPreparable(video) ? () => navigate(preparePath(video.assetId)) : undefined
+                }
+                onTags={
+                  video.id !== null && !video.notInLibrary && !video.stillCopying
+                    ? () => openTagPanel(video.assetId)
+                    : undefined
+                }
                 selected={video.assetId === taggingId}
                 tags={resolveTags(video.tagIds, tagApi.byId)}
+                moveMenu={moveMenuFor(video)}
+                selection={selectionFor(video)}
                 onDelete={() => {
                   const { id, title } = video;
                   if (id !== null) setPendingDelete({ id, title });
@@ -370,14 +590,28 @@ export function LibraryPage(): React.JSX.Element {
           </div>
         </div>
       )}
+      {(selection.active || moveProgress) && (
+        <SelectionBar
+          ui={uiArea("library.selectionBar")}
+          count={selection.selected.length}
+          onMoveTo={(target) => void runMove(selection.selected, target)}
+          onClear={selection.clear}
+          onDone={selection.stop}
+        />
+      )}
       {tagDrawer && (
         <TagPanel
+          ui={uiArea("library.tagPanel")}
           video={tagging}
           tags={tagApi.tags}
           initialTab={tagDrawer.tab}
-          onAssign={(next) => {
-            if (tagging?.id) void setTags(tagging.id, next);
-          }}
+          onAssign={(next) =>
+            // The same eligibility as the card's Tags button: a re-list can mark the item
+            // while the drawer is open.
+            tagging?.id && !tagging.notInLibrary && !tagging.stillCopying
+              ? setTags(tagging.id, next)
+              : undefined
+          }
           onCreate={tagApi.create}
           onRename={tagApi.rename}
           onRecolor={tagApi.recolor}

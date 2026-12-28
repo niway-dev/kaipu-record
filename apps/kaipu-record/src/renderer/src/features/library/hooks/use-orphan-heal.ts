@@ -12,9 +12,18 @@ type LocalLibraryVideo = LibraryVideo & { id: string };
 /**
  * A recording whose metadata was never derived from the file: no duration (shows
  * `0:00`, editor disabled) or no poster (generic icon). Screenshots also carry a
- * zero duration, so they are explicitly excluded.
+ * zero duration, so they are explicitly excluded, and so is an item whose sidecar
+ * cannot be read (main refuses to write it).
  */
-function isOrphan(video: LocalLibraryVideo): boolean {
+export function isOrphan(video: LocalLibraryVideo): boolean {
+  // Unreadable metadata is not "never derived": the sidecar exists, and a backfill would be refused.
+  if (video.metadataIssue) return false;
+  // An evicted file is never decoded (it would download), and a placeholder is never written
+  // over an evicted poster (decision 15).
+  if (video.evicted) return false;
+  // A shared library file still being delivered (or with no record yet) may be truncated: a
+  // duration or poster derived from it would be written into the record every Mac reads.
+  if (video.stillCopying || video.notInLibrary) return false;
   return video.kind === "recording" && (video.durationSeconds === 0 || !video.thumbnailUrl);
 }
 

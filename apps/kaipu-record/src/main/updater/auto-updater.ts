@@ -7,6 +7,7 @@ import {
   shouldCheckOnFocus,
   type UpdaterEvent,
 } from "@shared/updater-state";
+import { readPackageType, shouldAutoInstallOnQuit } from "./install-on-quit";
 
 const { autoUpdater } = electronUpdater;
 
@@ -20,9 +21,14 @@ export function getUpdateStatus(): UpdateStatus {
   return status;
 }
 
-/** Quit and install a downloaded update (the renderer's "Restart" button). */
-export function installDownloadedUpdate(): void {
-  if (status.state === "ready") autoUpdater.quitAndInstall();
+/**
+ * Quit and install a downloaded update (the renderer's "Restart" button). False when there is
+ * no downloaded update, so nothing quit.
+ */
+export function installDownloadedUpdate(): boolean {
+  if (status.state !== "ready") return false;
+  autoUpdater.quitAndInstall();
+  return true;
 }
 
 /**
@@ -93,7 +99,11 @@ export function initAutoUpdater(): void {
   if (!app.isPackaged) return;
 
   autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
+  // Off for .deb and .rpm: see backlog/linux-desktop Decisions.
+  autoUpdater.autoInstallOnAppQuit = shouldAutoInstallOnQuit(
+    process.platform,
+    readPackageType(process.resourcesPath),
+  );
 
   autoUpdater.on("checking-for-update", () => apply({ type: "check-started" }));
   autoUpdater.on("update-available", (info) =>

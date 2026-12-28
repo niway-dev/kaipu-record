@@ -282,6 +282,6 @@ chooses the read/cache strategy for the record.
 
 - [Initial Cloud product proposal](./2026-09-09-cloud-product)
 - [Optional Cloud delivery status](../backlog/optional-cloud)
-- [Plan/auth separation](../architecture/decisions/0002-plan-entitlements-separate-from-auth)
+- [plans decisions](/features/plans/#decisions)
 - [Niway sender convention](https://github.com/csdev19/general-knowledge/blob/main/infra/transactional-email.md)
 - [Email package playbook](https://github.com/csdev19/general-knowledge/blob/main/packages/transactional-email-playbook.md)

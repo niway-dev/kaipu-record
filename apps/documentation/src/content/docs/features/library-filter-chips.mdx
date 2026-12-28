@@ -84,6 +84,22 @@ const [selectedTags, setSelectedTags] = useState<string[]>([]);
 const [sortKey, setSortKey] = useState<SortKey>('newest');
 ```
 
+### Remembered across navigation
+
+The Library page unmounts whenever an item opens, so its toolbar state cannot live in
+plain `useState`. `useLibraryFilters` reads and writes it through
+`features/library/library-view-memory.ts`: kind, storage, sort, search, selected tags
+and the grid/list layout, plus the scroll position (`useRememberedScroll`). Opening an
+item and coming back lands where you left.
+
+- **Per workspace.** The memory is keyed by the active workspace id; switching
+  workspaces shows that workspace's last state.
+- **In memory only.** It lasts for the life of the window; an app restart starts from
+  the defaults.
+- **Scroll waits for the list.** The position is restored once the list has rendered,
+  and nothing is recorded before that, so the clamp to 0 on an empty list cannot
+  overwrite it.
+
 ### Computed values
 
 ```ts

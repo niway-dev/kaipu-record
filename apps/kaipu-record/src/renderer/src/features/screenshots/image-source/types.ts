@@ -5,6 +5,8 @@
  * new reader + a new union member, with the editor untouched.
  */
 
+import type { CapturePolicy } from "@shared/types/screenshot-capture";
+
 /** Properties every image source carries, regardless of where its bytes live. */
 export interface ImageSourceBase {
   /** Natural pixel size when known (a fresh capture has it; a re-opened item may not). */
@@ -33,8 +35,23 @@ export type ImageSource =
        * editor runs no auto action for it.
        */
       origin?: "capture" | "paste" | "quiet";
+      /**
+       * A capture's own settings (features/workspace-setting-overrides): the copy mode in force in
+       * the workspace it started in. The editor takes its auto actions from here and never reads
+       * the setting for a capture, so a switch or a Settings edit in between changes nothing.
+       */
+      policy?: CapturePolicy | null;
     })
-  | (ImageSourceBase & { kind: "local"; id: string; version?: number })
+  | (ImageSourceBase & {
+      kind: "local";
+      id: string;
+      version?: number;
+      /**
+       * The item's identity, required: an overwrite names it, so a save follows the item
+       * if a rename moved the file and never writes over another shot (NIW2-560).
+       */
+      assetId: string;
+    })
   | (ImageSourceBase & { kind: "cloud"; url: string });
 
 /** What every reader resolves a source into, for the generic editor to consume. */

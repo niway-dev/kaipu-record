@@ -29,9 +29,10 @@
 
 .pageTitle {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--font-size-xl);
   font-weight: var(--font-weight-semibold);
-  letter-spacing: -0.02em;
+  line-height: var(--line-height-heading);
+  letter-spacing: var(--letter-spacing-heading);
   color: var(--text-primary);
 }
 
@@ -59,14 +60,21 @@
   gap: var(--space-sm);
 }
 
+/* The rows of a section: flat between two hairlines, not a card (NIW2-615). The rows draw
+   their own separators and inner padding. */
+.sectionBody {
+  border-block: 1px solid var(--line);
+}
+
 .sectionTitle {
   margin: 0;
   padding: 0 var(--space-xs);
+  font-family: var(--font-family);
   font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-label);
+  letter-spacing: 0;
+  color: var(--text-4);
 }
 
 /* ── Permission status ──────────────────────── */
@@ -93,9 +101,25 @@
   font-size: 11px;
 }
 
+.workspacesActions {
+  display: flex;
+  justify-content: flex-start;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
 .sectionNote {
   margin: calc(-1 * var(--space-xs)) 0 0;
   padding: 0 var(--space-xs);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+/* A full-width helper line in a section body, inset like a Row (space-md block, space-lg
+   inline) because a Row's own description is one ellipsized line. */
+.rowNote {
+  margin: 0;
+  padding: var(--space-md) var(--space-lg);
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
 }

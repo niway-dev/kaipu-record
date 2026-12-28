@@ -1,0 +1,41 @@
+/* Kaipu Black badge (NIW2-616): mono caps, accent text on the soft accent fill, no border.
+   Over the video (size md) a dark underlay keeps the text readable on any frame, in both
+   themes; the header copy (size sm) sits on the page and uses the soft fill alone. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--accent-soft);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tag[data-size="md"] {
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), rgba(10, 10, 12, 0.72);
+  backdrop-filter: blur(6px);
+}
+
+.tag[data-size="sm"] {
+  padding: 3px 6px;
+  font-size: 9px;
+}
+
+/* On a Library card thumbnail: the kind badge's black underlay and hairline, accent text, so the
+   tag reads on a dark frame as well as a light one. */
+.tag[data-over-media="true"] {
+  padding: 3px 8px 3px 6px;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}

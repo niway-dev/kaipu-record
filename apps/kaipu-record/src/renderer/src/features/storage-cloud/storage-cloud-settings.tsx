@@ -1,7 +1,6 @@
 import React from "react";
 import { useTranslations } from "@kaipu/i18n";
 import type { UploadMode } from "@shared/types";
-import { Card } from "@kaipu/ui";
 import { AccountPanel } from "@renderer/features/auth/account-panel";
 import { useAuthStatus } from "@renderer/features/auth/use-auth-status";
 import { CapacityCard } from "./capacity-card";
@@ -14,6 +13,7 @@ import {
 import { UploadModePicker } from "./upload-mode-picker";
 import { useStorageUsage } from "./use-storage-usage";
 import styles from "./storage-cloud-settings.module.css";
+import { uiArea } from "@renderer/lib/ui-area";
 
 export interface StorageCloudSettingsProps {
   uploadMode: UploadMode | null;
@@ -57,7 +57,7 @@ export function StorageCloudSettings({
         <p className={styles.groupDescription}>{t("description")}</p>
       </div>
 
-      <div className={styles.block}>
+      <div {...uiArea("cloud.saveMode")} className={styles.block}>
         <h3 className={styles.blockTitle}>{t("saveMode")}</h3>
         {loading ? (
           <div className={styles.modeList} aria-hidden>
@@ -86,9 +86,9 @@ export function StorageCloudSettings({
         )}
       </div>
 
-      <div className={styles.block}>
+      <div {...uiArea("cloud.account")} className={styles.block}>
         <h3 className={styles.blockTitle}>{t("accountAndCapacity")}</h3>
-        <Card>
+        <div className={styles.sectionBody}>
           {loading ? (
             <div className={styles.capacity} aria-busy="true">
               <span className={styles.srOnly}>{t("loading")}</span>
@@ -111,7 +111,7 @@ export function StorageCloudSettings({
           ) : (
             <AccountPanel statusOverride={sim.account === "real" ? undefined : status} />
           )}
-        </Card>
+        </div>
       </div>
     </section>
   );

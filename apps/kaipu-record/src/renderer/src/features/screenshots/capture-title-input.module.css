@@ -1,13 +1,22 @@
 /*
- * The capture's name, in the toolbar's middle stretch. Reads as a label until
- * focused, then as a field — the toolbar stays calm while the name is editable.
+ * The capture's name, centered in the toolbar's remaining space (mock B1). Reads as a label until
+ * focused, then as a field: the toolbar stays calm while the name is editable.
+ *
+ * It takes whatever the tools and actions leave (`flex: 1`), capped at 520px, and shrinks to
+ * nothing before anything else moves: the name truncates with an ellipsis. The compact toolbar
+ * (mock B3) does not render it. Editor tokens only.
  */
 
 .field {
   flex: 1;
   min-width: 0;
   max-width: 520px;
-  margin: 0 var(--space-md);
+  margin: 0 auto;
+  padding: 0 var(--space-md);
+}
+
+:global([data-tight="true"]) .field {
+  padding: 0 var(--space-xs);
 }
 
 .input {
@@ -15,9 +24,10 @@
   height: 34px;
   padding: 0 var(--space-md);
   font-family: var(--font-family);
-  font-size: var(--font-size-base);
+  font-size: 12.5px;
   font-weight: var(--font-weight-medium);
-  color: var(--text-primary);
+  color: var(--ie-tx);
+  text-align: center;
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
@@ -29,14 +39,14 @@
 }
 
 .input::placeholder {
-  color: var(--text-muted);
+  color: var(--ie-faint);
 }
 
 .input:hover {
-  border-color: var(--border);
+  border-color: var(--ie-sep);
 }
 
 .input:focus {
-  background: var(--bg-input);
-  border-color: var(--accent-primary);
+  background: var(--ie-card);
+  border-color: var(--ie-accent);
 }

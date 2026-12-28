@@ -17,8 +17,11 @@ function video(overrides: Partial<LibraryVideo> = {}): LibraryVideo {
     editing: "project-available",
     transfer: { state: "idle" },
     derivedFromAssetId: null,
+    sourceVideoAssetId: null,
+    sourceTimeSeconds: null,
     editSavedAt: null,
     editExportedSavedAt: null,
+    transcribedAt: null,
     ...overrides,
   };
 }

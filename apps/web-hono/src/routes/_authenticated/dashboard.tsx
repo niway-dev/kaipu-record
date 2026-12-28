@@ -27,7 +27,7 @@ function DashboardLayout() {
       signingOut={controls.signingOut}
     >
       <Outlet />
-      <AppToaster />
+      <AppToaster theme={controls.theme} />
     </DashboardShell>
   );
 }

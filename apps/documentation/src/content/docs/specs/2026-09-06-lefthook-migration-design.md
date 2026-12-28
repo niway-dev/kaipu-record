@@ -15,7 +15,7 @@ half (the decision, the hook contract, the migration procedure, the gotchas) liv
 This page is Kaipu's application of it: what is true in this repo today and exactly what changes.
 
 > **Update 2026-09-24:** the `pre-push` contract below was widened by
-> [ADR 0004](/architecture/decisions/0004-local-first-release-verification/): it now runs
+> the local-first verification decision in [PR checks](/deployment/pr-checks/): it now runs
 > `bun run verify` (lint, format check, package builds, type-check, tests) instead of lint and
 > format only. The "types stay in CI" choice in this spec is superseded; the reopen condition
 > ("CI type failures become the common reason PRs go red") was overtaken by the account's

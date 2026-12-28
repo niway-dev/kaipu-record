@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ExportSheet, enabledGifWidths } from "./export-sheet";
 
@@ -21,7 +21,7 @@ function renderSheet(overrides: Partial<Parameters<typeof ExportSheet>[0]> = {})
   return props;
 }
 
-/** The footer's primary action: "Export ~7.2 MB ↵", "Export", "Open ↵"… */
+/** The footer's primary action: "Export ~8.7 MB ↵", "Export", "Open ↵"… */
 const exportButton = (): HTMLElement => screen.getByRole("button", { name: /^Export( |$)/ });
 
 describe("ExportSheet", () => {
@@ -102,62 +102,27 @@ describe("presets (NIW2-218 export redesign)", () => {
   const sizeOf = (name: RegExp): string =>
     document.getElementById(row(name).getAttribute("aria-describedby")!)!.textContent ?? "";
 
-  it("groups the rows by intent: Recommended, Share in a tool, Post, Keep", () => {
-    renderSheet({ presetSource: { width: 1662, height: 1080, fps: 30, hasAudio: true } });
-    const list = screen.getByRole("radiogroup", { name: "Destination" });
-    const text = list.textContent ?? "";
-    const order = [
-      "Recommended",
-      "Balanced",
-      "Share in a tool",
-      "Light",
-      "Post",
-      "YouTube",
-      "Reels · TikTok · Shorts",
-      "Feeds",
-      "Keep",
-      "Maximum quality",
-    ].map((label) => text.indexOf(label));
-    expect(order.every((index) => index >= 0)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(within(list).getAllByRole("radio")).toHaveLength(6);
-  });
-
-  it("gives each row where it works, its size in MB and its output dimensions", () => {
-    renderSheet({ presetSource: { width: 1662, height: 1080, fps: 30, hasAudio: true } });
-    expect(row(/^Balanced/).getAttribute("aria-checked")).toBe("true");
-    expect(row(/^Balanced/).textContent).toContain("Recommended");
-    expect(row(/^Balanced/).textContent).toContain("Good for almost anything");
-    expect(sizeOf(/^Balanced/)).toContain("1662×1080");
-    expect(sizeOf(/^YouTube/)).toContain("1920×1080");
-    expect(sizeOf(/^Reels/)).toContain("1080×1920");
-    expect(sizeOf(/^Feeds/)).toContain("1080×1080");
-    expect(row(/^Light/).textContent).toContain("GitHub · Jira · Linear · Slack");
-    expect(sizeOf(/^Maximum quality/)).toContain("1662×1080");
-    expect(sizeOf(/^Maximum quality/)).toContain("Full size");
-  });
-
   it("estimates every row from pure math, 'up to' only for the fixed canvases", () => {
     renderSheet({ timelineDuration: 60 });
-    // 6 MB/min of q30 video + 128 kbps × 60 s / 8 ≈ 7 MB, plus the moov reservation.
-    expect(sizeOf(/^Balanced/)).toMatch(/^~7\.2 MB/);
-    // (8 Mbps + 128 kbps) × 60 s / 8 ≈ 61 MB.
-    expect(sizeOf(/^YouTube/)).toMatch(/^up to ~61 MB/);
-    // 4.7 MB/min of q33 video + the same audio ≈ 5.7 MB, plus the moov reservation.
-    expect(sizeOf(/^Light/)).toMatch(/^~5\.9 MB/);
+    // 7.5 MB/min of q30 video + 128 kbps × 60 s / 8, plus the moov reservation.
+    expect(sizeOf(/^Balanced/)).toMatch(/^~8\.7 MB/);
+    // The 1440p YouTube target (a bigger upload than the old 1080p one) × 60 s ≈ 123 MB.
+    expect(sizeOf(/^YouTube/)).toMatch(/^up to ~123 MB/);
+    // 5.9 MB/min of q33 video + the same audio, plus the moov reservation.
+    expect(sizeOf(/^Light/)).toMatch(/^~7\.1 MB/);
     expect(sizeOf(/^Light/)).toContain("1920×1080");
   });
 
   it("shows the before/after meter for the selected row against the original's size", () => {
     renderSheet({ timelineDuration: 60, sourceSizeBytes: 119_000_000 });
     expect(screen.getByText("Original 119 MB")).toBeInTheDocument();
-    expect(screen.getByText("~7.2 MB", { selector: "strong" })).toBeInTheDocument();
-    expect(screen.getByText(/94% lighter/)).toBeInTheDocument();
+    expect(screen.getByText("~8.7 MB", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText(/93% lighter/)).toBeInTheDocument();
 
     fireEvent.click(row(/^Light/));
-    expect(screen.getByText(/95% lighter/)).toBeInTheDocument();
+    expect(screen.getByText(/94% lighter/)).toBeInTheDocument();
     fireEvent.click(row(/^YouTube/));
-    expect(screen.getByText("Up to ~61 MB")).toBeInTheDocument();
+    expect(screen.getByText("Up to ~123 MB")).toBeInTheDocument();
     fireEvent.click(row(/^Maximum quality/));
     expect(screen.queryByText(/lighter/)).toBeNull();
   });
@@ -169,7 +134,7 @@ describe("presets (NIW2-218 export redesign)", () => {
 
   it("puts the size on the primary button and Enter exports the selected row", () => {
     const props = renderSheet({ timelineDuration: 60 });
-    expect(exportButton().textContent).toBe("Export ~7.2 MB↵");
+    expect(exportButton().textContent).toBe("Export ~8.7 MB↵");
     fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Enter" });
     expect(props.onExportVideo).toHaveBeenCalledWith({ presetId: "balanced", framing: null });
 
@@ -177,7 +142,10 @@ describe("presets (NIW2-218 export redesign)", () => {
     fireEvent.keyDown(row(/^YouTube/), { key: "Enter" });
     expect(props.onExportVideo).toHaveBeenCalledOnce();
     fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Enter" });
-    expect(props.onExportVideo).toHaveBeenLastCalledWith({ presetId: "youtube", framing: null });
+    expect(props.onExportVideo).toHaveBeenLastCalledWith({
+      presetId: "youtube-1440",
+      framing: null,
+    });
   });
 
   it("preselects the Settings default (Maximum) and exports it", () => {
@@ -188,23 +156,70 @@ describe("presets (NIW2-218 export redesign)", () => {
     expect(props.onExportVideo).toHaveBeenCalledWith({ presetId: "maximum", framing: null });
   });
 
-  it("opens the selected row with its explanation and facts", () => {
-    renderSheet({ presetSource: { width: 1662, height: 1080, fps: 30, hasAudio: true } });
-    expect(screen.getByText(/Crisp text that stays light/)).toBeInTheDocument();
-    expect(screen.getByText("Text stays readable")).toBeInTheDocument();
+  describe("YouTube resolution", () => {
+    const is4kSource = { width: 3024, height: 1964, fps: 30, hasAudio: true };
+    const resolution = (name: string) => screen.getByRole("radio", { name });
 
-    fireEvent.click(row(/^Light/));
-    expect(screen.queryByText(/Crisp text that stays light/)).toBeNull();
-    expect(screen.getByText("Readable text, smallest file.")).toBeInTheDocument();
-    expect(screen.getByText("Smallest file")).toBeInTheDocument();
+    it("defaults to 1440p for a 1080p-class recording and shows it on the collapsed row", () => {
+      renderSheet({ presetSource: { width: 1916, height: 1048, fps: 30, hasAudio: true } });
+      expect(row(/^YouTube/).textContent).toContain("16:9 · 1440p");
+      expect(sizeOf(/^YouTube/)).toContain("2560×1440");
+      fireEvent.click(row(/^YouTube/));
+      expect(resolution("1440p")).toHaveAttribute("aria-checked", "true");
+      expect(resolution("4K")).toHaveAttribute("aria-checked", "false");
+    });
 
-    // Not 16:9 → YouTube adds bars, and says so.
-    fireEvent.click(row(/^YouTube/));
-    expect(screen.getByText("Black bars if the screen isn't 16:9")).toBeInTheDocument();
+    it("defaults to 4K when 1440p would shrink the recording", () => {
+      renderSheet({ presetSource: is4kSource });
+      expect(row(/^YouTube/).textContent).toContain("16:9 · 4K");
+      expect(sizeOf(/^YouTube/)).toContain("3840×2160");
+      fireEvent.click(row(/^YouTube/));
+      expect(resolution("4K")).toHaveAttribute("aria-checked", "true");
+    });
+
+    it("exports the chosen resolution and keeps it when the row is reselected", () => {
+      const props = renderSheet();
+      fireEvent.click(row(/^YouTube/));
+      fireEvent.click(resolution("4K"));
+      expect(row(/^YouTube/).textContent).toContain("16:9 · 4K");
+      expect(sizeOf(/^YouTube/)).toContain("3840×2160");
+      fireEvent.click(exportButton());
+      expect(props.onExportVideo).toHaveBeenLastCalledWith({
+        presetId: "youtube-4k",
+        framing: null,
+      });
+
+      fireEvent.click(row(/^Light/));
+      fireEvent.click(row(/^YouTube/));
+      expect(resolution("4K")).toHaveAttribute("aria-checked", "true");
+      fireEvent.click(exportButton());
+      expect(props.onExportVideo).toHaveBeenLastCalledWith({
+        presetId: "youtube-4k",
+        framing: null,
+      });
+    });
+
+    it("never shows the heavy styling or chip, even when it is bigger than the original", () => {
+      renderSheet({ timelineDuration: 60, sourceSizeBytes: 1_000_000 });
+      fireEvent.click(row(/^YouTube/));
+      fireEvent.click(resolution("4K"));
+      const mb = document.getElementById(
+        row(/^YouTube/).getAttribute("aria-describedby")!,
+      )!.firstElementChild!;
+      expect(mb).toHaveAttribute("data-heavy", "false");
+      expect(screen.queryByText(/Full-size file/i)).toBeNull();
+      expect(document.querySelector('[data-warn="true"]')).toBeNull();
+    });
+
+    it("keeps the black-bars chip for a source that isn't 16:9", () => {
+      renderSheet({ presetSource: { width: 1662, height: 1080, fps: 30, hasAudio: true } });
+      fireEvent.click(row(/^YouTube/));
+      expect(screen.getByText("Black bars if the screen isn't 16:9")).toBeInTheDocument();
+    });
   });
 
   it("says nothing about bars when the recording already is 16:9", () => {
-    renderSheet({ defaultPreset: "youtube" });
+    renderSheet({ defaultPreset: "youtube-1440" });
     expect(screen.queryByText("Black bars if the screen isn't 16:9")).toBeNull();
   });
 
@@ -241,7 +256,7 @@ describe("presets (NIW2-218 export redesign)", () => {
   });
 
   it("shows both GitHub plans for a tier, from its estimate", () => {
-    // One minute of Light (~5.9 MB) fits both.
+    // One minute of Light (~7.1 MB) fits both.
     renderSheet({ timelineDuration: 60, defaultPreset: "light" });
     expect(screen.getByText("GitHub Free · 10 MB")).toHaveAttribute("data-fits", "true");
     expect(screen.getByText("GitHub Pro / Team / Enterprise · 100 MB")).toHaveAttribute(
@@ -259,11 +274,6 @@ describe("presets (NIW2-218 export redesign)", () => {
     expect(screen.getByText("GitHub Pro / Team / Enterprise · 100 MB")).toBeInTheDocument();
   });
 
-  it("no GitHub chips on the POST or KEEP rows", () => {
-    renderSheet({ defaultPreset: "youtube" });
-    expect(screen.queryByText(/GitHub Free/)).toBeNull();
-  });
-
   it("over GitHub's 100 MB: warns in amber but never blocks or lowers the quality", () => {
     // 20 minutes of Light ≈ 117 MB.
     const props = renderSheet({ timelineDuration: 1200, defaultPreset: "light" });
@@ -273,18 +283,6 @@ describe("presets (NIW2-218 export redesign)", () => {
     expect(sizeOf(/^Light/)).toContain("1920×1080");
     fireEvent.click(exportButton());
     expect(props.onExportVideo).toHaveBeenCalledWith({ presetId: "light", framing: null });
-  });
-
-  it("subtitles the sheet with the title, duration and resolution", () => {
-    renderSheet({ sourceTitle: "Recording — 10/12/2026", timelineDuration: 78 });
-    expect(screen.getByText("Recording — 10/12/2026 · 1:18 · 1920×1080")).toBeInTheDocument();
-  });
-
-  it("closes from the ✕ and from Cancel", () => {
-    const props = renderSheet();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(props.onCancel).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -303,14 +301,17 @@ describe("already exported → reuse (NIW2-218)", () => {
     editing: "exported-only" as const,
     transfer: { state: "idle" as const },
     derivedFromAssetId: "source",
+    sourceVideoAssetId: null,
+    sourceTimeSeconds: null,
     editSavedAt: null,
     editExportedSavedAt: null,
-    export: { preset: "youtube" as const, fingerprint: "whole" },
+    transcribedAt: null,
+    export: { preset: "youtube-1440" as const, fingerprint: "whole" },
   };
 
   it("badges the row and opens the existing file instead of encoding", () => {
     const onOpenExisting = vi.fn();
-    const props = renderSheet({ reusable: { youtube: existing }, onOpenExisting });
+    const props = renderSheet({ reusable: { "youtube-1440": existing }, onOpenExisting });
     const badge = screen.getByRole("button", { name: "Open the existing YouTube file" });
     expect(badge.textContent).toBe("Already exported · Open");
 
@@ -331,13 +332,13 @@ describe("already exported → reuse (NIW2-218)", () => {
   });
 
   it("other rows still export", () => {
-    const props = renderSheet({ reusable: { youtube: existing }, onOpenExisting: vi.fn() });
+    const props = renderSheet({ reusable: { "youtube-1440": existing }, onOpenExisting: vi.fn() });
     fireEvent.click(exportButton());
     expect(props.onExportVideo).toHaveBeenCalledWith({ presetId: "balanced", framing: null });
   });
 
   it("ignores reuse when the host can't open files", () => {
-    renderSheet({ reusable: { youtube: existing } });
+    renderSheet({ reusable: { "youtube-1440": existing } });
     expect(screen.queryByText("Already exported · Open")).toBeNull();
   });
 

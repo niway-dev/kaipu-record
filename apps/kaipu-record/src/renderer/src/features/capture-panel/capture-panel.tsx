@@ -1,50 +1,38 @@
-import React, { useEffect, useRef, useState } from "react";
-import { RecordingIndicator } from "@renderer/features/recording/components/recording-indicator";
+import React, { useEffect, useRef } from "react";
+import { useTranslations } from "@kaipu/i18n";
 import { useRecordingSetup } from "@renderer/features/recording/hooks/use-recording-setup";
 import { useRecordingActivity } from "@renderer/features/recording/hooks/use-recording-activity";
-import { useSourceSelection } from "@renderer/features/recording/hooks/use-source-selection";
 import { useShortcutLabels } from "@renderer/features/shortcuts/use-shortcut-labels";
-import { SourceCard } from "@renderer/features/recording/components/source-card";
-import { RecordingToggles } from "@renderer/features/recording/components/recording-toggles";
-import { MicPicker } from "@renderer/features/recording/components/mic-picker";
-import { RecordButton } from "@renderer/features/recording/components/record-button";
-import { CaptureModeButtons } from "@renderer/features/screenshots/capture-mode-buttons";
+import { CaptureEntries, useCaptureEntryActions } from "@renderer/features/capture-entries";
 import { PanelHeader } from "./components/panel-header";
-import { PanelTabs, type PanelTab } from "./components/panel-tabs";
-import type { CaptureMode } from "@shared/types/screenshot-capture";
+import { PanelSwitches } from "./components/panel-switches";
+import { PanelFooter } from "./components/panel-footer";
+import { RecordingStatus, StopButton } from "./components/panel-recording";
+import { useActiveWorkspace } from "./use-active-workspace";
 import styles from "./capture-panel.module.css";
+import { uiArea } from "@renderer/lib/ui-area";
 
-// Compact composition of the recording controls, shown from the menu-bar tray.
-// Reuses the same dumb components + useRecordingSetup hook as the Record page.
+/**
+ * The menu-bar popover: the two capture entries and the three input switches while idle, and
+ * the status, Stop and the same switches (read-only) while a take runs. It sets nothing up:
+ * sources, devices and their settings live on the Capture page, one click away ("Setup").
+ */
 export function CapturePanel(): React.JSX.Element {
+  const t = useTranslations("panel");
   const rootRef = useRef<HTMLDivElement>(null);
+  // Shared with the Capture page through main: flipping a switch here flips it there.
   const setup = useRecordingSetup();
   const shortcuts = useShortcutLabels();
-  // Same source loading/default-selection as the Record page, so both windows
-  // show the same screen instead of a hardcoded placeholder.
-  useSourceSelection(setup);
+  const entries = useCaptureEntryActions();
+  const workspace = useActiveWorkspace();
 
   // The recording runs in another window, so this panel learns about it through
   // the global activity broadcast — it can't tell from its own (idle) recorder.
   const activity = useRecordingActivity();
-  const isBusy = activity.active;
-  const stopRecording = (): void => window.electronAPI?.controlCommand("stop");
+  // A pending take (countdown) is busy too: no second selector while it counts.
+  const isBusy = activity.active || activity.pending === true;
 
-  // Two modes: recording controls and the screenshot action. A recording locks the
-  // tabs to Record — you can't switch mid-recording (screenshot-during-recording is a
-  // future idea). `activeTab` forces Record while busy regardless of the last pick.
-  const [tab, setTab] = useState<PanelTab>("record");
-  const activeTab: PanelTab = isBusy ? "record" : tab;
-
-  // The menu-bar icon mirrors this selection — it is often the only part of
-  // Kaipu on screen, so it should say which mode a shortcut would start.
-  // The panel calls the second tab "capture"; the brand calls that mark
-  // "screenshot". Mapped here rather than renaming either vocabulary.
-  useEffect(() => {
-    window.electronAPI.setTrayMode(activeTab === "record" ? "record" : "screenshot");
-  }, [activeTab]);
-
-  // Keep the Electron window height matched to the content (mic menu, etc.).
+  // Keep the Electron window height matched to the content.
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
@@ -58,98 +46,58 @@ export function CapturePanel(): React.JSX.Element {
     return () => observer.disconnect();
   }, []);
 
-  const openMain = (): void => window.electronAPI?.openMainWindow();
-  // "Change" from the tray: the picker + source enumeration live in the main renderer,
-  // so open the main window and have its Record page open the source picker.
-  const chooseSource = (): void => window.electronAPI?.requestChooseSource();
-  // Start from the tray: open the main window and have its Record page start.
-  const requestStart = (): void => window.electronAPI?.requestStartRecording();
-  // Capture from the tray: main dismisses the panel and runs the chosen mode (same flow as
-  // its global hotkey), landing the user in the editor.
-  const requestCapture = (mode: CaptureMode): void =>
-    window.electronAPI?.requestCaptureScreenshot(mode);
-
   return (
-    <div ref={rootRef} className={styles.panel}>
-      <PanelHeader onOpenMainWindow={openMain} />
+    <div
+      {...uiArea("capturePanel.root")}
+      ref={rootRef}
+      className={styles.panel}
+      data-testid="capture-panel"
+    >
+      <PanelHeader onOpenMainWindow={() => window.electronAPI?.openMainWindow()} />
 
-      {/* Two modes: recording controls and the screenshot action. Locked to Record
-          while a recording is in progress. */}
-      <PanelTabs active={activeTab} onChange={setTab} disabled={isBusy} />
-
-      {activeTab === "record" ? (
+      {isBusy ? (
         <>
-          {isBusy && (
-            <RecordingIndicator
-              variant="banner"
-              paused={activity.status === "paused"}
-              elapsedSeconds={activity.elapsedSeconds}
-            />
-          )}
-
-          {/* Mid-take only the source and mic device stay locked (changing them would
-              restart the encoder or move levels); the three toggles stay live —
-              muting writes silence into the same track, the camera is captured as
-              part of the screen. */}
-          <div className={styles.lockable}>
-            <div
-              className={styles.locked}
-              data-locked={isBusy || undefined}
-              inert={isBusy || undefined}
-            >
-              <SourceCard source={setup.selectedSource} variant="compact" onChoose={chooseSource} />
-            </div>
-
-            <RecordingToggles
-              variant="compact"
-              isMicrophoneEnabled={setup.isMicrophoneEnabled}
-              isSystemAudioEnabled={setup.isSystemAudioEnabled}
-              isCameraEnabled={setup.isCameraEnabled}
-              isSystemAudioUnavailable={isBusy && activity.systemAudioAvailable === false}
-              onToggleMicrophone={setup.toggleMicrophone}
-              onToggleSystemAudio={setup.toggleSystemAudio}
-              onToggleCamera={setup.toggleCamera}
-            />
-
-            {setup.isMicrophoneEnabled && setup.microphones.length > 0 && (
-              <div
-                className={styles.locked}
-                data-locked={isBusy || undefined}
-                inert={isBusy || undefined}
-              >
-                <MicPicker
-                  variant="compact"
-                  microphones={setup.microphones}
-                  selected={setup.selectedMicrophone}
-                  isOpen={setup.isMicrophoneMenuOpen}
-                  onToggle={setup.toggleMicrophoneMenu}
-                  onSelect={setup.selectMicrophone}
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Recording runs in the main window renderer (getDisplayMedia/WebCodecs
-              live there), not this transparent panel. While idle the button asks the
-              main window to start; while recording it stops via the hub command. */}
-          <RecordButton
-            variant="compact"
-            isRecording={isBusy}
+          <RecordingStatus
+            starting={!activity.active}
+            paused={activity.status === "paused"}
+            mode={entries.recordingModeName}
+            elapsedSeconds={activity.elapsedSeconds}
+          />
+          {/* Recording runs in the main window renderer (getDisplayMedia/WebCodecs live
+              there), not this transparent panel: Stop goes through the hub command. */}
+          <StopButton
             shortcut={shortcuts?.startRecording}
-            onClick={isBusy ? stopRecording : requestStart}
+            onStop={() => window.electronAPI?.controlCommand("stop")}
           />
         </>
       ) : (
-        // Screenshot mode: the Capture button and the Frame, Window and Screen chips,
-        // each handed off to main. `recording` stays wired for the day the tab lock above
-        // lifts; today a recording forces the Record tab, so it is null here in practice.
-        <CaptureModeButtons
-          variant="panel"
-          onCapture={requestCapture}
-          shortcuts={shortcuts}
-          recording={isBusy ? { elapsedSeconds: activity.elapsedSeconds } : null}
-        />
+        <div {...uiArea("capturePanel.entries")}>
+          <CaptureEntries
+            variant="row"
+            shortcuts={shortcuts}
+            onScreenshot={entries.openScreenshot}
+            onRecording={entries.openRecording}
+          />
+        </div>
       )}
+
+      <div className={styles.sectionLabel}>{isBusy ? t("recordingWith") : t("recordWith")}</div>
+      <PanelSwitches
+        isMicrophoneEnabled={setup.isMicrophoneEnabled}
+        isSystemAudioEnabled={setup.isSystemAudioEnabled}
+        isCameraEnabled={setup.isCameraEnabled}
+        locked={isBusy}
+        onToggleMicrophone={setup.toggleMicrophone}
+        onToggleSystemAudio={setup.toggleSystemAudio}
+        onToggleCamera={setup.toggleCamera}
+      />
+      {isBusy && <p className={styles.lockedNote}>{t("lockedNote")}</p>}
+
+      <PanelFooter
+        workspace={workspace}
+        onOpenWorkspace={() => window.electronAPI?.openMainWindow()}
+        onOpenSetup={() => window.electronAPI?.openCaptureSetup()}
+      />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import type { CaptureResult } from "@shared/types/screenshot-capture";
 
@@ -13,6 +13,10 @@ vi.mock("@renderer/ui/toast-store", () => ({ showToast: (spec: unknown) => showT
 let recorderStatus = "idle";
 vi.mock("@renderer/features/recording/recorder-store", () => ({
   getRecorderSnapshot: () => ({ status: recorderStatus }),
+}));
+let captureWhileRecordingFlag = false;
+vi.mock("@renderer/features/analytics/use-flag", () => ({
+  useFlag: () => captureWhileRecordingFlag,
 }));
 vi.mock("@kaipu/i18n", () => ({
   useTranslations: () => (key: string) => key,
@@ -35,6 +39,10 @@ describe("useScreenshotCapture", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     recorderStatus = "idle";
+    captureWhileRecordingFlag = false;
+  });
+  afterEach(() => {
+    window.electronAPI = { ...window.electronAPI, platform: "darwin" } as typeof window.electronAPI;
   });
 
   describe("while the recorder is busy", () => {
@@ -53,6 +61,59 @@ describe("useScreenshotCapture", () => {
     }
   });
 
+  describe("capture-while-recording flag on", () => {
+    const quiet: CaptureResult = {
+      kind: "captured",
+      after: "quiet",
+      saved: { id: "s", assetId: "a" },
+      copied: false,
+      png: new ArrayBuffer(0),
+      width: 10,
+      height: 5,
+      mode: "frame",
+      policy: null,
+    };
+    it.each(["recording", "paused"])(
+      "%s: captures, no toast, window stays hidden",
+      async (status) => {
+        captureWhileRecordingFlag = true;
+        recorderStatus = status;
+        const api = stubApi(quiet);
+        const { result } = renderHook(() => useScreenshotCapture());
+        await act(() => result.current.capture("frame"));
+        expect(api.captureScreenshot).toHaveBeenCalledWith("frame");
+        expect(showToast).not.toHaveBeenCalled();
+        expect(openScreenshot).not.toHaveBeenCalled();
+        expect(api.revealAfterCapture).not.toHaveBeenCalled();
+      },
+    );
+    it.each(["counting", "starting", "finalizing"])(
+      "refuses a %s take with toast on darwin even when flag is true",
+      async (status) => {
+        captureWhileRecordingFlag = true;
+        recorderStatus = status;
+        const api = stubApi(quiet);
+        const { result } = renderHook(() => useScreenshotCapture());
+        await act(() => result.current.capture("frame"));
+        expect(showToast).toHaveBeenCalledWith({ message: "captureWhileRecording" });
+        expect(api.captureScreenshot).not.toHaveBeenCalled();
+      },
+    );
+    it.each(["win32", "linux"] as const)(
+      "refuses captures on %s with toast even when flag is true",
+      async (platform) => {
+        captureWhileRecordingFlag = true;
+        recorderStatus = "recording";
+        const api = stubApi(quiet);
+        window.electronAPI = { ...window.electronAPI, platform } as typeof window.electronAPI;
+        const { result } = renderHook(() => useScreenshotCapture());
+        await act(() => result.current.capture("frame"));
+        expect(showToast).toHaveBeenCalledWith({ message: "captureWhileRecording" });
+        expect(api.captureScreenshot).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   it("opens the saved shot in the editor and reveals the app, defaulting to frame", async () => {
     const api = stubApi({
       kind: "captured",
@@ -63,6 +124,7 @@ describe("useScreenshotCapture", () => {
       width: 10,
       height: 5,
       mode: "frame",
+      policy: null,
     });
     const { result } = renderHook(() => useScreenshotCapture());
     await act(() => result.current.capture());
@@ -70,6 +132,15 @@ describe("useScreenshotCapture", () => {
     expect(openScreenshot).toHaveBeenCalledExactlyOnceWith("asset-1");
     expect(openCapture).not.toHaveBeenCalled();
     expect(api.revealAfterCapture).toHaveBeenCalled();
+  });
+
+  it("passes a record intent through, and keeps the plain call for a screenshot", async () => {
+    const api = stubApi({ kind: "cancelled" });
+    const { result } = renderHook(() => useScreenshotCapture());
+    await act(() => result.current.capture("frame", "record"));
+    expect(api.captureScreenshot).toHaveBeenLastCalledWith("frame", "record");
+    await act(() => result.current.capture("screen", "capture"));
+    expect(api.captureScreenshot).toHaveBeenLastCalledWith("screen");
   });
 
   it("opens the bytes in memory when main could not save the shot", async () => {
@@ -82,11 +153,18 @@ describe("useScreenshotCapture", () => {
       width: 10,
       height: 5,
       mode: "frame",
+      policy: { workspaceId: "ws-work", screenshotCopy: "auto" },
     });
     const { result } = renderHook(() => useScreenshotCapture());
     await act(() => result.current.capture());
     expect(openCapture).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "blob", width: 10, height: 5 }),
+      expect.objectContaining({
+        kind: "blob",
+        width: 10,
+        height: 5,
+        // The editor takes its auto actions from the policy the capture started with.
+        policy: { workspaceId: "ws-work", screenshotCopy: "auto" },
+      }),
     );
     expect(openScreenshot).not.toHaveBeenCalled();
     expect(api.revealAfterCapture).toHaveBeenCalled();
@@ -102,6 +180,7 @@ describe("useScreenshotCapture", () => {
       width: 10,
       height: 5,
       mode: "frame",
+      policy: null,
     });
     const { result } = renderHook(() => useScreenshotCapture());
     await act(() => result.current.capture());

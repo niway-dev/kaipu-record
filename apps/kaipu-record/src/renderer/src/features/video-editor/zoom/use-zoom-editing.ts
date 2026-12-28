@@ -7,18 +7,24 @@
  * useVideoScene's private `sceneRef` (the ref is what makes endInteract's comparison
  * exact and is not exposed), but it is correct here because each pointer/change event
  * flushes its own render before the next one arrives, so a live handler always sees the
- * result of the previous live update. What must never happen is closing over a `scene`
+ * result of the previous live update. (Edge drags are the exception: their live update runs in
+ * an animation frame, so the render behind it can still be pending when the next event lands;
+ * `lastEdgeScene` below is the scene they last applied, and they read that instead.) What must never happen is closing over a `scene`
  * captured in the page's render body and kept across renders — hence `controller` in
  * every dependency array.
  */
-import { useCallback, useMemo } from "react";
-import type { CursorTrack } from "@shared/cursor-track";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useLatest } from "../use-latest";
+import { clipBounds, type SourceAxis } from "../source-axis";
 import { freeWindowAt, isSourceRangeVisible, sourceTimeAtTimeline } from "../source-time";
 import type { LayoutEntry } from "../timeline";
+import type { VideoScene } from "../scene";
+import type { RecordingZoomInput } from "./recording-zooms";
 import type { VideoSceneController } from "../use-video-scene";
 import {
   addManualZoom,
-  applySensitivity,
+  applySensitivityToRecordings,
+  clearAllZooms,
   dragZoomEdge,
   lockZoomAt,
   removeZoom,
@@ -34,10 +40,13 @@ export type AddZoomResult =
 export interface ZoomEditing {
   /** Segments with at least one visible piece — what the lane, counts and inspector use. */
   visibleZooms: ZoomSegment[];
+  /** Every zoom in the scene, including those inside cut-away footage. */
+  totalZooms: number;
   /** Fraction (0–1) of the TIMELINE covered by visible zoom pieces, for the Detection summary. */
   coverage: number;
   addAtPlayhead(timelineTime: number): AddZoomResult;
   remove(id: string): void;
+  clearAll(): void;
   commitPatch(id: string, patch: ZoomPatch): void;
   begin(): void;
   livePatch(id: string, patch: ZoomPatch): void;
@@ -51,25 +60,57 @@ export interface ZoomEditing {
   ): void;
   /** Camera-box drag in the preview: locks the segment at `center` (doc 05). */
   liveLock(id: string, center: { x: number; y: number }): void;
-  sensitivityLive(value: number): void;
+  /**
+   * What the Detection summary would read at `value`, without touching the scene. The
+   * Sensitivity drag shows this while the pointer is down and applies once on release,
+   * so a long recording's ~100 zooms are not rebuilt on every move (NIW2-672).
+   */
+  sensitivityPreview(value: number): { count: number; coverage: number };
   sensitivityCommit(value: number): void;
   reanalyse(): void;
   /** False when the recording has no cursor track (Detection panel shows its empty state). */
   canDetect: boolean;
 }
 
+/** Fraction (0–1) of the TIMELINE covered by zoom pieces inside clips. */
+function coverageOf(
+  segments: ZoomSegment[],
+  layout: LayoutEntry[],
+  timelineDuration: number,
+): number {
+  if (timelineDuration <= 0) return 0;
+  let covered = 0;
+  for (const entry of layout) {
+    if (entry.kind !== "clip") continue;
+    for (const z of segments) {
+      covered += Math.max(
+        0,
+        Math.min(z.end, entry.sourceEnd) - Math.max(z.start, entry.sourceStart),
+      );
+    }
+  }
+  return Math.min(1, covered / timelineDuration);
+}
+
 export function useZoomEditing({
   controller,
   layout,
   timelineDuration,
-  sourceDuration,
-  cursorTrack,
+  axis,
+  recordings,
 }: {
   controller: VideoSceneController;
   layout: LayoutEntry[];
   timelineDuration: number;
-  sourceDuration: number;
-  cursorTrack: CursorTrack | null;
+  /** The source axis: a zoom is clamped to the range of the recording it is in
+   * (features/video-editor-timeline). */
+  axis: SourceAxis;
+  /**
+   * Every recording whose zooms can be re-detected: the opened one and each READY joined one,
+   * with its own cursor track. A loading or missing recording is simply not listed, and its
+   * zooms are left as they are.
+   */
+  recordings: readonly RecordingZoomInput[];
 }): ZoomEditing {
   const { scene } = controller;
 
@@ -78,20 +119,10 @@ export function useZoomEditing({
     [scene.zoomSegments, layout],
   );
 
-  const coverage = useMemo(() => {
-    if (timelineDuration <= 0) return 0;
-    let covered = 0;
-    for (const entry of layout) {
-      if (entry.kind !== "clip") continue;
-      for (const z of scene.zoomSegments) {
-        covered += Math.max(
-          0,
-          Math.min(z.end, entry.sourceEnd) - Math.max(z.start, entry.sourceStart),
-        );
-      }
-    }
-    return Math.min(1, covered / timelineDuration);
-  }, [scene.zoomSegments, layout, timelineDuration]);
+  const coverage = useMemo(
+    () => coverageOf(scene.zoomSegments, layout, timelineDuration),
+    [scene.zoomSegments, layout, timelineDuration],
+  );
 
   const addAtPlayhead = useCallback(
     (timelineTime: number): AddZoomResult => {
@@ -102,7 +133,7 @@ export function useZoomEditing({
         controller.scene.zoomSegments,
         at,
         ZOOM_LIMITS.manualSeconds,
-        sourceDuration,
+        clipBounds(axis, { sourceStart: at }),
         ZOOM_LIMITS.minSeconds,
       );
       if (!window) return { ok: false, reason: "no-room" };
@@ -110,7 +141,7 @@ export function useZoomEditing({
       controller.commit(next);
       return { ok: true, id };
     },
-    [controller, layout, sourceDuration],
+    [controller, layout, axis],
   );
 
   const remove = useCallback(
@@ -120,6 +151,11 @@ export function useZoomEditing({
     },
     [controller],
   );
+
+  const clearAll = useCallback(() => {
+    if (controller.interacting) return;
+    controller.commit(clearAllZooms(controller.scene));
+  }, [controller]);
 
   const commitPatch = useCallback(
     (id: string, patch: ZoomPatch) => {
@@ -135,6 +171,45 @@ export function useZoomEditing({
     [controller],
   );
 
+  const controllerRef = useLatest(controller);
+  // An edge drag reports every pointermove, and a mouse can send several per frame. Each live
+  // update re-renders the Zooms lane and the strip that hosts it (a hundred-odd blocks on a
+  // long take), so the newest move is kept and applied once per animation frame, the same
+  // coalescing the inspector sliders use (NIW2-662). Release applies the last pending move
+  // first, so the final edge is exactly where the pointer let go.
+  const pendingEdge = useRef<{ id: string; edge: "start" | "end"; sourceTime: number } | null>(
+    null,
+  );
+  const edgeFrame = useRef(0);
+  // The scene this drag last handed to updateLive. `controller.scene` is only the last RENDERED
+  // scene, and the render behind a frame's update can still be pending when the pointer is
+  // released; comparing against it could drop the final move.
+  const lastEdgeScene = useRef<VideoScene | null>(null);
+  const flushEdge = useCallback(() => {
+    if (edgeFrame.current !== 0) {
+      cancelAnimationFrame(edgeFrame.current);
+      edgeFrame.current = 0;
+    }
+    const pending = pendingEdge.current;
+    pendingEdge.current = null;
+    if (!pending) return;
+    const controller = controllerRef.current;
+    const base = lastEdgeScene.current ?? controller.scene;
+    const zoom = base.zoomSegments.find((z) => z.id === pending.id);
+    if (!zoom) return;
+    const bounds = clipBounds(axis, { sourceStart: zoom.start });
+    const next = dragZoomEdge(base, pending.id, pending.edge, pending.sourceTime, bounds);
+    // A move that lands on the same range changes nothing: keep the scene (and every lane) as is.
+    if (sameZoomRange(base, next, pending.id)) return;
+    lastEdgeScene.current = next;
+    controller.updateLive(next);
+  }, [controllerRef, axis]);
+  useEffect(
+    () => () => {
+      if (edgeFrame.current !== 0) cancelAnimationFrame(edgeFrame.current);
+    },
+    [],
+  );
   const edgeDrag = useCallback(
     (
       id: string,
@@ -142,13 +217,24 @@ export function useZoomEditing({
       sourceTime: number | null,
       phase: "start" | "move" | "end",
     ) => {
-      if (phase === "start") controller.beginInteract();
-      if (phase === "move" && sourceTime !== null) {
-        controller.updateLive(dragZoomEdge(controller.scene, id, edge, sourceTime, sourceDuration));
+      if (phase === "start") {
+        lastEdgeScene.current = null;
+        controllerRef.current.beginInteract();
       }
-      if (phase === "end") controller.endInteract();
+      if (phase === "move" && sourceTime !== null) {
+        pendingEdge.current = { id, edge, sourceTime };
+        edgeFrame.current ||= requestAnimationFrame(() => {
+          edgeFrame.current = 0;
+          flushEdge();
+        });
+      }
+      if (phase === "end") {
+        flushEdge();
+        lastEdgeScene.current = null;
+        controllerRef.current.endInteract();
+      }
     },
-    [controller, sourceDuration],
+    [controllerRef, flushEdge],
   );
 
   const liveLock = useCallback(
@@ -157,20 +243,26 @@ export function useZoomEditing({
     [controller],
   );
 
-  const sensitivityLive = useCallback(
+  const canDetect = useMemo(() => recordings.some((r) => r.track !== null), [recordings]);
+
+  const sensitivityPreview = useCallback(
     (value: number) => {
-      if (!cursorTrack) return;
-      controller.updateLive(applySensitivity(controller.scene, cursorTrack, sourceDuration, value));
+      if (!canDetect) return { count: visibleZooms.length, coverage };
+      const next = applySensitivityToRecordings(controller.scene, recordings, value);
+      return {
+        count: next.zoomSegments.filter((z) => isSourceRangeVisible(layout, z.start, z.end)).length,
+        coverage: coverageOf(next.zoomSegments, layout, timelineDuration),
+      };
     },
-    [controller, cursorTrack, sourceDuration],
+    [controller, canDetect, recordings, layout, timelineDuration, visibleZooms, coverage],
   );
 
   const sensitivityCommit = useCallback(
     (value: number) => {
-      if (!cursorTrack || controller.interacting) return;
-      controller.commit(applySensitivity(controller.scene, cursorTrack, sourceDuration, value));
+      if (!canDetect || controller.interacting) return;
+      controller.commit(applySensitivityToRecordings(controller.scene, recordings, value));
     },
-    [controller, cursorTrack, sourceDuration],
+    [controller, canDetect, recordings],
   );
 
   // Re-run detection at the current sensitivity. Free when nothing changes:
@@ -182,18 +274,26 @@ export function useZoomEditing({
 
   return {
     visibleZooms,
+    totalZooms: scene.zoomSegments.length,
     coverage,
     addAtPlayhead,
     remove,
+    clearAll,
     commitPatch,
     begin: controller.beginInteract,
     livePatch,
     end: controller.endInteract,
     edgeDrag,
     liveLock,
-    sensitivityLive,
+    sensitivityPreview,
     sensitivityCommit,
     reanalyse,
-    canDetect: cursorTrack !== null,
+    canDetect,
   };
+}
+
+function sameZoomRange(a: VideoScene, b: VideoScene, id: string): boolean {
+  const before = a.zoomSegments.find((z) => z.id === id);
+  const after = b.zoomSegments.find((z) => z.id === id);
+  return !!before && !!after && before.start === after.start && before.end === after.end;
 }

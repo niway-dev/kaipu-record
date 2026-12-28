@@ -1,6 +1,8 @@
 import { isRouteErrorResponse, useNavigate, useRouteError } from "react-router-dom";
 import { useTranslations, type Translator } from "@kaipu/i18n";
+import { TitleBar } from "./title-bar";
 import styles from "./route-error.module.css";
+import { uiArea } from "@renderer/lib/ui-area";
 
 interface ErrorInfo {
   code?: string;
@@ -31,7 +33,10 @@ function ErrorCard({ info, screen }: { info: ErrorInfo; screen?: boolean }): Rea
   const navigate = useNavigate();
   const t = useTranslations("routeError");
   return (
-    <div className={screen ? styles.screen : styles.wrap}>
+    <div
+      {...(screen ? uiArea("shell.routeError") : uiArea("shell.notFound"))}
+      className={screen ? styles.screen : styles.wrap}
+    >
       <div className={styles.box}>
         {info.code && <span className={styles.code}>{info.code}</span>}
         <h1 className={styles.title}>{info.title}</h1>
@@ -51,7 +56,14 @@ function ErrorCard({ info, screen }: { info: ErrorInfo; screen?: boolean }): Rea
 export function RouteErrorBoundary(): React.JSX.Element {
   const error = useRouteError();
   const t = useTranslations("routeError");
-  return <ErrorCard info={describe(error, t)} screen />;
+  // The router's error element replaces AppRoot, title bar included: draw one, so the
+  // window can still be dragged and the traffic lights do not sit on the card.
+  return (
+    <>
+      <TitleBar workspace={false} />
+      <ErrorCard info={describe(error, t)} screen />
+    </>
+  );
 }
 
 /** In-shell catch-all (`path: "*"`) for unknown app paths — keeps the sidebar. */

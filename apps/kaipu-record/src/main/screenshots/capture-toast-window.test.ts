@@ -4,15 +4,9 @@ import type { CaptureToastPayload } from "@shared/types/screenshot-capture";
 vi.mock("electron", () => ({ BrowserWindow: class {}, ipcMain: { on: vi.fn() }, screen: {} }));
 vi.mock("@electron-toolkit/utils", () => ({ is: { dev: false } }));
 
-const {
-  CaptureToastWindow,
-  saveFromToast,
-  TOAST_AUTO_HIDE_MS,
-  TOAST_HEIGHT,
-  TOAST_MARGIN,
-  TOAST_WIDTH,
-  toastBounds,
-} = await import("./capture-toast-window");
+const { CaptureToastWindow, saveFromToast, TOAST_AUTO_HIDE_MS, TOAST_MARGIN, toastBounds } =
+  await import("./capture-toast-window");
+const { PREVIEW_WINDOW_PADDING, previewCardSize } = await import("@shared/capture-preview-layout");
 type QuietCapture = import("./last-quiet-capture").QuietCapture;
 
 const CHANNEL = {
@@ -20,6 +14,7 @@ const CHANNEL = {
   action: "screenshot:toast-action",
   hover: "screenshot:toast-hover",
   ready: "screenshot:toast-ready",
+  timer: "screenshot:toast-timer",
 };
 
 class FakeWebContents {
@@ -41,7 +36,12 @@ class FakeWindow {
   });
   visible = false;
   isVisible = () => this.visible;
-  isDestroyed = () => false;
+  private destroyed = false;
+  destroy = vi.fn(() => {
+    this.destroyed = true;
+    this.closed?.();
+  });
+  isDestroyed = () => this.destroyed;
   private closed: (() => void) | null = null;
   on = vi.fn((event: string, callback: () => void) => {
     if (event === "closed") this.closed = callback;
@@ -100,10 +100,24 @@ const COPIED: CaptureToastPayload = {
 };
 const SAVED: CaptureToastPayload = { ...COPIED, saved: { id: "screenshot-1" }, copied: false };
 
-const SHOT: QuietCapture = { png: Buffer.from([1, 2, 3]), width: 1126, height: 604, mode: "frame" };
+const SHOT: QuietCapture = {
+  png: Buffer.from([1, 2, 3]),
+  width: 1126,
+  height: 604,
+  mode: "frame",
+  workspaceId: "ws-work",
+  policy: { workspaceId: "ws-work", screenshotCopy: "auto" },
+};
 const NEXT_SHOT: QuietCapture = { ...SHOT, png: Buffer.from([4, 5, 6]) };
 
-function setup(options: { kept?: QuietCapture | null; save?: () => Promise<{ id: string }> } = {}) {
+function setup(
+  options: {
+    kept?: QuietCapture | null;
+    save?: () => Promise<{ id: string }>;
+    readSaved?: (id: string) => Promise<Buffer>;
+    platform?: NodeJS.Platform;
+  } = {},
+) {
   const windows: FakeWindow[] = [];
   const createOptions: Array<Record<string, unknown>> = [];
   const ipc = new FakeIpc();
@@ -111,6 +125,7 @@ function setup(options: { kept?: QuietCapture | null; save?: () => Promise<{ id:
   // The `last-quiet-capture` store: the kept bytes and the capture sequence they belong to.
   let kept: QuietCapture | null = options.kept === undefined ? SHOT : options.kept;
   let sequence = 1;
+  let recordingActive = false;
   const deps = {
     createWindow: vi.fn((opts: Record<string, unknown>) => {
       createOptions.push(opts);
@@ -126,7 +141,8 @@ function setup(options: { kept?: QuietCapture | null; save?: () => Promise<{ id:
     },
     setTimer: timers.set,
     clearTimer: timers.clear,
-    platform: "darwin" as NodeJS.Platform,
+    platform: options.platform ?? ("darwin" as NodeJS.Platform),
+    isRecordingActive: vi.fn(() => recordingActive),
     takeQuietCapture: vi.fn(() => {
       const taken = kept;
       kept = null;
@@ -137,9 +153,12 @@ function setup(options: { kept?: QuietCapture | null; save?: () => Promise<{ id:
       if (of === sequence) kept = null;
     }),
     saveToVault: vi.fn(options.save ?? (async () => ({ id: "screenshot-new" }))),
-    title: () => "Screenshot — now",
+    title: () => "Kaipu Screenshot now",
     openSaved: vi.fn(),
     openQuietCapture: vi.fn(),
+    revealSaved: vi.fn(async (_id: string) => {}),
+    readSaved: vi.fn(options.readSaved ?? (async (_id: string) => Buffer.from([7, 7, 7]))),
+    copyBytes: vi.fn((_png: Buffer) => {}),
   };
   const toast = new CaptureToastWindow(deps);
   /** The toast renderer mounted and subscribed. */
@@ -156,8 +175,16 @@ function setup(options: { kept?: QuietCapture | null; save?: () => Promise<{ id:
     kept = next;
   };
   const keptNow = (): QuietCapture | null => kept;
+  const setRecordingActive = (active: boolean): void => {
+    recordingActive = active;
+  };
   const hover = (paused: boolean): void =>
     ipc.emit(CHANNEL.hover, windows[0]!.webContents, { paused });
+  /** The timer messages the card's bar received. */
+  const timerMessages = (index = 0) =>
+    windows[index]!.webContents.sent.filter((m) => m.channel === CHANNEL.timer).map(
+      (m) => m.payload,
+    );
   return {
     toast,
     deps,
@@ -170,20 +197,40 @@ function setup(options: { kept?: QuietCapture | null; save?: () => Promise<{ id:
     shown,
     newCapture,
     keptNow,
+    setRecordingActive,
     hover,
+    timerMessages,
   };
 }
 
+/** The window for a shot of `payload`'s size on `workArea`. */
+const boundsFor = (
+  workArea: { x: number; y: number; width: number; height: number },
+  payload: CaptureToastPayload,
+) => toastBounds(workArea, previewCardSize(payload.width, payload.height));
+
 describe("saveFromToast", () => {
   it("writes like the capture's auto-save (manual: false), so the shot stays off the editor's Continue list", async () => {
-    const save = vi.fn(async (_png: Buffer, _meta: { title: string; manual?: boolean }) => ({
-      id: "screenshot-9",
-      title: "ignored",
-    }));
-    await expect(saveFromToast(save)(SHOT.png, "Screenshot — now")).resolves.toEqual({
-      id: "screenshot-9",
+    const save = vi.fn(
+      async (
+        _workspaceId: string | null,
+        _png: Buffer,
+        _meta: { title: string; manual?: boolean },
+      ) => ({
+        id: "screenshot-9",
+        title: "ignored",
+      }),
+    );
+    await expect(saveFromToast(save)(SHOT.png, "Kaipu Screenshot now", "ws-work")).resolves.toEqual(
+      {
+        id: "screenshot-9",
+      },
+    );
+    // Into the workspace the capture started in, never the one active at the click.
+    expect(save).toHaveBeenCalledWith("ws-work", SHOT.png, {
+      title: "Kaipu Screenshot now",
+      manual: false,
     });
-    expect(save).toHaveBeenCalledWith(SHOT.png, { title: "Screenshot — now", manual: false });
   });
 });
 
@@ -200,8 +247,8 @@ describe("CaptureToastWindow", () => {
       toast.show({ ...COPIED, displayId: 1 });
 
       expect(createOptions[0]).toMatchObject({
-        width: TOAST_WIDTH,
-        height: TOAST_HEIGHT,
+        width: previewCardSize(16, 10).windowWidth,
+        height: previewCardSize(16, 10).windowHeight,
         show: false,
         frame: false,
         transparent: true,
@@ -232,7 +279,7 @@ describe("CaptureToastWindow", () => {
       expect(deps.createWindow).toHaveBeenCalledTimes(1);
       expect(windows).toHaveLength(1);
       expect(shown()).toEqual([COPIED, SAVED]);
-      expect(windows[0]!.setBounds).toHaveBeenLastCalledWith(toastBounds(LEFT.workArea));
+      expect(windows[0]!.setBounds).toHaveBeenLastCalledWith(boundsFor(LEFT.workArea, SAVED));
     });
 
     it("waits for the renderer before showing, then sends the latest payload once", () => {
@@ -285,24 +332,36 @@ describe("CaptureToastWindow", () => {
   });
 
   describe("position", () => {
-    it("sits at the top-right of the work area with the margin", () => {
-      expect(toastBounds(PRIMARY.workArea)).toEqual({
-        x: 1440 - TOAST_WIDTH - TOAST_MARGIN,
-        y: 25 + TOAST_MARGIN,
-        width: TOAST_WIDTH,
-        height: TOAST_HEIGHT,
+    it("puts the card (not its padded window) at the top-right of the work area with the margin", () => {
+      const size = previewCardSize(1126, 604);
+      const bounds = toastBounds(PRIMARY.workArea, size);
+      expect(bounds).toEqual({
+        x: 1440 - size.windowWidth - (TOAST_MARGIN - PREVIEW_WINDOW_PADDING),
+        y: 25 + TOAST_MARGIN - PREVIEW_WINDOW_PADDING,
+        width: size.windowWidth,
+        height: size.windowHeight,
       });
+      // The card's own right edge sits TOAST_MARGIN from the work area's.
+      expect(1440 - (bounds.x + bounds.width - PREVIEW_WINDOW_PADDING)).toBe(TOAST_MARGIN);
+    });
+
+    it("sizes the window to the shot: taller for a tall shot, within the cap", () => {
+      const wide = toastBounds(PRIMARY.workArea, previewCardSize(2400, 400));
+      const tall = toastBounds(PRIMARY.workArea, previewCardSize(390, 1200));
+      const usual = toastBounds(PRIMARY.workArea, previewCardSize(1440, 900));
+      expect(wide.height).toBeLessThan(usual.height);
+      expect(tall.height).toBeGreaterThan(usual.height);
+      expect(tall.width).toBe(usual.width);
     });
 
     it("stays on a display left of the primary one", () => {
-      const bounds = toastBounds(LEFT.workArea);
-      expect(bounds.x).toBe(-TOAST_WIDTH - TOAST_MARGIN);
+      const bounds = toastBounds(LEFT.workArea, previewCardSize(1126, 604));
       expect(bounds.x).toBeGreaterThanOrEqual(LEFT.workArea.x);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(LEFT.workArea.x + LEFT.workArea.width);
     });
 
-    it("never leaves a work area narrower than the toast", () => {
-      const bounds = toastBounds({ x: 100, y: 0, width: 300, height: 400 });
+    it("never leaves a work area narrower than the card", () => {
+      const bounds = toastBounds({ x: 100, y: 0, width: 300, height: 400 }, previewCardSize(4, 3));
       expect(bounds.x).toBe(100);
     });
 
@@ -310,14 +369,14 @@ describe("CaptureToastWindow", () => {
       const { toast, windows, ready } = setup();
       toast.show({ ...COPIED, displayId: 2 });
       ready();
-      expect(windows[0]!.setBounds).toHaveBeenLastCalledWith(toastBounds(LEFT.workArea));
+      expect(windows[0]!.setBounds).toHaveBeenLastCalledWith(boundsFor(LEFT.workArea, COPIED));
       toast.show({ ...COPIED, displayId: 99 });
-      expect(windows[0]!.setBounds).toHaveBeenLastCalledWith(toastBounds(PRIMARY.workArea));
+      expect(windows[0]!.setBounds).toHaveBeenLastCalledWith(boundsFor(PRIMARY.workArea, COPIED));
     });
   });
 
   describe("auto-hide", () => {
-    it("hides after 6 s", () => {
+    it("hides after the auto-hide time", () => {
       const { toast, windows, timers, ready } = setup();
       toast.show({ ...COPIED, displayId: 1 });
       ready();
@@ -327,13 +386,13 @@ describe("CaptureToastWindow", () => {
       expect(windows[0]!.hide).toHaveBeenCalledTimes(1);
     });
 
-    it("restarts the 6 s on a new capture", () => {
+    it("restarts the full time on a new capture", () => {
       const { toast, windows, timers, ready } = setup();
       toast.show({ ...COPIED, displayId: 1 });
       ready();
-      timers.tick(5_000);
+      timers.tick(TOAST_AUTO_HIDE_MS - 1_000);
       toast.show({ ...SAVED, displayId: 1 });
-      timers.tick(5_000);
+      timers.tick(TOAST_AUTO_HIDE_MS - 1_000);
       expect(windows[0]!.hide).not.toHaveBeenCalled();
       timers.tick(1_000);
       expect(windows[0]!.hide).toHaveBeenCalledTimes(1);
@@ -355,7 +414,7 @@ describe("CaptureToastWindow", () => {
       expect(windows[0]!.hide).toHaveBeenCalledTimes(1);
     });
 
-    it("starts the 6 s only once the renderer shows the first toast", () => {
+    it("starts the timer only once the renderer shows the first card", () => {
       const { toast, windows, timers, ready } = setup();
       toast.show({ ...COPIED, displayId: 1 });
       // A cold toast renderer can take a while to load: the card has not been seen yet.
@@ -425,12 +484,12 @@ describe("CaptureToastWindow", () => {
     });
   });
 
-  describe("Annotate", () => {
+  describe("Edit", () => {
     it("opens the saved vault item in the editor", () => {
       const { toast, deps, ready, act, windows } = setup();
       toast.show({ ...SAVED, displayId: 1 });
       ready();
-      act("annotate");
+      act("edit");
       expect(deps.openSaved).toHaveBeenCalledWith("editor", "screenshot-1");
       expect(deps.takeQuietCapture).not.toHaveBeenCalled();
       expect(windows[0]!.hide).toHaveBeenCalled();
@@ -440,8 +499,8 @@ describe("CaptureToastWindow", () => {
       const { toast, deps, ready, act } = setup();
       toast.show({ ...COPIED, displayId: 1 });
       ready();
-      act("annotate");
-      act("annotate");
+      act("edit");
+      act("edit");
       expect(deps.openQuietCapture).toHaveBeenCalledTimes(1);
       expect(deps.openQuietCapture).toHaveBeenCalledWith(SHOT);
       expect(deps.openSaved).not.toHaveBeenCalled();
@@ -451,7 +510,7 @@ describe("CaptureToastWindow", () => {
       const { toast, deps, ready, act } = setup({ kept: null });
       toast.show({ ...COPIED, displayId: 1 });
       ready();
-      act("annotate");
+      act("edit");
       expect(deps.openQuietCapture).not.toHaveBeenCalled();
     });
 
@@ -462,27 +521,250 @@ describe("CaptureToastWindow", () => {
       act("save");
       await vi.waitFor(() => expect(deps.saveToVault).toHaveBeenCalled());
       await Promise.resolve();
-      act("annotate");
+      act("edit");
       expect(deps.openQuietCapture).not.toHaveBeenCalled();
       expect(deps.openSaved).toHaveBeenCalledWith("editor", "screenshot-new");
     });
   });
 
-  describe("Open in Library", () => {
-    it("opens the saved item's Library page", () => {
-      const { toast, deps, ready, act } = setup();
-      toast.show({ ...SAVED, displayId: 1 });
+  describe("during a recording", () => {
+    const TAKEN: CaptureToastPayload = { ...SAVED, presentation: "taken" };
+
+    it("blocks edit and raises level to screen-saver during taken presentation", () => {
+      const { toast, deps, ready, act, windows, setRecordingActive } = setup();
+      setRecordingActive(true);
+      toast.show({ ...TAKEN, displayId: 1 });
       ready();
-      act("open-library");
-      expect(deps.openSaved).toHaveBeenCalledWith("library", "screenshot-1");
+      expect(windows[0]!.setAlwaysOnTop).toHaveBeenLastCalledWith(true, "screen-saver");
+      act("edit");
+      act("reveal");
+      expect(deps.openSaved).not.toHaveBeenCalled();
+      expect(deps.openQuietCapture).not.toHaveBeenCalled();
+      expect(deps.revealSaved).not.toHaveBeenCalled();
+      expect(windows[0]!.hide).not.toHaveBeenCalled();
     });
 
-    it("does nothing on a toast with nothing saved", () => {
+    it("blocks edit on a copy-only take without consuming the kept bytes", () => {
+      const { toast, deps, ready, act, setRecordingActive, keptNow } = setup();
+      setRecordingActive(true);
+      toast.show({ ...COPIED, presentation: "taken", displayId: 1 });
+      ready();
+      act("edit");
+      expect(deps.takeQuietCapture).not.toHaveBeenCalled();
+      expect(deps.openQuietCapture).not.toHaveBeenCalled();
+      expect(keptNow()).toBe(SHOT);
+    });
+
+    it("dismisses a plain card that was already on screen when the recording begins", () => {
+      const { toast, ready, windows, setRecordingActive, keptNow } = setup();
+      toast.show({ ...SAVED, displayId: 1 });
+      ready();
+      setRecordingActive(true);
+      toast.recordingChanged(true);
+      // Its Edit and Reveal would do nothing now, so the card must not stay clickable.
+      expect(windows[0]!.hide).toHaveBeenCalledTimes(1);
+      // Only the card goes: the kept copy-only bytes are still the user's.
+      expect(keptNow()).toBe(SHOT);
+    });
+
+    it("dismisses a copy confirmation card the same way", () => {
+      const { toast, ready, windows } = setup();
+      toast.show({ ...COPIED, presentation: "copied", displayId: 1 });
+      ready();
+      toast.recordingChanged(true);
+      expect(windows[0]!.hide).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps a taken card, and a taken card created during the take, through every change", () => {
+      const { toast, ready, windows, setRecordingActive } = setup();
+      setRecordingActive(true);
+      toast.recordingChanged(true);
+      toast.show({ ...TAKEN, displayId: 1 });
+      ready();
+      // The recording goes on (pause, resume, countdown ending): still the same take.
+      toast.recordingChanged(true);
+      expect(windows[0]!.hide).not.toHaveBeenCalled();
+      // A card still up from a previous take when the next one begins is the take's own kind.
+      setRecordingActive(false);
+      toast.recordingChanged(false);
+      toast.recordingChanged(true);
+      expect(windows[0]!.hide).not.toHaveBeenCalled();
+    });
+
+    it("dismisses only when the recording begins, not on every update of it", () => {
+      const { toast, ready, windows, setRecordingActive } = setup();
+      setRecordingActive(true);
+      toast.recordingChanged(true);
+      // A plain card shown during the take (Copy is allowed) stays through later updates.
+      toast.show({ ...COPIED, presentation: "copied", displayId: 1 });
+      ready();
+      toast.recordingChanged(true);
+      expect(windows[0]!.hide).not.toHaveBeenCalled();
+    });
+
+    it("does nothing when no card is up", () => {
+      const { toast, windows } = setup();
+      toast.recordingChanged(true);
+      expect(windows).toHaveLength(0);
+    });
+
+    it("opens and reveals again once the recording is over", () => {
+      const { toast, deps, ready, act, setRecordingActive } = setup();
+      setRecordingActive(true);
+      toast.show({ ...TAKEN, displayId: 1 });
+      ready();
+      act("edit");
+      setRecordingActive(false);
+      act("reveal");
+      act("edit");
+      expect(deps.revealSaved).toHaveBeenCalledWith("screenshot-1");
+      expect(deps.openSaved).toHaveBeenCalledWith("editor", "screenshot-1");
+    });
+
+    it("keeps a plain card at floating, and the level follows each shot on the reused window", () => {
+      const { toast, ready, windows } = setup();
+      toast.show({ ...SAVED, displayId: 1 });
+      ready();
+      expect(windows[0]!.setAlwaysOnTop).toHaveBeenLastCalledWith(true, "floating");
+      toast.show({ ...TAKEN, displayId: 1 });
+      expect(windows[0]!.setAlwaysOnTop).toHaveBeenLastCalledWith(true, "screen-saver");
+      toast.show({ ...SAVED, displayId: 1 });
+      expect(windows[0]!.setAlwaysOnTop).toHaveBeenLastCalledWith(true, "floating");
+    });
+
+    it("does not change the level off macOS", () => {
+      const { toast, ready, windows } = setup({ platform: "win32" });
+      toast.show({ ...TAKEN, displayId: 1 });
+      ready();
+      expect(windows[0]!.setAlwaysOnTop).toHaveBeenCalledTimes(1);
+      expect(windows[0]!.setAlwaysOnTop).toHaveBeenCalledWith(true, "floating");
+    });
+  });
+
+  describe("Reveal (Saved)", () => {
+    it("shows the saved item's file and keeps the card up", () => {
+      const { toast, deps, ready, act, windows } = setup();
+      toast.show({ ...SAVED, displayId: 1 });
+      ready();
+      act("reveal");
+      expect(deps.revealSaved).toHaveBeenCalledWith("screenshot-1");
+      expect(deps.openSaved).not.toHaveBeenCalled();
+      expect(windows[0]!.hide).not.toHaveBeenCalled();
+    });
+
+    it("does nothing on a card with nothing saved", () => {
       const { toast, deps, ready, act } = setup();
       toast.show({ ...COPIED, displayId: 1 });
       ready();
-      act("open-library");
-      expect(deps.openSaved).not.toHaveBeenCalled();
+      act("reveal");
+      expect(deps.revealSaved).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Copy", () => {
+    it("copies a saved shot's file by id, then re-sends the payload as copied", async () => {
+      const { toast, deps, ready, act, shown } = setup();
+      toast.show({ ...SAVED, displayId: 1 });
+      ready();
+      act("copy");
+      await vi.waitFor(() => expect(shown()).toHaveLength(2));
+      expect(deps.readSaved).toHaveBeenCalledWith("screenshot-1");
+      expect(deps.copyBytes).toHaveBeenCalledWith(Buffer.from([7, 7, 7]));
+      expect(shown()[1]).toEqual({ ...SAVED, copied: true });
+    });
+
+    it("copies a copy-only shot's kept bytes without taking them, so Edit still works", async () => {
+      const { toast, deps, ready, act, keptNow } = setup();
+      toast.show({ ...COPIED, copied: false, displayId: 1 });
+      ready();
+      act("copy");
+      await vi.waitFor(() => expect(deps.copyBytes).toHaveBeenCalledWith(SHOT.png));
+      expect(keptNow()).toBe(SHOT);
+      act("edit");
+      expect(deps.openQuietCapture).toHaveBeenCalledWith(SHOT);
+    });
+
+    it("a failed copy leaves the card as it was", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const { toast, deps, ready, act, shown } = setup({
+        readSaved: async () => {
+          throw new Error("file gone");
+        },
+      });
+      toast.show({ ...SAVED, displayId: 1 });
+      ready();
+      act("copy");
+      await vi.waitFor(() => expect(deps.readSaved).toHaveBeenCalled());
+      await Promise.resolve();
+      expect(shown()).toEqual([SAVED]);
+      expect(deps.copyBytes).not.toHaveBeenCalled();
+    });
+
+    it("a copy whose read ends after a newer capture writes nothing and repaints nothing", async () => {
+      let finish = (_png: Buffer): void => {};
+      const { toast, deps, ready, act, shown } = setup({
+        readSaved: () => new Promise<Buffer>((resolve) => (finish = resolve)),
+      });
+      toast.show({ ...SAVED, displayId: 1 });
+      ready();
+      act("copy");
+      const next = { ...SAVED, saved: { id: "screenshot-2" } };
+      toast.show({ ...next, displayId: 1 });
+      finish(Buffer.from([1]));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(shown()).toEqual([SAVED, next]);
+      // The newer capture may have copied its own shot: the old one must not replace it.
+      expect(deps.copyBytes).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the timer channel (the card's bar)", () => {
+    it("sends the full time when the timer starts and null when it stops", () => {
+      const { toast, ready, hover, timerMessages } = setup();
+      toast.show({ ...SAVED, displayId: 1 });
+      ready();
+      expect(timerMessages().at(-1)).toEqual({ remainingMs: TOAST_AUTO_HIDE_MS });
+      hover(true);
+      expect(timerMessages().at(-1)).toEqual({ remainingMs: null });
+      hover(false);
+      expect(timerMessages().at(-1)).toEqual({ remainingMs: TOAST_AUTO_HIDE_MS });
+    });
+
+    it("a new shot under a resting pointer gets a full, frozen bar", () => {
+      const { toast, ready, hover, timerMessages } = setup();
+      toast.show({ ...SAVED, displayId: 1 });
+      ready();
+      hover(true);
+      const before = timerMessages().length;
+      toast.show({ ...COPIED, displayId: 1 });
+      expect(timerMessages().slice(before)).toEqual([
+        { remainingMs: TOAST_AUTO_HIDE_MS },
+        { remainingMs: null },
+      ]);
+    });
+
+    it("sends nothing before the renderer is ready", () => {
+      const { toast, timerMessages } = setup();
+      toast.show({ ...SAVED, displayId: 1 });
+      expect(timerMessages()).toEqual([]);
+    });
+
+    it("freezes the bar while an Edit waits on a Save", async () => {
+      let finish = (_value: { id: string }): void => {};
+      const { toast, ready, act, hover, timerMessages } = setup({
+        save: () => new Promise((resolve) => (finish = resolve)),
+      });
+      toast.show({ ...COPIED, displayId: 1 });
+      ready();
+      act("save");
+      act("edit");
+      expect(timerMessages().at(-1)).toEqual({ remainingMs: null });
+      // The pointer leaving does not restart it while the Edit waits.
+      hover(true);
+      hover(false);
+      expect(timerMessages().at(-1)).toEqual({ remainingMs: null });
+      finish({ id: "screenshot-new" });
     });
   });
 
@@ -496,7 +778,7 @@ describe("CaptureToastWindow", () => {
       await vi.waitFor(() => expect(shown()).toHaveLength(2));
 
       expect(deps.saveToVault).toHaveBeenCalledTimes(1);
-      expect(deps.saveToVault).toHaveBeenCalledWith(SHOT.png, "Screenshot — now");
+      expect(deps.saveToVault).toHaveBeenCalledWith(SHOT.png, "Kaipu Screenshot now", "ws-work");
       expect(shown()[1]).toEqual({ ...COPIED, saved: { id: "screenshot-new" } });
       // The vault has the shot now: Annotate opens that item, the bytes are not needed.
       expect(keptNow()).toBeNull();
@@ -528,7 +810,7 @@ describe("CaptureToastWindow", () => {
       await vi.waitFor(() => expect(error).toHaveBeenCalled());
       expect(shown()).toHaveLength(1);
       expect(keptNow()).toBe(SHOT);
-      act("annotate");
+      act("edit");
       expect(deps.openQuietCapture).toHaveBeenCalledWith(SHOT);
       error.mockRestore();
     });
@@ -547,7 +829,11 @@ describe("CaptureToastWindow", () => {
       act("save");
 
       expect(deps.saveToVault).toHaveBeenCalledTimes(2);
-      expect(deps.saveToVault).toHaveBeenLastCalledWith(NEXT_SHOT.png, "Screenshot — now");
+      expect(deps.saveToVault).toHaveBeenLastCalledWith(
+        NEXT_SHOT.png,
+        "Kaipu Screenshot now",
+        "ws-work",
+      );
       finishes.forEach((finish) => finish({ id: "screenshot-x" }));
     });
 
@@ -559,8 +845,8 @@ describe("CaptureToastWindow", () => {
       toast.show({ ...COPIED, displayId: 1 });
       ready();
       act("save");
-      act("annotate");
-      act("annotate");
+      act("edit");
+      act("edit");
       expect(deps.openQuietCapture).not.toHaveBeenCalled();
       expect(deps.openSaved).not.toHaveBeenCalled();
 
@@ -583,13 +869,36 @@ describe("CaptureToastWindow", () => {
       toast.show({ ...COPIED, displayId: 1 });
       ready();
       act("save");
-      act("annotate");
+      act("edit");
 
       fail(new Error("disk full"));
       await vi.waitFor(() => expect(deps.openQuietCapture).toHaveBeenCalled());
 
       expect(deps.openQuietCapture).toHaveBeenCalledExactlyOnceWith(SHOT);
       expect(deps.openSaved).not.toHaveBeenCalled();
+      error.mockRestore();
+    });
+
+    it("a Save that fails once a recording started keeps the bytes and the toast", async () => {
+      let fail: (error: Error) => void = () => {};
+      const { toast, deps, windows, ready, act, keptNow, setRecordingActive } = setup({
+        save: () => new Promise((_resolve, reject) => (fail = reject)),
+      });
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      toast.show({ ...COPIED, displayId: 1 });
+      ready();
+      act("save");
+      act("edit");
+      setRecordingActive(true);
+
+      fail(new Error("disk full"));
+      await vi.waitFor(() => expect(error).toHaveBeenCalled());
+      await Promise.resolve();
+
+      expect(deps.takeQuietCapture).not.toHaveBeenCalled();
+      expect(deps.openQuietCapture).not.toHaveBeenCalled();
+      expect(keptNow()).toBe(SHOT);
+      expect(windows[0]!.hide).not.toHaveBeenCalled();
       error.mockRestore();
     });
 
@@ -619,7 +928,7 @@ describe("CaptureToastWindow", () => {
       toast.show({ ...COPIED, displayId: 1 });
       ready();
       act("save");
-      act("annotate");
+      act("edit");
       // What a capture start does: beforeCapture dismisses the toast, the handler clears the store.
       toast.dismiss();
       newCapture(NEXT_SHOT);
@@ -651,4 +960,53 @@ describe("CaptureToastWindow", () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+describe("CaptureToastWindow on quit", () => {
+  it("destroy() drops the window outright and a later show() creates no other", () => {
+    const { toast, deps, windows } = setup();
+    toast.show({ ...COPIED, displayId: 1 });
+    expect(windows).toHaveLength(1);
+
+    toast.destroy();
+
+    expect(windows[0]!.destroy).toHaveBeenCalledTimes(1);
+    toast.show({ ...COPIED, displayId: 1 });
+    expect(deps.createWindow).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("image Copy confirmation", () => {
+  it("uses the image card bounds and expires after 1.8 s even when hovered", () => {
+    const { toast, ready, windows, timers, hover } = setup();
+    toast.show({ ...SAVED, copied: true, presentation: "copied", displayId: 1 });
+    ready();
+    expect(windows[0]!.setBounds).toHaveBeenLastCalledWith(
+      expect.objectContaining({ height: previewCardSize(SAVED.width, SAVED.height).windowHeight }),
+    );
+    hover(true);
+    timers.tick(1799);
+    expect(windows[0]!.visible).toBe(true);
+    timers.tick(1);
+    expect(windows[0]!.visible).toBe(false);
+  });
+
+  it("opens the saved screenshot from Edit during the confirmation window", () => {
+    const { toast, ready, act, deps, windows } = setup();
+    toast.show({ ...SAVED, copied: true, presentation: "copied", displayId: 1 });
+    ready();
+    act("edit");
+    expect(deps.openSaved).toHaveBeenCalledWith("editor", "screenshot-1");
+    expect(windows[0]!.visible).toBe(false);
+  });
+
+  it("replaces a preview and its long timer without opening the editor", () => {
+    const { toast, ready, timers, windows, deps } = setup();
+    toast.show({ ...SAVED, displayId: 1 });
+    ready();
+    toast.show({ ...SAVED, copied: true, presentation: "copied", displayId: 1 });
+    timers.tick(1800);
+    expect(windows[0]!.visible).toBe(false);
+    expect(deps.openSaved).not.toHaveBeenCalled();
+  });
 });

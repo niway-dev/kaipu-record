@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@kaipu/i18n";
 import { reportError } from "@renderer/features/analytics";
+import { defaultCaptureName } from "@shared/default-capture-name";
 import { formatAccelerator } from "@renderer/features/shortcuts/keyboard-accelerator";
 import { useOpenInEditor } from "./open-in-editor";
 import {
@@ -49,8 +50,9 @@ export function usePasteToEditor(options: { replace?: boolean } = {}): PasteToEd
           setEmpty(true);
           return;
         }
-        const title = t("pastedTitle", { date: new Date().toLocaleString() });
-        openCapture(pastedImageSource(image, title), { replace });
+        // A pasted image is a screenshot to the library: same default name
+        // (features/library-file-names).
+        openCapture(pastedImageSource(image, defaultCaptureName("screenshot")), { replace });
       } catch (error) {
         reportError(t("pasteError"), error, { context: { phase: "paste" } });
       } finally {
@@ -75,7 +77,8 @@ export function usePasteToEditor(options: { replace?: boolean } = {}): PasteToEd
   return { pasteFromClipboard, empty };
 }
 
-function isTextField(target: EventTarget | null): boolean {
+/** A paste inside one of these belongs to the field, not to the editor. */
+export function isTextField(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
     (target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA")
@@ -83,6 +86,6 @@ function isTextField(target: EventTarget | null): boolean {
 }
 
 /** The clipboard image as main reads it (Electron's native clipboard). */
-async function readFromMain(): Promise<PastedImage | null> {
+export async function readFromMain(): Promise<PastedImage | null> {
   return window.electronAPI.readClipboardImage();
 }

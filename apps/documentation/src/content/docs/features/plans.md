@@ -1,6 +1,11 @@
 ---
 title: Plans — Free and Pro
 description: "The canonical description of Kaipu's plans: who gets cloud, how much space each plan includes, the per-file limits, and where the single source of truth lives in code. Other docs link here instead of restating numbers."
+lastVerified: 2026-12-12
+paths:
+  - packages/domain/src/constants/plans.ts
+  - packages/domain/src/repositories/subscription.repository.ts
+  - packages/infra-db/src/schema/subscription.ts
 ---
 
 # Plans — Free and Pro
@@ -65,6 +70,31 @@ under the old 1 GB rule, or a Pro grant that lapsed. Then:
 - `GET /me/storage` reports the real `usedBytes` and `availableBytes: 0`; the desktop bar is
   clamped to full.
 
+## Decisions
+
+- **The plan is its own table and port, outside Better Auth.** A one-row-per-user `subscription`
+  table (`packages/infra-db/src/schema/subscription.ts`) is read through the
+  `ISubscriptionRepository` port in the domain, and `deriveEntitlements` turns a row, or no row,
+  into entitlements. Better Auth sees only `user`, `session`, `account` and `verification`;
+  identity and billing meet in the handlers that need both (`GET /me/entitlements`, the cloud
+  upload intent, the console user list). A new login method then cannot break the plan schema, nor
+  a pricing change regress a session. _Rejected:_ a `plan` field in `user.additionalFields`
+  (billing data on the identity table, and a column to remove later); the `admin` plugin's `role`
+  (an authorization concept overloaded with a commercial one); `@better-auth/stripe` for now (it
+  picks the provider before any payment exists); one `profile` table for settings and plan
+  (different writers and owners). _Reopen when:_ a real payment provider does not fit behind the
+  port, which says the port was wrong, not the split from auth.
+- **The provider stays open and `manual` is a first-class provider.** Only the Postgres
+  repository exists; the provider column allows `stripe` and `autumn`, and a hand-granted row
+  coexists with provider rows. Autumn is deliberately not rejected: it is queried live, so choosing
+  it replaces the repository. _Reopen when:_ a payment provider is chosen.
+- **The desktop asks for the plan in a second request.** `GET /me/entitlements` runs beside
+  `get-session` and is cached in the same on-disk envelope, so a network failure never downgrades
+  an account. _Rejected:_ the plan inside the session payload (ties billing to the auth
+  lifecycle). _Reopen when:_ the extra round-trip at startup is measured and matters.
+- **One row per user, no history.** Multi-seat plans are not modeled. _Reopen when:_ multi-seat
+  plans are needed, which drops the unique `userId`.
+
 ## Single source of truth
 
 | What                                                                      | Where                                                                                         |
@@ -86,7 +116,5 @@ Tests that pin the numbers: `plans.test.ts` and `subscription.test.ts` (domain),
 
 - [Pro mode — entitlements conditions](/features/pro-mode/) — how a plan is granted, the
   offline model and the manual grant command.
-- [ADR 0002](/architecture/decisions/0002-plan-entitlements-separate-from-auth/) — why plans
-  live apart from auth.
 - [Cloud trial and approval](/specs/2026-09-15-cloud-trial-and-approval/) — the access states
   and the expansion flow.

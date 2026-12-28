@@ -40,7 +40,7 @@
     "dev:watch": "tsdown --watch",
     "clean": "rm -rf dist",
     "test": "vitest run",
-    "check-types": "tsc --noEmit",
+    "check-types": "bun ../../scripts/tsc7.ts --noEmit",
     "lint": "oxlint src",
     "lint:fix": "oxlint --fix src"
   },
