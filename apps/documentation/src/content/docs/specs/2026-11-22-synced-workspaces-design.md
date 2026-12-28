@@ -5,7 +5,7 @@ description: A workspace can be connected to a specific folder of a specific Goo
 
 # Synced workspaces — a workspace connects to a folder in a cloud account
 
-- **Status:** proposed (2026-11-22); layer 0 spike done the same day (see "Layer 0 spike, 2026-11-22"), with one decision open for the owner (open question 1). Tracker: [NIW2-912](https://linear.app/niway/issue/NIW2-912/synced-workspaces-a-workspace-connects-to-a-folder-in-a-cloud-account).
+- **Status:** proposed (2026-11-22), awaiting the owner's decision on open question 1; layer 0 spike done the same day (see "Layer 0 spike, 2026-11-22"). Tracker: [NIW2-912](https://linear.app/niway/issue/NIW2-912/synced-workspaces-a-workspace-connects-to-a-folder-in-a-cloud-account).
 - **ADRs:** [a workspace is the root, and accounts are optional connections](/architecture/decisions/0070-a-workspace-is-the-root-and-accounts-are-optional-connections/) (new) and [Kaipu syncs through the provider's own client, and frees space by evicting, never deleting](/architecture/decisions/0069-kaipu-syncs-through-the-providers-own-client-and-evicts-never-deletes/) (new).
 
 ## Summary (one minute)
@@ -114,8 +114,8 @@ Every layer that adds a screen, area or state (layers 2–6) adds it to `apps/ka
   connection. Its own design; it reopens the [cloud product spec](/specs/2026-09-09-cloud-product/)
   non-goal "bidirectional editing sync".
 - Any provider web API, OAuth, streaming or share links from Drive.
-- Pinning the edit project or a proxy so the provider keeps them local, unless layer 0 finds a
-  supported way.
+- Pinning the edit project or a proxy so the provider keeps them local: layer 0 found no supported
+  way.
 - Windows.
 
 ## Failures this must protect against
@@ -145,7 +145,7 @@ Every layer that adds a screen, area or state (layers 2–6) adds it to `apps/ka
 - [ ] **AC6** With `synced-workspaces` off, no Drive, OneDrive or iCloud wording appears anywhere in the app, AC2–AC4 still hold, and a refused cloud-only file still shows the neutral hint #483 built ("Not downloaded: download it in Finder"), never a silent failure.
 - [ ] **AC7** A workspace's connection (provider, account, relative folder) survives a restart, and survives an older build opening and writing the registry: the connection is stored under its own `workspaceConnections` key of `preferences.json`, keyed by workspace id, which an older build keeps because it spreads the file it read, not inside the `workspaces` entries that its `parseEntry` rebuilds.
 - [ ] **AC8** "Cloud folder features" is offered only for a synced workspace, starts off for a folder that became synced outside Kaipu and on for one connected through "Connect a cloud folder…" (closes with layer 3), and turning it off hides every provider name, item state, "Free up space" and warning of this spec for that workspace (closes with layer 6). What survives the switch: the safety rules, and the neutral "Not downloaded" with "Download" of decision 9, whose progress and errors say "the cloud" instead of a provider ("Could not download from the cloud").
-- [ ] **AC9** "Connect a cloud folder…" lists one row per synced root found under `~/Library/CloudStorage` (plus iCloud Drive when present), labelled as AC1 recorded for its provider, and the folder picker opens inside the chosen account's root (or at the fallback AC1 recorded) without blocking the main process.
+- [ ] **AC9** "Connect a cloud folder…" lists one row per synced root found under `~/Library/CloudStorage` (plus iCloud Drive when present), labelled from the provider table (Google Drive as AC1 recorded, iCloud Drive from Apple's documented path, and unverified providers such as OneDrive as "Synced folder"), and the folder picker opens inside the chosen account's root (or at the fallback AC1 recorded) without blocking the main process.
 - [ ] **AC10** Choosing `folder1/kaipu-assets` of an account creates or adopts that exact folder as a workspace, and no file outside it is created, moved or copied.
 - [ ] **AC11** Opening a cloud-only recording offers "Download" (with the switch on: "Download from Google Drive", the provider's name); accepting shows the message and progress, and the item opens when the download completes.
 - [ ] **AC12** A download never ends in an endless spinner and nothing opens a partially downloaded file. It ends with an error and a Retry (the error names the provider with the switch on and says "the cloud" with it off, as AC8 has it) when the provider reports an error or, where there is a progress signal, when that signal does not move for 60 s. AC1 proved one for the plain-read path (allocated size) and none for the fast `startDownloadingUbiquitousItem` path, unless option (c) of open question 1 finds a progress subscription. Without a progress signal there is no time cap: the bar is indeterminate with elapsed time, because a 4 GB file on a slow link can take an hour. The read runs in a child process that Kaipu can kill, never in the main process's file threadpool, so Cancel and the stall rule end it; Cancel stops Kaipu waiting, not the provider. Retry first checks whether the file is already local or still downloading, and re-attaches to that download instead of starting a second one.

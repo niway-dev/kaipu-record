@@ -5,8 +5,7 @@ description: "Proposal: connect a workspace to a specific folder of a specific c
 
 # Synced workspaces
 
-> **Status: 🔵 Proposed** (2026-11-22). Direction agreed with the owner in conversation; the design PR
-> is pending the owner's go. Design:
+> **Status: 🔵 Proposed** (2026-11-22), awaiting the owner's decision on open question 1. Design:
 > [Synced workspaces](/specs/2026-11-22-synced-workspaces-design/) · ADRs
 > [0070](/architecture/decisions/0070-a-workspace-is-the-root-and-accounts-are-optional-connections/)
 > and
