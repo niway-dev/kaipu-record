@@ -113,3 +113,12 @@
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
 }
+
+/* A full-width helper line in a section body, inset like a Row (space-md block, space-lg
+   inline) because a Row's own description is one ellipsized line. */
+.rowNote {
+  margin: 0;
+  padding: var(--space-md) var(--space-lg);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}

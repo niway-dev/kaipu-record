@@ -19,6 +19,7 @@ export const FLAG_NAMES = [
   "timeline-levels",
   "zoom-filmstrip",
   "synced-workspaces",
+  "workspace-directory",
 ] as const;
 export type FlagName = (typeof FLAG_NAMES)[number];
 
@@ -67,6 +68,10 @@ export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   // on. The safety rules (staging outside the folder, no hard links, no implicit reads of an
   // evicted file) and the neutral "Not downloaded" and delete guards run whatever it says.
   "synced-workspaces": false,
+  // Workspace directory (NIW2-945, ADR 0072): "Show on my other machines" in Settings → Workspaces
+  // and everything that talks to the account's directory (publish, refresh, reconcile at sign-in).
+  // With it off nothing is visible and nothing is sent. Off until the API layer is deployed.
+  "workspace-directory": false,
 };
 
 /** The code default of `name` on `platform` (a `process.platform`-style string, or none). */

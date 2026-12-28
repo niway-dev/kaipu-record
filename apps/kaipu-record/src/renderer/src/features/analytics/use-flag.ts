@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { flagDefault, type FlagName } from "@shared/analytics";
-import { isFlagEnabled, onFlagsChanged } from "./analytics-client";
+import { flagState, isFlagEnabled, onFlagsChanged } from "./analytics-client";
 
 /**
  * Read a PostHog feature flag reactively. Returns the flag's documented default on this
@@ -17,4 +17,23 @@ export function useFlag(name: FlagName): boolean {
     return onFlagsChanged(() => setValue(isFlagEnabled(name, flagDefault(name, platform))));
   }, [name, platform]);
   return value;
+}
+
+/**
+ * Like `useFlag`, plus whether the value was decided by something other than the code default
+ * (an override, Admin mode or PostHog). Before that, `value` is only the default.
+ */
+export function useFlagState(name: FlagName): { value: boolean; resolved: boolean } {
+  const platform = window.electronAPI?.platform;
+  const read = () => {
+    const state = flagState(name, flagDefault(name, platform), platform);
+    return { value: state.value, resolved: state.source !== "default" };
+  };
+  const [state, setState] = useState(read);
+  useEffect(() => {
+    setState(read());
+    return onFlagsChanged(() => setState(read()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name, platform]);
+  return state;
 }
