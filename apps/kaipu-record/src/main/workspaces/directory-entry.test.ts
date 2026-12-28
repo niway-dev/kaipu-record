@@ -27,6 +27,30 @@ describe("toWireConnection", () => {
     });
   });
 
+  it("publishes a Google Drive shared-drive folder with Shared drives as its root", () => {
+    expect(
+      toWireConnection({
+        ...drive,
+        labelProvider: "cloud-provider",
+        folder: "Shared drives/Team/kaipu-assets",
+      }),
+    ).toEqual({
+      kind: "cloud-folder",
+      provider: "google-drive",
+      account: "you@company.com",
+      root: "Shared drives",
+      folder: "Team/kaipu-assets",
+    });
+    // A bare "Shared drives/" with no drive or folder beneath it keeps root empty.
+    expect(
+      toWireConnection({
+        ...drive,
+        labelProvider: "cloud-provider",
+        folder: "Shared drives/",
+      }),
+    ).toMatchObject({ root: "", folder: "Shared drives/" });
+  });
+
   it("names iCloud Drive and an unknown provider's root", () => {
     expect(
       toWireConnection({

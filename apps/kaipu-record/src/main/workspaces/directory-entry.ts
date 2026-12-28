@@ -6,11 +6,27 @@ import type {
 } from "../cloud/workspace-directory-client";
 import { deriveInitials } from "./identity";
 
-/** The provider root a connection's `folder` is relative to (see `connectionOfPath`). */
-function rootOf(connection: WorkspaceConnection): string {
-  if (connection.labelProvider === "google-drive") return "My Drive";
-  if (connection.labelProvider === "icloud") return "iCloud Drive";
-  return "";
+const SHARED_DRIVES = "Shared drives";
+
+/** The provider root and relative folder to publish (see `connectionOfPath`). */
+function rootAndFolderOf(connection: WorkspaceConnection): { root: string; folder: string } {
+  if (connection.labelProvider === "google-drive") {
+    return { root: "My Drive", folder: connection.folder };
+  }
+  if (connection.labelProvider === "icloud") {
+    return { root: "iCloud Drive", folder: connection.folder };
+  }
+  if (
+    connection.provider === "google-drive" &&
+    connection.folder.startsWith(`${SHARED_DRIVES}/`) &&
+    connection.folder.length > SHARED_DRIVES.length + 1
+  ) {
+    return {
+      root: SHARED_DRIVES,
+      folder: connection.folder.slice(SHARED_DRIVES.length + 1),
+    };
+  }
+  return { root: "", folder: connection.folder };
 }
 
 function isRelative(folder: string): boolean {
@@ -29,6 +45,7 @@ function isRelative(folder: string): boolean {
  */
 export function toWireConnection(connection: WorkspaceConnection | undefined): WireConnection {
   if (!connection || !isRelative(connection.folder)) return { kind: "local" };
+  const { root, folder } = rootAndFolderOf(connection);
   return {
     kind: "cloud-folder",
     provider:
@@ -36,8 +53,8 @@ export function toWireConnection(connection: WorkspaceConnection | undefined): W
         ? connection.provider
         : connection.labelProvider,
     account: connection.account,
-    root: rootOf(connection),
-    folder: connection.folder,
+    root,
+    folder,
   };
 }
 
