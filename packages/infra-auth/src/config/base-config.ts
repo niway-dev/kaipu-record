@@ -50,7 +50,8 @@ export const baseConfig: BetterAuthOptions = {
     // on everywhere except under the test runner; it no longer depends on who sets NODE_ENV.
     enabled: process.env.NODE_ENV !== "test",
     // Per-isolate memory is useless on Workers (each isolate has its own counters), so the
-    // counters live in the database, where Better Auth updates them atomically (ADR 0029).
+    // counters live in the database, where Better Auth updates them atomically
+    // (docs/features/authentication-hardening).
     storage: "database",
     window: 10,
     max: 100,
