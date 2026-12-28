@@ -506,8 +506,6 @@ describe("VideoEditorLoader — a project that cannot be read opens read-only (N
 
   const BANNER = /this project is read-only/i;
 
-  // These read-only tests advance the autosave debounce. Fake timers make that instant;
-  // `shouldAdvanceTime` keeps Testing Library's waitFor polling alive while they are active.
   async function withFastDebounce(run: () => Promise<void>): Promise<void> {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
