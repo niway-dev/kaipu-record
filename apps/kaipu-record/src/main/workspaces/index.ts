@@ -472,7 +472,10 @@ async function listState(): Promise<WorkspacesState> {
           },
         );
         const current = reg.get(id) ?? entry;
-        return toWorkspaceView(current, availability, count, device, syncStates.of(current));
+        return {
+          ...toWorkspaceView(current, availability, count, device, syncStates.of(current)),
+          connection: reg.connection(current.id),
+        };
       }),
   );
   const { activeId, hintDismissedAt } = reg.state;
@@ -655,10 +658,37 @@ async function createWorkspace(input: unknown): Promise<WorkspaceCreateResult> {
   };
 }
 
-async function editWorkspace(input: unknown): Promise<WorkspaceEditResult> {
+export async function editWorkspace(input: unknown): Promise<WorkspaceEditResult> {
   const reg = requireRegistry();
-  const { id, name, color } = (input ?? {}) as { id?: unknown; name?: unknown; color?: unknown };
+  const { id, name, color, cloudFolderFeatures } = (input ?? {}) as {
+    id?: unknown;
+    name?: unknown;
+    color?: unknown;
+    cloudFolderFeatures?: unknown;
+  };
   if (typeof id !== "string") return { ok: false, reason: "unknown" };
+  if (
+    cloudFolderFeatures !== undefined &&
+    (typeof cloudFolderFeatures !== "boolean" || name !== undefined || color !== undefined)
+  ) {
+    return { ok: false, reason: "invalid-request" };
+  }
+  if (typeof cloudFolderFeatures === "boolean") {
+    const status = await reg.setCloudFolderFeatures(id, cloudFolderFeatures);
+    if (status !== "ok") return { ok: false, reason: status };
+    const entry = reg.get(id);
+    if (!entry) return { ok: false, reason: "unknown" };
+    const { availability } = await availabilityOf(entry.id);
+    await broadcastState();
+    return {
+      ok: true,
+      workspace: {
+        ...toWorkspaceView(entry, availability, null, null, syncStates.of(entry)),
+        connection: reg.connection(entry.id),
+      },
+      savedToFolder: true,
+    };
+  }
   const outcome = await reg.edit(id, {
     ...(typeof name === "string" ? { name } : {}),
     ...(typeof color === "string" ? { color } : {}),
@@ -670,13 +700,10 @@ async function editWorkspace(input: unknown): Promise<WorkspaceEditResult> {
   await broadcastState();
   return {
     ok: true,
-    workspace: toWorkspaceView(
-      outcome.entry,
-      availability,
-      null,
-      null,
-      syncStates.of(outcome.entry),
-    ),
+    workspace: {
+      ...toWorkspaceView(outcome.entry, availability, null, null, syncStates.of(outcome.entry)),
+      connection: reg.connection(outcome.entry.id),
+    },
     savedToFolder: outcome.savedToFolder,
   };
 }
