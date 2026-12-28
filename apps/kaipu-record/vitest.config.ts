@@ -4,17 +4,8 @@ import { defineConfig } from "vitest/config";
 
 const sharedAlias = { "@shared": resolve("src/shared") };
 
-/**
- * Pure-TS renderer tests that never touch the DOM, React, `setup.ts` or StyleX.
- * They run in the `renderer-node` project (node environment) for speed, and the
- * `renderer` project excludes the exact same globs so no file runs twice.
- * Tests that touch DOM globals, Testing Library, `window.electronAPI`, or the
- * setup stubs stay in `renderer` (jsdom). In particular, tests covering the
- * platform/DOM branches in recorder-engine.ts:439, canvas-geometry.ts:102,
- * overlay-keys.ts:16-18 and host-platform.ts:11 are audited: the host-platform
- * branch yields the same "darwin" default as `setup.ts`, while the other three
- * branches are kept in `renderer`.
- */
+// Pure-TS renderer tests with no DOM, jsdom, or setup.ts dependency; `renderer`
+// must exclude this exact list so no test file runs in two projects.
 const rendererNodeGlobs = [
   "src/renderer/src/window-kind.test.ts",
   "src/renderer/src/features/analytics/report-error.test.ts",
@@ -40,9 +31,8 @@ const rendererNodeGlobs = [
   "src/renderer/src/features/shortcuts/*.test.ts",
   "src/renderer/src/features/transcription/*.test.ts",
   "src/renderer/src/features/transcription/audio/!(run-transcription-job).test.ts",
-  "src/renderer/src/features/updater/*.test.ts",
   "src/renderer/src/features/version-gate/*.test.ts",
-  "src/renderer/src/features/video-editor/!(components|export|privacy|subtitles|webcam|zoom|cursor|annotations|editor-selection|filmstrip-controller|focus-inspector|joined-library|slide-assets|use-*).test.ts",
+  "src/renderer/src/features/video-editor/!(editor-selection|filmstrip-controller|focus-inspector|joined-library|slide-assets|use-*).test.ts",
   "src/renderer/src/features/video-editor/components/!(preview-background).test.ts",
   "src/renderer/src/features/video-editor/components/inspector/*.test.ts",
   "src/renderer/src/features/video-editor/cursor/!(cursor-layer).test.ts",
