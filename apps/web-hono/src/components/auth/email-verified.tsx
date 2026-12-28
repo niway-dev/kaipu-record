@@ -2,7 +2,15 @@ import { useState } from "react";
 import { useTranslations } from "@kaipu/i18n";
 
 import { authClient } from "@/lib/auth/auth-client";
-import { FormBlock, HeroBody, HeroHeader, PrimaryButton, PrimaryLink, TextField } from "./auth-ui";
+import {
+  ErrorBanner,
+  FormBlock,
+  HeroBody,
+  HeroHeader,
+  PrimaryButton,
+  PrimaryLink,
+  TextField,
+} from "./auth-ui";
 import { isEmail } from "./validation";
 
 /**
@@ -16,6 +24,7 @@ export function EmailVerified({ error }: { error?: string }) {
   const [email, setEmail] = useState("");
   const [fieldError, setFieldError] = useState<string | undefined>();
   const [resent, setResent] = useState(false);
+  const [throttled, setThrottled] = useState(false);
   const [pending, setPending] = useState(false);
 
   if (!error) {
@@ -37,11 +46,13 @@ export function EmailVerified({ error }: { error?: string }) {
     }
     setFieldError(undefined);
     setPending(true);
-    await authClient
+    setThrottled(false);
+    const result = await authClient
       .sendVerificationEmail({ email: email.trim(), callbackURL: "/auth/email-verified" })
       .catch(() => undefined);
     setPending(false);
-    setResent(true);
+    if (result?.error?.status === 429) setThrottled(true);
+    else setResent(true);
   }
 
   return (
@@ -64,6 +75,7 @@ export function EmailVerified({ error }: { error?: string }) {
                 error={fieldError}
               />
             </FormBlock>
+            {throttled ? <ErrorBanner>{t("tooManyAttempts")}</ErrorBanner> : null}
             <PrimaryButton type="submit" disabled={pending}>
               {pending ? t("submitting") : t("verifiedResend")}
             </PrimaryButton>

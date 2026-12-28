@@ -319,6 +319,7 @@ describe("Continue with Google — implicit sign-in", () => {
     const email = "flaky@example.com";
     await signUp(auth, email);
     const user = userByEmail(db, email);
+    expect(db.session.filter((row) => row.userId === user.id)).toHaveLength(1);
     nextGoogle = { sub: "g-flaky", email, email_verified: true, name: "Owner" };
     failAccountDeletes = true;
 
@@ -331,6 +332,8 @@ describe("Continue with Google — implicit sign-in", () => {
     expect(res.headers.get("location")).toBe("/auth/login?error=unable_to_link_account");
     expect(accountsOf(db, user.id)).toEqual(["credential"]);
     expect(userByEmail(db, email).emailVerified).toBe(false);
+    // Sessions are revoked before the rows that mark the cleanup as pending are removed.
+    expect(db.session.filter((row) => row.userId === user.id)).toHaveLength(0);
   });
 
   it("Google email not verified + existing user: refused, no account row (FR7)", async () => {

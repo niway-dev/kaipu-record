@@ -209,6 +209,10 @@ export const accountLinkingHooks = {
         if (decision.kind !== "drop-unverified-credential") return;
 
         const adapter = ctx.context.internalAdapter;
+        // Order matters: each call commits on its own, and a retry only repeats this cleanup
+        // while an earlier account row is still there. So sessions go first; a failure after
+        // that can never leave the other person's session alive on the claimed account.
+        await adapter.deleteUserSessions(userId);
         for (const id of decision.accountIds) await adapter.deleteAccount(id);
         // Every session of this user is from before this sign-in: the new one is created only
         // after linkAccount returns (link-account.mjs). Desktop bearer sessions are DB rows too.

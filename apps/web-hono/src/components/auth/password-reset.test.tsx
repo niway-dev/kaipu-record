@@ -59,6 +59,18 @@ describe("ForgotPassword", () => {
     });
   });
 
+  it("does not claim an email was sent when the request is rate limited", async () => {
+    mocks.requestPasswordReset.mockResolvedValueOnce({
+      data: null,
+      error: { status: 429 },
+    } as never);
+    renderWithProviders(<ForgotPassword />);
+    fill("Email", "ada@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Send reset link" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Too many attempts");
+    expect(screen.queryByRole("heading", { name: "Check your email" })).toBeNull();
+  });
+
   it("checks the email first", async () => {
     renderWithProviders(<ForgotPassword />);
     fill("Email", "nope");
@@ -99,6 +111,18 @@ describe("EmailVerified", () => {
   it("confirms a verified email", () => {
     renderWithProviders(<EmailVerified />);
     expect(screen.getByRole("heading", { name: "Email verified" })).toBeTruthy();
+  });
+
+  it("says so when the new link is rate limited", async () => {
+    mocks.sendVerificationEmail.mockResolvedValueOnce({
+      data: null,
+      error: { status: 429 },
+    } as never);
+    renderWithProviders(<EmailVerified error="token_expired" />);
+    fill("Email", "ada@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Send a new verification email" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Too many attempts");
+    expect(screen.queryByText("A new verification email is on its way.")).toBeNull();
   });
 
   it("offers a new link when the old one failed", async () => {

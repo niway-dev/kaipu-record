@@ -40,6 +40,7 @@ export function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [sent, setSent] = useState(false);
+  const [throttled, setThrottled] = useState(false);
   const [pending, setPending] = useState(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -50,12 +51,15 @@ export function ForgotPassword() {
     }
     setError(undefined);
     setPending(true);
-    // Always report success — never reveal whether the account exists.
-    await authClient
+    setThrottled(false);
+    // Always report success — never reveal whether the account exists. A 429 is the exception:
+    // it depends on the caller's address only, and no email was sent.
+    const result = await authClient
       .requestPasswordReset({ email: email.trim(), redirectTo: "/auth/reset-password" })
       .catch(() => undefined);
     setPending(false);
-    setSent(true);
+    if (result?.error?.status === 429) setThrottled(true);
+    else setSent(true);
   }
 
   if (sent) {
@@ -90,6 +94,7 @@ export function ForgotPassword() {
           error={error}
           autoFocus
         />
+        {throttled ? <ErrorBanner>{t("tooManyAttempts")}</ErrorBanner> : null}
         <PrimaryButton type="submit" disabled={pending}>
           {pending ? t("submitting") : t("forgotSubmit")}
         </PrimaryButton>

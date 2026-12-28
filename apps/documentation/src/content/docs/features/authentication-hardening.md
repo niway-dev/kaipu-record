@@ -72,7 +72,6 @@ rules do not apply to it; the rate limits do.
   or the service binding.
 - The limiter needs its table: deploy the schema before the API, or every auth request fails.
 - `www.kaipu.app` is not an allowed origin. The Cloudflare redirect to `kaipu.app` is load-bearing.
-- Better Auth does not expire rate-limit rows; the table grows one row per address and path.
 - The 10-minute session cookie cache means a revoked session can still be read for up to 10
   minutes by a browser that holds the cached cookie.
 - `console.kaipu.app` is not in production `CORS_ORIGIN`, so its sign-in answers
