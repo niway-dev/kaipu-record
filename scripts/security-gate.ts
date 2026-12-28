@@ -231,9 +231,12 @@ export function scanFile(
 
 function decodePathBytes(bytes: Uint8Array): { path: string; valid: boolean } {
   try {
-    return { path: new TextDecoder("utf-8", { fatal: true }).decode(bytes), valid: true };
+    return {
+      path: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
+      valid: true,
+    };
   } catch {
-    return { path: new TextDecoder("utf-8").decode(bytes), valid: false };
+    return { path: new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes), valid: false };
   }
 }
 

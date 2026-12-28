@@ -588,6 +588,19 @@ describe("the gate on a repository", () => {
     }
   });
 
+  test("a file name that starts with a byte order mark is not read as its clean twin", () => {
+    const dir = repo();
+    write(dir, "evil.ts", "const a = 1;\n");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "clean twin");
+    const base = git(dir, "rev-parse", "HEAD");
+    write(dir, "\ufeffevil.ts", "const a = '\u202e';\n");
+    git(dir, "add", "-A");
+    const messages = runGate(dir, ["--base", base]).problems.map((problem) => problem.message);
+    expect(messages.some((message) => message.includes("U+FEFF"))).toBe(true);
+    expect(messages.some((message) => message.includes("U+202E"))).toBe(true);
+  });
+
   test("--base judges the committed bytes, not the checked-out copy", () => {
     const dir = repo();
     const base = git(dir, "rev-parse", "HEAD");

@@ -147,5 +147,7 @@ release` repository ruleset (checked with the GitHub API on 2026-12-12) still re
 
 - A failed release gate is fixed forward with a patch release, never by deleting tags.
 - Editing a PR body does not re-verify it, because `edited` is not a trigger.
+- Changing a PR's base branch is an edit too, so the verdict computed against the old base stays. Push a commit before merging a retargeted fork PR.
+- A fork run that failed because a job did not finish is recovered with **Re-run failed jobs** on that run, or with a new commit. A second run on the same commit does not clear the earlier failure.
 - Do not delete `legacy-gate` or rename the gate before the ruleset changes: merges on `main` would wait on a name nothing reports.
 - A fork pull request can edit the workflow that judges it; the security gate checks content, not the workflow's own integrity. The protections are owner approval before any run, no secrets, a read-only token and reading the diff.
