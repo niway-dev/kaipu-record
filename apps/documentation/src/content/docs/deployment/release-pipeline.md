@@ -1,7 +1,7 @@
 ---
 title: Release pipeline
 description: Release-please PR readiness, what a release candidate verifies, the tag workflows, and the desktop release with one build job per OS and one publisher.
-lastVerified: 2026-12-12
+lastVerified: 2026-12-29
 paths:
   - .github/workflows/pr-checks.yml
   - .github/workflows/release-desktop.yml
@@ -19,28 +19,28 @@ paths:
 
 ## What it does
 
-release-please keeps one release pull request per component (desktop, web, api). While it is a draft
-it only accumulates commits and nothing verifies it. Marking it Ready starts the verification of
-exactly what that release ships; merging it creates the tag, and the tag workflow verifies the same
-scope again before it publishes. Tag, R2 and secrets tables: [CI/CD pipelines](/deployment/ci-cd-pipelines/);
+release-please keeps one release pull request per component (desktop, web, api, ops). While it is a
+draft it only accumulates commits and nothing verifies it. Marking it Ready starts verification of
+what that release ships; merging creates the tag, and the tag workflow verifies the same scope again
+before publishing. Tag patterns, domains and environments: [CI/CD pipelines](/deployment/ci-cd-pipelines/);
 the PR gate: [PR checks](/deployment/pr-checks/).
 
 ## How it works
 
 - **Draft versus Ready.** `release-please-config.json` sets `draft-pull-request: true`. Branches are
-  named `release-please--branches--*` with a `--components--<web|api|desktop>` suffix, and that suffix
-  is the scope. `PR checks` runs on `opened`, `reopened`, `synchronize`, `ready_for_review` and
+  named `release-please--branches--*` with a `--components--<web|api|ops|desktop>` suffix, which sets
+  the scope. `PR checks` runs on `opened`, `reopened`, `synchronize`, `ready_for_review` and
   `converted_to_draft`, plus `workflow_dispatch`. There are no label triggers. The `changes` job only
-  runs for a non-draft PR, so a draft boots no verification runner. Returning a PR to draft runs the
-  job `Cancel verification when returned to draft`, which joins group `verify-pr-<n>` and cancels the run.
+  runs for a non-draft PR, so a draft boots no verification runner. Returning a PR to draft runs
+  `Cancel verification when returned to draft`, which joins group `verify-pr-<n>` and cancels the run.
 - **Cancellation is per job.** Concurrency groups sit on the expensive jobs, not on the workflow, so an
   irrelevant event cannot start a run that cancels a valid verification.
 - **Classification.** `Classify the change` (job id `changes`) sets the scope and which jobs run. An
   ordinary PR is not a release candidate and gets an immediate pass from the gate. A candidate
   verifies its component plus that component's workspace dependencies: build filters `web-hono^...`,
-  `server-hono^...` or `kaipu-record^...`, with the app itself added for type-checking. A manual
-  dispatch, or a component name the workflow does not know, runs scope `all`, so a wrong rule runs
-  more, never less. Lint, format, workflow rules and the docs build run for every scope.
+  `server-hono^...`, `ops^...` or `kaipu-record^...`, with the app itself added for type-checking. A
+  manual dispatch, or an unknown component name, runs scope `all`, so a wrong rule runs more, never
+  less. Lint, format, workflow rules and the docs build run for every scope.
 - **Desktop E2E on the candidate.** Job `Desktop - E2E tests (macOS)` (`e2e_desktop`, `macos-latest`,
   environment `testing`) runs for desktop and `all` scopes unless the change is docs-only. It rebuilds
   the native dependencies first and uploads `playwright-report-pr` on failure. The gate fails if the
@@ -61,11 +61,9 @@ the PR gate: [PR checks](/deployment/pr-checks/).
   `download/latest/`, then prunes old versions) and makes one `softprops/action-gh-release@v2` call with
   `draft: true` and `prerelease: true`. That step is the only publisher.
 - **Windows signing is a hook.** `electron-builder.yml` sets `win.signtoolOptions.sign` to
-  `scripts/sign-windows.cjs`. Without `WIN_SIGN_VENDOR` it does nothing and prints a CI warning; with a
-  stray signing variable but no vendor, or an unknown vendor, it throws. The vendors `azure` and
-  `sslcom` only validate their inputs and then fail (for `azure` the message says to use
-  `azureSignOptions` instead). The first Windows beta ships unsigned; signing is being applied for
-  through SignPath Foundation ([Windows beta](/backlog/windows-beta/)).
+  `scripts/sign-windows.cjs`. Without `WIN_SIGN_VENDOR` it warns and skips; stray signing vars without
+  a vendor, or an unknown vendor, throw. `azure` and `sslcom` only validate inputs and fail. The first
+  Windows beta ships unsigned; signing is pending via SignPath ([Windows beta](/backlog/windows-beta/)).
 
 ## Contracts
 
