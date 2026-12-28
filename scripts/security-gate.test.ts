@@ -133,6 +133,15 @@ describe("letters that can pass for ASCII", () => {
       "scripts/a.sh",
       "package.json",
       "bin/kaipu",
+      ".gitattributes",
+      ".gitmodules",
+      ".gitignore",
+      ".dockerignore",
+      ".github/CODEOWNERS",
+      "Dockerfile.ci",
+      "app.Dockerfile",
+      "makefile",
+      "GNUmakefile",
     ]) {
       for (const char of lookalikes) {
         expect(messages(path, `p${char}y`)).toHaveLength(1);

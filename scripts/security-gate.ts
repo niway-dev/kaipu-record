@@ -51,7 +51,8 @@ const CODE_FILE =
   /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|sh|py|yml|yaml|json|jsonc|swift|ps1|patch|nsh|html|css|svg|npmrc|astro|toml)$/i;
 const CODE_DIR = /^(?:bin|\.husky)\//;
 /** Files with no code extension that tooling still reads. */
-const CODE_NAME = /(^|\/)(?:Dockerfile|Makefile|bun\.lock)$/;
+const CODE_NAME =
+  /(^|\/)(?:(?:[^/]*\.)?[Dd]ockerfile(?:\.[^/]*)?|(?:GNU)?[Mm]akefile|bun\.lock|CODEOWNERS|\.git(?:attributes|modules|ignore)|\.dockerignore)$/;
 /** Binary files that may contain a NUL byte; nothing else is skipped on a NUL byte. */
 const BINARY_EXTENSIONS = new Set([
   ".png",
@@ -380,8 +381,11 @@ export function format({ path, line, column, message }: Problem): string {
   return `${place.join(":")}: ${message}`;
 }
 
+/** A forge accepts files up to 100 MB, and a diff prints the old and the new content. */
+const MAX_GIT_OUTPUT = 512 * 1024 * 1024;
+
 function gitBuffer(root: string, args: string[]): Buffer {
-  const out = spawnSync("git", args, { cwd: root, maxBuffer: 64 * 1024 * 1024 });
+  const out = spawnSync("git", args, { cwd: root, maxBuffer: MAX_GIT_OUTPUT });
   if (out.status !== 0) {
     const stderr = out.stderr ? new TextDecoder().decode(out.stderr).trim() : "";
     throw new Error(`git ${args[0]} failed: ${stderr || out.error?.message}`);
@@ -432,7 +436,7 @@ function addedLines(root: string, base: string, path: string): Set<number> {
       "--",
       path,
     ],
-    { cwd: root, maxBuffer: 64 * 1024 * 1024 },
+    { cwd: root, maxBuffer: MAX_GIT_OUTPUT },
   );
   if (out.status !== 0) {
     const stderr = out.stderr ? new TextDecoder().decode(out.stderr).trim() : "";
