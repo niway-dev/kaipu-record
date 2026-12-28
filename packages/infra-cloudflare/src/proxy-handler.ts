@@ -21,6 +21,14 @@ export function createProxyHandler(options: ProxyOptions): (request: Request) =>
       const targetUrl = `${backendUrl}${url.pathname}${url.search}`;
       const proxiedRequest = new Request(targetUrl, request);
 
+      // The API reads cf-connecting-ip only. On a Worker subrequest inside one zone Cloudflare
+      // can fill that header from x-real-ip, so x-real-ip is overwritten with the address the
+      // edge gave us, never left as the client sent it and never removed when we know it.
+      proxiedRequest.headers.delete("x-forwarded-for");
+      const clientAddress = request.headers.get("cf-connecting-ip");
+      if (clientAddress) proxiedRequest.headers.set("x-real-ip", clientAddress);
+      else proxiedRequest.headers.delete("x-real-ip");
+
       if (forwardedHeaders) {
         proxiedRequest.headers.set("x-forwarded-host", url.host);
         proxiedRequest.headers.set("x-forwarded-proto", url.protocol.replace(":", ""));

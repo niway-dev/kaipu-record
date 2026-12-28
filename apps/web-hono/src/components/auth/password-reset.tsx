@@ -40,6 +40,7 @@ export function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [sent, setSent] = useState(false);
+  const [throttled, setThrottled] = useState(false);
   const [pending, setPending] = useState(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -50,12 +51,15 @@ export function ForgotPassword() {
     }
     setError(undefined);
     setPending(true);
-    // Always report success — never reveal whether the account exists.
-    await authClient
+    setThrottled(false);
+    // Always report success — never reveal whether the account exists. A 429 is the exception:
+    // it depends on the caller's address only, and no email was sent.
+    const result = await authClient
       .requestPasswordReset({ email: email.trim(), redirectTo: "/auth/reset-password" })
       .catch(() => undefined);
     setPending(false);
-    setSent(true);
+    if (result?.error?.status === 429) setThrottled(true);
+    else setSent(true);
   }
 
   if (sent) {
@@ -90,6 +94,7 @@ export function ForgotPassword() {
           error={error}
           autoFocus
         />
+        {throttled ? <ErrorBanner>{t("tooManyAttempts")}</ErrorBanner> : null}
         <PrimaryButton type="submit" disabled={pending}>
           {pending ? t("submitting") : t("forgotSubmit")}
         </PrimaryButton>
@@ -105,6 +110,7 @@ export function ResetPassword({ token }: { token?: string }) {
   const [password, setPassword] = useState("");
   const [fieldError, setFieldError] = useState<string | undefined>();
   const [invalid, setInvalid] = useState(false);
+  const [throttled, setThrottled] = useState(false);
   const [pending, setPending] = useState(false);
 
   if (!token) {
@@ -128,10 +134,13 @@ export function ResetPassword({ token }: { token?: string }) {
     setFieldError(undefined);
     setPending(true);
     setInvalid(false);
+    setThrottled(false);
     const result = await authClient.resetPassword({ newPassword: password, token: token! });
     setPending(false);
     if (result.error) {
-      setInvalid(true);
+      // A rate-limited attempt is not an invalid link: the link is still good, only later.
+      if (result.error.status === 429) setThrottled(true);
+      else setInvalid(true);
       return;
     }
     toast.success(t("resetSuccess"));
@@ -155,7 +164,9 @@ export function ResetPassword({ token }: { token?: string }) {
           error={fieldError}
           autoFocus
         />
-        {invalid ? (
+        {throttled ? (
+          <ErrorBanner>{t("tooManyAttempts")}</ErrorBanner>
+        ) : invalid ? (
           <ErrorBanner>
             {t("resetInvalid")}{" "}
             <Link to="/auth/forgot-password" {...linkStyles.accent()}>

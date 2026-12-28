@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { serverEnvSchema } from "./server";
 
-const base = { DATABASE_URL: "postgres://local", CORS_ORIGIN: "a", BETTER_AUTH_SECRET: "s" };
+const base = {
+  DATABASE_URL: "postgres://local",
+  CORS_ORIGIN: "a",
+  BETTER_AUTH_SECRET: "s".repeat(32),
+};
 
 describe("serverEnvSchema ADMIN_USER_IDS", () => {
   it("is valid when missing", () => {
