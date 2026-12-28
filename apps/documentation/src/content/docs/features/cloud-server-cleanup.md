@@ -1,0 +1,93 @@
+---
+title: Cloud server cleanup
+description: Scheduled cleanup of cloud upload reservations, deferred deletes, deleted-account objects and orphans, plus the cloud:uploads operator switch.
+lastVerified: 2026-12-28
+paths:
+  - apps/server-hono/src/jobs
+  - apps/server-hono/src/cloud
+  - apps/server-hono/scripts
+  - apps/server-hono/wrangler.jsonc
+  - packages/application/src/cloud
+  - packages/infra-db/src/repositories
+  - package.json
+---
+
+## What it does
+
+Every 15 minutes the API Worker settles cloud work that no device or request will finish:
+abandoned upload reservations, deletes whose object removal failed or was deferred, objects left
+by deleted accounts, and scan orphans in storage. Operators read or flip the global upload
+switch with `bun run cloud:uploads status|on|off`. The cron runs regardless of the desktop feature
+flags, so cleanup never strands files.
+
+## How it works
+
+- `wrangler.jsonc` declares the `*/15 * * * *` trigger; `scheduled()` builds the Neon client and
+  cloud repositories and awaits `runScheduledJobs` with `tryGetStorage()`.
+- Four bounded jobs run in `runScheduledJobs`, each in its own `try/catch`:
+  `sweepExpiredReservations` (100), `retryPendingDeletes` (100), `purgeAccountObjects`
+  (5 jobs, 5 attempts, 1000 objects) and `sweepOrphanObjects` (10 accounts touched in the last
+  24 h).
+- A failed job logs one `cloud.sweep.failed` line naming the job and error type and never skips
+  the remaining jobs. The orphan sweep logs `cloud.sweep.orphans`, and the run logs one
+  `cloud.sweep` summary. Event payloads carry counts, ids and error names only.
+- `cloud:uploads` runs `apps/server-hono/scripts/cloud-uploads.ts` from the repo root through
+  `scripts/require-env.sh` and `packages/infra-db/.env`. `status` only reads; `on`/`off` upsert
+  the single `cloud_control` row and never print `DATABASE_URL`.
+- The purge query returns only jobs whose `user` row no longer exists; a job enqueued before a
+  failed user delete never purges a live account.
+- No database schema or migration is introduced by this feature.
+
+## Decisions
+
+- **The cron always runs; only uploads are behind the `cloud:uploads` switch and the
+  `cloud-uploads`/`library-sweep` flags.** Why: purge and recovery must never depend on a UI
+  flag, or files outlive the account or storage accounting. _Rejected:_ gating cleanup behind the
+  feature flags. _Reopen when:_ cleanup cost or incident response needs a separate operator
+  pause beyond stopping new uploads.
+- **A missing `cloud_control` row reads uploads as enabled (ON).** Why: the switch is for
+  stopping uploads, not for starting them; `status` on a fresh database must be readable without
+  writing. _Rejected:_ treating a missing row as paused. _Reopen when:_ the baseline migration
+  seeds `uploads_enabled = false`, or every environment bootstraps the row before serving.
+- **Purge only touches deleted accounts and has an object budget per run.** Why: enqueue can
+  precede the user delete, and deleting a live account's objects is irreversible; bounding R2
+  deletes avoids one large account monopolising the Worker invocation. _Rejected:_ trusting
+  the queue row alone or deleting every object in one tick. _Reopen when:_ account deletion
+  and enqueue become one transaction, or storage limits no longer require a budget.
+- **Each job is isolated, idempotent and bounded, and logs counts only.** Why: one failing
+  job must not block the others, overlapping runs must be harmless, and logs must never carry
+  URLs, keys, titles or user content. _Rejected:_ one shared `try/catch` around the whole sweep
+  or per-object log lines. _Reopen when:_ scheduling moves to Queues/Workflows with per-job
+  retries and observability.
+- **The orphan sweep looks only at accounts touched in the last 24 h.** Why: that window is
+  much longer than a ticket's life, so skipped open-window objects are revisited while quiet
+  accounts cost nothing. _Rejected:_ listing every account every 15 minutes. _Reopen when:_
+  storage listing becomes cheap enough for a full global scan each tick.
+
+## Gotchas
+
+- **Thumbnail checksum is not compared with the declared digest.** Confirmation checks the
+  thumbnail's size, that it is `image/jpeg`, and that R2 returned a stored checksum; the exact
+  thumbnail sha256 is not persisted in `cloud_revision`, so comparing it needs a schema change.
+  Open until that column exists.
+- **A malformed list cursor reaches the repository as "no cursor" only if a caller bypasses the
+  API contract.** The API validates cursors with `assetCursorSchema` and returns 400; the
+  repository still decodes defensively rather than throwing.
+- **With no control row, `status` says enabled and uploads are open.** Run `cloud:uploads off`
+  against a new environment before opening the Cloud UI.
+
+## Owner checklist before turning Cloud on
+
+Not verified — every item is an operator action against production.
+
+1. Merge and deploy step 1.
+2. Close uploads first: `bun run cloud:uploads off` against production. With no row in the
+   table, uploads read as **on**.
+3. Check that the production database has the `cloud_*` tables, and that the release secrets
+   `R2_*` point to the private bucket. This plan did not verify either one.
+4. Receive a real verification email: Cloud needs a verified address.
+5. Add the rate limiting rules in Cloudflare.
+6. See `cloud.sweep` in the Workers logs.
+7. `bun run cloud:uploads on`, turn on `cloud-uploads` for yourself, upload one recording and see
+   the used space grow.
+8. Turn on `library-sweep`.
