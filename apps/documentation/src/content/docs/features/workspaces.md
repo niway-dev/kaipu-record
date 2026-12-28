@@ -76,7 +76,10 @@ and [moving items between workspaces](/features/moving-items-between-workspaces/
   stated.
 - **The list and the active id live in userData:** something on the machine must list the folders,
   and the old `vaultDirectory` already lives there. _Rejected:_ a registry only inside the folders.
-  _Reopen when:_ the list must follow the user to another machine.
+  _Reopen when:_ the list must follow the user to another machine. (Narrowed by
+  [ADR 0072](/architecture/decisions/0072-the-account-keeps-an-optional-directory-of-workspace-references/):
+  a workspace the user publishes may be offered on another machine, while the list itself stays per
+  machine and never syncs automatically.)
 - **Exactly one workspace is active and new captures always land in it:** the other workspace is not
   loaded at all, which is stronger than a filter. _Rejected:_ one combined Library with a workspace
   filter (a cleared filter, a search that ignores it or one buggy query shows everything on a shared

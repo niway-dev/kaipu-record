@@ -7,17 +7,18 @@ description: A signed-in user may publish a workspace to their Kaipu account so 
 
 ## Status
 
-| Field   | Value                                                                                                                                                                                                                                                                                        |
-| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status  | Proposed, 2026-12-03. Not implemented. [NIW2-945](https://linear.app/niway/issue/NIW2-945/workspace-directory-an-optional-list-of-your-workspaces-in-your-kaipu).                                                                                                                            |
-| Spec    | [Workspace directory — design](/specs/2026-12-03-workspace-directory-design/)                                                                                                                                                                                                                |
-| Extends | [ADR 0032](/architecture/decisions/0032-workspaces-identity-in-the-folder-one-active/) (identity in the folder). Builds on ADR 0070, "a workspace is the root, and accounts are optional connections", in design [PR #724](https://github.com/niway-dev/kaipu-record/pull/724), not on main. |
+| Field   | Value                                                                                                                                                                                                                                                                  |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status  | Proposed, 2026-12-03. Not implemented. [NIW2-945](https://linear.app/niway/issue/NIW2-945/workspace-directory-an-optional-list-of-your-workspaces-in-your-kaipu).                                                                                                      |
+| Spec    | [Workspace directory — design](/specs/2026-12-03-workspace-directory-design/)                                                                                                                                                                                          |
+| Extends | [Workspaces](/features/workspaces/) (formerly ADR 0032; identity in the folder). Builds on [ADR 0070](/architecture/decisions/0070-a-workspace-is-the-root-and-accounts-are-optional-connections/) ("a workspace is the root, and accounts are optional connections"). |
 
 ## Context
 
 A workspace is a folder whose id lives in `.kaipu/workspace/identity.json`, and the list of
-workspaces lives per machine in userData (ADR 0032). The synced-workspaces design (ADR 0070, in
-review) adds per-machine connections, the first being a folder in a cloud provider account, and
+workspaces lives per machine in userData ([Workspaces](/features/workspaces/), formerly ADR 0032).
+The synced-workspaces design ([ADR 0070](/architecture/decisions/0070-a-workspace-is-the-root-and-accounts-are-optional-connections/))
+adds per-machine connections, the first being a folder in a cloud provider account, and
 states that nothing above the workspace groups workspaces and that an account never owns one.
 
 On 2026-12-03 the owner, who works on several machines, asked to stop creating a workspace again on
@@ -26,7 +27,8 @@ version of the idea was an account-level registry of machines, each with its wor
 workspaces on different machines that hold the same library are linked as one. A weak-point attack
 on that version found that linking different ids creates competing identities, a directory shown
 everywhere leaks work and personal names across machines, a listed workspace is not a transport
-(Linux cannot join a Drive shared library: ADR 0069, "Kaipu syncs through the provider's own client", in design [PR #724](https://github.com/niway-dev/kaipu-record/pull/724), not on main), "exists on machine X" goes stale, and the
+(Linux cannot join a Drive shared library: [ADR 0069](/architecture/decisions/0069-kaipu-syncs-through-the-providers-own-client-and-evicts-never-deletes/),
+"Kaipu syncs through the provider's own client"), "exists on machine X" goes stale, and the
 account's authority over cloud assets would be undefined.
 
 ## Decision
@@ -52,12 +54,12 @@ account's authority over cloud assets would be undefined.
    my workspaces…" dialog and Settings → Workspaces), never in the rail, switcher, tray or window
    title.
 
-**This narrows a non-goal of ADR 0032.** ADR 0032 lists "syncing the workspace list between
-machines" as a non-goal and reopens when "the workspace list must follow the user to another
-machine". This ADR meets that reopen condition in a weaker form and amends only that much: the list
-does not sync and nothing is registered automatically; a workspace the user publishes is offered on
-another machine, and the user opens it there. ADR 0032's other non-goals, including sharing a
-workspace with another person, are unchanged.
+**This narrows a non-goal of [Workspaces](/features/workspaces/) (formerly ADR 0032).** The
+workspaces design lists "syncing the workspace list between machines" as a non-goal and reopens
+when "the list must follow the user to another machine". This ADR meets that reopen condition in a
+weaker form and amends only that much: the list does not sync and nothing is registered
+automatically; a workspace the user publishes is offered on another machine, and the user opens it
+there. The other non-goals, including sharing a workspace with another person, are unchanged.
 
 This fits ADR 0070: the directory does not group workspaces or own them; it remembers, for one
 user, how to reach each workspace they chose to publish.

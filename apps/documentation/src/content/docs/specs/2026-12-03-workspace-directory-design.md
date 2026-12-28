@@ -8,12 +8,11 @@ description: An optional list, kept in your Kaipu account, of the workspaces you
 - **Status:** proposed (2026-12-03). Nothing is implemented. Tracker:
   [NIW2-945](https://linear.app/niway/issue/NIW2-945/workspace-directory-an-optional-list-of-your-workspaces-in-your-kaipu).
 - **Depends on:** the synced-workspaces work
-  ([NIW2-912](https://linear.app/niway/issue/NIW2-912/synced-workspaces-a-workspace-connects-to-a-folder-in-a-cloud-account)),
-  in review and not on main: the connection model of
-  [PR #732](https://github.com/niway-dev/kaipu-record/pull/732) and the decision "a workspace is the
-  root, and accounts are optional connections" (ADR 0070, in design
-  [PR #724](https://github.com/niway-dev/kaipu-record/pull/724)). This design builds after the
-  shared library layer of [PR #735](https://github.com/niway-dev/kaipu-record/pull/735).
+  ([NIW2-912](https://linear.app/niway/issue/NIW2-912/synced-workspaces-a-workspace-connects-to-a-folder-in-a-cloud-account)):
+  the connection model ([PR #732](https://github.com/niway-dev/kaipu-record/pull/732)),
+  [ADR 0070](/architecture/decisions/0070-a-workspace-is-the-root-and-accounts-are-optional-connections/)
+  ("a workspace is the root, and accounts are optional connections"), and the
+  [shared library design](/specs/2026-12-03-synced-workspaces-shared-library-design/).
 - **ADRs:** [the account keeps an optional directory of workspace references](/architecture/decisions/0072-the-account-keeps-an-optional-directory-of-workspace-references/) (new).
 
 ## Summary (one minute)
@@ -69,12 +68,12 @@ flowchart LR
 | 1   | The account keeps a directory of **workspace references**, never workspaces and never machines. The workspace id in the folder stays the authority (ADR 0032).                                                                                                                                                                                                                 | Kaipu must work without an account, and the folder already carries the identity. A second identity in the account would compete with it.                          | 0072 (new) |
 | 2   | Publishing is **opt-in per workspace**: "Show on my other machines", off by default, offered only when signed in. Turning it off deletes the entry on the server.                                                                                                                                                                                                              | Workspaces exist to keep work and personal apart (ADR 0032). A name published by default could show up on a work machine during a screen share.                   | 0072 (new) |
 | 3   | Opening a directory entry opens the **same** workspace: the chosen folder's `identity.json` must carry the entry's id. Kaipu never mints, rewrites or links ids from the directory. A folder with another id is refused with a message.                                                                                                                                        | Linking workspaces with different ids leaves cloud assets, settings and references pointing at ids that no longer mean one thing.                                 | 0072 (new) |
-| 4   | Each entry says **what this machine needs** before you pick it, and the button only opens what is reachable: "Open", "Install Google Drive for desktop and sign in as you@company.com", "Not available on Linux yet" (or Windows), "Only on Laptop 1: choose a copy…".                                                                                                         | The directory is not a transport. A Drive workspace on a Linux laptop or on a Mac without Drive cannot be opened, and the user must learn that before, not after. | 0072 (new) |
+| 4   | Each entry says **what this machine needs** before you pick it, and the button only opens what is reachable: "Open", "Install Google Drive for desktop and sign in as you@company.com", "Not available on Linux yet" (or Windows), "Last seen on Laptop 1: choose a copy…".                                                                                                    | The directory is not a transport. A Drive workspace on a Linux laptop or on a Mac without Drive cannot be opened, and the user must learn that before, not after. | 0072 (new) |
 | 5   | "Seen on" is **informational**: an installation label (by default the machine model and OS, "MacBook Pro · macOS", never the computer name; the user may rename it, for example "Laptop 1") and a last-seen date, refreshed while a published workspace is open. Old dates read "last seen 3 months ago". There is no machine entity, no retirement and no availability claim. | The owner wants a practical setup, not an inventory. A server cannot know whether an offline machine still has the folder, so it never says it does.              | 0072 (new) |
 | 6   | The directory **grants nothing**: entries are scoped by Kaipu user, a workspace id is not a permission, and two accounts may hold entries with the same id independently. Kaipu Cloud access is designed separately.                                                                                                                                                           | Discovering a workspace, reaching its Drive folder and reading its Kaipu Cloud assets are different permissions. The directory must not stand in for any.         | 0072 (new) |
 | 7   | Remote entries appear **only** in "Open one of my workspaces…" and in Settings → Workspaces. Never in the rail, the switcher, the tray or the window title.                                                                                                                                                                                                                    | Keeps the disclosure surface to a screen the user opens on purpose.                                                                                               | 0072 (new) |
 | 8   | Signing out leaves every local workspace untouched; the entries stay on the server for the next sign-in. Deleting the account deletes the entries.                                                                                                                                                                                                                             | The account is optional: its lifecycle must never touch a library.                                                                                                | none       |
-| 9   | Everything sits behind the release flag `workspace-directory` (default off), per [the flags ADR](/architecture/decisions/0049-flags-are-a-typed-registry-with-state-in-our-api-labs-is-user-opt-in/).                                                                                                                                                                          | Ships dark until the shared library layer it builds on is on main.                                                                                                | none       |
+| 9   | Everything sits behind the release flag `workspace-directory` (default off), per [analytics and flags](/desktop/analytics-and-flags/).                                                                                                                                                                                                                                         | Ships dark until the shared library layer it builds on is on main.                                                                                                | none       |
 | 10  | Kaipu Cloud as a connection type is **out of this design**. It first needs cloud assets scoped by workspace on the server, which does not exist (the catalog lists by user only).                                                                                                                                                                                              | Owner's call (2026-12-03): separate design.                                                                                                                       | none       |
 
 ## Open questions
@@ -96,7 +95,7 @@ flowchart LR
 - Linking or merging two workspaces with different ids.
 - Kaipu Cloud as a connection type, and teams.
 - Moving a local-only workspace into Drive for the user (the entry only tells them where it lives).
-- Windows and Linux transports for a Drive workspace (ADR 0069, "Kaipu syncs through the provider's own client", in design [PR #724](https://github.com/niway-dev/kaipu-record/pull/724) and not on main, keeps the provider's desktop client
+- Windows and Linux transports for a Drive workspace ([ADR 0069](/architecture/decisions/0069-kaipu-syncs-through-the-providers-own-client-and-evicts-never-deletes/), "Kaipu syncs through the provider's own client", keeps the provider's desktop client
   as the only transport).
 
 ---
@@ -116,7 +115,10 @@ One row per (Kaipu user, workspace id), on our API:
 | `seenOn`                   | `[{ installationId, label: "Laptop 1", lastSeenAt }]`                                                                                                     | Informational (decision 5); `installationId` is a random id kept in userData |
 | `publishedAt`, `updatedAt` |                                                                                                                                                           |                                                                              |
 
-No absolute path is ever sent: it names the user's home folder and differs between machines.
+No absolute path is ever sent: it names the user's home folder and differs between machines. Each
+entry keeps one `connection` value (last writer wins across machines that publish or refresh the
+same workspace id). Moving `connection` inside each `seenOn` entry—or restricting updates to the
+original publisher—is deferred unless mixed-connection setups for one workspace become common.
 
 ### Publishing
 
@@ -162,7 +164,7 @@ For each entry the dialog checks reachability locally, without reading media:
 | Google Drive       | macOS, the account root is missing                                   | "Install Google Drive for desktop and sign in as you@company.com" | None until it appears; the dialog re-checks on focus                                |
 | Google Drive       | macOS, the root exists but the folder does not (yet)                 | "Waiting for Google Drive to sync this folder"                    | Re-check on focus                                                                   |
 | Google Drive       | Linux, Windows or any platform other than macOS                      | "Not available on <platform> yet"                                 | None                                                                                |
-| Local              | any                                                                  | "Only on Laptop 1"                                                | **Choose a copy…**: pick a folder; same id → register it                            |
+| Local              | any                                                                  | "Last seen on Laptop 1"                                           | **Choose a copy…**: pick a folder; same id → register it                            |
 
 Opening never creates the folder, never writes `identity.json`, and switches to the workspace only
 through the normal switch transaction of ADR 0032. An `identity.json` that is evicted by Drive is
@@ -172,8 +174,9 @@ message), never treated as missing.
 Entries come from the network, so the desktop treats `account`, `root` and `folder` as untrusted
 before turning them into a path: `account` must match the provider's folder-name pattern, `root`
 must be one of the provider's known roots, `folder` must be relative with no `..` segment, and the
-resolved path must stay inside the provider's root. An entry that fails is shown as "This entry
-cannot be opened" with Remove from my account.
+resolved path (lexically, and after symlink resolution via `realpath` before reading `identity.json`)
+must stay inside the provider's root. An entry that fails is shown as "This entry cannot be opened"
+with Remove from my account.
 
 ### Failures this must protect against
 
@@ -203,8 +206,10 @@ machines and their workspaces, with workspaces on different machines linked by t
 
 - Layer 1: API tests for scoping (user A never lists user B's entries, even with the same
   `workspaceId`), upsert idempotence, delete, and purge with the account.
-- Layer 2: unit tests that nothing is sent while signed out or with the switch off, and that no
-  absolute path is ever in the payload.
-- Layer 3: unit tests for each row of the reachability table; a refusal when the folder's id differs;
+- Layer 2: unit tests that nothing is sent while signed out or with the switch off, that no
+  absolute path is ever in the payload, and how a second machine refreshing a published workspace
+  updates the entry's `connection` and `seenOn`.
+- Layer 3: unit tests for each row of the reachability table; a refusal when the folder's id differs
+  or when a symlink inside the provider root points outside it;
   an end-to-end run on two Macs with the same Google Drive account (the owner's machines), with
   screenshots of each row state.
