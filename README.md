@@ -50,12 +50,12 @@ All maintained project documentation lives in the Astro Starlight site at
 ### Prerequisites
 
 - [Bun](https://bun.sh) v1.3.4 or higher
-- The [Infisical CLI](https://infisical.com/docs/cli/overview) — it generates the
-  local `.env` files every dev and database script reads
-- Access to the `kaipu-recorder` Infisical project
 
-`bun run setup` checks both and prints how to install anything missing. It never
-installs on your behalf.
+Maintainers also need the [Infisical CLI](https://infisical.com/docs/cli/overview)
+and access to the `kaipu-recorder` Infisical project. Contributors do not.
+
+`bun run setup` checks Bun, reports optional tools, and prints how to install Bun or
+the Infisical CLI when they are missing. It never installs on your behalf.
 
 ### Installation
 
@@ -73,39 +73,40 @@ bun install
 bun run setup
 ```
 
-3. Set up environment variables — see
-   [Set up environment variables](#set-up-environment-variables) below.
+Then follow the path that matches you.
 
-4. For the desktop app, follow any native-rebuild instruction from `bun run setup`,
-   then run `bun run dev` in `apps/kaipu-record`. Native rebuilding is explicit:
+### Contributor (no Infisical)
 
-```bash
-bun run rebuild:native
-```
+`bun run verify` needs no `.env` at all: it runs the workflow checks, lint,
+formatting check, package builds, type checks and tests.
 
-For backend development, push the database schema:
+The desktop app reads its own `.env`. Copy the committed example; the PostHog keys
+are empty, which turns analytics off:
 
 ```bash
-bun run db:push
-```
-
-5. Start the development servers:
-
-```bash
+cp apps/kaipu-record/.env.example apps/kaipu-record/.env
+cd apps/kaipu-record
 bun run dev
 ```
 
-The application will be available at:
+If `bun run setup` reports that the native rebuild is pending, run
+`bun run rebuild:native` from the repo root before recording. Without it the app
+starts, but the global click hook can freeze it.
 
-- **Web App**: http://localhost:3001
-- **API Server**: http://localhost:3000
+`apps/console`, `apps/server-hono` and `apps/web-hono` also ship a `.env.example`
+that lists the values each app reads. Unlike the desktop one, they do not work as
+copied: fill in your own database and secrets. `packages/infra-db/.env` has none, so
+the database scripts and database-backed suites still need Infisical access.
 
-### Set up environment variables
+For any `.env`-bearing command, a missing file prints both routes: `bun env:pull`
+for maintainers, or the copy command where the app has an example file.
 
-Infisical is the source of truth, but nothing talks to it at start-up. One
-command generates every local `.env` file, and `bun run dev` and the `db:*`
-scripts only read those files — so an Infisical outage blocks a refresh, never
-your work.
+### Maintainer
+
+Maintainers have Infisical access and use it as the source of truth, but nothing
+talks to it at start-up. One command generates every local `.env` file, and
+`bun run dev` and the `db:*` scripts only read those files — so an Infisical outage
+blocks a refresh, never your work.
 
 1. Install the Infisical CLI (`bun run setup` prints the command for your OS).
 2. Sign in once per machine:
@@ -124,6 +125,29 @@ your work.
    `apps/kaipu-record/.env` and `packages/infra-db/.env` (the `db:*` scripts),
    each with only its own values and readable only by you. It is all or nothing:
    if Infisical fails part-way, every existing `.env` is left as it was.
+
+4. For the desktop app, follow any native-rebuild instruction from `bun run setup`.
+   Native rebuilding is explicit:
+
+   ```bash
+   bun run rebuild:native
+   ```
+
+5. Start the development servers:
+
+   ```bash
+   bun run dev
+   ```
+
+   The application will be available at:
+   - **Web App**: http://localhost:3001
+   - **API Server**: http://localhost:3000
+
+   For backend development, push the database schema:
+
+   ```bash
+   bun run db:push
+   ```
 
 Run `bun env:pull` again when a value changes in Infisical, when a new variable
 is added, or when an app reports a missing variable at start-up — a missing file

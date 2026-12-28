@@ -25,8 +25,8 @@ done
 if [ "$missing" -eq 1 ]; then
   cat >&2 <<'MSG'
 
-       This file is generated from Infisical and gitignored; it is never
-       committed or hand-written. It is usually missing because:
+       This file is gitignored and never committed. Maintainers generate it
+       from Infisical and do not edit it. It is usually missing because:
 
          - this is a fresh clone or a new machine, and the pull never ran;
          - a merge added a new consumer to scripts/env-pull.sh (a new app or
@@ -40,6 +40,15 @@ if [ "$missing" -eq 1 ]; then
        If that fails with an auth error, run `infisical login` first.
        If it says Infisical did not respond, retry; the pull is all or
        nothing and leaves existing files untouched.
+
+       No Infisical access? Where the app has a committed template, copy it
+       instead (from the app directory):
+
+         cp .env.example .env
+
+       apps/console, apps/kaipu-record, apps/server-hono and apps/web-hono
+       have one; packages/infra-db/.env has none. The apps/kaipu-record example
+       works as copied; in the others, fill in your own values first.
 MSG
   exit 1
 fi

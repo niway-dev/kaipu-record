@@ -16,11 +16,11 @@ set -uo pipefail
 # Leave the version empty to check presence only.
 REQUIRED=(
   "bun|1.3.4|runs every script and the workspace install|https://bun.sh"
-  "infisical|0.40.0|every dev and db script fetches secrets from Infisical|brew install infisical/get-cli/infisical"
 )
 
 # Optional: absence is reported but does not fail the check.
 OPTIONAL=(
+  "infisical|0.40.0|maintainers only: bun env:pull reads secrets from Infisical|brew install infisical/get-cli/infisical"
   "gh||opening and reviewing pull requests|brew install gh"
   "ffmpeg||the UI catalog's fixture video (apps/kaipu-record/ui-catalog/fixtures)|brew install ffmpeg"
 )
@@ -57,6 +57,10 @@ check() { # $1 = entry, $2 = "required" | "optional"
 
   found="$(version_of "$name")"
   if [ -n "$min" ] && [ -n "$found" ] && ! version_at_least "$found" "$min"; then
+    if [ "$2" = "optional" ]; then
+      printf '  %s·%s %-12s %s %s(maintainers need >= %s: %s)%s\n' "$yellow" "$off" "$name" "$found" "$dim" "$min" "$install" "$off"
+      return
+    fi
     printf '  %s✗%s %-12s %s %s(need >= %s)%s\n' "$red" "$off" "$name" "$found" "$red" "$min" "$off"
     printf '       %supgrade:%s    %s\n\n' "$dim" "$off" "$install"
     missing=$((missing + 1))
@@ -131,19 +135,42 @@ else
   printf '  %s·%s %snot checked (bun missing)%s\n' "$yellow" "$off" "$dim" "$off"
 fi
 
-# --- connectivity -----------------------------------------------------------
+# --- Infisical access -------------------------------------------------------
 # Presence is not access. One real read proves the binary works, the session is
 # valid, and this machine can reach the project — three failures that otherwise
 # surface much later as a confusing crash inside an unrelated script.
+#
+# Neither is required: contributors without Infisical access copy a committed
+# .env.example where an app has one, and maintainers pull every file at once.
+print_contributor_route() {
+  printf '\n  %sContributor without Infisical access:%s\n' "$bold" "$off"
+  printf '    bun run verify needs no .env.\n'
+  printf '    An app with a committed template gets one from its example:\n'
+  printf '      %scp apps/kaipu-record/.env.example apps/kaipu-record/.env%s\n' "$bold" "$off"
+  printf '    %sapps/console, apps/kaipu-record, apps/server-hono and apps/web-hono have one;%s\n' "$dim" "$off"
+  printf '    %spackages/infra-db/.env has none.%s\n' "$dim" "$off"
+  printf '    %sThe desktop example works as copied; the others need your own values filled in.%s\n' "$dim" "$off"
+}
+
 printf '\n%sInfisical access%s\n' "$bold" "$off"
-if infisical secrets --env=dev --recursive --silent >/dev/null 2>&1; then
+if command -v infisical >/dev/null 2>&1 && infisical secrets --env=dev --recursive --silent >/dev/null 2>&1; then
   printf '  %s✓%s can read the dev environment\n' "$green" "$off"
   printf '\n%sReady.%s  bun run dev\n\n' "$bold" "$off"
 else
-  printf '  %s✗%s cannot read the dev environment\n\n' "$red" "$off"
-  printf '       Log in, then re-run this script:\n'
-  printf '         %sinfisical login%s\n\n' "$bold" "$off"
-  printf '       %sAlready logged in? Confirm you have access to project%s\n' "$dim" "$off"
-  printf '       %s%s%s\n\n' "$dim" "$(grep -o '"workspaceId": *"[^"]*"' .infisical.json 2>/dev/null | cut -d'"' -f4)" "$off"
-  exit 1
+  if command -v infisical >/dev/null 2>&1; then
+    printf '  %s·%s cannot read the dev environment (maintainer access missing)\n' "$yellow" "$off"
+  else
+    printf '  %s·%s not checked — infisical is not installed (maintainers only)\n' "$yellow" "$off"
+  fi
+  print_contributor_route
+  printf '\n  %sMaintainer:%s\n' "$bold" "$off"
+  if ! command -v infisical >/dev/null 2>&1; then
+    printf '    Install the CLI: %sbrew install infisical/get-cli/infisical%s\n' "$dim" "$off"
+  fi
+  printf '    Log in, then from the repo root run:\n'
+  printf '      %sinfisical login%s\n' "$bold" "$off"
+  printf '      %sbun env:pull%s\n' "$bold" "$off"
+  printf '    %sAlready logged in? Confirm you have access to project%s\n' "$dim" "$off"
+  printf '    %s%s%s\n\n' "$dim" "$(grep -o '"workspaceId": *"[^"]*"' .infisical.json 2>/dev/null | cut -d'"' -f4)" "$off"
+  printf '%sSetup checks passed.%s\n\n' "$bold" "$off"
 fi

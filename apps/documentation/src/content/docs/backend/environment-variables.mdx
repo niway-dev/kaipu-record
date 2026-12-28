@@ -62,7 +62,7 @@ files — so an Infisical outage blocks a refresh, never a dev session.
 
 ## First-time setup
 
-Once per machine:
+Maintainers, once per machine:
 
 ```bash
 bun run setup      # reports which global tools are missing, and how to install them
@@ -73,9 +73,17 @@ bun env:pull       # from the repo root
 `scripts/setup-dev.sh` only checks — it never installs. Run `bun env:pull` again whenever a
 value changes in Infisical, a variable is added, or an app reports a missing variable.
 
+### Contributors without Infisical
+
+`bun run verify` needs no `.env`. Where an app has a committed `.env.example`, copy it to
+`.env` in that app's folder. The desktop example works as copied; `apps/console`,
+`apps/server-hono` and `apps/web-hono` need your own database and secrets filled in.
+`packages/infra-db` has no example. The README's "Contributor" section has the steps.
+
 ## Rules
 
-- Never hand-write or hand-edit a generated `.env` file; the next pull overwrites it.
+- Never hand-write or hand-edit a generated `.env` file; the next pull overwrites it. A file a
+  contributor copied from an example is theirs to edit.
 - Adding a new Infisical folder means adding it to the `FOLDERS` list in
   `scripts/env-pull.sh` too, or its secrets go missing from generated files without any error.
   A new consumer means a new entry in `TARGETS`.
