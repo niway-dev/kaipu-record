@@ -1,9 +1,4 @@
-/**
- * The `features` add-on in the API behind two independent proofs: an allowlisted Better Auth user
- * id and a verified Cloudflare Access token for the owner's email. Runs against a REAL Better
- * Auth 1.7 instance with the in-memory adapter, like auth-contract.test.ts; no database and no
- * network (the team's JWKS is served from a test key).
- */
+// Two proofs on every admin route; see features/ops-panel.md.
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { customSession } from "better-auth/plugins";
@@ -11,7 +6,7 @@ import { features } from "niway-admin-kit/features";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AUD, OWNER_EMAIL, TEAM_DOMAIN, accessJwks, mintToken } from "./access-test-support";
 import { featureRegistry } from "./feature-registry";
-import { operatorAccessPolicies, parseOperatorConfig, type OperatorEnv } from "./operator";
+import { operatorAccess, parseOperatorConfig, type OperatorEnv } from "./operator";
 
 // `@kaipu/infra-db/client` opens a Neon client at import time and throws on an empty URL. Neon
 // only parses it; nothing here reaches a database. Illustrative value, not a real database.
@@ -54,7 +49,7 @@ function createAuth(db: Db, env: OperatorEnv) {
       customSession(getCustomSession, baseConfig),
       features({
         registry: featureRegistry,
-        access: { mode: "all", policies: operatorAccessPolicies(parseOperatorConfig(env)) },
+        access: operatorAccess(parseOperatorConfig(env)),
       }),
     ],
   });
@@ -136,6 +131,30 @@ describe("features database schema check", () => {
   });
 });
 
+type AdminRoute = { name: string; path: string; body?: object };
+
+const adminRoutes: AdminRoute[] = [
+  { name: "config", path: "/features/config" },
+  { name: "list", path: "/features/list" },
+  { name: "stats", path: "/features/stats" },
+  {
+    name: "set-state",
+    path: "/features/set-state",
+    body: { key: "workspace-directory", mode: "on", optInAllowed: false },
+  },
+  {
+    name: "grant",
+    path: "/features/grant",
+    body: { key: "workspace-directory", userId: "someone-else" },
+  },
+  {
+    name: "revoke",
+    path: "/features/revoke",
+    body: { key: "workspace-directory", userId: "someone-else" },
+  },
+  { name: "grants", path: "/features/grants?key=workspace-directory" },
+];
+
 describe("features admin routes behind the two proofs", () => {
   it("allows an allowlisted user with a valid Access token, and changes a flag", async () => {
     stubJwks();
@@ -194,26 +213,36 @@ describe("features admin routes behind the two proofs", () => {
     expect(res.status).toBe(401);
   });
 
-  it("refuses an allowlisted user without a token", async () => {
-    stubJwks();
-    const { db, userId, cookie } = await operatorSetup();
-    const auth = createAuth(db, envFor(userId));
-    const res = await request(auth, "/features/config", { cookie });
-    expect(res.status).toBe(403);
-    expect(await res.json()).toMatchObject({ code: "POLICY_DENIED", policy: "cloudflare-access" });
-  });
+  it.each(adminRoutes)(
+    "refuses an allowlisted user without a token on $name",
+    async ({ path, body }) => {
+      stubJwks();
+      const { db, userId, cookie } = await operatorSetup();
+      const auth = createAuth(db, envFor(userId));
+      const res = await request(auth, path, { cookie, ...(body ? { body } : {}) });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({
+        code: "POLICY_DENIED",
+        policy: "cloudflare-access",
+      });
+    },
+  );
 
-  it("refuses a valid Access token for a user who is not allowlisted", async () => {
-    stubJwks();
-    const { db, cookie } = await operatorSetup();
-    const auth = createAuth(db, { ...completeEnv, CONSOLE_ADMIN_USER_IDS: "someone-else" });
-    const res = await request(auth, "/features/config", {
-      cookie,
-      headers: { "cf-access-jwt-assertion": await mintToken() },
-    });
-    expect(res.status).toBe(403);
-    expect(await res.json()).toMatchObject({ code: "POLICY_DENIED", policy: "operator" });
-  });
+  it.each(adminRoutes)(
+    "refuses a valid Access token for a non-allowlisted user on $name",
+    async ({ path, body }) => {
+      stubJwks();
+      const { db, cookie } = await operatorSetup();
+      const auth = createAuth(db, { ...completeEnv, CONSOLE_ADMIN_USER_IDS: "someone-else" });
+      const res = await request(auth, path, {
+        cookie,
+        ...(body ? { body } : {}),
+        headers: { "cf-access-jwt-assertion": await mintToken() },
+      });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: "POLICY_DENIED", policy: "operator" });
+    },
+  );
 
   it.each([
     ["a forged signature", { forged: true }],

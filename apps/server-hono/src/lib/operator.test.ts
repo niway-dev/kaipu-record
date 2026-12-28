@@ -3,7 +3,7 @@ import { AUD, OWNER_EMAIL, TEAM_DOMAIN, accessJwks, mintToken } from "./access-t
 import {
   hasOperatorAccess,
   isOperator,
-  operatorAccessPolicies,
+  operatorAccess,
   parseOperatorConfig,
   type OperatorEnv,
 } from "./operator";
@@ -136,27 +136,29 @@ describe("hasOperatorAccess", () => {
   });
 });
 
-describe("operatorAccessPolicies", () => {
-  it("requires both proofs: allowlisted user and Access token", async () => {
+describe("operatorAccess", () => {
+  it("is an all-mode chain of both proofs", async () => {
     stubJwks();
     const config = parseOperatorConfig(complete);
-    const policies = operatorAccessPolicies(config);
+    const access = operatorAccess(config);
+    expect(access.mode).toBe("all");
+    expect(access.policies.map((policy) => policy.id)).toEqual(["operator", "cloudflare-access"]);
     const request = await tokenRequest(await mintToken());
     const user = { id: "operator-1", email: OWNER_EMAIL };
     const checks = await Promise.all(
-      policies.map((policy) => policy.check({ user, ctx: {}, request })),
+      access.policies.map((policy) => policy.check({ user, ctx: {}, request })),
     );
     expect(checks).toEqual([true, true]);
 
     const noToken = await Promise.all(
-      policies.map((policy) =>
+      access.policies.map((policy) =>
         policy.check({ user, ctx: {}, request: new Request("https://api.example.test/") }),
       ),
     );
     expect(noToken).toEqual([true, false]);
 
     const notListed = await Promise.all(
-      policies.map((policy) =>
+      access.policies.map((policy) =>
         policy.check({ user: { ...user, id: "someone-else" }, ctx: {}, request }),
       ),
     );

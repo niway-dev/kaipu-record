@@ -8,7 +8,7 @@ import { desktopAuthPlugin, DESKTOP_TRUSTED_ORIGINS } from "./desktop-auth";
 import { buildResetUrl, buildVerifyUrl, tryGetEmail, webUrl } from "./email";
 import { featureRegistry } from "./feature-registry";
 import { accountLinkingHooks, accountOptions } from "./account-linking";
-import { operatorAccessPolicies, parseOperatorConfig } from "./operator";
+import { operatorAccess, parseOperatorConfig } from "./operator";
 import { getSocialProviders } from "./social-providers";
 
 const operator = parseOperatorConfig(env);
@@ -119,11 +119,10 @@ export const auth = betterAuth({
     customSession(getCustomSession, baseConfig),
     // Desktop sign-in through the browser (NIW2-471). Needs `verification` in the adapter map.
     desktopAuthPlugin(),
-    // Feature flags from niway-admin-kit. The API is also reachable on workers.dev, so admin
-    // routes require both an allowlisted user id and a verified Cloudflare Access token.
+    // Two proofs: allowlisted user id and Cloudflare Access token (features/ops-panel.md).
     features({
       registry: featureRegistry,
-      access: { mode: "all", policies: operatorAccessPolicies(operator) },
+      access: operatorAccess(operator),
     }),
   ],
 });

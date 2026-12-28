@@ -23,14 +23,14 @@ export const baseConfig: BetterAuthOptions = {
     // requests (SCHEMA_MISMATCH), not just the flows that use it. `verification` holds OAuth
     // state (storeStateStrategy defaults to "database" when a database is configured),
     // password-reset tokens and one-time notices. `rateLimit` holds the limiter's counters
-    // (`rateLimit.storage: "database"` below). `featureState` and `featureGrant` are the
-    // `features` add-on's models; their keys must match the plugin's camelCase model names.
+    // (`rateLimit.storage: "database"` below).
     schema: {
       user: userTable,
       account: accountTable,
       session: sessionTable,
       verification: verificationTable,
       rateLimit: rateLimitTable,
+      // `features` add-on models; keys must match the plugin's camelCase names (ops-panel.md).
       featureState: featureStateTable,
       featureGrant: featureGrantTable,
     },

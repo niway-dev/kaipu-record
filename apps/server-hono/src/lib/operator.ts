@@ -1,11 +1,5 @@
-/**
- * Who may use the ops panel. Two independent proofs, both checked on every admin request: the
- * caller's Better Auth user id is in `CONSOLE_ADMIN_USER_IDS` (`isOperator`) and the request
- * carries a valid Cloudflare Access token for the owner's email (`hasOperatorAccess`). A missing,
- * empty or malformed setting turns its proof off, which denies; nothing here throws.
- */
 import { parseAdminUserIds } from "@kaipu/domain/schemas";
-import { policies, type Policy } from "niway-admin-kit";
+import { policies, type AccessConfig } from "niway-admin-kit";
 import { cloudflareAccessIdentity } from "niway-admin-kit/adapters/cloudflare-access";
 
 export interface OperatorEnv {
@@ -16,9 +10,7 @@ export interface OperatorEnv {
 }
 
 export interface OperatorConfig {
-  /** Better Auth user ids allowed to operate the panel. An empty set means nobody. */
   userIds: ReadonlySet<string>;
-  /** The Access application that guards the panel, or `null`: no token is accepted. */
   access: { teamDomain: string; aud: string; email: string } | null;
 }
 
@@ -32,13 +24,11 @@ export const parseOperatorConfig = (env: OperatorEnv): OperatorConfig => {
     env.ACCESS_TEAM_DOMAIN,
     /^(https:\/\/)?[a-z0-9-]+\.cloudflareaccess\.com\/?$/i,
   );
-  // An Access "Application Audience (AUD) tag" is 64 hex characters.
   const aud = matching(env.ACCESS_AUD, /^[0-9a-f]{64}$/i);
   const email = matching(env.OPERATOR_ACCESS_EMAIL, /^[^\s@,]+@[^\s@,]+$/);
   return {
     userIds: new Set(parseAdminUserIds(env.CONSOLE_ADMIN_USER_IDS)),
-    // Lower case throughout: the kit compares the issuer and the audience exactly, and Access
-    // issues both in lower case.
+    // Lower case: the kit compares issuer and audience exactly; see features/ops-panel.md.
     access:
       teamDomain && aud && email
         ? {
@@ -56,7 +46,7 @@ export const isOperator = (userId: string, config: OperatorConfig): boolean =>
 
 type AccessIdentity = ReturnType<typeof cloudflareAccessIdentity<Request>>;
 
-// Module scope, so the signing keys an identity fetched are reused by later requests of the same isolate.
+// Module scope: one identity per (team, aud), reusing fetched signing keys across requests.
 const identities = new Map<string, AccessIdentity>();
 
 const identityFor = (teamDomain: string, aud: string): AccessIdentity => {
@@ -71,11 +61,7 @@ const identityFor = (teamDomain: string, aud: string): AccessIdentity => {
   return identity;
 };
 
-/**
- * Whether the request carries a valid Access token for the owner's email. The token is verified
- * here, against the team's keys; `Cf-Access-Authenticated-User-Email` is never read, because a
- * caller that reaches the origin can set it.
- */
+/** Never reads `Cf-Access-Authenticated-User-Email`: a caller can set it. */
 export const hasOperatorAccess = async (
   request: Request | null | undefined,
   config: OperatorConfig,
@@ -85,11 +71,11 @@ export const hasOperatorAccess = async (
   return user?.email?.toLowerCase() === config.access.email;
 };
 
-/**
- * The two proofs as an `all` policy chain for the `features` add-on: both must grant the same
- * request. Either setting being absent or malformed makes its policy deny.
- */
-export const operatorAccessPolicies = (config: OperatorConfig): Policy[] => [
-  policies.custom("operator", ({ user }) => isOperator(user.id, config)),
-  policies.custom("cloudflare-access", ({ request }) => hasOperatorAccess(request, config)),
-];
+/** The single source of the access object; the kit defaults to `any`. */
+export const operatorAccess = (config: OperatorConfig): AccessConfig => ({
+  mode: "all",
+  policies: [
+    policies.custom("operator", ({ user }) => isOperator(user.id, config)),
+    policies.custom("cloudflare-access", ({ request }) => hasOperatorAccess(request, config)),
+  ],
+});
