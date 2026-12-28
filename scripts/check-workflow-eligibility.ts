@@ -44,6 +44,26 @@ function jobBlock(id: string): string {
   return lines.slice(start, end).join("\n");
 }
 
+const needsCache = new Map<string, string[]>();
+
+/** The job ids in a job's `needs:` list. */
+function needsOf(id: string): string[] {
+  const cached = needsCache.get(id);
+  if (cached) return cached;
+  const m = jobBlock(id).match(/\n {4}needs: \[([^\]]*)\]/);
+  if (!m && /\n {4}needs:/.test(jobBlock(id))) {
+    throw new Error(`job ${id}: write needs as an inline list, needs: [a, b]`);
+  }
+  const needs = m
+    ? m[1]!
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean)
+    : [];
+  needsCache.set(id, needs);
+  return needs;
+}
+
 /** The job's `if:` expression, unwrapped from `>-` folding and `${{ }}`. */
 function ifExpression(id: string): string {
   const block = jobBlock(id);
@@ -144,7 +164,28 @@ function truthy(v: Val): boolean {
   return v !== 0;
 }
 
-function evaluate(expr: string, ctx: Record<string, unknown>): boolean {
+function evaluateValue(
+  expr: string,
+  ctx: Record<string, unknown>,
+  options: { jobId?: string; cancelled?: boolean } = {},
+): Val {
+  const needResult = (id: string): string | null => {
+    const needs = ctx.needs as Record<string, { result?: string }> | undefined;
+    const value = needs?.[id]?.result;
+    return typeof value === "string" ? value : null;
+  };
+  // A cancelled run makes implicit and explicit success() false, and a cancelled part is
+  // not a failure(): failure() is true only for a real failed result.
+  const jobSuccess = (): boolean => {
+    if (options.cancelled) return false;
+    return !options.jobId || needsOf(options.jobId).every((id) => needResult(id) === "success");
+  };
+  const jobFailure = (): boolean => {
+    if (options.cancelled) return false;
+    return (
+      Boolean(options.jobId) && needsOf(options.jobId!).some((id) => needResult(id) === "failure")
+    );
+  };
   const tokens = tokenize(expr);
   let pos = 0;
   const peek = (): string | undefined => tokens[pos];
@@ -192,6 +233,12 @@ function evaluate(expr: string, ctx: Record<string, unknown>): boolean {
       switch (t) {
         case "always":
           return true;
+        case "success":
+          return jobSuccess();
+        case "failure":
+          return jobFailure();
+        case "cancelled":
+          return Boolean(options.cancelled);
         case "startsWith":
           return String(args[0] ?? "")
             .toLowerCase()
@@ -200,6 +247,10 @@ function evaluate(expr: string, ctx: Record<string, unknown>): boolean {
           return String(args[0] ?? "")
             .toLowerCase()
             .includes(String(args[1] ?? "").toLowerCase());
+        case "format":
+          return String(args[0] ?? "").replace(/\{(\d+)\}/g, (_, i) =>
+            String(args[Number(i) + 1] ?? ""),
+          );
         default:
           throw new Error(`unsupported function: ${t}()`);
       }
@@ -240,7 +291,29 @@ function evaluate(expr: string, ctx: Record<string, unknown>): boolean {
 
   const result = orExpr();
   if (pos !== tokens.length) throw new Error(`trailing tokens in: ${expr}`);
-  return truthy(result);
+  return result;
+}
+
+function evaluate(
+  expr: string,
+  ctx: Record<string, unknown>,
+  options: { jobId?: string; cancelled?: boolean } = {},
+): boolean {
+  const explicitStatus = /\b(?:always|success|failure|cancelled)\s*\(/.test(expr);
+  let value = truthy(evaluateValue(expr, ctx, options));
+  // GitHub applies an implicit success() to a job `if:` that names no status function.
+  if (!explicitStatus && options.jobId) value = value && jobSuccessFor(options, ctx);
+  return value;
+}
+
+function jobSuccessFor(
+  options: { jobId?: string; cancelled?: boolean },
+  ctx: Record<string, unknown>,
+): boolean {
+  if (options.cancelled) return false;
+  if (!options.jobId) return true;
+  const needs = ctx.needs as Record<string, { result?: string }> | undefined;
+  return needsOf(options.jobId).every((id) => needs?.[id]?.result === "success");
 }
 
 // ── Scenarios ──────────────────────────────────────────────────────────────────
@@ -248,26 +321,33 @@ function evaluate(expr: string, ctx: Record<string, unknown>): boolean {
 const RELEASE_BRANCH = "release-please--branches--main--components--desktop";
 /** A release candidate with no desktop build: no shards, no macOS (deployment/release-pipeline). */
 const WEB_RELEASE_BRANCH = "release-please--branches--main--components--web";
+const REPOSITORY = "niway-dev/kaipu-record";
+const FORK_REPO = "outsider/kaipu-record";
 
 interface EventOptions {
   action: string;
   headRef?: string;
+  headRepo?: string | null;
   draft?: boolean;
   state?: string;
   merged?: boolean;
   baseChangedFrom?: string;
   titleChanged?: boolean;
+  runId?: string;
 }
 
 function pullRequestEvent(o: EventOptions): Record<string, unknown> {
   const changes: Record<string, unknown> = {};
   if (o.baseChangedFrom !== undefined) changes.base = { ref: { from: o.baseChangedFrom } };
   if (o.titleChanged) changes.title = { from: "old title" };
+  const headRepo = o.headRepo === undefined ? REPOSITORY : o.headRepo;
   return {
     github: {
       event_name: "pull_request",
       head_ref: o.headRef ?? "feat/ordinary",
       ref: "refs/pull/165/merge",
+      repository: REPOSITORY,
+      run_id: o.runId ?? "9001",
       event: {
         action: o.action,
         changes,
@@ -276,7 +356,10 @@ function pullRequestEvent(o: EventOptions): Record<string, unknown> {
           state: o.state ?? "open",
           merged: o.merged ?? false,
           draft: o.draft ?? false,
-          head: { sha: "1bd8b2a" },
+          head: {
+            sha: "1bd8b2a",
+            repo: headRepo === null ? null : { full_name: headRepo },
+          },
         },
       },
     },
@@ -284,8 +367,34 @@ function pullRequestEvent(o: EventOptions): Record<string, unknown> {
 }
 
 const dispatchEvent = {
-  github: { event_name: "workflow_dispatch", head_ref: "", ref: "refs/heads/main", event: {} },
+  github: {
+    event_name: "workflow_dispatch",
+    head_ref: "",
+    ref: "refs/heads/main",
+    repository: REPOSITORY,
+    run_id: "9001",
+    event: {},
+  },
 };
+
+/** True when the event is a pull request whose head repository is another one (or gone). */
+function isExternalEvent(ctx: Record<string, unknown>): boolean {
+  const github = ctx.github as {
+    event_name?: string;
+    repository?: string;
+    event?: { pull_request?: { head?: { repo?: { full_name?: string } | null } | null } };
+  };
+  if (github.event_name !== "pull_request") return false;
+  const headRepo = github.event?.pull_request?.head?.repo?.full_name ?? null;
+  return headRepo !== (github.repository ?? REPOSITORY);
+}
+
+/** Interpolates a workflow string containing `${{ ... }}` expressions. */
+function interpolate(template: string, ctx: Record<string, unknown>): string {
+  return template.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, expr) =>
+    String(evaluateValue(String(expr).trim(), ctx) ?? ""),
+  );
+}
 
 interface Expectation {
   verify: boolean;
@@ -311,14 +420,26 @@ type JobResult = "success" | "failure" | "cancelled" | "skipped";
  * mirror would agree with itself while the workflow's rule was wrong.
  */
 function classifyFor(ctx: Record<string, unknown>, docsOnly: boolean): Record<string, string> {
-  const github = ctx.github as { event_name: string; head_ref: string };
+  const github = ctx.github as {
+    event_name: string;
+    head_ref: string;
+    repository?: string;
+    event?: { pull_request?: { head?: { repo?: { full_name?: string } | null } | null } };
+  };
   const files =
     github.event_name === "workflow_dispatch"
       ? null
       : docsOnly
         ? ["apps/documentation/src/content/docs/a.md"]
         : ["apps/kaipu-record/src/a.ts"];
-  return runClassify(github.event_name, github.head_ref, files);
+  const headRepo = github.event?.pull_request?.head?.repo?.full_name ?? "";
+  return runClassify(
+    github.event_name,
+    github.head_ref,
+    files,
+    github.repository ?? REPOSITORY,
+    headRepo,
+  );
 }
 
 function needsContext(
@@ -329,8 +450,7 @@ function needsContext(
 ) {
   // `changes` runs on every non-draft revision; everything else waits on its verdict.
   // Whether it ran comes from evaluating its own condition, not from the expectation.
-  const changes: JobResult =
-    override.changes ?? (evaluate(exprs.changes, ctx) ? "success" : "skipped");
+  const changes: JobResult = override.changes ?? (jobRuns("changes", ctx) ? "success" : "skipped");
   const verify: JobResult = override.verify ?? (expect.verify ? "success" : "skipped");
   const e2e: JobResult = override.e2e_desktop ?? (expect.e2e ? "success" : "skipped");
   const gate: JobResult = override.gate ?? (expect.gate ? "success" : "skipped");
@@ -342,17 +462,19 @@ function needsContext(
         ? classifyFor(ctx, docsOnly)
         : Object.fromEntries(OUTPUT_KEYS.map((k) => [k, ""])),
   };
+  const securityGate: JobResult =
+    override.security_gate ??
+    (jobRuns("security_gate", { ...ctx, needs: { changes: changesNeed } }) ? "success" : "skipped");
+  const securityNeed = { result: securityGate };
+  const partNeeds = { changes: changesNeed, security_gate: securityNeed };
   // The parallel parts `verify` collects. Each one ran exactly when its OWN condition says
   // so, given the classification — that is how a scope skips `tests_desktop` or `bundles`.
-  const part = (id: string): { result: JobResult } => ({
-    result:
-      override[id] ??
-      (evaluate(exprs[id as keyof typeof exprs], { ...ctx, needs: { changes: changesNeed } })
-        ? "success"
-        : "skipped"),
+  const part = (id: ExprKey): { result: JobResult } => ({
+    result: override[id] ?? (jobRuns(id, { ...ctx, needs: partNeeds }) ? "success" : "skipped"),
   });
   return {
     changes: changesNeed,
+    security_gate: securityNeed,
     lint: part("lint"),
     types: part("types"),
     tests: part("tests"),
@@ -377,15 +499,21 @@ const scenarios: Array<{
   docsOnly?: boolean;
   /** Which scoped parts must run (deployment/release-pipeline), checked against real conditions. */
   parts?: { tests_desktop: boolean; bundles: boolean };
+  /** Whether the security_gate job's condition runs (external pull requests only). */
+  securityGate?: boolean;
+  /** Whether the whole workflow run was cancelled (not a concurrency supersede). */
+  wholeRunCancelled?: boolean;
 }> = [
   {
     n: 1,
-    title: "Ordinary PR targeting main",
-    ctx: pullRequestEvent({ action: "opened" }),
+    title: "Owner's ordinary PR targeting main",
+    ctx: pullRequestEvent({ action: "opened", headRepo: REPOSITORY }),
     eventType: "opened",
-    // Only release candidates are verified in Actions (deployment/pr-checks). An ordinary pull
-    // request starts no verification runner, and the gate reports an immediate pass.
+    // Only release candidates and forks are verified in Actions (deployment/pr-checks). An
+    // ordinary pull request from the owner starts no verification runner, and the gate reports
+    // an immediate pass.
     expect: { verify: false, e2e: false, gate: true, legacy: true, cancel: false },
+    securityGate: false,
   },
   {
     n: 3,
@@ -651,6 +779,134 @@ const scenarios: Array<{
     expect: { verify: false, e2e: false, gate: false, legacy: false, cancel: false },
   },
   {
+    n: 38,
+    title: "External PR passing all Linux checks",
+    ctx: pullRequestEvent({ action: "opened", headRepo: FORK_REPO }),
+    eventType: "opened",
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
+    parts: { tests_desktop: true, bundles: true },
+    securityGate: true,
+  },
+  {
+    n: 39,
+    title: "External PR whose checks fail",
+    ctx: pullRequestEvent({ action: "synchronize", headRepo: FORK_REPO }),
+    eventType: "synchronize",
+    results: { lint: "failure", verify: "failure" },
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
+    parts: { tests_desktop: true, bundles: true },
+    securityGate: true,
+  },
+  {
+    n: 40,
+    title: "External PR on a release-please branch name",
+    ctx: pullRequestEvent({
+      action: "ready_for_review",
+      headRef: RELEASE_BRANCH,
+      headRepo: FORK_REPO,
+    }),
+    eventType: "ready_for_review",
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
+    parts: { tests_desktop: true, bundles: true },
+    securityGate: true,
+  },
+  {
+    n: 41,
+    title: "External PR whose fork was deleted (null head repo)",
+    ctx: pullRequestEvent({ action: "synchronize", headRepo: null }),
+    eventType: "synchronize",
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
+    parts: { tests_desktop: true, bundles: true },
+    securityGate: true,
+  },
+  {
+    n: 42,
+    title: "External PR whose security gate failed",
+    ctx: pullRequestEvent({ action: "opened", headRepo: FORK_REPO }),
+    eventType: "opened",
+    results: { security_gate: "failure", verify: "failure" },
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
+    parts: { tests_desktop: false, bundles: false },
+    securityGate: true,
+  },
+  {
+    n: 43,
+    title: "External PR whose test job was cancelled or timed out",
+    ctx: pullRequestEvent({ action: "opened", headRepo: FORK_REPO }),
+    eventType: "opened",
+    results: { tests: "cancelled", verify: "failure" },
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
+    securityGate: true,
+  },
+  {
+    n: 44,
+    title: "External PR whose whole run was cancelled",
+    ctx: pullRequestEvent({ action: "synchronize", headRepo: FORK_REPO }),
+    eventType: "synchronize",
+    results: {
+      changes: "success",
+      security_gate: "success",
+      tests: "cancelled",
+      verify: "cancelled",
+    },
+    wholeRunCancelled: true,
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
+  },
+  {
+    n: 45,
+    title: "External PR whose security gate was cancelled by timeout",
+    ctx: pullRequestEvent({ action: "opened", headRepo: FORK_REPO }),
+    eventType: "opened",
+    results: { security_gate: "cancelled", verify: "failure" },
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
+    parts: { tests_desktop: false, bundles: false },
+    securityGate: true,
+  },
+  {
+    n: 46,
+    title: "External PR whose verify job was cancelled by timeout",
+    ctx: pullRequestEvent({ action: "opened", headRepo: FORK_REPO }),
+    eventType: "opened",
+    results: { verify: "cancelled" },
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
+    securityGate: true,
+  },
+  {
+    n: 47,
+    title: "External PR whose gate job was cancelled by timeout",
+    ctx: pullRequestEvent({ action: "opened", headRepo: FORK_REPO }),
+    eventType: "opened",
+    results: { verify: "failure", gate: "cancelled" },
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
+    securityGate: true,
+  },
+  {
+    n: 48,
+    title: "External PR opened as a draft (old run stays silent)",
+    ctx: pullRequestEvent({ action: "opened", headRepo: FORK_REPO, draft: true }),
+    eventType: "opened",
+    expect: { verify: false, e2e: false, gate: false, legacy: false, cancel: false },
+    securityGate: false,
+  },
+  {
+    n: 49,
+    title: "External PR whose changes job was cancelled",
+    ctx: pullRequestEvent({ action: "ready_for_review", headRepo: FORK_REPO }),
+    eventType: "ready_for_review",
+    results: { changes: "cancelled" },
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
+    securityGate: false,
+  },
+  {
+    n: 50,
+    title: "External PR whose changes job failed",
+    ctx: pullRequestEvent({ action: "ready_for_review", headRepo: FORK_REPO }),
+    eventType: "ready_for_review",
+    results: { changes: "failure" },
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
+    securityGate: false,
+  },
+  {
     n: 12,
     title: "Manual dispatch",
     ctx: dispatchEvent,
@@ -670,6 +926,7 @@ const ok = (cond: boolean, msg: string): void => {
 
 const exprs = {
   changes: ifExpression("changes"),
+  security_gate: ifExpression("security_gate"),
   lint: ifExpression("lint"),
   types: ifExpression("types"),
   tests: ifExpression("tests"),
@@ -682,11 +939,33 @@ const exprs = {
   legacy: ifExpression("legacy-gate"),
   cancel: ifExpression("cancel-superseded"),
 };
+const jobIds = {
+  changes: "changes",
+  security_gate: "security_gate",
+  lint: "lint",
+  types: "types",
+  tests: "tests",
+  tests_desktop: "tests_desktop",
+  bundles: "bundles",
+  docs: "docs",
+  verify: "verify",
+  e2e: "e2e_desktop",
+  gate: "gate",
+  legacy: "legacy-gate",
+  cancel: "cancel-superseded",
+} as const;
+type ExprKey = keyof typeof exprs;
+
+/** Evaluates one job's `if:` with its needs and the run's cancelled state. */
+function jobRuns(key: ExprKey, ctx: Record<string, unknown>, cancelled = false): boolean {
+  return evaluate(exprs[key], ctx, { jobId: jobIds[key], cancelled });
+}
 
 const classify = stepScript("changes", "Classify the change");
 const scratch = mkdtempSync(join(tmpdir(), "kaipu-classify-"));
 const OUTPUT_KEYS = [
   "docs_only",
+  "external",
   "release",
   "scope",
   "desktop",
@@ -702,6 +981,8 @@ function runClassify(
   event: string,
   headRef: string,
   files: string[] | null,
+  repo = REPOSITORY,
+  headRepo = repo,
 ): Record<string, string> {
   const listPath = join(scratch, "changed-files.txt");
   const outPath = join(scratch, "output.txt");
@@ -714,6 +995,8 @@ function runClassify(
       GITHUB_OUTPUT: outPath,
       EVENT: event,
       HEAD_REF: headRef,
+      REPO: repo,
+      HEAD_REPO: headRepo,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -754,28 +1037,42 @@ const scenarioNeeds = (s: (typeof scenarios)[number]) =>
   needsContext(s.ctx, s.expect, s.results, s.docsOnly);
 
 for (const s of scenarios) {
+  const wholeRunCancelled = s.wholeRunCancelled ?? false;
   const ctx = { ...s.ctx, needs: scenarioNeeds(s) };
   // The verifying parts run exactly when `changes` succeeded and classified a release
-  // candidate (deployment/pr-checks), so an ordinary pull request starts none of them.
-  ok(
-    evaluate(exprs.lint, ctx) ===
-      (ctx.needs.changes.result === "success" && ctx.needs.changes.outputs.release === "true"),
-    `scenario ${s.n} (${s.title}): the verifying parts must run only on a classified release candidate`,
-  );
+  // candidate, or a fork whose security gate passed (deployment/pr-checks). An ordinary
+  // pull request from the owner starts none of them.
+  const partsRun =
+    ctx.needs.changes.result === "success" &&
+    (ctx.needs.changes.outputs.release === "true" ||
+      (ctx.needs.changes.outputs.external === "true" &&
+        ctx.needs.security_gate.result === "success"));
+  for (const id of ["lint", "types", "tests", "docs"] as const) {
+    ok(
+      jobRuns(id, ctx, wholeRunCancelled) === partsRun,
+      `scenario ${s.n} (${s.title}): part '${id}' expected to ${partsRun ? "run" : "be skipped"}`,
+    );
+  }
+  if (s.securityGate !== undefined) {
+    ok(
+      jobRuns("security_gate", ctx, wholeRunCancelled) === s.securityGate,
+      `scenario ${s.n} (${s.title}): security_gate expected to ${s.securityGate ? "run" : "be skipped"}`,
+    );
+  }
   if (s.parts) {
     for (const id of ["tests_desktop", "bundles"] as const) {
       ok(
-        evaluate(exprs[id], ctx) === s.parts[id],
+        jobRuns(id, ctx, wholeRunCancelled) === s.parts[id],
         `scenario ${s.n} (${s.title}): part '${id}' expected to ${s.parts[id] ? "run" : "be skipped"}`,
       );
     }
   }
   const got = {
-    verify: evaluate(exprs.verify, ctx),
-    e2e: evaluate(exprs.e2e, ctx),
-    gate: evaluate(exprs.gate, ctx),
-    legacy: evaluate(exprs.legacy, ctx),
-    cancel: evaluate(exprs.cancel, ctx),
+    verify: jobRuns("verify", ctx, wholeRunCancelled),
+    e2e: jobRuns("e2e", ctx, wholeRunCancelled),
+    gate: jobRuns("gate", ctx, wholeRunCancelled),
+    legacy: jobRuns("legacy", ctx, wholeRunCancelled),
+    cancel: jobRuns("cancel", ctx, wholeRunCancelled),
   };
   const mark = (a: boolean, b: boolean): string => (a === b ? (a ? "run" : " - ") : "BAD");
   console.log(
@@ -818,7 +1115,9 @@ for (const t of ["labeled", "unlabeled"]) {
   ok(!listed, `'${t}' must not be a trigger type: it is what caused PR #165 runs #13 and #16`);
 }
 
-// Concurrency: the canceller must share the verify job's group, and nothing else may.
+// Concurrency: owner and release runs share a group and cancel their own supersedes; an
+// external run appends its run id, so neither a newer revision nor cancel-superseded
+// matches its group and its jobs are never cancelled mid-verification.
 console.log("\nConcurrency groups");
 const verifyGroup = concurrencyGroup("verify");
 const cancelGroup = concurrencyGroup("cancel-superseded");
@@ -826,17 +1125,54 @@ console.log(`  verify:            ${verifyGroup}`);
 console.log(`  cancel-superseded: ${cancelGroup}`);
 console.log(`  e2e_desktop:       ${concurrencyGroup("e2e_desktop")}`);
 ok(verifyGroup !== null, "the verify job must declare a job-level concurrency group");
-ok(
-  cancelGroup !== null &&
-    verifyGroup !== null &&
-    cancelGroup.startsWith(verifyGroup.split(" ||")[0]!),
-  "cancel-superseded must share the verify job's concurrency group to cancel it",
-);
-ok(
-  concurrencyGroup("e2e_desktop") !== null &&
-    concurrencyGroup("e2e_desktop") !== concurrencyGroup("verify"),
-  "e2e_desktop must cancel its own supersedes, in a group of its own",
-);
+const ownerEvent = pullRequestEvent({ action: "opened", runId: "9001" });
+const externalEvent = pullRequestEvent({ action: "opened", headRepo: FORK_REPO, runId: "9001" });
+const newerExternalEvent = pullRequestEvent({
+  action: "synchronize",
+  headRepo: FORK_REPO,
+  runId: "9002",
+});
+for (const id of [
+  "lint",
+  "types",
+  "tests",
+  "tests_desktop",
+  "bundles",
+  "docs",
+  "verify",
+  "security_gate",
+  "e2e_desktop",
+]) {
+  const group = concurrencyGroup(id);
+  ok(group !== null, `'${id}' must declare a job-level concurrency group`);
+  if (group === null) continue;
+  const matrix = { matrix: { shard: "1/3" } };
+  const ownerGroup = interpolate(group, { ...ownerEvent, ...matrix });
+  const externalGroup = interpolate(group, { ...externalEvent, ...matrix });
+  const newerExternalGroup = interpolate(group, { ...newerExternalEvent, ...matrix });
+  ok(
+    externalGroup.includes("9001") && externalGroup !== ownerGroup,
+    `'${id}' external concurrency group must append the run id (owner: ${ownerGroup}, external: ${externalGroup})`,
+  );
+  ok(
+    externalGroup !== newerExternalGroup,
+    `'${id}' external runs must not share a concurrency group across revisions (${externalGroup} vs ${newerExternalGroup})`,
+  );
+}
+if (verifyGroup !== null && cancelGroup !== null) {
+  ok(
+    interpolate(cancelGroup, ownerEvent) === interpolate(verifyGroup, ownerEvent),
+    "cancel-superseded must share the owner/release verify job's concurrency group to cancel it",
+  );
+  ok(
+    interpolate(cancelGroup, externalEvent) !== interpolate(verifyGroup, externalEvent),
+    "cancel-superseded must not match an external verify job's group, so it leaves external runs alone",
+  );
+  ok(
+    concurrencyGroup("e2e_desktop") !== verifyGroup,
+    "e2e_desktop must cancel its own supersedes, in a group of its own",
+  );
+}
 // THE INVARIANT THIS WHOLE SCRIPT EXISTS FOR.
 //
 // GitHub resolves a required check across every check run of that name on the head commit
@@ -854,6 +1190,7 @@ ok(
 console.log("\nThe one report per commit invariant");
 for (const s of scenarios) {
   if (s.eventType === "workflow_dispatch") continue;
+  const wholeRunCancelled = s.wholeRunCancelled ?? false;
   const needs = scenarioNeeds(s);
   const ctx = { ...s.ctx, needs };
   const verified = ["success", "failure"].includes(needs.verify.result);
@@ -865,11 +1202,17 @@ for (const s of scenarios) {
     (needs.e2e_desktop.result === "skipped" &&
       needs.changes.result === "success" &&
       needs.changes.outputs.e2e === "false");
+  const draft = (s.ctx.github as { event?: { pull_request?: { draft?: boolean } } }).event
+    ?.pull_request?.draft;
+  const externalReports = isExternalEvent(s.ctx) && draft !== true;
   const mustReport =
-    (needs.changes.result === "success" && needs.changes.outputs.release === "false") ||
+    externalReports ||
+    (needs.changes.result === "success" &&
+      needs.changes.outputs.release === "false" &&
+      needs.changes.outputs.external === "false") ||
     needs.changes.result === "failure" ||
     (verified && e2eDecided);
-  const reports = evaluate(exprs.gate, ctx);
+  const reports = jobRuns("gate", ctx, wholeRunCancelled);
   console.log(
     `  ${String(s.n).padStart(2)} ${s.title.slice(0, 52).padEnd(54)}` +
       `${mustReport ? "must report" : "must stay silent"} -> ${reports ? "reports" : "silent"}`,
@@ -879,22 +1222,95 @@ for (const s of scenarios) {
     `scenario ${s.n} (${s.title}): the gate must ${mustReport ? "report" : "stay silent"}`,
   );
   ok(
-    !reports || evaluate(exprs.legacy, ctx),
+    !reports || jobRuns("legacy", ctx, wholeRunCancelled),
     `scenario ${s.n} (${s.title}): the alias must report whenever the gate does`,
   );
 }
 
-// The gate decides off `needs.*.result` and nothing else. A condition on the event shape
-// is how a run that DID verify ends up silent — the previous spelling of this guard banned
-// every condition instead, which made the run that verified NOTHING fail closed and
-// blocked desktop 0.9.0 on three consecutive revisions.
+// GitHub applies an implicit success() when a job `if:` names no status function. Removing
+// `always() &&` from a job with a skipped or failed need must therefore skip it.
+{
+  const release = scenarios.find((s) => s.n === 5)!;
+  const needs = scenarioNeeds(release);
+  const ctx = { ...release.ctx, needs };
+  const stripped = exprs.lint.replace(/^\s*always\(\)\s*&&/, "");
+  ok(exprs.lint !== stripped, "lint's condition must start with always() &&");
+  ok(jobRuns("lint", ctx), "release candidate lint must run despite the skipped security gate");
+  ok(
+    !evaluate(stripped, ctx, { jobId: "lint" }),
+    "without always(), lint's skipped security_gate need must make implicit success() skip it",
+  );
+}
+
+// GitHub status functions: success() is false and failure() is false on a cancelled run;
+// a cancelled need is neither a success nor a failure.
+{
+  const baseNeeds = {
+    changes: { result: "success", outputs: {} },
+    security_gate: { result: "success" },
+    lint: { result: "success" },
+    types: { result: "success" },
+    tests: { result: "success" },
+    tests_desktop: { result: "success" },
+    bundles: { result: "success" },
+    docs: { result: "success" },
+  };
+  const failedNeeds = { ...baseNeeds, lint: { result: "failure" } };
+  const cancelledPartNeeds = { ...baseNeeds, lint: { result: "cancelled" } };
+  ok(
+    evaluate("needs.lint.result == 'success'", { needs: baseNeeds }, { jobId: "verify" }),
+    "implicit success() must allow a passing run",
+  );
+  ok(
+    !evaluate(
+      "needs.lint.result == 'success'",
+      { needs: baseNeeds },
+      { jobId: "verify", cancelled: true },
+    ),
+    "implicit success() must be false when the run is cancelled",
+  );
+  ok(
+    !evaluate("needs.lint.result == 'success'", { needs: cancelledPartNeeds }, { jobId: "verify" }),
+    "implicit success() must be false when a need is cancelled",
+  );
+  ok(
+    !evaluate("failure()", { needs: cancelledPartNeeds }, { jobId: "verify" }),
+    "failure() must be false for a cancelled need",
+  );
+  ok(
+    evaluate("failure()", { needs: failedNeeds }, { jobId: "verify" }),
+    "failure() must be true for a failed need",
+  );
+  ok(
+    !evaluate("failure()", { needs: failedNeeds }, { jobId: "verify", cancelled: true }),
+    "failure() must be false when the whole run is cancelled",
+  );
+  ok(
+    !evaluate("success()", { needs: baseNeeds }, { jobId: "verify", cancelled: true }),
+    "success() must be false when the whole run is cancelled",
+  );
+}
+
+// A condition on the event shape is how a run that DID verify ends up silent — the
+// previous spelling of this guard banned every condition instead, which made the run that
+// verified NOTHING fail closed and blocked desktop 0.9.0 on three consecutive revisions.
+// The owner and release paths therefore read `needs.*.result` only. The external path has
+// to read the event (the head repository decides external; `needs.changes` can be empty
+// when `changes` was cancelled), and it checks draft only to keep a draft silent.
 for (const id of ["gate", "legacy-gate"]) {
   const expr = ifExpression(id);
   ok(
-    !/draft/.test(expr) && !/changes\.base/.test(expr) && !/\.state\b/.test(expr),
-    `'${id}' must not condition on the event shape (draft, state, changes.base) — only on ` +
-      `needs.*.result, so a run that verified always reports (got: ${expr})`,
+    !/changes\.base/.test(expr) && !/\.state\b/.test(expr),
+    `'${id}' must not condition on state or changes.base (got: ${expr})`,
   );
+  if (/draft/.test(expr)) {
+    ok(
+      /github\.event\.pull_request\.head\.repo\.full_name != github\.repository[\s\S]*github\.event\.pull_request\.draft != true/.test(
+        expr,
+      ),
+      `'${id}' may check draft only in the external path, paired with the head-repository check (got: ${expr})`,
+    );
+  }
   ok(
     /needs\./.test(expr),
     `'${id}' must read needs.*.result to know whether this run decided (got: ${expr})`,
@@ -1011,6 +1427,7 @@ for (const [
     E2E_REQUIRED: e2eRequired,
     RELEASE: release,
     SCOPE: scope,
+    EXTERNAL: "false",
     SHA: "1bd8b2a",
   });
   console.log(
@@ -1023,6 +1440,35 @@ for (const [
   ok(
     !/verify.{0,3}label/i.test(out),
     `Decide must not mention the retired 'verify' label (verify=${verify}, e2e=${e2e})`,
+  );
+}
+
+// Fork pull requests must not take the immediate-pass shortcut. A failed or skipped verify
+// still blocks them, and a passing verify passes them.
+console.log("\nExternal pull requests — the real merge-requirements script, by exit code");
+const externalDecideCases: Array<[string, string, number, string]> = [
+  ["success", "skipped", 0, "fork PR: checks passed"],
+  ["failure", "skipped", 1, "fork PR: checks failed"],
+  ["skipped", "skipped", 1, "fork PR: checks never ran"],
+  ["cancelled", "skipped", 1, "fork PR: checks superseded"],
+];
+for (const [verify, e2e, wantCode, label] of externalDecideCases) {
+  const { code } = runScript(decide, {
+    IS_DRAFT: "false",
+    VERIFY: verify,
+    E2E: e2e,
+    CHANGES: "success",
+    DOCS_ONLY: "false",
+    E2E_REQUIRED: "false",
+    RELEASE: "false",
+    SCOPE: "all",
+    EXTERNAL: "true",
+    SHA: "1bd8b2a",
+  });
+  console.log(`  verify=${verify.padEnd(9)} e2e=${e2e.padEnd(9)} exit=${code}  ${label}`);
+  ok(
+    code === wantCode,
+    `Decide(external, verify=${verify}) expected exit ${wantCode}, got ${code}`,
   );
 }
 
@@ -1204,10 +1650,119 @@ for (const [event, headRef, files, want, label] of scopeCases) {
   console.log(
     `  ${label.padEnd(48)} scope=${(got.scope ?? "?").padEnd(8)} desktop=${got.desktop} workers=${got.workers} e2e=${got.e2e}`,
   );
+  ok(
+    got.external === "false",
+    `scope rule on '${label}': external expected 'false', got '${got.external}'`,
+  );
   for (const [key, value] of Object.entries(want)) {
     ok(
       got[key] === value,
       `scope rule on '${label}': ${key} expected '${value}', got '${got[key]}'`,
+    );
+  }
+}
+
+// The external rule: the head repository decides it, before release detection. A fork gets
+// scope=all, desktop and workers on, e2e off, release false and the all filters, whatever
+// its branch is named; an empty head repository (a deleted fork) is external too.
+console.log("\nExternal rule — the real step, by its outputs");
+const externalClassifyCases: Array<
+  [string, string, string[] | null, string, string, Record<string, string>, string]
+> = [
+  [
+    "pull_request",
+    "feat/web",
+    CODE,
+    REPOSITORY,
+    FORK_REPO,
+    {
+      external: "true",
+      release: "false",
+      scope: "all",
+      desktop: "true",
+      workers: "true",
+      e2e: "false",
+      ...ALL_FILTERS,
+    },
+    "fork on an ordinary branch",
+  ],
+  [
+    "pull_request",
+    DESKTOP_BRANCH,
+    CODE,
+    REPOSITORY,
+    FORK_REPO,
+    {
+      external: "true",
+      release: "false",
+      scope: "all",
+      desktop: "true",
+      workers: "true",
+      e2e: "false",
+      ...ALL_FILTERS,
+    },
+    "fork named like a desktop release branch",
+  ],
+  [
+    "pull_request",
+    "feat/ordinary",
+    CODE,
+    REPOSITORY,
+    "",
+    {
+      external: "true",
+      release: "false",
+      scope: "all",
+      desktop: "true",
+      workers: "true",
+      e2e: "false",
+      ...ALL_FILTERS,
+    },
+    "deleted fork (empty head repository)",
+  ],
+  [
+    "pull_request",
+    "feat/web",
+    CODE,
+    REPOSITORY,
+    REPOSITORY,
+    {
+      external: "false",
+      release: "false",
+      scope: "none",
+      desktop: "false",
+      workers: "false",
+      e2e: "false",
+    },
+    "owner branch in this repository",
+  ],
+  [
+    "workflow_dispatch",
+    "",
+    null,
+    REPOSITORY,
+    "",
+    {
+      external: "false",
+      release: "true",
+      scope: "all",
+      desktop: "true",
+      workers: "true",
+      e2e: "true",
+      ...ALL_FILTERS,
+    },
+    "manual dispatch",
+  ],
+];
+for (const [event, headRef, files, repo, headRepo, want, label] of externalClassifyCases) {
+  const got = runClassify(event, headRef, files, repo, headRepo);
+  console.log(
+    `  ${label.padEnd(48)} external=${got.external} release=${got.release} scope=${got.scope} e2e=${got.e2e}`,
+  );
+  for (const [key, value] of Object.entries(want)) {
+    ok(
+      got[key] === value,
+      `external rule on '${label}': ${key} expected '${value}', got '${got[key]}'`,
     );
   }
 }
@@ -1364,9 +1919,36 @@ for (const [
     DOCS: docs,
     DESKTOP: desktop,
     WORKERS: workers,
+    EXTERNAL: "false",
+    SECURITY_GATE: "skipped",
   }).code;
   console.log(`  exit=${code}  ${label}`);
   ok(code === wantCode, `collector '${label}' expected exit ${wantCode}, got ${code}`);
+}
+
+// An external pull request needs the security gate to have succeeded, even when every part
+// passed; a failed or skipped gate is a failure.
+console.log("\nCollector for an external PR — security_gate and the parts, by exit code");
+const externalCollectCases: Array<[string, string, number, string]> = [
+  ["success", "success", 0, "gate passed, all parts passed"],
+  ["failure", "success", 1, "gate failed even though parts passed"],
+  ["skipped", "success", 1, "gate skipped even though parts passed"],
+];
+for (const [securityGate, parts, wantCode, label] of externalCollectCases) {
+  const code = runScript(collect, {
+    LINT: parts,
+    TYPES: parts,
+    TESTS: parts,
+    TESTS_DESKTOP: parts,
+    BUNDLES: parts,
+    DOCS: parts,
+    DESKTOP: "true",
+    WORKERS: "true",
+    EXTERNAL: "true",
+    SECURITY_GATE: securityGate,
+  }).code;
+  console.log(`  security_gate=${securityGate.padEnd(8)} exit=${code}  ${label}`);
+  ok(code === wantCode, `external collector '${label}' expected exit ${wantCode}, got ${code}`);
 }
 
 // Scoped candidates end to end, every link REAL: classify the change, decide which parts
@@ -1378,8 +1960,15 @@ interface Chain {
   label: string;
   event: "pull_request" | "workflow_dispatch";
   headRef: string;
+  headRepo?: string | null;
   docsOnly?: boolean;
   failing?: Partial<Record<string, JobResult>>;
+  /** The security_gate result to simulate, instead of the one its own condition produces. */
+  securityGate?: JobResult;
+  /** The changes job result to simulate, instead of its own condition's success. */
+  changesResult?: JobResult;
+  /** Whether GitHub cancelled the whole run. */
+  wholeRunCancelled?: boolean;
   want: {
     scope: string;
     testsDesktop: JobResult;
@@ -1540,17 +2129,184 @@ const chains: Chain[] = [
       gate: 1,
     },
   },
+  {
+    label: "external PR passing on Linux",
+    event: "pull_request",
+    headRef: "feat/fork",
+    headRepo: FORK_REPO,
+    want: {
+      scope: "all",
+      testsDesktop: "success",
+      bundles: "success",
+      e2e: "skipped",
+      verify: "success",
+      gate: 0,
+    },
+  },
+  {
+    label: "external PR named like a desktop release branch",
+    event: "pull_request",
+    headRef: DESKTOP_BRANCH,
+    headRepo: FORK_REPO,
+    want: {
+      scope: "all",
+      testsDesktop: "success",
+      bundles: "success",
+      e2e: "skipped",
+      verify: "success",
+      gate: 0,
+    },
+  },
+  {
+    label: "external PR whose fork was deleted",
+    event: "pull_request",
+    headRef: "feat/fork",
+    headRepo: null,
+    want: {
+      scope: "all",
+      testsDesktop: "success",
+      bundles: "success",
+      e2e: "skipped",
+      verify: "success",
+      gate: 0,
+    },
+  },
+  {
+    label: "external PR whose lint fails",
+    event: "pull_request",
+    headRef: "feat/fork",
+    headRepo: FORK_REPO,
+    failing: { lint: "failure" },
+    want: {
+      scope: "all",
+      testsDesktop: "success",
+      bundles: "success",
+      e2e: "skipped",
+      verify: "failure",
+      gate: 1,
+    },
+  },
+  {
+    label: "external PR whose security gate fails",
+    event: "pull_request",
+    headRef: "feat/fork",
+    headRepo: FORK_REPO,
+    securityGate: "failure",
+    want: {
+      scope: "all",
+      testsDesktop: "skipped",
+      bundles: "skipped",
+      e2e: "skipped",
+      verify: "failure",
+      gate: 1,
+    },
+  },
+  {
+    label: "external PR whose security gate was skipped",
+    event: "pull_request",
+    headRef: "feat/fork",
+    headRepo: FORK_REPO,
+    securityGate: "skipped",
+    want: {
+      scope: "all",
+      testsDesktop: "skipped",
+      bundles: "skipped",
+      e2e: "skipped",
+      verify: "failure",
+      gate: 1,
+    },
+  },
+  {
+    label: "external PR whose security gate was cancelled by timeout",
+    event: "pull_request",
+    headRef: "feat/fork",
+    headRepo: FORK_REPO,
+    securityGate: "cancelled",
+    want: {
+      scope: "all",
+      testsDesktop: "skipped",
+      bundles: "skipped",
+      e2e: "skipped",
+      verify: "failure",
+      gate: 1,
+    },
+  },
+  {
+    label: "external PR whose test job was cancelled or timed out",
+    event: "pull_request",
+    headRef: "feat/fork",
+    headRepo: FORK_REPO,
+    failing: { tests: "cancelled" },
+    want: {
+      scope: "all",
+      testsDesktop: "success",
+      bundles: "success",
+      e2e: "skipped",
+      verify: "failure",
+      gate: 1,
+    },
+  },
+  {
+    label: "external PR whose whole run was cancelled",
+    event: "pull_request",
+    headRef: "feat/fork",
+    headRepo: FORK_REPO,
+    securityGate: "success",
+    failing: {
+      lint: "cancelled",
+      types: "cancelled",
+      tests: "cancelled",
+      tests_desktop: "cancelled",
+      bundles: "cancelled",
+      docs: "cancelled",
+    },
+    wholeRunCancelled: true,
+    want: {
+      scope: "all",
+      testsDesktop: "cancelled",
+      bundles: "cancelled",
+      e2e: "skipped",
+      verify: "failure",
+      gate: 1,
+    },
+  },
+  {
+    label: "external PR whose changes job was cancelled",
+    event: "pull_request",
+    headRef: "feat/fork",
+    headRepo: FORK_REPO,
+    changesResult: "cancelled",
+    want: {
+      scope: "",
+      testsDesktop: "skipped",
+      bundles: "skipped",
+      e2e: "skipped",
+      verify: "failure",
+      gate: 1,
+    },
+  },
 ];
 for (const c of chains) {
   const ctx =
     c.event === "workflow_dispatch"
       ? { ...dispatchEvent }
-      : pullRequestEvent({ action: "ready_for_review", headRef: c.headRef });
-  const outputs = classifyFor(ctx, c.docsOnly ?? false);
-  const changes = { result: "success" as JobResult, outputs };
-  const partResult = (id: keyof typeof exprs): JobResult =>
+      : pullRequestEvent({ action: "ready_for_review", headRef: c.headRef, headRepo: c.headRepo });
+  const cancelled = c.wholeRunCancelled ?? false;
+  const classified = classifyFor(ctx, c.docsOnly ?? false);
+  const changesResult = c.changesResult ?? "success";
+  const outputs =
+    changesResult === "success"
+      ? classified
+      : Object.fromEntries(OUTPUT_KEYS.map((key) => [key, ""]));
+  const changes = { result: changesResult as JobResult, outputs };
+  const securityGateResult: JobResult =
+    c.securityGate ??
+    (jobRuns("security_gate", { ...ctx, needs: { changes } }, cancelled) ? "success" : "skipped");
+  const externalEnv = isExternalEvent(ctx) ? "true" : "false";
+  const partNeeds = { changes, security_gate: { result: securityGateResult } };
+  const partResult = (id: ExprKey): JobResult =>
     c.failing?.[id] ??
-    (evaluate(exprs[id], { ...ctx, needs: { changes } }) ? "success" : "skipped");
+    (jobRuns(id, { ...ctx, needs: partNeeds }, cancelled) ? "success" : "skipped");
   const parts = {
     lint: partResult("lint"),
     types: partResult("types"),
@@ -1559,18 +2315,23 @@ for (const c of chains) {
     bundles: partResult("bundles"),
     docs: partResult("docs"),
   };
-  const verifyRuns = evaluate(exprs.verify, {
-    ...ctx,
-    needs: {
-      changes,
-      lint: { result: parts.lint },
-      types: { result: parts.types },
-      tests: { result: parts.tests },
-      tests_desktop: { result: parts.tests_desktop },
-      bundles: { result: parts.bundles },
-      docs: { result: parts.docs },
+  const verifyRuns = jobRuns(
+    "verify",
+    {
+      ...ctx,
+      needs: {
+        changes,
+        security_gate: { result: securityGateResult },
+        lint: { result: parts.lint },
+        types: { result: parts.types },
+        tests: { result: parts.tests },
+        tests_desktop: { result: parts.tests_desktop },
+        bundles: { result: parts.bundles },
+        docs: { result: parts.docs },
+      },
     },
-  });
+    cancelled,
+  );
   let verify: JobResult = "skipped";
   if (verifyRuns) {
     verify =
@@ -1581,35 +2342,38 @@ for (const c of chains) {
         TESTS_DESKTOP: parts.tests_desktop,
         BUNDLES: parts.bundles,
         DOCS: parts.docs,
-        DESKTOP: outputs.desktop!,
-        WORKERS: outputs.workers!,
+        DESKTOP: outputs.desktop ?? "",
+        WORKERS: outputs.workers ?? "",
+        EXTERNAL: externalEnv,
+        SECURITY_GATE: securityGateResult,
       }).code === 0
         ? "success"
         : "failure";
   }
-  const e2eEligible = evaluate(exprs.e2e, { ...ctx, needs: { changes } });
+  const e2eEligible = jobRuns("e2e", { ...ctx, needs: { changes } }, cancelled);
   const e2e: JobResult = e2eEligible ? (c.failing?.e2e_desktop ?? "success") : "skipped";
   const gateNeeds = { changes, verify: { result: verify }, e2e_desktop: { result: e2e } };
-  const gateReports = evaluate(exprs.gate, { ...ctx, needs: gateNeeds });
+  const gateReports = jobRuns("gate", { ...ctx, needs: gateNeeds }, cancelled);
   let gateCode: number | null = null;
   if (gateReports) {
     gateCode = runScript(decide, {
       IS_DRAFT: "false",
       VERIFY: verify,
       E2E: e2e,
-      CHANGES: "success",
-      DOCS_ONLY: outputs.docs_only!,
-      E2E_REQUIRED: outputs.e2e!,
-      RELEASE: outputs.release!,
-      SCOPE: outputs.scope!,
+      CHANGES: changes.result,
+      DOCS_ONLY: outputs.docs_only ?? "",
+      E2E_REQUIRED: outputs.e2e ?? "",
+      RELEASE: outputs.release ?? "",
+      SCOPE: outputs.scope ?? "",
+      EXTERNAL: externalEnv,
       SHA: "1bd8b2a",
     }).code;
   }
   console.log(
-    `  ${c.label.padEnd(48)} scope=${outputs.scope!.padEnd(8)} shards=${parts.tests_desktop.padEnd(8)} bundles=${parts.bundles.padEnd(8)} e2e=${e2e.padEnd(8)} verify=${verify.padEnd(8)} gate=${gateCode === null ? "silent" : `exit ${gateCode}`}`,
+    `  ${c.label.padEnd(48)} scope=${(outputs.scope ?? "").padEnd(8)} shards=${parts.tests_desktop.padEnd(8)} bundles=${parts.bundles.padEnd(8)} e2e=${e2e.padEnd(8)} verify=${verify.padEnd(8)} gate=${gateCode === null ? "silent" : `exit ${gateCode}`}`,
   );
   const got = {
-    scope: outputs.scope,
+    scope: outputs.scope ?? "",
     testsDesktop: parts.tests_desktop,
     bundles: parts.bundles,
     e2e,
@@ -1627,6 +2391,61 @@ for (const c of chains) {
     ok(gateCode !== 0, `chain '${c.label}': a failing part must never let the gate pass`);
   }
 }
+
+// An external PR opened as a draft and marked ready on the same commit: the old draft run
+// must stay silent (no FAILURE on that commit), and the ready run reports a pass.
+console.log("\nExternal draft → ready on the same commit");
+{
+  const draftEvent = pullRequestEvent({
+    action: "opened",
+    headRepo: FORK_REPO,
+    draft: true,
+    runId: "9001",
+  });
+  const emptyOutputs = Object.fromEntries(OUTPUT_KEYS.map((key) => [key, ""]));
+  const draftNeeds = {
+    changes: { result: "skipped", outputs: emptyOutputs },
+    verify: { result: "skipped" },
+    e2e_desktop: { result: "skipped" },
+    gate: { result: "skipped" },
+  };
+  const draftReports = jobRuns("gate", { ...draftEvent, needs: draftNeeds });
+  const draftAlias = jobRuns("legacy", { ...draftEvent, needs: draftNeeds });
+  console.log(
+    `  draft run: gate=${draftReports ? "reports" : "silent"} alias=${draftAlias ? "reports" : "silent"}`,
+  );
+  ok(!draftReports, "an external draft run must stay silent (the gate must not report a failure)");
+  ok(!draftAlias, "an external draft run must not report the alias either");
+
+  const readyEvent = pullRequestEvent({
+    action: "ready_for_review",
+    headRepo: FORK_REPO,
+    runId: "9002",
+  });
+  const readyNeeds = {
+    changes: { result: "success", outputs: classifyFor(readyEvent, false) },
+    verify: { result: "success" },
+    e2e_desktop: { result: "skipped" },
+    gate: { result: "success" },
+  };
+  const readyReports = jobRuns("gate", { ...readyEvent, needs: readyNeeds });
+  const readyCode = runScript(decide, {
+    IS_DRAFT: "false",
+    VERIFY: "success",
+    E2E: "skipped",
+    CHANGES: "success",
+    DOCS_ONLY: "false",
+    E2E_REQUIRED: "false",
+    RELEASE: "false",
+    SCOPE: "all",
+    EXTERNAL: "true",
+    SHA: "1bd8b2a",
+  }).code;
+  console.log(`  ready run: gate=${readyReports ? "reports" : "silent"} exit=${readyCode}`);
+  ok(readyReports, "the external ready run on the same commit must report");
+  ok(readyCode === 0, "the external ready run on the same commit must pass");
+}
+
 // The scope's own message, for the one case a reader will see: not a desktop release.
 {
   const r = runScript(decide, {
@@ -1638,6 +2457,7 @@ for (const c of chains) {
     E2E_REQUIRED: "false",
     RELEASE: "true",
     SCOPE: "web",
+    EXTERNAL: "false",
     SHA: "1bd8b2a",
   });
   ok(
