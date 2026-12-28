@@ -7,7 +7,7 @@ description: Original billing exports, workflow-level cost attribution, and a re
 
 **Status: measured baseline, partial month; optimization not implemented.**
 This supplements the [CI audit](../2026-09-23-ci-minutes-audit/) and
-[ADR 0004](../../architecture/decisions/0004-local-first-release-verification/).
+[PR checks](/deployment/pr-checks/) (the local-first verification decision).
 Kaipu code baseline is `8a7f996`. There is no post-change measurement yet.
 
 ## Original evidence
@@ -41,7 +41,7 @@ is dated **2026-09-19** (a $4.00 card payment, reference 1JJBHSYG). The quota wa
 again on **2026-09-23**: the two `release-please` runs for PR merges #155 and #156 (21:27
 and 21:37 UTC) failed in 4 s with _"The job was not started because recent account payments
 have failed or your spending limit needs to be increased"_. That block is why the desktop
-release PR stopped updating, and why every workflow change in ADR 0004 was written without
+release PR stopped updating, and why every workflow change of the local-first verification decision was written without
 a cloud run.
 
 All source rows satisfy gross minus discount equals net. Sum with decimal arithmetic:

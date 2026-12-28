@@ -1,38 +1,35 @@
 /*
- * Floating per-tool options panel (Excalidraw-style) shown over the canvas.
- * Colors/spacing use base.css tokens; swatch colors are drawing values from tools.ts.
+ * The active tool's options, in the side panel's Tool tab (NIW2-723). The panel body is the
+ * surface, so there is no card of its own. Colors/spacing use base.css tokens; swatch colors
+ * are drawing values from tools.ts.
  */
 
 .panel {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
-  padding: var(--space-md);
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg, 0 8px 24px -8px rgba(0, 0, 0, 0.55));
 }
 
 .label {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-label);
+  letter-spacing: 0;
+  color: var(--ie-faint);
 }
 
 /* ── Colour ─────────────────────────────────── */
 
 .palette {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fill, 24px);
   gap: var(--space-sm);
 }
 
 .swatch {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   border: none;
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -46,8 +43,8 @@
 
 .swatchOn {
   box-shadow:
-    0 0 0 2px var(--bg-card),
-    0 0 0 3.5px var(--accent-primary);
+    0 0 0 2px var(--ie-panel),
+    0 0 0 3.5px var(--ie-accent);
 }
 
 /* ── Stroke / size picker ───────────────────── */
@@ -57,8 +54,8 @@
   align-items: center;
   gap: var(--space-xs);
   padding: var(--space-xs);
-  background: var(--bg-modal);
-  border: 1px solid var(--border);
+  background: var(--ie-card);
+  border: 1px solid var(--ie-sep);
   border-radius: var(--radius-md);
 }
 
@@ -75,28 +72,28 @@
 }
 
 .pickerOn {
-  background: var(--border);
+  background: var(--ie-sep);
 }
 
 .strokeBar {
   width: 16px;
   border-radius: var(--radius-sm);
-  background: var(--text-muted);
+  background: var(--ie-mut);
 }
 
 .pickerOn .strokeBar {
-  background: var(--text-primary);
+  background: var(--ie-tx);
 }
 
 .sizeItem {
-  font-family: var(--font-mono);
+  font-family: var(--ie-font-mono);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
-  color: var(--text-muted);
+  color: var(--ie-mut);
 }
 
 .pickerOn.sizeItem {
-  color: var(--text-primary);
+  color: var(--ie-tx);
 }
 
 /* ── Delete ─────────────────────────────────── */
@@ -107,10 +104,10 @@
   justify-content: center;
   gap: var(--space-xs);
   height: 30px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ie-sep);
   border-radius: var(--radius-md);
-  background: var(--bg-modal);
-  color: var(--text-muted);
+  background: var(--ie-card);
+  color: var(--ie-mut);
   cursor: pointer;
   transition:
     color 0.1s ease,
@@ -124,24 +121,140 @@
   border-color: var(--danger, #ef4444);
 }
 
+/* A selected step's delete is a full-width line saying what it does (mock D2). */
+.deleteLine {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-xs);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ie-mut);
+  font-size: var(--font-size-xs);
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.1s ease;
+}
+
+.deleteLine:hover {
+  color: var(--danger, #ef4444);
+}
+
 /* ── Reset (crop) ────────────────────────────── */
+
+/* Reset (secondary) and Done (primary) side by side. */
+.cropActions {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.cropActions > button {
+  flex: 1;
+}
 
 .reset {
   height: 30px;
   padding: 0 var(--space-sm);
-  border: 1px solid var(--border);
+  border: 1px solid var(--ie-sep);
   border-radius: var(--radius-md);
-  background: var(--bg-modal);
-  color: var(--text-primary);
+  background: var(--ie-card);
+  color: var(--ie-tx);
   cursor: pointer;
   font-size: var(--font-size-xs);
 }
 
 .reset:hover:not(:disabled) {
-  border-color: var(--accent-primary);
+  border-color: var(--ie-accent);
 }
 
 .reset:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+/* Done: the crop panel's one primary action, in the accent like the page's Save. */
+.done {
+  height: 30px;
+  padding: 0 var(--space-sm);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--ie-accent);
+  color: #fff; /* text on --ie-accent, as the page's .save does */
+  cursor: pointer;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.done:hover {
+  background: var(--accent-primary-hover);
+}
+
+/* ── Redaction style (canvas mode) ───────────── */
+
+.redaction {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.styleRow {
+  display: flex;
+  gap: 6px;
+}
+
+.styleButton {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border: 1px solid var(--ie-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ie-tx2);
+  font-family: var(--font-family);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.styleButtonOn {
+  border-color: var(--ie-accent);
+  background: var(--ie-accent-soft);
+  color: var(--ie-accent);
+}
+
+.noteRow {
+  display: flex;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.noteIcon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--ie-mut);
+}
+
+.note {
+  margin: 0;
+  font-family: var(--font-family);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ie-tx2);
+}
+
+/* ── Text recognition status ("Select text" tool) ─ */
+
+.textTool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.textActions {
+  display: flex;
+  gap: var(--space-xs);
 }

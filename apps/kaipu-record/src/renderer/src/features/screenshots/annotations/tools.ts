@@ -5,16 +5,30 @@
  * accent colours intentionally mirror the brand accents).
  */
 
-export const ANNOTATION_TOOLS = ["select", "pen", "box", "arrow", "text", "blur", "crop"] as const;
-export type AnnotationTool = (typeof ANNOTATION_TOOLS)[number];
+export const ANNOTATION_TOOLS = [
+  "select",
+  "pen",
+  "box",
+  "arrow",
+  "text",
+  "step",
+  "blur",
+  "crop",
+] as const;
+/**
+ * The "Select text" tool (`image-text`, NIW2-705). Not in ANNOTATION_TOOLS on purpose: it
+ * draws nothing, and the toolbar adds it only when the flag is on, so everything that walks
+ * the list (the toolbar with the flag off) is untouched.
+ */
+export const TEXT_SELECT_TOOL = "selectText" as const;
+export type AnnotationTool = (typeof ANNOTATION_TOOLS)[number] | typeof TEXT_SELECT_TOOL;
 
 /**
- * Gaussian blur radius (px, in the display coordinate space) for a redaction box —
- * strong enough to make text unreadable while keeping the surrounding shape, which
- * is the point of a blur vs a solid bar. The export scales it by the same factor as
- * strokes so it matches the preview. NOTE: Gaussian blur is not cryptographically
- * secure (reversible); a destructive mosaic is the documented follow-up for true
- * redaction — see backlog/screenshot-redaction.
+ * Gaussian blur radius (px, in the display coordinate space) for the FLAG-OFF preview
+ * and export only; the export scales it like strokes so it matches the preview. A
+ * gaussian blur is partly reversible, so it is not a redaction. Canvas mode
+ * (`image-canvas`) does not use it: there a blur is the destructive block redaction in
+ * `redaction.ts`, baked into the image's pixels at save (features/image-editor-canvas).
  */
 export const BLUR_STD = 12;
 
@@ -57,6 +71,63 @@ export const TEXT_SIZES = ["XS", "S", "M", "L"] as const;
  * because a fresh label defaulting to a large size felt oversized.
  */
 export const TEXT_PX = [14, 19, 27, 37] as const;
+
+/** Step badge DIAMETER in display px per size index; lines up with TEXT_SIZES labels. */
+export const STEP_PX = [22, 28, 36, 46] as const;
+
+/** Diameter in display px of a badge at size index `size` — the single lookup for the preview,
+ * hit test, handle box, canvas bounds and export, so they cannot disagree. */
+export function stepDiameterPx(size: number): number {
+  return STEP_PX[size] ?? STEP_PX[1]!;
+}
+
+/** Font stack of the number in a step badge — a clean sans, unlike the hand font. */
+export const STEP_FONT =
+  "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
+
+/** Ink (the NUMBER only; the ring is always white) for a badge filled with `color`: dark on light
+ * fills, white otherwise.
+ * Threshold 0.3: green (#22c55e, luminance 0.41) gives white only 2.3:1 but dark 7.6:1, and
+ * yellow and white are lighter still. Pink, red and purple (about 0.21) keep white at ~4:1. */
+export function stepInk(color: string): string {
+  const hex = color.trim().replace(/^#/, "");
+  const full =
+    hex.length === 3
+      ? hex
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : hex;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return "#ffffff";
+  const lin = (i: number): number => {
+    const v = parseInt(full.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const lum = 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4);
+  return lum > 0.3 ? "#1a1a1a" : "#ffffff";
+}
+
+/** Ring stroke width of a badge of diameter `d`. */
+export function stepRingPx(d: number): number {
+  return Math.max(1.5, d * 0.07);
+}
+
+/** Badge ring colour: white on every fill, so a badge reads over dark and light parts of a shot. */
+export const STEP_RING_COLOR = "#ffffff";
+/** Dark hairline just outside the white ring (px, alpha), the mock's `0 0 0 3px rgba(0,0,0,.35)`. */
+export const STEP_HAIRLINE_PX = 1;
+export const STEP_HAIRLINE_ALPHA = 0.35;
+/** Soft drop shadow under a badge (px, px std deviation, alpha): mock `0 4px 10px rgba(0,0,0,.45)`. */
+export const STEP_SHADOW_DY = 4;
+export const STEP_SHADOW_STD = 5;
+export const STEP_SHADOW_ALPHA = 0.45;
+/** Accent ring width outside the white ring of a selected badge (px). Preview only. */
+export const STEP_SELECTED_RING_PX = 2;
+
+/** Font size of the number in a badge of diameter `d` showing `n` (two digits shrink). */
+export function stepFontPx(d: number, n: number): number {
+  return d * (n < 10 ? 0.55 : 0.42);
+}
 
 /**
  * The hand-drawn font stack for text annotations — single source for the live

@@ -11,8 +11,12 @@ import {
 } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 
+import { useEffect } from "react";
+import * as stylex from "@stylexjs/stylex";
+
 import { I18nProvider, type Locale } from "@kaipu/i18n";
 
+import { initAnalytics, trackPageview } from "@/lib/analytics";
 import { siteHeadMeta } from "@/lib/seo";
 import appCss from "../index.css?url";
 import stylexCss from "../stylex.css?url";
@@ -21,6 +25,7 @@ import type { MessageTree } from "@/lib/i18n/pick-messages";
 import { slicesForPath, type MessageSlice } from "@/lib/i18n/route-messages";
 import { getLocale } from "@/server-functions/get-locale";
 import { setLocale as setLocaleFn } from "@/server-functions/set-locale";
+import { getHasSessionCookie } from "@/server-functions/get-has-session-cookie";
 import { getLandingTheme } from "@/server-functions/get-landing-theme";
 import { readLandingThemeCookie, type LandingTheme } from "@/lib/landing-theme";
 
@@ -31,8 +36,32 @@ export interface RouterAppContext {
   messages: MessageTree;
   /** Which slices `messages` was filtered to; see `lib/i18n/route-messages`. */
   messageSlices: MessageSlice[];
-  /** The landing's own dark/light choice; unrelated to the app shell's theme. */
+  /**
+   * The landing's dark/light choice, from the theme cookie. The marketing, auth and dashboard
+   * pages draw with it. `<html>` carries no class for it: each page sets its own colours.
+   */
   landingTheme: LandingTheme;
+  /**
+   * A Better Auth session cookie is present (not that it is valid). Read only on the marketing
+   * pages, which show "Dashboard" or "Sign in" from it; `false` elsewhere.
+   */
+  hasSessionCookie: boolean;
+}
+
+const s = stylex.create({
+  // Minimum height of the small viewport (was the Tailwind `min-h-svh` utility).
+  shell: { minHeight: "100svh" },
+});
+
+/** The routes that render the public nav (HomeShell / PublicShell). */
+function isMarketingPath(pathname: string): boolean {
+  return (
+    pathname === "/" ||
+    pathname === "/features" ||
+    pathname === "/roadmap" ||
+    pathname === "/legal" ||
+    pathname.startsWith("/legal/")
+  );
 }
 
 export const Route = createRootRouteWithContext<RouterAppContext>()({
@@ -70,18 +99,24 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
   beforeLoad: async ({ location }: { location: { pathname: string } }) => {
     const slices = slicesForPath(location.pathname);
     // On the client a slice already in hand is not worth a round trip.
-    const [i18n, landingTheme] = await Promise.all([
+    const [i18n, landingTheme, hasSessionCookie] = await Promise.all([
       readCovering(slices) ?? getLocale({ data: { slices } }),
       // The cookie is not httpOnly, so the browser can read it without a call.
       typeof window === "undefined"
         ? getLandingTheme().then((r) => r.theme)
         : readLandingThemeCookie(),
+      // Presence of the httpOnly session cookie, no API call. Only the marketing nav uses it, so
+      // client-side navigation to other routes skips the round trip.
+      typeof window === "undefined" || isMarketingPath(location.pathname)
+        ? getHasSessionCookie()
+        : false,
     ]);
     return {
       locale: i18n.locale,
       messages: remember(i18n.locale, slices, i18n.messages),
       messageSlices: slices,
       landingTheme,
+      hasSessionCookie,
     };
   },
 });
@@ -107,7 +142,21 @@ function criticalStyles(light: boolean): string {
 `;
 }
 
+/**
+ * Starts the cookieless analytics in the browser and sends a `$pageview` for the first load and for
+ * every client-side navigation. Effects never run during SSR, so nothing starts on the server.
+ */
+function usePageviews() {
+  const router = useRouter();
+  useEffect(() => {
+    initAnalytics();
+    trackPageview();
+    return router.subscribe("onResolved", () => trackPageview());
+  }, [router]);
+}
+
 function RootDocument() {
+  usePageviews();
   const context = Route.useRouteContext();
   const router = useRouter();
   const { locale } = context;
@@ -115,16 +164,28 @@ function RootDocument() {
   // next client-side navigation only asks for what is missing. No-op on the server.
   remember(locale, context.messageSlices, context.messages);
 
-  // Public pages bring their own header and footer, so the app shell must stand
-  // down for them. Read from the route's own staticData rather than matching on
+  // Public pages bring their own header and footer, so only they are wrapped in
+  // `<main>` here. Read from the route's own staticData rather than matching on
   // the pathname: a new public page then declares its shell next to its route
   // instead of having to be remembered in a list here.
   const isMarketing = useRouterState({
     select: (s) => s.matches.some((m) => m.staticData.shell === "marketing"),
   });
 
-  // Both the <html> class and the pre-stylesheet background hang off this.
-  const isLandingLight = isMarketing && context.landingTheme === "light";
+  // The sign-in pages draw with the landing's palette too (AuthShell), so they share its theme.
+  const isAuthShell = useRouterState({
+    select: (s) => s.matches.some((m) => m.staticData.shell === "auth"),
+  });
+
+  // The pre-stylesheet background hangs off this.
+  const isLandingLight = (isMarketing || isAuthShell) && context.landingTheme === "light";
+
+  // The signed-in dashboard draws with the landing's palette and theme cookie too, so its first
+  // paint follows the cookie as well.
+  const isDashboard = useRouterState({
+    select: (s) => s.matches.some((m) => m.routeId === "/_authenticated/dashboard"),
+  });
+  const lightFirstPaint = isLandingLight || (isDashboard && context.landingTheme === "light");
 
   // Persist to the cookie, drop the cache (it holds the old language), then
   // re-run beforeLoad so the tree re-renders with the new messages (resolved
@@ -136,15 +197,9 @@ function RootDocument() {
   };
 
   return (
-    <html
-      lang={locale}
-      // `dark` is the APP's Tailwind theme and stays on for every app route.
-      // Only the landing has a light choice, and only the landing may drop it.
-      className={isLandingLight ? undefined : "dark"}
-      suppressHydrationWarning
-    >
+    <html lang={locale} suppressHydrationWarning>
       <head>
-        <style dangerouslySetInnerHTML={{ __html: criticalStyles(isLandingLight) }} />
+        <style dangerouslySetInnerHTML={{ __html: criticalStyles(lightFirstPaint) }} />
         <HeadContent />
       </head>
       <body suppressHydrationWarning>
@@ -156,10 +211,9 @@ function RootDocument() {
           messagesByLocale={{ es: context.messages, en: context.messages }}
           onLocaleChange={(next) => void handleSetLocale(next)}
         >
-          {/* The app header, footer and toaster live in the `auth` and
-              `_authenticated` layouts (`AppShell`), so the public pages never
-              download them. */}
-          <div className="min-h-svh">
+          {/* The toaster is mounted by `AuthShell` and the dashboard route, not here,
+              so the public pages never download it. */}
+          <div {...stylex.props(s.shell)}>
             {isMarketing ? (
               <main>
                 <Outlet />

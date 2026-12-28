@@ -6,6 +6,7 @@ import {
   mbPerMinute,
   qualityToEngine,
   QUALITY_PRESETS,
+  RESOLUTION_DIMENSIONS,
   sanitizeQuality,
   type RecordingQuality,
 } from "./recording-quality";
@@ -36,8 +37,8 @@ describe("recording-quality", () => {
 
   it("maps a combo to real encoder parameters", () => {
     expect(qualityToEngine(QUALITY_PRESETS.balanced)).toEqual({
-      width: 1920,
-      height: 1080,
+      width: 2560,
+      height: 1440,
       frameRate: 30,
       videoBitrate: 8_000_000,
     });
@@ -106,5 +107,24 @@ describe("fitToCap", () => {
     const fit = fitToCap(3023, 1963, 1080);
     expect(fit.width % 2).toBe(0);
     expect(fit.height % 2).toBe(0);
+  });
+});
+
+describe("the default capture on HiDPI and 1080p displays", () => {
+  const capHeight = RESOLUTION_DIMENSIONS[DEFAULT_QUALITY.resolution].height;
+
+  it("captures a Retina panel at 1440p without stretching its aspect", () => {
+    const fit = fitToCap(3024, 1964, capHeight);
+    expect(fit.height).toBe(1440);
+    expect(fit.width / fit.height).toBeCloseTo(3024 / 1964, 2);
+  });
+
+  it("keeps a 1920x1080 panel at its own size", () => {
+    expect(fitToCap(1920, 1080, capHeight)).toEqual({ width: 1920, height: 1080 });
+  });
+
+  it("defaults to 30 fps at the medium bitrate", () => {
+    expect(DEFAULT_QUALITY.bitrate).toBe("medium");
+    expect(DEFAULT_QUALITY.fps).toBe(30);
   });
 });

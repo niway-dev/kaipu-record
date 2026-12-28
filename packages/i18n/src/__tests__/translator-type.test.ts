@@ -11,17 +11,16 @@ import type { Translator } from "../index";
 describe("Translator<N>", () => {
   const t = ((key: string) => key) as unknown as Translator<"routeError">;
 
-  it("accepts a key from its own namespace", () => {
-    expect(t("notFound")).toBe("notFound");
-  });
-
-  it("rejects a key from another namespace", () => {
-    // @ts-expect-error — `ageMinutes` lives in `storageCloud`, not `routeError`.
-    expect(t("ageMinutes")).toBe("ageMinutes");
-  });
-
-  it("rejects a key that exists nowhere", () => {
-    // @ts-expect-error — not a key in any namespace.
-    expect(t("thisKeyDoesNotExist")).toBe("thisKeyDoesNotExist");
+  // The runtime stub is an identity function, so the value of this test is the compile-time
+  // check: `tsc` fails if an `@ts-expect-error` below stops being an error.
+  it("scopes keys to its namespace at compile time", () => {
+    const keys = [
+      t("notFound"),
+      // @ts-expect-error — `ageMinutes` lives in `storageCloud`, not `routeError`.
+      t("ageMinutes"),
+      // @ts-expect-error — not a key in any namespace.
+      t("thisKeyDoesNotExist"),
+    ];
+    expect(keys).toHaveLength(3);
   });
 });

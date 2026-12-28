@@ -19,10 +19,12 @@ permissions:
   contents: read
 
 jobs:
-  # Release gate (ADR 0004): the same `bun run verify` the Lefthook pre-push runs, on the
-  # exact SHA being released, in a clean Linux environment. Nothing below starts until it
-  # passes, so a red gate publishes nothing. If it fails after the tag exists, fix forward
-  # and cut a patch release; do not delete tags.
+  # Release gate (deployment/release-pipeline): lint, format, types and unit tests of the api
+  # component and its workspace dependencies only (`bun run verify:release api`), on the exact
+  # SHA being released, in a clean Linux environment. It is the scope the release pull
+  # request verified, not the whole workspace, so an unrelated component's flaky test cannot
+  # block this tag. Nothing below starts until it passes, so a red gate publishes nothing.
+  # If it fails after the tag exists, fix forward and cut a patch release; do not delete tags.
   verify:
     name: Verify (lint, types, tests)
     runs-on: ubuntu-latest
@@ -62,7 +64,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Verify
-        run: bun run verify
+        run: bun run verify:release api
 
   release-api:
     name: Release API
@@ -82,13 +84,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Pinned for the same reasons as release-web.yml: a tag must deploy with the same
-      # tools every time it runs, and `deploy --secrets-file` needs this version.
-      - name: Install Wrangler
-        run: bun add -g wrangler@4.148.0
-
       - name: Build packages only
-        run: bun run build --filter='@kaipu/*'
+        run: bun run build --filter='server-hono^...'
 
       # Secrets ship inside the deployed version, in one `wrangler deploy` — see the
       # note in release-web.yml for why the action's `secrets:` input is not used:
@@ -103,6 +100,12 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           CORS_ORIGIN: ${{ vars.CORS_ORIGIN }}
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          # Google sign-in (optional). BETTER_AUTH_URL is the WEB origin (https://kaipu.app),
+          # not the API: the web Worker proxies /api/auth/* and the OAuth state cookie lives
+          # there. Empty values are dropped below, so merging before they exist is safe.
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          BETTER_AUTH_URL: ${{ vars.BETTER_AUTH_URL }}
           # Cloud recordings storage: the private bucket (kaipu-private-bucket), never the
           # public releases bucket. The API reports "not configured" if any of these is empty.
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
@@ -111,26 +114,38 @@ jobs:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           # Transactional email (Resend). The API logs and skips sending when unset.
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          # Desktop Admin mode allowlist (comma-separated user ids). Empty is dropped below:
+          # before the first deploy that sets it nobody is admin, but afterwards the Worker
+          # keeps its last value (--secrets-file is additive), and a deleted Worker secret comes
+          # back on the next release. To revoke every admin, set THIS secret to a placeholder id
+          # that matches no user (then release, or `wrangler secret put` it for effect now).
+          ADMIN_USER_IDS: ${{ secrets.ADMIN_USER_IDS }}
         run: |
           umask 077
           jq -n \
             --arg DATABASE_URL "$DATABASE_URL" \
             --arg CORS_ORIGIN "$CORS_ORIGIN" \
             --arg BETTER_AUTH_SECRET "$BETTER_AUTH_SECRET" \
+            --arg GOOGLE_CLIENT_ID "$GOOGLE_CLIENT_ID" \
+            --arg GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET" \
+            --arg BETTER_AUTH_URL "$BETTER_AUTH_URL" \
             --arg R2_ACCOUNT_ID "$R2_ACCOUNT_ID" \
             --arg R2_ACCESS_KEY_ID "$R2_ACCESS_KEY_ID" \
             --arg R2_SECRET_ACCESS_KEY "$R2_SECRET_ACCESS_KEY" \
             --arg R2_BUCKET "$R2_BUCKET" \
             --arg RESEND_API_KEY "$RESEND_API_KEY" \
+            --arg ADMIN_USER_IDS "$ADMIN_USER_IDS" \
             '$ARGS.named | with_entries(select(.value != ""))' > worker-secrets.json
 
+      # scripts/deploy-worker.sh pins wrangler and calls it by absolute path. Not
+      # wrangler-action: it resolves wrangler with npx inside apps/server-hono, where the
+      # workspace's 4.63.0 shadows the pinned one and rejects --secrets-file (api-v0.5.0).
+      # The release-candidate PR check runs the same script with --dry-run.
       - name: Deploy Backend to Cloudflare Workers
-        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65 # v3.14.1
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: apps/server-hono
-          command: deploy --secrets-file worker-secrets.json
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash scripts/deploy-worker.sh apps/server-hono
 
       - name: Remove Worker secrets file
         if: always()

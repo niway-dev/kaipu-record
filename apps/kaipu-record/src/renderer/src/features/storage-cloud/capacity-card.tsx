@@ -1,14 +1,16 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, CloudOff, KeyRound, PauseCircle, RefreshCw } from "lucide-react";
+import { PLANS } from "@kaipu/domain/constants";
 import { useTranslations, type Translator } from "@kaipu/i18n";
 import type { AuthStatus } from "@shared/types/auth";
 import { entitlementsFromStatus } from "@shared/entitlements";
 import { Button } from "@kaipu/ui";
 import { Badge } from "@kaipu/ui";
-import { barSegments, type CapacityView } from "./capacity-view";
-import { formatBytesDecimal, MAX_VIDEO_BYTES } from "./format-bytes";
+import { barSegments, type CapacityView } from "@kaipu/domain/capacity";
+import { formatBytesDecimal, MAX_VIDEO_BYTES } from "@kaipu/domain/constants";
 import styles from "./storage-cloud-settings.module.css";
+import { uiArea } from "@renderer/lib/ui-area";
 
 type Translate = Translator<"storageCloud">;
 
@@ -87,7 +89,7 @@ export function CapacityCard({
     view.kind === "usage"
       ? view.usage.capacityBytes
       : (entitlements?.features.cloudStorageBytes ?? null);
-  const plan = entitlements?.plan === "pro" ? t("planPro") : t("planFree");
+  const plan = t(PLANS[entitlements?.plan ?? "free"].nameKey);
   const signIn = (): void => void navigate("/sign-in", { state: { from: "/cloud" } });
 
   // Only the in-flight attempt is component state. Whether a mail was ever sent comes from the
@@ -239,7 +241,11 @@ function UsageBody({
   const reserved = formatBytesDecimal(usage.reservedBytes);
   const capacity = formatBytesDecimal(usage.capacityBytes);
   return (
-    <div className={styles.usage} data-stale={view.staleSince !== null || undefined}>
+    <div
+      {...uiArea("cloud.usage")}
+      className={styles.usage}
+      data-stale={view.staleSince !== null || undefined}
+    >
       {view.staleSince !== null && (
         <div className={styles.staleRow}>
           <Badge variant="warning">{t("staleBadge")}</Badge>

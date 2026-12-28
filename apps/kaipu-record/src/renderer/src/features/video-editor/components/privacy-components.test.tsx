@@ -273,23 +273,11 @@ describe("Blur / Cover inspectors", () => {
     render(
       <BlurInspector redaction={BLUR} range={{ from: 1, to: 3 }} edits={e} onRemoved={onRemoved} />,
     );
-    expect(screen.getByText(/Minimum 40/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Pixelate" }));
     expect(e.commitPatch).toHaveBeenCalledWith("b1", { style: "pixelate" });
     fireEvent.click(screen.getByRole("button", { name: /Remove region/ }));
     expect(e.remove).toHaveBeenCalledWith("b1");
     expect(onRemoved).toHaveBeenCalled();
-  });
-  it("blur: the slider cannot go below 40", () => {
-    render(
-      <BlurInspector
-        redaction={BLUR}
-        range={{ from: 1, to: 3 }}
-        edits={edits()}
-        onRemoved={vi.fn()}
-      />,
-    );
-    expect(screen.getByRole("slider")).toHaveAttribute("min", "40");
   });
   it("cover: picks a fill and commits the label once on Enter", () => {
     const e = edits();

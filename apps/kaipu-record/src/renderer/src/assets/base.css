@@ -62,3 +62,32 @@ body {
   background: var(--text-muted);
   background-clip: padding-box;
 }
+
+/*
+ * Export tones (NIW2-218 export redesign): teal for what a lighter copy saves, amber for a
+ * file that is heavy to send. Desktop-only for now, so they live here rather than in
+ * @kaipu/tokens; move them there if the web ever needs them.
+ */
+:root {
+  --tone-saving: #2dd4bf;
+  --tone-saving-strong: #14b8a6;
+  --tone-heavy: #f5b544;
+}
+
+[data-theme="light"] {
+  --tone-saving: #0f766e;
+  --tone-saving-strong: #0d9488;
+  --tone-heavy: #b45309;
+}
+
+/*
+ * Image editor canvas dot grid (NIW2-698): the dots behind the frame, Excalidraw-style.
+ * Desktop-only, like the tones above.
+ */
+:root {
+  --canvas-dot: rgba(255, 255, 255, 0.14);
+}
+
+[data-theme="light"] {
+  --canvas-dot: rgba(0, 0, 0, 0.18);
+}

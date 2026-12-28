@@ -7,23 +7,40 @@ import { useShortcutLabels } from "@renderer/features/shortcuts/use-shortcut-lab
 import { useAppVersion } from "./use-app-version";
 import { useWindowPreset } from "./use-window-preset";
 import { presetForPath } from "@shared/window-size";
+import { ROUTES } from "@shared/routes";
 import { EnvBadge } from "./env-badge";
+import { ReconcileDialogHost } from "@renderer/features/library/reconcile/reconcile-dialog";
+import { PendingSettingsHost } from "@renderer/pages/settings/scope/scope-controls";
 import styles from "./app-shell.module.css";
+import { uiArea } from "@renderer/lib/ui-area";
 
 /**
- * action → `shortcuts` namespace status-word keys for the status bar. The live
- * input toggles are left out on purpose: seven hints would crowd the bar, and
- * the Shortcuts page lists every binding.
+ * action → `shortcuts` namespace status-word keys for the status bar, in the order the bar
+ * shows them: the two widget keys, the instant capture, then the rescue key. Window is left
+ * out on purpose: the bar stays at four hints, and the Shortcuts page lists every binding.
  */
 const STATUS_KEY: Partial<
-  Record<ShortcutAction, "statusStart" | "statusStop" | "statusShowApp" | "statusCapture">
+  Record<ShortcutAction, "statusCapture" | "statusRecord" | "statusInstant" | "statusShowApp">
 > = {
-  startRecording: "statusStart",
-  stopRecording: "statusStop",
-  bringToFront: "statusShowApp",
   captureScreenshot: "statusCapture",
+  startRecording: "statusRecord",
+  captureInstant: "statusInstant",
+  bringToFront: "statusShowApp",
 };
-const STATUS_BAR_DEFINITIONS = SHORTCUT_DEFINITIONS.filter((def) => STATUS_KEY[def.action]);
+const STATUS_BAR_ORDER = Object.keys(STATUS_KEY) as ShortcutAction[];
+const STATUS_BAR_DEFINITIONS = STATUS_BAR_ORDER.flatMap((action) =>
+  SHORTCUT_DEFINITIONS.filter((def) => def.action === action),
+);
+
+/**
+ * The video editor runs edge to edge: its panes are separated by rules, not set
+ * inside the page padding as cards, so every pixel of the padding goes to the
+ * preview (NIW2-611). Every other page, the image editor included, keeps it.
+ * (The legacy `/video-editor` path only redirects here, so it needs no rule.)
+ */
+export function isFullBleedPath(pathname: string): boolean {
+  return pathname.startsWith(`${ROUTES.editor}/video/`);
+}
 
 /**
  * Main app layout: a fixed icon sidebar plus the active page rendered into <Outlet />,
@@ -41,17 +58,20 @@ export function AppShell(): React.JSX.Element {
   // mount. The pages mount and unmount under this shell, which does not, so a
   // page that grew the window on mount had nothing to shrink it back when the
   // user navigated away — the editor stranded the window at 1440x900.
-  useWindowPreset(presetForPath(useLocation().pathname));
+  const { pathname } = useLocation();
+  useWindowPreset(presetForPath(pathname));
 
   return (
     <div className={styles.shell}>
       <div className={styles.body}>
         <Sidebar />
-        <main className={styles.content}>
-          <Outlet />
-        </main>
+        <div className={styles.column}>
+          <main className={styles.content} data-full-bleed={isFullBleedPath(pathname) || undefined}>
+            <Outlet />
+          </main>
+        </div>
       </div>
-      <div className={styles.statusBar}>
+      <div {...uiArea("shell.statusBar")} className={styles.statusBar}>
         <EnvBadge className={styles.statusEnv} />
         {shortcuts &&
           STATUS_BAR_DEFINITIONS.map((def, i) => (
@@ -64,6 +84,9 @@ export function AppShell(): React.JSX.Element {
           ))}
         {version && <span className={styles.statusVersion}>v{version}</span>}
       </div>
+      <ReconcileDialogHost />
+      {/* A folder that brings its own settings asks once (features/workspace-setting-overrides). */}
+      <PendingSettingsHost />
     </div>
   );
 }

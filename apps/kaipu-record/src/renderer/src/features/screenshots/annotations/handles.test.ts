@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { annotationBox, handlesFor, hitHandle, resizeAnnotation } from "./handles";
-import { TEXT_PX, resolveFontPx, textBoxPx } from "./tools";
+import { STEP_PX, TEXT_PX, resolveFontPx, textBoxPx } from "./tools";
 import type { Annotation } from "./scene";
 
 const size = { w: 1000, h: 1000 };
@@ -268,6 +268,24 @@ describe("hitHandle", () => {
     // se corner is at (0.6, 0.5).
     expect(hitHandle(handles, { x: 0.605, y: 0.495 }, tol)).toBe("se");
   });
+  it("picks the nearest handle when both ends of a short measure are in reach", () => {
+    // 100 -> 105 on a 1000 px image: both ends sit within a 12 px tolerance.
+    const m = {
+      id: "m",
+      kind: "measure" as const,
+      axis: "x" as const,
+      from: 100,
+      to: 105,
+      at: 50,
+      imageW: 1000,
+      imageH: 100,
+      color: "#f6055c",
+    };
+    const handles = handlesFor(m, { w: 1000, h: 100 });
+    const tol = { x: 0.012, y: 0.12 };
+    expect(hitHandle(handles, { x: 0.105, y: 0.505 }, tol)).toBe("p2");
+    expect(hitHandle(handles, { x: 0.1, y: 0.505 }, tol)).toBe("p1");
+  });
   it("returns null when no handle is close", () => {
     const handles = handlesFor(box, size);
     expect(hitHandle(handles, { x: 0.4, y: 0.35 }, { x: 0.02, y: 0.02 })).toBeNull();
@@ -304,5 +322,184 @@ describe("annotationBox agrees with what is drawn", () => {
 
     expect(box.w).toBeCloseTo(drawn.w / size.w, 6);
     expect(box.h).toBeCloseTo(drawn.h / size.h, 6);
+  });
+});
+
+describe("resizeAnnotation — canvas mode (NIW2-698)", () => {
+  it("keeps a box inside the image by default", () => {
+    const patch = resizeAnnotation(box, "se", { x: 1.4, y: 1.2 }, size) as { w: number; h: number };
+    expect(patch.w).toBeCloseTo(1 - 0.2);
+    expect(patch.h).toBeCloseTo(1 - 0.2);
+  });
+
+  it("lets a box edge follow the pointer past the image when canvas is on", () => {
+    const patch = resizeAnnotation(box, "se", { x: 1.4, y: 1.2 }, size, true) as {
+      w: number;
+      h: number;
+    };
+    expect(patch.w).toBeCloseTo(1.4 - 0.2);
+    expect(patch.h).toBeCloseTo(1.2 - 0.2);
+  });
+
+  it("lets an arrow endpoint leave the image when canvas is on, and not otherwise", () => {
+    expect(resizeAnnotation(arrow, "p2", { x: -0.3, y: 1.5 }, size)).toEqual({ x2: 0, y2: 1 });
+    expect(resizeAnnotation(arrow, "p2", { x: -0.3, y: 1.5 }, size, true)).toEqual({
+      x2: -0.3,
+      y2: 1.5,
+    });
+  });
+});
+
+describe("an added image resizes from its corners, ratio locked", () => {
+  // 200 x 100 source px shown at 0.4 x 0.2 of a 1000 x 1000 layer: 400 x 200 layer px.
+  const image: Annotation = {
+    id: "i",
+    kind: "image",
+    assetId: "img-aaaaaaaaaaaa",
+    x: 0.2,
+    y: 0.3,
+    w: 0.4,
+    h: 0.2,
+    pixelWidth: 200,
+    pixelHeight: 100,
+  };
+  type Patch = { x: number; y: number; w: number; h: number };
+  const resize = (handle: "nw" | "ne" | "se" | "sw" | "n" | "e", p: { x: number; y: number }) =>
+    resizeAnnotation(image, handle, p, size, true) as Patch;
+
+  it("has four corner handles and no edge handles", () => {
+    expect(handlesFor(image, size).map((h) => h.id)).toEqual(["nw", "ne", "se", "sw"]);
+  });
+
+  it("grows from the se corner with the nw corner fixed and the pixel ratio kept", () => {
+    const patch = resize("se", { x: 0.8, y: 0.4 }); // wider than tall: width leads
+    expect(patch.x).toBeCloseTo(0.2);
+    expect(patch.y).toBeCloseTo(0.3);
+    expect(patch.w).toBeCloseTo(0.6);
+    expect(patch.h).toBeCloseTo(0.3);
+    expect((patch.w * 1000) / (patch.h * 1000)).toBeCloseTo(200 / 100);
+  });
+
+  it("lets the height lead when the pointer is further along vertically", () => {
+    const patch = resize("se", { x: 0.3, y: 0.7 }); // dy 400 px -> width 800 px
+    expect(patch.w).toBeCloseTo(0.8);
+    expect(patch.h).toBeCloseTo(0.4);
+  });
+
+  it("keeps the opposite corner fixed from each corner", () => {
+    const nw = resize("nw", { x: 0.4, y: 0.4 });
+    expect(nw.x + nw.w).toBeCloseTo(0.6);
+    expect(nw.y + nw.h).toBeCloseTo(0.5);
+    const ne = resize("ne", { x: 0.9, y: 0.1 });
+    expect(ne.x).toBeCloseTo(0.2);
+    expect(ne.y + ne.h).toBeCloseTo(0.5);
+    const sw = resize("sw", { x: 0.1, y: 0.8 });
+    expect(sw.x + sw.w).toBeCloseTo(0.6);
+    expect(sw.y).toBeCloseTo(0.3);
+  });
+
+  it("does not flip past the anchor and keeps a minimum size", () => {
+    const patch = resize("se", { x: 0.0, y: 0.0 });
+    expect(patch.x).toBeCloseTo(0.2);
+    expect(patch.w * 1000).toBeGreaterThanOrEqual(24);
+    expect(patch.h * 1000).toBeGreaterThanOrEqual(12);
+    expect((patch.w * 1000) / (patch.h * 1000)).toBeCloseTo(2);
+  });
+
+  it("ignores an edge handle", () => {
+    expect(resize("e", { x: 0.9, y: 0.4 })).toEqual({});
+    expect(resize("n", { x: 0.4, y: 0.0 })).toEqual({});
+  });
+});
+
+describe("a cropped image resizes without stretching and keeps its crop", () => {
+  // Illustrative: a 200 x 100 asset showing its right half (100 x 100 source px, a square),
+  // drawn as 0.2 x 0.2 of a 1000 x 1000 layer: 200 x 200 layer px.
+  const cropped: Annotation = {
+    id: "c",
+    kind: "image",
+    assetId: "img-aaaaaaaaaaaa",
+    x: 0.2,
+    y: 0.3,
+    w: 0.2,
+    h: 0.2,
+    pixelWidth: 200,
+    pixelHeight: 100,
+    crop: { x: 0.5, y: 0, w: 0.5, h: 1 },
+  };
+  type Patch = { x: number; y: number; w: number; h: number };
+  const patch = (handle: "se" | "nw", p: { x: number; y: number }) =>
+    resizeAnnotation(cropped, handle, p, size, true) as Patch & { crop?: unknown };
+
+  it("locks the aspect of what shows (a square), not the asset's 2:1", () => {
+    const out = patch("se", { x: 0.8, y: 0.4 }); // anchor x 0.2: width leads at 600 px
+    expect(out.w).toBeCloseTo(0.6);
+    expect(out.h).toBeCloseTo(0.6); // 2:1 would give 0.3
+    expect((out.w * 1000) / (out.h * 1000)).toBeCloseTo(1);
+  });
+  it("the patch holds no crop, so applying it keeps the crop window", () => {
+    expect("crop" in patch("se", { x: 0.8, y: 0.4 })).toBe(false);
+    expect({ ...cropped, ...patch("se", { x: 0.8, y: 0.4 }) }).toMatchObject({
+      crop: { x: 0.5, y: 0, w: 0.5, h: 1 },
+    });
+  });
+  it("keeps the opposite corner fixed", () => {
+    const out = patch("nw", { x: 0.1, y: 0.2 });
+    expect(out.x + out.w).toBeCloseTo(0.4);
+    expect(out.y + out.h).toBeCloseTo(0.5);
+  });
+});
+
+describe("step badge", () => {
+  const step: Annotation = { id: "s", kind: "step", x: 0.5, y: 0.5, color: "#fff", size: 1 };
+  it("has no resize handles", () => {
+    expect(handlesFor(step, size)).toEqual([]);
+  });
+  it("has a box centered on the badge, equal to the diameter in px", () => {
+    const b = annotationBox(step, { w: 1000, h: 500 })!;
+    expect(b.x + b.w / 2).toBeCloseTo(0.5);
+    expect(b.y + b.h / 2).toBeCloseTo(0.5);
+    expect(b.w * 1000).toBeCloseTo(STEP_PX[1]);
+    expect(b.h * 500).toBeCloseTo(STEP_PX[1]);
+  });
+  it("resizeAnnotation never patches a step", () => {
+    expect(resizeAnnotation(step, "se", { x: 0.9, y: 0.9 }, size)).toEqual({});
+  });
+});
+
+describe("measure handles (NIW2-702)", () => {
+  const ruler: Annotation = {
+    id: "m",
+    kind: "measure",
+    axis: "y",
+    from: 100,
+    to: 300,
+    at: 99,
+    imageW: 200,
+    imageH: 400,
+    color: "#fff",
+  };
+
+  it("has two handles at the line ends and no box handles", () => {
+    expect(handlesFor(ruler, size)).toEqual([
+      { id: "p1", x: 0.4975, y: 0.25 },
+      { id: "p2", x: 0.4975, y: 0.75 },
+    ]);
+  });
+
+  it("dragging p2 moves only the to end, snapped to a pixel edge", () => {
+    expect(resizeAnnotation(ruler, "p2", { x: 0.9, y: 0.5 }, size)).toEqual({ from: 100, to: 200 });
+  });
+
+  it("dragging p1 moves only the from end and never crosses the other end", () => {
+    expect(resizeAnnotation(ruler, "p1", { x: 0.1, y: 0.2 }, size)).toEqual({ from: 80, to: 300 });
+    expect(resizeAnnotation(ruler, "p1", { x: 0.1, y: 0.99 }, size)).toEqual({
+      from: 299,
+      to: 300,
+    });
+  });
+
+  it("its box is the segment", () => {
+    expect(annotationBox(ruler, size)).toEqual({ x: 0.4975, y: 0.25, w: 0, h: 0.5 });
   });
 });

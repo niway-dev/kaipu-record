@@ -1,0 +1,98 @@
+/* The webcam layer's slot (features/webcam): a sibling of .content, so the camera path's
+   transform never reaches it, and below the chrome (camera box, region editor and the
+   hold button sit at z-index 4–5). The slot itself lets every pointer through; only the
+   bubble takes them. */
+.slot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.bubble {
+  position: absolute;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+
+/* A drawing tool is armed: the bubble must not swallow the stroke that starts over it. */
+.bubble[data-interactive="false"] {
+  pointer-events: none;
+}
+
+.bubble[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+/* Held bubbles get a thicker ring and a deeper shadow, selected or not. data-selected and
+   data-interactive are always rendered as "true" or "false", so this selector matches either
+   value; they only raise specificity so this rule outranks the selected and shadow rules below. */
+.bubble[data-dragging="true"][data-selected][data-interactive] {
+  filter: drop-shadow(0 0 2px var(--text-primary)) drop-shadow(0 0 2px var(--text-primary))
+    drop-shadow(0 0 3px var(--accent-primary)) drop-shadow(0 18px 20px rgba(0, 0, 0, 0.6));
+}
+
+/* filter, not box-shadow: the clip-path below would cut a box-shadow off with the corners. */
+.bubble[data-shadow="true"] {
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.35));
+}
+
+.bubble[data-selected="true"] {
+  filter: drop-shadow(0 0 1px var(--accent-primary)) drop-shadow(0 0 1px var(--accent-primary));
+}
+
+.bubble[data-selected="true"][data-shadow="true"] {
+  filter: drop-shadow(0 0 1px var(--accent-primary)) drop-shadow(0 0 1px var(--accent-primary))
+    drop-shadow(0 2px 8px rgba(0, 0, 0, 0.35));
+}
+
+.clip {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Cover, like the recorder's bubble: the 16:9 webcam image fills the square, and the
+   framing transform zooms and pans inside it. */
+.video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The editor's corner handles and size chip (NIW2-888). A sibling of the bubble that mirrors its
+   box (the layer sets left, top, width and height with the bubble's), so the bubble's outline
+   filter, clip and drag never reach it. The box takes no pointer; only a handle does. */
+.overlay {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* The corner handle: the rules live in corner-handle.module.css, shared with the floating images. */
+.handle {
+  composes: handle from "./corner-handle.module.css";
+}
+
+/* "28% · L" while a corner is dragged: above the bubble, below it near the top of the frame. */
+.sizeChip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 75%);
+  color: #fff;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.sizeChip[data-below="true"] {
+  top: calc(100% + 8px);
+  bottom: auto;
+}

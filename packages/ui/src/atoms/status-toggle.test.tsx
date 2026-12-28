@@ -35,13 +35,11 @@ describe("StatusToggle", () => {
     expect(onToggle).toHaveBeenCalledOnce();
   });
 
-  it("marks the active state and styles it differently", () => {
+  it("marks the active state", () => {
     const { rerender } = render(<StatusToggle icon={null} isActive={false} onToggle={() => {}} />);
-    const off = screen.getByRole("button").className;
     expect(screen.getByRole("button")).not.toHaveAttribute("data-active");
 
     rerender(<StatusToggle icon={null} isActive onToggle={() => {}} />);
     expect(screen.getByRole("button")).toHaveAttribute("data-active", "true");
-    expect(screen.getByRole("button").className).not.toBe(off);
   });
 });

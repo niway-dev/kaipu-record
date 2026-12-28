@@ -69,8 +69,8 @@ jobs:
           fi
           # Safe label charset only: it ends up inside a quoted wrangler argument.
           case "$MESSAGE" in
-            *[!A-Za-z0-9\ ._:/#@-]*)
-              echo "::error::message may only contain letters, digits, spaces and . _ : / # @ -"
+            -*|*[!A-Za-z0-9\ ._:/#@-]*)
+              echo "::error::message may only contain letters, digits, spaces and . _ : / # @ -, and may not start with '-'"
               exit 1
               ;;
           esac
@@ -104,9 +104,9 @@ jobs:
       # wrangler-action installs wrangler with npm when the working directory has
       # no wrangler dependency, and npm cannot parse bun's `catalog:` protocol in
       # this workspace's package.json. Installing it with bun first makes the
-      # action find a binary instead of reaching for npm. release-web.yml does the
-      # same thing for the same reason, and pins the same version: the preview is
-      # uploaded with the tool the release deploys with.
+      # action find a binary instead of reaching for npm. Keep this version equal to
+      # WRANGLER_VERSION in scripts/deploy-worker.sh, which release-web.yml deploys
+      # with: the preview is uploaded with the tool the release deploys with.
       - name: Install Wrangler
         run: bun add -g wrangler@4.148.0
 
@@ -120,6 +120,9 @@ jobs:
         env:
           VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
           VITE_PUBLIC_DOWNLOAD_URL: https://updates.kaipu.app
+          # Cookieless website analytics (NIW2-477). Empty = analytics off.
+          VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST }}
         run: bun run build
 
       - name: Upload version to Cloudflare

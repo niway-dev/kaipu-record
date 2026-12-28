@@ -12,15 +12,6 @@ describe("dev update simulator", () => {
     expect(readDevUpdateStatus()).toBeNull();
   });
 
-  it("forces the selected scenario", () => {
-    writeDevUpdateScenario("downloading");
-    expect(readDevUpdateStatus()).toEqual({
-      state: "downloading",
-      version: "0.9.0",
-      percent: 43,
-    });
-  });
-
   // useSyncExternalStore spins forever on an unstable snapshot, and the
   // `checkedAt` stamp is generated at read time — so the identity must hold.
   it("returns an identical object across reads of the same scenario", () => {

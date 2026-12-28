@@ -1,0 +1,67 @@
+/*
+ * The recording shade. While an area records: a clear box at the area whose huge spread
+ * shadow dims the rest of the display (0.6 leaves the desktop recognisable while making the
+ * boundary unmistakable), plus the design's 2 px pink border 3 px outside the area with a
+ * soft glow and the "REC · border not recorded" tag. The window is content-protected, so
+ * none of this is in the video.
+ */
+.area {
+  position: fixed;
+  box-sizing: border-box;
+  box-shadow: 0 0 0 99999px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+/* 3 px gap + 2 px line: the box starts 5 px outside the area on each side. */
+.border {
+  --shade-accent: var(--accent-primary, #f6055c);
+  position: fixed;
+  box-sizing: border-box;
+  border: 2px solid var(--shade-accent);
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.4),
+    0 0 24px rgba(246, 5, 92, 0.35);
+  pointer-events: none;
+}
+
+.tag {
+  position: absolute;
+  left: -2px;
+  top: -24px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: #fff;
+  white-space: nowrap;
+  background: var(--accent-primary, #f6055c);
+  border-radius: 5px 5px 5px 0;
+}
+
+/* An area at the top of the display: the tag moves inside the border. */
+.border[data-tag-inside="true"] .tag {
+  top: 4px;
+  left: 4px;
+  border-radius: 5px;
+}
+
+.tagDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+/* A whole display: only a 3 px pink line around its edges, no fill. */
+.displayBorder {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  border: 3px solid var(--accent-primary, #f6055c);
+  border-radius: 2px;
+  pointer-events: none;
+}

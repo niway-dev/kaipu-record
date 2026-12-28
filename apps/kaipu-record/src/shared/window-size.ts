@@ -36,22 +36,42 @@ export interface WindowSizePreset {
  *
  * A screen having an ideal size does not mean it should impose it on arrival.
  * The main window keeps ONE size, which the user owns, and each screen lays its
- * content out inside whatever it is given. The video editor is the single
- * exception, because its layout genuinely needs the room, and leaving it
- * restores the size the window had before rather than a preset.
+ * content out inside whatever it is given. The Editor workspace (`/editor` and
+ * everything under it) is the single exception: the video editor's layout
+ * genuinely needs the room, and the home, New image and the image editor share
+ * its window so moving within the workspace never resizes it. Entering it from
+ * a sidebar page grows the window; leaving it restores the size the window had
+ * before rather than a preset. Owner decision, 2026-10-15.
+ *
+ * One exception inside the exception: an open image (`editorImage`) has the
+ * same default size but a floor of 720x560, because its toolbar collapses to a
+ * compact state and the canvas reflows. The trade-off: leaving the image editor
+ * for another Editor route while the window is below 1180x760 grows the window
+ * to that route's floor.
  */
 export const WINDOW_PRESETS = {
   /**
-   * Every screen but one: the sidebar pages AND the screenshot editor, whose
-   * canvas and panel fit here without taking the window over.
+   * Every sidebar page. Content lays itself out inside whatever the user gives it.
    */
   main: { width: 1040, height: 760, minWidth: 900, minHeight: 670 },
   /**
-   * The only exception. A preview, an inspector and five timeline lanes do not
-   * fit the shared window, and below this the lanes stop being readable rather
-   * than merely narrow.
+   * The Editor workspace (`/editor` and everything under it) except an open
+   * image or a fresh capture. The video editor sets the size — a preview, an inspector and five
+   * timeline lanes do not fit the shared window, and below this the lanes stop
+   * being readable rather than merely narrow — and the Editor home and New
+   * image share it, so moving between them never resizes the window
+   * mid-session.
    */
-  videoEditor: { width: 1440, height: 900, minWidth: 1180, minHeight: 760 },
+  editor: { width: 1440, height: 900, minWidth: 1180, minHeight: 760 },
+  /**
+   * An open image (`ROUTES.editorImage`) or a fresh capture (`ROUTES.editorCapture`). Same starting size as `editor`, so
+   * opening an item from the home never resizes the window, but it may be
+   * dragged down to the app's base minimum: the toolbar has a compact state for
+   * it. The minimum equals `BASE_MIN_WIDTH/HEIGHT` in `main/index.ts` (kept
+   * equal by hand: shared code cannot import main), so the floor is never
+   * above the base one.
+   */
+  editorImage: { width: 1440, height: 900, minWidth: 720, minHeight: 560 },
   /**
    * The first-run takeover does not reflow — a 96px mark, a headline, a two-line
    * subtitle and a 2x2 grid of permission cards.
@@ -64,21 +84,33 @@ export type WindowPresetName = keyof typeof WINDOW_PRESETS;
 /**
  * Which preset a path wants.
  *
- * Only the video editor asks for something of its own; every other route is
- * `main`, and main treats a repeat as a no-op, so navigating anywhere else —
- * including into and out of the screenshot editor — never touches the window.
+ * Only the Editor workspace asks for something of its own (an open image has its
+ * own preset, the rest of the workspace shares `editor`); every other route is
+ * `main`, and main treats a repeat as a no-op, so navigating between sidebar
+ * pages never touches the window. The legacy `/screenshot-editor` and
+ * `/video-editor` paths stay on `main`: they redirect at once, and the path
+ * they land on picks the preset.
  *
  * Still resolved from the path rather than requested by each page on mount: the
  * pages mount and unmount under a shell that does not, so a page that grew the
  * window had nothing to shrink it back on the way out.
  */
 export function presetForPath(pathname: string): WindowPresetName {
-  return pathname === ROUTES.videoEditor ? "videoEditor" : "main";
+  // `/editor` itself and everything under it: `/editor/video/:id`,
+  // `/editor/image/:id`, `/editor/new`, `/editor/capture`. The slash is part of
+  // the prefix so an unrelated `/editor-ish` route would not match.
+  const isEditor = pathname === ROUTES.editor || pathname.startsWith(`${ROUTES.editor}/`);
+  if (!isEditor) return "main";
+  // `ROUTES.editorImage` is `/editor/image/:assetId`; match the part before the param.
+  // A fresh capture (`ROUTES.editorCapture`) renders the same page, so it shares the preset.
+  const imagePrefix = ROUTES.editorImage.slice(0, ROUTES.editorImage.indexOf(":"));
+  if (pathname === ROUTES.editorCapture || pathname.startsWith(imagePrefix)) return "editorImage";
+  return "editor";
 }
 
-/** True for the one screen that takes the window over. */
+/** True for the presets of the one workspace that takes the window over. */
 export function isEditorPreset(name: WindowPresetName): boolean {
-  return name === "videoEditor";
+  return name === "editor" || name === "editorImage";
 }
 
 /**

@@ -59,20 +59,24 @@ Rules:
 - **Every new feature gets a doc.** Before/while building, add one under
   `apps/documentation/src/content/docs/`:
   - `backlog/` — proposed or in-flight work, and shipped-but-unvalidated features.
-    Start it with a status banner and add a row to `backlog/index.mdx`.
+    Start it with a status banner. The work queue is the issue tracker (Linear); there is no
+    hand-kept backlog index.
   - `specs/` and `plans/` — design specs and implementation plans (including those the
     superpowers brainstorming / writing-plans skills produce). **Do not leave them in
     `docs/superpowers/` — migrate them here** (add Starlight frontmatter `title` +
     `description`, keep the body).
   - `desktop/`, `features/`, `architecture/`, … — stable reference docs once a feature
     has shipped and been validated.
-- **Status legend** (use in backlog docs + `backlog/index.mdx`):
+- **Status legend** (use in backlog docs):
   🔵 Proposed · 🟡 In progress · 🟢 Ready to validate (prod review pending) · ✅ Done.
   When a backlog feature ships, flip it to 🟢; after prod validation, fold the lasting
-  knowledge into a `desktop/`/`features/` reference doc and drop the backlog row.
-- **Sidebar:** `apps/documentation/astro.config.mjs`. `specs/`, `plans/`, `features/`,
-  `architecture/`, `backend/`, `frontend/` autogenerate from their directory; `backlog/`
-  and `desktop/` pages are listed manually — add new pages there.
+  knowledge into a `desktop/`/`features/` reference doc.
+- **Sidebar:** `apps/documentation/astro.config.mjs`. Every content folder autogenerates from
+  its directory; creating the page is enough (Getting Started is the one fixed group). Order
+  inside a group comes from `sidebar.order` in a page's frontmatter, never from a list. No hand-kept index anywhere: no rows to add to
+  an index page, no changelog table, no ADR table, no sidebar list. Each PR that edits a
+  shared list conflicts with every other branch in flight
+  ([general-knowledge: adr-pattern, feature-docs-as-memory](https://github.com/csdev19/general-knowledge/blob/main/conventions/adr-pattern.md#no-hand-kept-index)).
 - **Language:** doc bodies are English (repo content rule). Legacy Spanish docs are tech
   debt to translate; don't add new Spanish docs.
 
@@ -135,6 +139,19 @@ The web app (TanStack Start) proxies all API requests through itself to the Elys
   `locale` and the shortcut accelerators do) and pin it with a test that imports
   the package — test files are not in that bundle.
 
+## TypeScript: 7 checks, 5.9 builds
+
+Every `check-types` script runs TypeScript 7 (the native compiler) through
+`scripts/tsc7.ts`, which loads the root alias `typescript-7`. It needs about a third of the
+CPU of 5.9 for the whole workspace. The catalog's `typescript` stays 5.9.3 because tsdown's
+declaration builds and three desktop tests call the TypeScript JS API, which 7 does not ship.
+Keep tsconfigs valid in both: no `baseUrl` (`paths` are relative to the tsconfig), and an
+explicit `rootDir` when a project emits. Reopen when tsdown builds declarations with 7.
+
+## Desktop UI map
+
+A desktop UI PR adds its screens, areas and states to `apps/kaipu-record/src/shared/ui-map.ts`, spreads `uiArea("<AreaId>")` on each area's root, and adds a catalog state per area (`ui-catalog/catalog/`), per [UI state catalog](apps/documentation/src/content/docs/features/ui-state-catalog.md).
+
 ## Secrets: Infisical
 
 All environment values come from Infisical. There are no hand-maintained `.env`
@@ -162,29 +179,37 @@ sudo xcode-select --switch /Library/Developer/CommandLineTools
 Do not install the CLI with `bun add` — bun blocks the `preinstall` that
 extracts the binary, so you get the package without a working command.
 
-Then every command works as before — the scripts pull secrets themselves:
+Then generate the local files, from the repo root:
 
-- `bun run dev` — each app fetches its own env at start-up
-- `bun run db:push` and the other `db:*` scripts wrap `infisical run`
+```bash
+bun env:pull       # scripts/env-pull.sh: every app's .env, plus packages/infra-db/.env
+```
 
-Changing a value means changing it in Infisical and restarting. Never add it to
-a local file.
+That is the only command that talks to Infisical in local development:
+
+- `bun run dev` reads each app's `.env` and never calls Infisical, so an
+  Infisical outage cannot block it.
+- `bun run db:*`, `plan` and `test:integration` load `packages/infra-db/.env`
+  with `bun --env-file`. A variable set inline in the shell wins over the file.
+- A missing file fails fast through `scripts/require-env.sh`, and the Zod
+  schemas validate through `parseEnv` (`@kaipu/infra-env`); both point to
+  `bun env:pull`.
+- The pull is all or nothing: a failed fetch leaves every existing `.env` as it
+  was.
+
+Changing a value means changing it in Infisical, then `bun env:pull` and a
+restart. Never hand-edit a generated `.env`.
 
 Layout: environment slug `dev` (the UI shows it as "Development"). Secrets live
-in four folders — `/cloudflare`, `/database`, `/server-hono`, `/kaipu-record` —
-plus non-secret config at the root. Scripts use `--recursive` (or the four
-explicit `--path` flags where `export` is needed, since `export` has no
-`--recursive`).
+in six folders — `/public`, `/database`, `/cloudflare`, `/auth`, `/email`,
+`/signing` — and tags name the consumer. `infisical export` has no
+`--recursive`, so `env-pull.sh` lists the folders explicitly; a new folder must
+be added there.
 
-Workers are the exception: `wrangler` needs values as bindings rather than
-process env, so `env:pull` writes a generated `.env` that wrangler reads.
-
-Scripts go through `scripts/with-env.sh` rather than calling `infisical run`
-directly. It fetches from Infisical locally, and **passes straight through when
-`CI` is set** — CI builds with placeholder values on purpose and must not need a
-secrets CLI. Locally a missing CLI fails loudly instead of building with
-undefined values, which would produce a subtly broken artifact rather than an
-error.
+`scripts/with-env.sh` (live `infisical run`) remains only for the signed
+production build in `apps/kaipu-record/scripts/build-mac-local.sh`. CI never
+needs a secrets CLI: workflows inject their own values, and `require-env.sh`
+passes straight through when `CI` is set.
 
 ## Native dependencies: no install scripts
 
@@ -195,22 +220,40 @@ The reusable form of this, including why it breaks unrelated CI jobs, is the
 [native dependencies pattern](https://github.com/csdev19/general-knowledge/blob/main/desktop/native-dependencies.md).
 
 The desktop app has one native dependency, `uiohook-napi` (the global mouse hook
-behind auto-zoom on clicks). It ships prebuilds for Node, not for Electron, and
-`electron-builder.yml` sets `npmRebuild: false`, so it has to be rebuilt
-explicitly:
+behind auto-zoom on clicks). It is **patched**: `patches/uiohook-napi@<version>.patch`
+(declared in the root `package.json` under `patchedDependencies`) carries the
+upstream fix for a startup deadlock in `uIOhook.start()` that froze the whole app
+at "start recording" ([SnosMe/uiohook-napi#66](https://github.com/SnosMe/uiohook-napi/pull/66),
+unmerged as of 2026-10-28). `bun install` applies the patch to the C **sources**
+only; the shipped prebuilt binary stays unpatched, and `electron-builder.yml` sets
+`npmRebuild: false`, so the fix exists at runtime only after an explicit rebuild:
 
 ```bash
-bun run rebuild:native   # rebuilds against the installed Electron's ABI
+bun run rebuild:native   # compiles the patched sources against the installed Electron
 ```
 
 `bun run setup` reports when that rebuild is pending and prints this command —
-it compares a stamp in `node_modules` against the installed Electron version, so
-a fresh install or an Electron bump both show up. Every packaging path
+it compares a stamp in `node_modules` against the installed Electron version plus
+a hash of `patches/*.patch` (`scripts/native-deps-stamp.sh`), so a fresh install,
+an Electron bump or a changed patch all show up. Every packaging path
 (`build:mac`, `build:unpack`, `build:win`, `build:linux`, `release-desktop.yml`)
 calls it explicitly, because a release must not depend on someone remembering.
 
-If you skip it the app still runs: `click-hook.ts` degrades to "no clicks"
-rather than crashing. That silence is why the check exists.
+If you skip it the app still runs, and that is the trap: the Node prebuild is a
+N-API module, so Electron loads it without complaint — you get the **unpatched**
+hook with the deadlock, and nothing in the UI tells you. (The earlier belief that
+a skipped rebuild degrades to "no clicks" was wrong; a hung main process on
+2026-10-28 was running the prebuild.) `click-hook.ts` still degrades to "no clicks"
+when the module is missing or fails to load. Bumping `uiohook-napi` means
+re-checking whether the fix landed upstream and re-creating the patch
+(`bun patch uiohook-napi`); `click-hook-native-patch.test.ts` fails until you do.
+
+A unit test that builds the recording hub must mock `./click-hook`, as
+`recording-hub.test.ts` does. Unmocked, a test that starts a cursor track starts
+the real native tap; on the Linux CI runner (no display) libuiohook prints
+`XOpenDisplay failure!` and kills the Vitest worker. Every test still passes, but
+the run fails with `Worker exited unexpectedly`. Feature PRs skip the desktop
+suite, so they never show it.
 
 ## Common Commands
 

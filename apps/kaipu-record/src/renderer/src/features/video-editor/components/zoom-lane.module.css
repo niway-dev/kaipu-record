@@ -1,8 +1,40 @@
 .lane {
   position: relative;
-  height: 40px;
-  border-radius: var(--radius-md);
-  background: var(--bg-input);
+  /* Kaipu Black (NIW2-619): 26 px. */
+  height: 26px;
+  border-radius: 3px;
+  background: var(--bg-raised);
+}
+
+/* Cursor activity (features/video-editor-timeline): the evidence the zooms come from,
+   behind the blocks.
+   Clicks are thin amber ticks (accent-secondary: what the user did while recording, never the
+   pink of what they edit) over the lane's height; pointer pauses are short muted bars
+   on its floor (height = how long they lasted, set inline). Never takes a pointer event. */
+.marks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.click {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--accent-secondary);
+}
+
+.dwell {
+  position: absolute;
+  bottom: 3px;
+  min-width: 2px;
+  border-radius: 2px;
+  background: #3d5570;
 }
 
 /* Zero visible zooms, but a cursor track exists — so autodetection just found none yet,
@@ -20,20 +52,25 @@
   pointer-events: none;
 }
 
-/* UI spec § 6.3 — rgba(246,5,92,.15) background, faint border, level in mono. */
+/* UI spec § 6.3 — rgba(246,5,92,.15) background, faint border, level in mono.
+   The block is as wide as its zoom really is, so it grows with the timeline zoom. The old
+   10 px floor (min-width + 4 px padding) made every zoom under ~10 px the same width: in a
+   long recording (121 zooms in 54 min) none grew until far past the 8x limit. A 3 px floor
+   keeps a sliver visible and clickable; the level and the lock appear once there is room. */
 .block {
   position: absolute;
   top: 3px;
   bottom: 3px;
-  min-width: 10px;
+  min-width: 3px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  padding: 0 4px;
+  padding: 0;
   overflow: hidden;
+  container-type: inline-size;
   border: 1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent);
-  border-radius: var(--radius-sm);
+  border-radius: 3px;
   background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
   color: var(--text-primary);
   cursor: pointer;
@@ -45,14 +82,57 @@
   z-index: 1;
 }
 
+.ramp {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.rampIn {
+  left: 0;
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--bg-raised) 70%, transparent),
+    transparent
+  );
+  border-right: 1px dashed color-mix(in srgb, var(--accent-primary) 45%, transparent);
+}
+
+.rampOut {
+  right: 0;
+  background: linear-gradient(
+    to left,
+    color-mix(in srgb, var(--bg-raised) 70%, transparent),
+    transparent
+  );
+  border-left: 1px dashed color-mix(in srgb, var(--accent-primary) 45%, transparent);
+}
+
 .level {
+  position: relative;
+  display: none;
   font-family: var(--font-mono);
   font-size: 10px;
   white-space: nowrap;
 }
 
 .lock {
+  display: none;
   flex-shrink: 0;
+}
+
+/* Room for "2.1×" with a little margin; the lock needs a bit more. */
+@container (min-width: 30px) {
+  .level {
+    display: inline;
+  }
+}
+
+@container (min-width: 44px) {
+  .lock {
+    display: inline;
+  }
 }
 
 .handle {

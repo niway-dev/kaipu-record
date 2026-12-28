@@ -10,6 +10,16 @@
   padding: var(--space-lg);
 }
 
+/* A section above the selection panels, shown with nothing selected (the Background section,
+   NIW2-668). It does not grow: `.panel` below it takes the leftover height. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border-bottom: 1px solid var(--line);
+}
+
 .header {
   display: flex;
   align-items: center;
@@ -26,12 +36,12 @@
 
 .sectionLabel {
   margin: var(--space-sm) 0 0;
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
+  line-height: var(--line-height-label);
+  letter-spacing: 0;
+  color: var(--text-4);
 }
 
 .badge {
@@ -69,9 +79,7 @@
 .note,
 .hint {
   margin: 0;
-  padding: var(--space-sm);
-  border-radius: var(--radius-md);
-  background: var(--bg-input);
+  padding: 0;
   font-size: var(--font-size-xs);
   color: var(--text-muted);
 }
@@ -97,11 +105,16 @@
   gap: var(--space-xs);
   padding: var(--space-sm);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
   cursor: pointer;
+}
+
+.secondaryButton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .segmentActive {
@@ -130,7 +143,7 @@
   width: 34px;
   height: 34px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: 6px;
   cursor: pointer;
 }
 
@@ -149,9 +162,49 @@
 
 .fieldInput {
   padding: var(--space-sm);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-input);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg-raised);
   color: var(--text-primary);
   font-size: var(--font-size-sm);
+}
+
+.cursorToggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.chips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-xs);
+}
+
+.segmented3 {
+  composes: segmented;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.miniMap {
+  position: relative;
+  width: 100%;
+  height: 96px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.miniMapWindow {
+  position: absolute;
+  border: 1.5px solid var(--accent-primary);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent-primary) 18%, transparent);
+  pointer-events: none;
 }

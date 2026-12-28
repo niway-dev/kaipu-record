@@ -59,3 +59,39 @@ body[data-window="capture-panel"] {
 body[data-window="capture-panel"] #root {
   min-height: 0;
 }
+
+/* The capture overlay covers a display exactly; its sheet is fixed, nothing scrolls. */
+body[data-window="capture-overlay"] {
+  overflow: hidden;
+}
+
+/* The recording shade covers a display exactly and only paints; nothing scrolls. */
+body[data-window="recording-shade"] {
+  overflow: hidden;
+}
+
+/*
+ * The capture preview card: a transparent window main sizes to the card plus 16 px of room for
+ * its shadow (PREVIEW_WINDOW_PADDING, the `.frame` padding); nothing scrolls.
+ */
+body[data-window="capture-toast"],
+body[data-window="capture-toast"] #root {
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/*
+ * "Your video is ready" on the desktop: a transparent window main sizes to the card, which
+ * sits 16 px in from every edge (READY_WINDOW_PADDING), room its own smaller shadow fits in;
+ * nothing scrolls.
+ */
+body[data-window="recording-ready"] {
+  margin: 0;
+  padding: 16px;
+  overflow: hidden;
+}
+
+body[data-window="recording-ready"] #root {
+  min-height: 0;
+}

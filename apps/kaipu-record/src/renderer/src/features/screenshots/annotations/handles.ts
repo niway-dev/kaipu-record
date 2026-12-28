@@ -6,12 +6,14 @@
  *   - box / blur : 8 handles (4 corners + 4 edges) that move the corresponding edges.
  *   - path       : the same 8 handles, scaling every point within the new bounding box.
  *   - arrow      : 2 handles, one per endpoint.
+ *   - measure    : 2 handles, one per end (p1 = from, p2 = to), snapped to pixel edges.
  *   - text       : 2 handles — the SE corner scales the font (snapping to the nearest
  *                  size level), the E edge sets the wrap width.
  */
 
-import { clampFontPx, resolveFontPx, TEXT_LINE_HEIGHT, textBoxPx } from "./tools";
-import type { Annotation } from "./scene";
+import { clampFontPx, resolveFontPx, stepDiameterPx, TEXT_LINE_HEIGHT, textBoxPx } from "./tools";
+import type { Annotation, BasePlacement } from "./scene";
+import { dragMeasureEnd, measureEndpoints } from "./measure";
 
 export type HandleId = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "p1" | "p2";
 
@@ -51,18 +53,31 @@ export function handleCursor(id: HandleId): string {
 }
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
+const unbounded = (v: number): number => v;
+type Clamp = (v: number) => number;
 
 /** The annotation's bounding box in normalized coords, or null when it has none
  *  (e.g. an empty path). `size` is the layer's pixel size — only text needs it, since
  *  its box is derived from the rendered font size. */
-export function annotationBox(a: Annotation, size: Size): Box | null {
-  if (a.kind === "box" || a.kind === "blur") return { x: a.x, y: a.y, w: a.w, h: a.h };
+export function annotationBox(a: Annotation, size: Size, placement?: BasePlacement): Box | null {
+  if (a.kind === "box" || a.kind === "blur" || a.kind === "image") {
+    return { x: a.x, y: a.y, w: a.w, h: a.h };
+  }
   if (a.kind === "arrow") {
     return {
       x: Math.min(a.x1, a.x2),
       y: Math.min(a.y1, a.y2),
       w: Math.abs(a.x2 - a.x1),
       h: Math.abs(a.y2 - a.y1),
+    };
+  }
+  if (a.kind === "step") {
+    const r = stepDiameterPx(a.size) / 2;
+    return {
+      x: a.x - r / (size.w || 1),
+      y: a.y - r / (size.h || 1),
+      w: (2 * r) / (size.w || 1),
+      h: (2 * r) / (size.h || 1),
     };
   }
   if (a.kind === "path") {
@@ -72,6 +87,15 @@ export function annotationBox(a: Annotation, size: Size): Box | null {
     const minX = Math.min(...xs);
     const minY = Math.min(...ys);
     return { x: minX, y: minY, w: Math.max(...xs) - minX, h: Math.max(...ys) - minY };
+  }
+  if (a.kind === "measure") {
+    const { p1, p2 } = measureEndpoints(a, placement);
+    return {
+      x: Math.min(p1.x, p2.x),
+      y: Math.min(p1.y, p2.y),
+      w: Math.abs(p2.x - p1.x),
+      h: Math.abs(p2.y - p1.y),
+    };
   }
   // text — mirror the rendered selection outline (see Shape): when a wrap width is
   // set the box IS that width (height from the wrapped line count); otherwise width
@@ -89,14 +113,34 @@ export function annotationBox(a: Annotation, size: Size): Box | null {
 }
 
 /** The drag handles for a selected annotation, in normalized coords. */
-export function handlesFor(a: Annotation, size: Size): Handle[] {
+export function handlesFor(a: Annotation, size: Size, placement?: BasePlacement): Handle[] {
+  // An added image resizes from its four corners only, with its aspect ratio locked; the
+  // edge handles the canvas draws (mock A4) stay decorative. The corners are hit-tested
+  // here but drawn by `ImageSelection`, not by the layer's own `Handles`.
+  if (a.kind === "image") {
+    return [
+      { id: "nw", x: a.x, y: a.y },
+      { id: "ne", x: a.x + a.w, y: a.y },
+      { id: "se", x: a.x + a.w, y: a.y + a.h },
+      { id: "sw", x: a.x, y: a.y + a.h },
+    ];
+  }
+  // A badge is not resizable: its size comes from the options panel.
+  if (a.kind === "step") return [];
   if (a.kind === "arrow") {
     return [
       { id: "p1", x: a.x1, y: a.y1 },
       { id: "p2", x: a.x2, y: a.y2 },
     ];
   }
-  const b = annotationBox(a, size);
+  if (a.kind === "measure") {
+    const { p1, p2 } = measureEndpoints(a, placement);
+    return [
+      { id: "p1", x: p1.x, y: p1.y },
+      { id: "p2", x: p2.x, y: p2.y },
+    ];
+  }
+  const b = annotationBox(a, size, placement);
   if (!b) return [];
   if (a.kind === "text") {
     // Excalidraw's shape: a dot in each corner to scale the text, and both side
@@ -130,15 +174,15 @@ export function handlesFor(a: Annotation, size: Size): Handle[] {
 }
 
 /** The resized box after dragging `handle` to point `p` (edges clamped, sign-normalized). */
-function resizeBox(orig: Box, handle: HandleId, p: Pt): Box {
+function resizeBox(orig: Box, handle: HandleId, p: Pt, clamp: Clamp): Box {
   let left = orig.x;
   let right = orig.x + orig.w;
   let top = orig.y;
   let bottom = orig.y + orig.h;
-  if (WEST.has(handle)) left = clamp01(p.x);
-  if (EAST.has(handle)) right = clamp01(p.x);
-  if (NORTH.has(handle)) top = clamp01(p.y);
-  if (SOUTH.has(handle)) bottom = clamp01(p.y);
+  if (WEST.has(handle)) left = clamp(p.x);
+  if (EAST.has(handle)) right = clamp(p.x);
+  if (NORTH.has(handle)) top = clamp(p.y);
+  if (SOUTH.has(handle)) bottom = clamp(p.y);
   return {
     x: Math.min(left, right),
     y: Math.min(top, bottom),
@@ -147,21 +191,70 @@ function resizeBox(orig: Box, handle: HandleId, p: Pt): Box {
   };
 }
 
+/** The smallest an added image may be resized to, on its shorter side, in layer px. */
+const MIN_IMAGE_PX = 24;
+
+/**
+ * An added image dragged by a corner: the opposite corner stays put and the aspect ratio
+ * (the source pixels' `pixelWidth : pixelHeight`) is locked. The pointer sets whichever of
+ * width or height is further along, so the corner follows it on both axes; it never flips
+ * past the anchor. Edge handles do nothing.
+ */
+function resizeImage(
+  a: Extract<Annotation, { kind: "image" }>,
+  handle: HandleId,
+  p: Pt,
+  size: Size,
+): Partial<Annotation> {
+  const west = WEST.has(handle);
+  const east = EAST.has(handle);
+  const north = NORTH.has(handle);
+  const south = SOUTH.has(handle);
+  if (!((west || east) && (north || south))) return {}; // an edge or an endpoint: inactive
+  const W = size.w || 1;
+  const H = size.h || 1;
+  // The aspect that stays locked is the one of what SHOWS: the crop window of the asset, so a
+  // cropped image resizes without stretching and keeps its crop (the patch holds no `crop`).
+  // Uncropped, it is the asset's own, as ever.
+  const ratio = a.crop
+    ? (a.pixelWidth * a.crop.w) / (a.pixelHeight * a.crop.h)
+    : a.pixelWidth / a.pixelHeight;
+  const anchor = { x: east ? a.x : a.x + a.w, y: south ? a.y : a.y + a.h };
+  const dx = Math.max(0, east ? p.x - anchor.x : anchor.x - p.x) * W;
+  const dy = Math.max(0, south ? p.y - anchor.y : anchor.y - p.y) * H;
+  const minW = Math.max(MIN_IMAGE_PX, MIN_IMAGE_PX * ratio);
+  const wPx = Math.max(minW, dx, dy * ratio);
+  const w = wPx / W;
+  const h = wPx / ratio / H;
+  return { x: east ? anchor.x : anchor.x - w, y: south ? anchor.y : anchor.y - h, w, h };
+}
+
 /**
  * The geometry patch for dragging `handle` of annotation `a` to point `p`.
- * Returns a `Partial<Annotation>` to feed straight into `updateAnnotation`.
+ * Returns a `Partial<Annotation>` to feed straight into `commitAnnotation`.
  */
 export function resizeAnnotation(
   a: Annotation,
   handle: HandleId,
   p: Pt,
   size: Size,
+  /**
+   * Canvas mode (NIW2-698): the pointer may leave the image, so edges are not clamped to
+   * 0–1. Default (false) keeps a resize inside the image, as before.
+   */
+  canvas = false,
+  placement?: BasePlacement,
 ): Partial<Annotation> {
+  const clamp: Clamp = canvas ? unbounded : clamp01;
+  if (a.kind === "image") return resizeImage(a, handle, p, size);
   if (a.kind === "arrow") {
     return handle === "p1"
-      ? { x1: clamp01(p.x), y1: clamp01(p.y) }
-      : { x2: clamp01(p.x), y2: clamp01(p.y) };
+      ? { x1: clamp(p.x), y1: clamp(p.y) }
+      : { x2: clamp(p.x), y2: clamp(p.y) };
   }
+  if (a.kind === "measure") return dragMeasureEnd(a, handle === "p1" ? "from" : "to", p, placement);
+  // A badge has no handles; nothing to patch if one is asked for anyway.
+  if (a.kind === "step") return {};
   if (a.kind === "text") {
     const fs = resolveFontPx(a.size, a.fontPx);
     const wrapPx = a.width ? a.width * (size.w || 1) : undefined;
@@ -169,10 +262,10 @@ export function resizeAnnotation(
       // A side sets the wrap width; the text reflows to it by words. Dragging the
       // west side keeps the right edge put by moving x as the width grows.
       const minWidth = (fs * 2) / (size.w || 1); // never collapse below ~2 glyphs
-      if (handle === "e") return { width: Math.max(minWidth, clamp01(p.x) - a.x) };
+      if (handle === "e") return { width: Math.max(minWidth, clamp(p.x) - a.x) };
       const right = a.x + (a.width ?? textBoxPx(a.text, fs, wrapPx).w / (size.w || 1));
-      const width = Math.max(minWidth, right - clamp01(p.x));
-      return { width, x: clamp01(right - width) };
+      const width = Math.max(minWidth, right - clamp(p.x));
+      return { width, x: clamp(right - width) };
     }
     // The se corner scales the font. It compares the dragged height against the
     // CURRENT box height and applies that RATIO to the font — the raw height can't
@@ -185,18 +278,18 @@ export function resizeAnnotation(
     // preset: the four levels are a starting point, not the only sizes that exist,
     // and snapping is what made a slow drag jump.
     const anchorY = handle === "nw" || handle === "ne" ? a.y + origH / (size.h || 1) : a.y;
-    const draggedH = Math.abs(clamp01(p.y) - anchorY) * (size.h || 1);
+    const draggedH = Math.abs(clamp(p.y) - anchorY) * (size.h || 1);
     const ratio = draggedH / origH;
     const fontPx = clampFontPx(fs * ratio);
     if (a.width === undefined) return { fontPx };
     // With a width set, it scales by the same factor so the label keeps its shape
     // instead of reflowing into a taller, narrower block.
     const minWidth = (fontPx * 2) / (size.w || 1);
-    return { fontPx, width: clamp01(Math.max(minWidth, a.width * (fontPx / fs))) };
+    return { fontPx, width: clamp(Math.max(minWidth, a.width * (fontPx / fs))) };
   }
   const orig = annotationBox(a, size);
   if (!orig) return {};
-  const nb = resizeBox(orig, handle, p);
+  const nb = resizeBox(orig, handle, p, clamp);
   if (a.kind === "path") {
     // Scale every point from the old box into the new one (a straight axis keeps its
     // coordinate when that dimension is zero, so a flat stroke doesn't collapse to NaN).
@@ -210,11 +303,22 @@ export function resizeAnnotation(
   return { x: nb.x, y: nb.y, w: nb.w, h: nb.h };
 }
 
-/** The handle under point `p` (within `tol` normalized units), or null. Handles are
- *  tested in order, so corners/endpoints (listed first) win ties over edges. */
+/** The handle under point `p` (within `tol` normalized units), or null. The nearest one
+ *  in reach wins, for every kind; list order (corners/endpoints first) only breaks exact ties. */
 export function hitHandle(handles: Handle[], p: Pt, tol: Pt): HandleId | null {
+  // The nearest handle wins: on a short measure or arrow both ends fall inside the
+  // tolerance, and taking the first one dragged the end the user did not press.
+  let best: HandleId | null = null;
+  let bestD = Infinity;
   for (const h of handles) {
-    if (Math.abs(p.x - h.x) <= tol.x && Math.abs(p.y - h.y) <= tol.y) return h.id;
+    const dx = Math.abs(p.x - h.x) / (tol.x || 1);
+    const dy = Math.abs(p.y - h.y) / (tol.y || 1);
+    if (dx > 1 || dy > 1) continue;
+    const d = dx * dx + dy * dy;
+    if (d < bestD) {
+      bestD = d;
+      best = h.id;
+    }
   }
-  return null;
+  return best;
 }

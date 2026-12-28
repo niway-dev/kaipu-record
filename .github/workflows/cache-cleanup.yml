@@ -11,13 +11,15 @@ on:
     types: [closed]
 
 permissions:
-  actions: write # deleting a cache entry is an Actions write
   contents: read
 
 jobs:
   cleanup:
     name: Delete this PR's caches
     runs-on: ubuntu-latest
+    permissions:
+      actions: write # deleting a cache entry is an Actions write
+      contents: read
     steps:
       - name: Delete every cache scoped to the closed PR
         env:

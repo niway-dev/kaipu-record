@@ -6,7 +6,7 @@ description: Evidence from Kaipu and invisible-assistant workflows and proposed 
 # CI minutes audit
 
 **Status: audit complete; implementation in progress** as the stacked PRs listed in
-[ADR 0004](../../architecture/decisions/0004-local-first-release-verification/) and the
+the local-first verification decision in [PR checks](/deployment/pr-checks/) and the
 [backlog tracker](../../backlog/ci-local-first-verification/). Reviewed 2026-09-23, updated
 2026-09-24. Kaipu baseline: `8a7f996`; invisible-assistant local baseline: `6eb2ac9`.
 
@@ -35,7 +35,7 @@ billing reconciliation; durations below are elapsed runner time, not billed minu
   release tags or manual dispatch.
 
 Kaipu already migrated to Lefthook. Its previous spec deliberately left type checking
-in CI; ADR 0004 explicitly supersedes that choice. Changing the hook
+in CI; the local-first verification decision explicitly supersedes that choice. Changing the hook
 manager alone does not change coverage or cloud spending.
 
 In invisible-assistant, universal `bun run test` overlaps the separate desktop test job.
@@ -260,7 +260,7 @@ the retained run history. No further cloud runs are needed for that reconciliati
 
 ## Related
 
-- [ADR 0004 — local-first verification with cloud release gates](../../architecture/decisions/0004-local-first-release-verification/)
+- [PR checks](/deployment/pr-checks/): local-first verification with cloud release gates
 - [Existing Kaipu hook contract](../2026-09-06-lefthook-migration-design/)
 - [Reusable runner-cost guidance](https://github.com/csdev19/general-knowledge/blob/main/monorepos/ci-runner-cost.md)
 - [Reusable PR-check guidance](https://github.com/csdev19/general-knowledge/blob/main/monorepos/pr-checks.md)

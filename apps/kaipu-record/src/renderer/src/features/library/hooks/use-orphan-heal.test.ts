@@ -27,8 +27,11 @@ function video(
     editing: "project-available",
     transfer: { state: "idle" },
     derivedFromAssetId: null,
+    sourceVideoAssetId: null,
+    sourceTimeSeconds: null,
     editSavedAt: null,
     editExportedSavedAt: null,
+    transcribedAt: null,
     ...over,
   };
 }
@@ -45,6 +48,8 @@ function healedRecording(id: string): LocalRecording {
     durationSeconds: 54,
     thumbnailUrl: `kaipu-media://thumb/${id}`,
     derivedFromAssetId: null,
+    sourceVideoAssetId: null,
+    sourceTimeSeconds: null,
     contentSha256: null,
   };
 }
@@ -60,6 +65,42 @@ afterEach(() => {
 });
 
 describe("useOrphanHeal", () => {
+  it.each(["media", "thumbnail"] as const)(
+    "never decodes an item of a synced workspace whose %s is evicted (it would download)",
+    async (evicted) => {
+      const onHealed = vi.fn();
+      renderHook(() =>
+        useOrphanHeal([video({ id: "far", thumbnailUrl: null, evicted })], onHealed),
+      );
+      await Promise.resolve();
+      expect(healMock).not.toHaveBeenCalled();
+      expect(window.electronAPI.backfillLocalRecordingMeta).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["stillCopying", "notInLibrary"] as const)(
+    "never heals a %s item: the file may be half delivered and the write would sync to other Macs",
+    async (flag) => {
+      const onHealed = vi.fn();
+      renderHook(() =>
+        useOrphanHeal([video({ id: "half", thumbnailUrl: null, [flag]: true })], onHealed),
+      );
+      await Promise.resolve();
+      expect(healMock).not.toHaveBeenCalled();
+      expect(window.electronAPI.backfillLocalRecordingMeta).not.toHaveBeenCalled();
+    },
+  );
+
+  it("never heals an item whose sidecar cannot be read (main would refuse the write)", async () => {
+    const onHealed = vi.fn();
+    renderHook(() => useOrphanHeal([video({ id: "bad", metadataIssue: "corrupt" })], onHealed));
+
+    await Promise.resolve();
+    expect(healMock).not.toHaveBeenCalled();
+    expect(window.electronAPI.backfillLocalRecordingMeta).not.toHaveBeenCalled();
+    expect(onHealed).not.toHaveBeenCalled();
+  });
+
   it("heals a recording orphan and reports the mapped, backfilled result", async () => {
     const onHealed = vi.fn();
     renderHook(() => useOrphanHeal([video({ id: "o1" })], onHealed));
@@ -95,6 +136,12 @@ describe("useOrphanHeal", () => {
         vi.fn(),
       ),
     );
+    await Promise.resolve();
+    expect(healMock).not.toHaveBeenCalled();
+  });
+
+  it("never heals an item whose record cannot be read (NIW2-561, F9)", async () => {
+    renderHook(() => useOrphanHeal([video({ id: "bad", metadataIssue: "corrupt" })], vi.fn()));
     await Promise.resolve();
     expect(healMock).not.toHaveBeenCalled();
   });

@@ -8,11 +8,11 @@
 }
 
 .divided {
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
 }
 
 .row:hover {
-  background: var(--bg-card-hover);
+  background: var(--bg-hover);
 }
 
 /* ── Poster ───────────────────────────── */
@@ -24,7 +24,7 @@
   flex-shrink: 0;
   border-radius: var(--radius-md);
   overflow: hidden;
-  background-color: #101013;
+  background-color: var(--bg-raised);
   background-image: repeating-linear-gradient(
     135deg,
     rgba(255, 255, 255, 0.03) 0 12px,
@@ -45,6 +45,16 @@
   align-items: center;
   justify-content: center;
   color: var(--text-muted);
+}
+
+.posterFallback:has(.evictedLabel) {
+  flex-direction: column;
+  gap: 3px;
+}
+
+.evictedLabel {
+  font-size: 10.5px;
+  font-weight: 500;
 }
 
 .duration {
@@ -92,6 +102,31 @@
 
 /* ── Actions ──────────────────────────── */
 
+.transcribeSlot {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* The Transcribe button's idle looks wait for the pointer like the other actions; a running
+   job, a model download, a failure, an out-of-date or unreadable transcript and the "Transcribed"
+   badge are information and stay visible. A failed model download keeps `needs-model` as its
+   state and marks the button inside, so that one is told apart by `data-failed`. */
+.transcribeSlot
+  > :is(
+    [data-state="idle"],
+    [data-state="needs-model"]:not(:has([data-failed])),
+    [data-state="busy-elsewhere"]
+  ) {
+  opacity: 0;
+  transition: opacity var(--transition);
+}
+
+.row:hover .transcribeSlot > [data-state],
+.row:focus-within .transcribeSlot > [data-state] {
+  opacity: 1;
+}
+
 .actions {
   display: flex;
   align-items: center;
@@ -123,11 +158,35 @@
 }
 
 .action:hover {
-  background: var(--bg-card-hover);
+  background: var(--bg-hover);
   color: var(--text-primary);
 }
 
 .delete:hover {
   background: rgba(239, 68, 68, 0.12);
   color: var(--accent-red);
+}
+
+.row[data-selected="true"] {
+  background: rgba(246, 5, 92, 0.06);
+}
+
+.tags {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tag {
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-secondary);
+  white-space: nowrap;
 }

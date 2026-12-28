@@ -11,6 +11,16 @@
   border-color: rgba(246, 5, 92, 0.4);
 }
 
+/* A copy that just finished in the background, not opened yet (NIW2-586). */
+.card[data-just-ready="true"] {
+  border-color: rgba(246, 5, 92, 0.5);
+  box-shadow: 0 0 0 1px rgba(246, 5, 92, 0.25);
+}
+
+.card[data-selected="true"] {
+  border-color: var(--accent-primary);
+}
+
 .card:focus-visible {
   outline: none;
   border-color: var(--accent-primary);
@@ -21,6 +31,7 @@
 .poster {
   position: relative;
   aspect-ratio: 16 / 10;
+  /* Thumbnail well: dark in both themes, like the player (the stripes are white-on-dark). */
   background-color: #101013;
   background-image: repeating-linear-gradient(
     135deg,
@@ -44,6 +55,16 @@
   color: var(--text-muted);
 }
 
+.posterFallback:has(.evictedLabel) {
+  flex-direction: column;
+  gap: 6px;
+}
+
+.evictedLabel {
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
 .scrim {
   position: absolute;
   inset: 0;
@@ -54,7 +75,29 @@
   position: absolute;
   top: 9px;
   left: 9px;
+  right: 9px;
   z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+/* A master card: the master tag on its own line, the other tags on the line below. */
+.kindBadge[data-stacked="true"] {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.tagRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.tagRow:empty {
+  display: none;
 }
 
 .duration {
@@ -132,7 +175,11 @@
 }
 
 .metaLine {
-  margin-top: 5px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 28px;
+  margin-top: 3px;
 }
 
 .specs {
@@ -152,10 +199,33 @@
 
 /* ── Actions (revealed on hover) ──────── */
 
+.end {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The Transcribe button's idle looks wait for the pointer like the other actions; a running
+   job, a model download, a failure, an out-of-date or unreadable transcript and the "Transcribed"
+   badge are information and stay visible. A failed model download keeps `needs-model` as its
+   state and marks the button inside, so that one is told apart by `data-failed`. */
+.transcribeSlot
+  > :is(
+    [data-state="idle"],
+    [data-state="needs-model"]:not(:has([data-failed])),
+    [data-state="busy-elsewhere"]
+  ) {
+  opacity: 0;
+  transition: opacity var(--transition);
+}
+
+.card:hover .transcribeSlot > [data-state],
+.card:focus-within .transcribeSlot > [data-state] {
+  opacity: 1;
+}
+
 .actions {
-  position: absolute;
-  top: 11px;
-  right: 11px;
   display: flex;
   gap: 4px;
   opacity: 0;
@@ -192,4 +262,38 @@
 .delete:hover {
   color: var(--accent-red);
   border-color: rgba(239, 68, 68, 0.5);
+}
+
+/* ── Tags (always visible) ────────────── */
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag,
+.tagMore {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+
+.tagMore {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+/* Select mode: the checkbox sits on the poster's top-left corner. */
+.selectCheck {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
 }

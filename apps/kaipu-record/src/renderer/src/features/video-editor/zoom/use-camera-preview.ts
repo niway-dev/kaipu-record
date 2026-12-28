@@ -5,25 +5,30 @@
  * clears the transform so the full original frame is visible.
  */
 import { useMemo } from "react";
+import type { FrameSource } from "../playback-media";
 import { useVideoFrameClock } from "../use-video-frame-clock";
-import { type CameraPath, cameraAt, isIdentity } from "./camera-path";
+import { type CameraPath, cameraAt } from "./camera-path";
 import { cameraTransform } from "./camera-css";
 
 export function useCameraPreview(
-  videoRef: React.RefObject<HTMLVideoElement | null>,
+  videoRef: React.RefObject<FrameSource | null>,
   contentRef: React.RefObject<HTMLElement | null>,
   path: CameraPath,
   enabled: boolean,
 ): void {
-  const trigger = useMemo(() => ({ path, enabled }), [path, enabled]);
+  const zoomed = useMemo(() => path.scale.some((s) => s > 1), [path]);
+  const trigger = useMemo(() => ({ path, enabled, zoomed }), [path, enabled, zoomed]);
   useVideoFrameClock(
     videoRef,
     (t) => {
       const el = contentRef.current;
       if (!el) return;
       const cam = cameraAt(path, t);
-      el.style.transform = enabled && !isIdentity(cam) ? cameraTransform(cam) : "";
+      const live = enabled && zoomed;
+      el.style.transform = live ? cameraTransform(cam) : "";
+      el.style.willChange = live ? "transform" : "";
     },
     trigger,
+    { animate: true },
   );
 }

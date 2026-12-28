@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type AppSettings, DEFAULT_SHORTCUTS } from "@shared/types";
+import { defaultShortcutsFor } from "@shared/shortcut-defaults";
+import type { AppSettings } from "@shared/types";
 import { DEFAULT_QUALITY } from "@shared/recording-quality";
 import { I18nRoot } from "./i18n-root";
 
@@ -10,12 +11,43 @@ const SETTINGS: AppSettings = {
   showInDock: true,
   recordingQuality: DEFAULT_QUALITY,
   showBarInRecording: false,
-  screenshotSave: "auto",
+  recordingCountdownSeconds: 3,
   showBrandBadge: false,
   screenshotCopy: "auto",
-  shortcuts: DEFAULT_SHORTCUTS,
+  screenshotAfterCapture: "preview",
+  shortcuts: defaultShortcutsFor("darwin"),
   deviceId: "",
   uploadMode: "local-only",
+  exportQuality: "balanced",
+  showRecordingSavedCard: true,
+  screenshotFrame: {},
+  recordingArea: {},
+  lastFrameDisplay: {},
+  recordingMode: "screen",
+  screenshotMode: "frame",
+  trayHintShown: false,
+  diagnosticsEnabled: true,
+  cameraBubble: {
+    shape: "circle",
+    cornerRadius: 0.18,
+    size: 240,
+    deviceId: null,
+    mirrored: true,
+    framing: { enabled: false, zoom: 1, x: 0, y: 0 },
+  },
+  audio: {
+    micLevel: 100,
+    noiseSuppression: true,
+    systemAudioVolume: 100,
+    duckSystemAudioWhileTalking: false,
+  },
+  microphone: null,
+  editor: { hiddenTracks: [] },
+  captureWidget: { screenshotExpanded: false, recordingExpanded: false },
+  imageInspect: { picked: null, recents: [], loupe: true },
+  adminMode: false,
+  transcriptionModelId: null,
+  autoTranscribeRecordings: true,
 };
 
 describe("I18nRoot theme application", () => {

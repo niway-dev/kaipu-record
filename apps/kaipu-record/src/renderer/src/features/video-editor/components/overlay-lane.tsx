@@ -5,10 +5,11 @@
  * window (preserving its length); the end handles resize it. Both interactions map
  * to the same begin/live/end history pattern the trim handles use, via onWindowChange.
  */
-import { useRef } from "react";
+import { memo, useRef } from "react";
 import { ArrowUpRight, Square, Type } from "lucide-react";
 import type { VideoOverlay } from "../scene";
-import { fractionToTime, timeToFraction } from "./timeline-geometry";
+import { timeToFraction } from "./timeline-geometry";
+import { useTimelinePointer } from "./timeline-pointer";
 import styles from "./overlay-lane.module.css";
 
 const KIND_ICON: Record<VideoOverlay["kind"], typeof Square> = {
@@ -34,7 +35,7 @@ export interface OverlayLaneProps {
   onWindowChange(id: string, start: number, end: number, phase: WindowChangePhase): void;
 }
 
-export function OverlayLane({
+export const OverlayLane = memo(function OverlayLane({
   overlays,
   duration,
   selectedOverlayId,
@@ -43,11 +44,10 @@ export function OverlayLane({
 }: OverlayLaneProps): React.JSX.Element {
   const laneRef = useRef<HTMLDivElement | null>(null);
 
-  const timeFromPointer = (event: { clientX: number }): number => {
-    const rect = laneRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0) return 0;
-    return fractionToTime((event.clientX - rect.left) / rect.width, duration);
-  };
+  // The strip's one pixel-to-time conversion: it knows the zoom and the scroll, this lane
+  // does not (a pill dragged at 4x must move by the time under the pointer).
+  const timeAtPointer = useTimelinePointer(laneRef, duration);
+  const timeFromPointer = (event: { clientX: number }): number => timeAtPointer(event.clientX) ?? 0;
 
   return (
     <div ref={laneRef} className={styles.lane}>
@@ -64,7 +64,7 @@ export function OverlayLane({
       ))}
     </div>
   );
-}
+});
 
 function Pill({
   overlay,
@@ -111,9 +111,19 @@ function Pill({
     onWindowChange(overlay.id, start, start + length, "move");
   };
 
-  const onBodyPointerUp = (): void => {
+  // Reports "end" exactly once per drag: pointerup releases capture first, so the
+  // lostpointercapture it queues finds the ref already null (zoom-lane.tsx contract).
+  // pointercancel and lostpointercapture alone cover a drag that never sees a pointerup.
+  const abortBody = (): void => {
+    if (!bodyOrigin.current) return;
     bodyOrigin.current = null;
     onWindowChange(overlay.id, overlay.start, overlay.end, "end");
+  };
+
+  const onBodyPointerUp = (event: React.PointerEvent<HTMLButtonElement>): void => {
+    if (!bodyOrigin.current) return;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    abortBody();
   };
 
   // End handles resize by setting the dragged edge directly to the pointer's time
@@ -125,12 +135,20 @@ function Pill({
   // "move" phase maps straight to `updateLive`, which has no active-interaction guard.
   const resizeEdge = useRef<"start" | "end" | null>(null);
 
+  const abortResize = (): void => {
+    if (resizeEdge.current === null) return;
+    resizeEdge.current = null;
+    onWindowChange(overlay.id, overlay.start, overlay.end, "end");
+  };
+
   const handleHandlers = (
     edge: "start" | "end",
   ): {
     onPointerDown: React.PointerEventHandler<HTMLDivElement>;
     onPointerMove: React.PointerEventHandler<HTMLDivElement>;
     onPointerUp: React.PointerEventHandler<HTMLDivElement>;
+    onPointerCancel: React.PointerEventHandler<HTMLDivElement>;
+    onLostPointerCapture: React.PointerEventHandler<HTMLDivElement>;
   } => ({
     onPointerDown: (event) => {
       // Neither move the pill nor let the click bubble to a select/drag on the body.
@@ -154,9 +172,12 @@ function Pill({
     },
     onPointerUp: (event) => {
       event.stopPropagation();
-      resizeEdge.current = null;
-      onWindowChange(overlay.id, overlay.start, overlay.end, "end");
+      if (resizeEdge.current === null) return;
+      event.currentTarget.releasePointerCapture?.(event.pointerId);
+      abortResize();
     },
+    onPointerCancel: abortResize,
+    onLostPointerCapture: abortResize,
   });
 
   return (
@@ -168,6 +189,8 @@ function Pill({
         onPointerDown={onBodyPointerDown}
         onPointerMove={onBodyPointerMove}
         onPointerUp={onBodyPointerUp}
+        onPointerCancel={abortBody}
+        onLostPointerCapture={abortBody}
       >
         <Icon size={10} className={styles.icon} />
       </button>

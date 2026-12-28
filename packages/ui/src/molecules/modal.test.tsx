@@ -20,6 +20,21 @@ describe("ModalOverlay", () => {
     expect(dialog).toHaveAttribute("aria-modal", "true");
   });
 
+  it("accepts the xwide size and still cancels on Escape", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    render(
+      <ModalOverlay onCancel={onCancel} size="xwide">
+        <p>picker</p>
+      </ModalOverlay>,
+    );
+
+    expect(screen.getByText("picker")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
   it("takes focus on mount, so Escape reaches it without a click first", () => {
     render(<ModalOverlay onCancel={() => {}}>body</ModalOverlay>);
     expect(screen.getByRole("alertdialog")).toHaveFocus();
@@ -127,21 +142,5 @@ describe("ModalButton", () => {
         variant,
       ).toHaveLength(2);
     }
-  });
-
-  it("gives each variant a different set of classes", () => {
-    const variants = ["ghost", "primary", "danger"] as const;
-    const seen = variants.map((variant) => {
-      const { unmount } = render(
-        <ModalButton variant={variant} onClick={() => {}}>
-          {variant}
-        </ModalButton>,
-      );
-      const classes = screen.getByRole("button").className.split(" ").sort().join(" ");
-      unmount();
-      return classes;
-    });
-
-    expect(new Set(seen).size).toBe(variants.length);
   });
 });

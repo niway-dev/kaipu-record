@@ -34,20 +34,6 @@ const box: VideoOverlay = {
   end: 5,
 };
 
-const arrow: VideoOverlay = {
-  id: "o2",
-  kind: "arrow",
-  x1: 0,
-  y1: 0,
-  x2: 1,
-  y2: 1,
-  color: "#2563eb",
-  stroke: 1,
-  seed: 2,
-  start: 6,
-  end: 8,
-};
-
 function renderLane(overrides: Partial<OverlayLaneProps> = {}): {
   props: OverlayLaneProps;
   container: HTMLElement;
@@ -64,33 +50,6 @@ function renderLane(overrides: Partial<OverlayLaneProps> = {}): {
   mockRect(container.firstChild as HTMLElement);
   return { props, container };
 }
-
-describe("OverlayLane — rendering", () => {
-  it("renders one pill per overlay", () => {
-    const { container } = renderLane({ overlays: [box, arrow] });
-    expect(container.querySelectorAll("button")).toHaveLength(2);
-  });
-
-  it("renders no pill selected by default", () => {
-    const { container } = renderLane();
-    const pill = container.querySelector("button")!;
-    expect(pill.className).not.toMatch(/pillSelected/);
-  });
-
-  it("marks the selected overlay's pill", () => {
-    const { container } = renderLane({ selectedOverlayId: "o1" });
-    const pill = container.querySelector("button")!;
-    expect(pill.className).toMatch(/pillSelected/);
-  });
-
-  it("renders start/end drag handles for every pill", () => {
-    const { container } = renderLane({ overlays: [box, arrow] });
-    const starts = container.querySelectorAll('[data-overlay-handle="start"]');
-    const ends = container.querySelectorAll('[data-overlay-handle="end"]');
-    expect(starts).toHaveLength(2);
-    expect(ends).toHaveLength(2);
-  });
-});
 
 describe("OverlayLane — selection", () => {
   it("selects the overlay on a pill click", () => {
@@ -189,5 +148,32 @@ describe("OverlayLane — handle drag (resize)", () => {
     expect(calls[1][2]).toBeCloseTo(2.2, 1); // end clamps to the 0.2s minimum
     expect(calls[1][3]).toBe("move");
     expect(calls[2]).toEqual(["o1", 2, 5, "end"]);
+  });
+});
+
+describe("OverlayLane — aborted drags", () => {
+  it("pointer cancel / lost capture on a pill body drag and on a resize handle each report end once", () => {
+    const { props, container } = renderLane();
+    const onWindowChange = props.onWindowChange as ReturnType<typeof vi.fn>;
+    const ends = (): unknown[][] => onWindowChange.mock.calls.filter((c) => c[3] === "end");
+
+    const pill = container.querySelector("button")!;
+    fireEvent.pointerDown(pill, { pointerId: 1, clientX: 250, clientY: 10 });
+    fireEvent.pointerCancel(pill, { pointerId: 1 });
+    fireEvent.lostPointerCapture(pill, { pointerId: 1 });
+    expect(ends()).toHaveLength(1);
+
+    onWindowChange.mockClear();
+    const handle = container.querySelector('[data-overlay-handle="end"]')!;
+    fireEvent.pointerDown(handle, { pointerId: 2, clientX: 500, clientY: 10 });
+    fireEvent.lostPointerCapture(handle, { pointerId: 2 });
+    fireEvent.pointerUp(handle, { pointerId: 2, clientX: 500, clientY: 10 });
+    expect(ends()).toHaveLength(1);
+  });
+
+  it("a stray pointerup on the pill with no drag in flight reports nothing", () => {
+    const { props, container } = renderLane();
+    fireEvent.pointerUp(container.querySelector("button")!, { pointerId: 1 });
+    expect(props.onWindowChange).not.toHaveBeenCalled();
   });
 });

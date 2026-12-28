@@ -6,14 +6,15 @@ import {
   type WatermarkConfig,
   type WatermarkVariant,
 } from "@renderer/features/watermark/watermark";
+import { playWithin } from "./frame-size";
 
 const ASSET_URL: Record<WatermarkVariant, string> = {
   wordmark: wordmarkUrl,
   mark: markUrl,
 };
 
-// Fallback aspect (wordmark is 1974×352) if an SVG reports no intrinsic size.
-const FALLBACK_ASPECT = 1974 / 352;
+// Fallback aspect (wordmark is 1900×352) if an SVG reports no intrinsic size.
+const FALLBACK_ASPECT = 1900 / 352;
 
 export interface RecordingCompositor {
   /** The composited video track to encode instead of the raw screen track. */
@@ -42,6 +43,11 @@ export async function startRecordingCompositor(
   target: { width: number; height: number },
   watermark: WatermarkConfig | null,
   frameRate: number,
+  /**
+   * A recording area (desktop/recording-pipeline): the physical pixels of the track to draw. Fixed
+   * for the whole take; without it the whole frame is drawn, re-read every frame as before.
+   */
+  sourceRect?: Rect,
 ): Promise<RecordingCompositor> {
   const screenTrack = screenStream.getVideoTracks()[0];
 
@@ -49,7 +55,13 @@ export async function startRecordingCompositor(
   const video = document.createElement("video");
   video.srcObject = new MediaStream([screenTrack]);
   video.muted = true;
-  await video.play();
+  try {
+    // Capped: a track with no frame fails the start instead of hanging it.
+    await playWithin(video);
+  } catch (error) {
+    video.srcObject = null;
+    throw error;
+  }
 
   const canvas = document.createElement("canvas");
   canvas.width = target.width;
@@ -79,15 +91,17 @@ export async function startRecordingCompositor(
     // and uniformly fitting (letterboxed, never stretched) every frame keeps the
     // output correct even if the source's AR drifts from `target`'s mid-recording,
     // instead of stretching the current frame into the fixed target box.
-    const vw = video.videoWidth || target.width;
-    const vh = video.videoHeight || target.height;
+    const sx = sourceRect?.x ?? 0;
+    const sy = sourceRect?.y ?? 0;
+    const vw = sourceRect?.width ?? (video.videoWidth || target.width);
+    const vh = sourceRect?.height ?? (video.videoHeight || target.height);
     const fit = Math.min(target.width / vw, target.height / vh);
     const dw = vw * fit;
     const dh = vh * fit;
     const dx = (target.width - dw) / 2;
     const dy = (target.height - dh) / 2;
     ctx.clearRect(0, 0, target.width, target.height);
-    ctx.drawImage(video, 0, 0, vw, vh, dx, dy, dw, dh);
+    ctx.drawImage(video, sx, sy, vw, vh, dx, dy, dw, dh);
     if (stamp && rect) {
       ctx.save();
       ctx.globalAlpha = opacity;
@@ -127,7 +141,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 /** Re-colour the asset to a solid white silhouette, preserving its alpha. */
 function whiteSilhouette(image: HTMLImageElement): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
-  canvas.width = image.width || 1974;
+  canvas.width = image.width || 1900;
   canvas.height = image.height || 352;
   const ctx = canvas.getContext("2d");
   if (!ctx) return canvas;

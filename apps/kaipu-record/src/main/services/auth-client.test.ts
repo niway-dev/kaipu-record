@@ -1,107 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FREE_ENTITLEMENTS } from "@shared/entitlements";
-import {
-  getEntitlements,
-  getSession,
-  signInWithPassword,
-  signOutRemote,
-  signUpWithPassword,
-} from "./auth-client";
+import { getEntitlements, getSession, signOutRemote } from "./auth-client";
 
 const config = { serverUrl: "http://localhost:3000" };
 
 afterEach(() => {
   vi.unstubAllGlobals();
-});
-
-describe("signInWithPassword", () => {
-  it("extracts the token from set-auth-token, not Set-Cookie", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ user: { id: "user-1", email: "a@b.com", name: "A" } }), {
-          status: 200,
-          headers: { "set-auth-token": "tok_123" },
-        }),
-      ),
-    );
-    const result = await signInWithPassword(config, { email: "a@b.com", password: "pw" });
-    expect(result).toEqual({ token: "tok_123", userId: "user-1", email: "a@b.com", name: "A" });
-  });
-
-  it("rejects with invalid-credentials on a 401/400 body", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
-    await expect(
-      signInWithPassword(config, { email: "a@b.com", password: "wrong" }),
-    ).rejects.toMatchObject({ kind: "invalid-credentials" });
-  });
-
-  it("rejects with network on a fetch throw", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
-    await expect(
-      signInWithPassword(config, { email: "a@b.com", password: "pw" }),
-    ).rejects.toMatchObject({ kind: "network" });
-  });
-});
-
-describe("signUpWithPassword", () => {
-  it("returns the same shape as sign-in", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ user: { id: "user-2", email: "new@b.com", name: "New" } }), {
-          status: 200,
-          headers: { "set-auth-token": "tok_456" },
-        }),
-      ),
-    );
-    const result = await signUpWithPassword(config, {
-      email: "new@b.com",
-      password: "pw",
-      name: "New",
-    });
-    expect(result).toEqual({
-      token: "tok_456",
-      userId: "user-2",
-      email: "new@b.com",
-      name: "New",
-    });
-  });
-
-  it("rejects with email-taken on a 422 body", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 422 })));
-    await expect(
-      signUpWithPassword(config, { email: "dup@b.com", password: "pw", name: "Dup" }),
-    ).rejects.toMatchObject({ kind: "email-taken" });
-  });
-
-  it("reads the body's code so PASSWORD_TOO_SHORT is not reported as email-taken", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ code: "PASSWORD_TOO_SHORT", message: "too short" }), {
-          status: 400,
-        }),
-      ),
-    );
-    await expect(
-      signUpWithPassword(config, { email: "new@b.com", password: "short", name: "New" }),
-    ).rejects.toMatchObject({ kind: "password-too-short" });
-  });
-
-  it("falls back to the endpoint's default kind for any other error code", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(JSON.stringify({ code: "USER_ALREADY_EXISTS" }), { status: 422 }),
-        ),
-    );
-    await expect(
-      signUpWithPassword(config, { email: "dup@b.com", password: "long enough", name: "Dup" }),
-    ).rejects.toMatchObject({ kind: "email-taken" });
-  });
 });
 
 describe("getSession", () => {
@@ -216,6 +120,27 @@ describe("getEntitlements", () => {
       ...bare,
       features: FREE_ENTITLEMENTS.features,
     });
+  });
+
+  it("passes the account id and the admin flag through untouched, and does not invent them", async () => {
+    const stub = (data: unknown): void =>
+      void vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValue(new Response(JSON.stringify({ data, error: null }), { status: 200 })),
+      );
+    stub({ ...PRO_BODY, userId: "u1", admin: true });
+    await expect(getEntitlements(config, "tok")).resolves.toMatchObject({
+      userId: "u1",
+      admin: true,
+    });
+
+    // An older server sends neither: they stay absent, which the auth store reads as not admin.
+    stub(PRO_BODY);
+    const older = await getEntitlements(config, "tok");
+    expect(older).not.toHaveProperty("admin");
+    expect(older).not.toHaveProperty("userId");
   });
 
   it("rejects when the envelope carries an error instead of data", async () => {
