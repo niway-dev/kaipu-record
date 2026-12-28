@@ -57,9 +57,11 @@ Two regressions were each proven by running the test red against the bug, then g
   annotation, and the export still runs end to end.
 - **Editor toolbar across viewports.** `screenshot-editor.e2e.ts` opens the screenshot editor once and
   checks the toolbar at 1440, 1180, 900 and 680 px as four `test.step`s in descending order (the
-  below-floor resize clears the window minimum size permanently). Above the floor it expects one clean
-  row with action labels and a readable title; at and below it the compact row keeps Save labelled,
-  folds the tools into Draw and More, and drops the title input.
+  below-floor resize clears the window minimum size permanently). The compact-toolbar breakpoint is
+  separate from the 720 px window minimum width (`WINDOW_PRESETS.editorImage`): 1440 and 1180 expect
+  one clean row with action labels and a readable title, while 900 (still above the floor) and 680
+  (below it) expect the compact row, which keeps Save labelled, folds the tools into Draw and More,
+  and drops the title input.
 
 ## Where it runs
 
