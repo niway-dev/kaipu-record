@@ -51,6 +51,9 @@ function needsOf(id: string): string[] {
   const cached = needsCache.get(id);
   if (cached) return cached;
   const m = jobBlock(id).match(/\n {4}needs: \[([^\]]*)\]/);
+  if (!m && /\n {4}needs:/.test(jobBlock(id))) {
+    throw new Error(`job ${id}: write needs as an inline list, needs: [a, b]`);
+  }
   const needs = m
     ? m[1]!
         .split(",")

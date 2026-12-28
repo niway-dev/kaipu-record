@@ -462,46 +462,54 @@ describe("the gate on a repository", () => {
     ]);
   });
 
-  test("a non-UTF-8 or control-character path fails and is never dropped", () => {
-    const dir = repo();
-    mkdirSync(join(dir, "src"), { recursive: true });
-    writeFileSync(
-      Buffer.concat([Buffer.from(`${dir}/src/evil`), Buffer.from([0xff]), Buffer.from(".ts")]),
-      "export const x = 1;\n",
-    );
-    write(dir, "src/new\nline.ts", "x\n");
-    write(dir, "src/new\ttab.ts", "x\n");
-    write(dir, "src/new\ufffd.ts", "x\n");
-    git(dir, "add", "-A");
-    const problems = runGate(dir).problems;
-    expect(problems.some((p) => p.message === "file path is not valid UTF-8")).toBe(true);
-    expect(problems).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          path: "src/new\nline.ts",
-          message: "file path contains a newline",
-        }),
-        expect.objectContaining({ path: "src/new\ttab.ts", message: "file path contains a tab" }),
-        expect.objectContaining({
-          path: "src/new\ufffd.ts",
-          message: "file path contains U+FFFD",
-        }),
-      ]),
-    );
-  });
+  // APFS refuses a file name that is not UTF-8.
+  test.skipIf(process.platform === "darwin")(
+    "a non-UTF-8 or control-character path fails and is never dropped",
+    () => {
+      const dir = repo();
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(
+        Buffer.concat([Buffer.from(`${dir}/src/evil`), Buffer.from([0xff]), Buffer.from(".ts")]),
+        "export const x = 1;\n",
+      );
+      write(dir, "src/new\nline.ts", "x\n");
+      write(dir, "src/new\ttab.ts", "x\n");
+      write(dir, "src/new\ufffd.ts", "x\n");
+      git(dir, "add", "-A");
+      const problems = runGate(dir).problems;
+      expect(problems.some((p) => p.message === "file path is not valid UTF-8")).toBe(true);
+      expect(problems).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            path: "src/new\nline.ts",
+            message: "file path contains a newline",
+          }),
+          expect.objectContaining({ path: "src/new\ttab.ts", message: "file path contains a tab" }),
+          expect.objectContaining({
+            path: "src/new\ufffd.ts",
+            message: "file path contains U+FFFD",
+          }),
+        ]),
+      );
+    },
+  );
 
-  test("a non-UTF-8 path in --base is reported and not dropped from the changed entries", () => {
-    const dir = repo();
-    const base = git(dir, "rev-parse", "HEAD");
-    mkdirSync(join(dir, "src"), { recursive: true });
-    writeFileSync(
-      Buffer.concat([Buffer.from(`${dir}/src/evil`), Buffer.from([0xff]), Buffer.from(".ts")]),
-      "export const x = 1;\n",
-    );
-    git(dir, "add", "-A");
-    const result = runGate(dir, ["--base", base]);
-    expect(result.problems.some((p) => p.message === "file path is not valid UTF-8")).toBe(true);
-  });
+  // APFS refuses a file name that is not UTF-8.
+  test.skipIf(process.platform === "darwin")(
+    "a non-UTF-8 path in --base is reported and not dropped from the changed entries",
+    () => {
+      const dir = repo();
+      const base = git(dir, "rev-parse", "HEAD");
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(
+        Buffer.concat([Buffer.from(`${dir}/src/evil`), Buffer.from([0xff]), Buffer.from(".ts")]),
+        "export const x = 1;\n",
+      );
+      git(dir, "add", "-A");
+      const result = runGate(dir, ["--base", base]);
+      expect(result.problems.some((p) => p.message === "file path is not valid UTF-8")).toBe(true);
+    },
+  );
 
   test("--base reports problems on added lines only, from the diff hunks", () => {
     const dir = repo();
@@ -560,6 +568,35 @@ describe("the gate on a repository", () => {
     );
     expect(moved.some((problem) => problem.path === "src/a.ts")).toBe(false);
     expect(runGate(dir, ["--files", "src/b.ts"]).problems.length).toBeGreaterThan(0);
+  });
+
+  test("--base cannot be silenced by the pull request's .gitattributes or a NUL byte", () => {
+    const dir = repo();
+    const base = git(dir, "rev-parse", "HEAD");
+    write(dir, ".gitattributes", "* -diff\n*.sh binary\n");
+    write(dir, "src/a.ts", "const a = '\u202e';\n");
+    write(dir, "src/b.sh", "echo '\u202e'\n");
+    write(dir, "src/c.ts", "// \0\nconst c = '\u202e';\n");
+    git(dir, "add", "-A");
+    const flagged = runGate(dir, ["--base", base]).problems;
+    for (const path of ["src/a.ts", "src/b.sh", "src/c.ts"]) {
+      expect(flagged).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ path, message: expect.stringContaining("U+202E") }),
+        ]),
+      );
+    }
+  });
+
+  test("--base judges the committed bytes, not the checked-out copy", () => {
+    const dir = repo();
+    const base = git(dir, "rev-parse", "HEAD");
+    write(dir, "src/a.ts", "const a = '\u202e';\n");
+    git(dir, "add", "-A");
+    write(dir, "src/a.ts", "const a = 1;\n");
+    expect(runGate(dir, ["--base", base]).problems).toEqual([
+      expect.objectContaining({ path: "src/a.ts", line: 1 }),
+    ]);
   });
 
   test("--base checks every line of a new file", () => {

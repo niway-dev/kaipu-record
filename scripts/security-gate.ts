@@ -49,7 +49,9 @@ export interface GateResult {
 
 const CODE_FILE =
   /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|sh|py|yml|yaml|json|jsonc|swift|ps1|patch|nsh|html|css|svg|npmrc|astro|toml)$/i;
-const CODE_DIR = /^bin\//;
+const CODE_DIR = /^(?:bin|\.husky)\//;
+/** Files with no code extension that tooling still reads. */
+const CODE_NAME = /(^|\/)(?:Dockerfile|Makefile|bun\.lock)$/;
 /** Binary files that may contain a NUL byte; nothing else is skipped on a NUL byte. */
 const BINARY_EXTENSIONS = new Set([
   ".png",
@@ -120,7 +122,9 @@ export function decidesWhatCiRuns(path: string): boolean {
 }
 
 function isCodeFile(path: string, text: string): boolean {
-  return CODE_FILE.test(path) || CODE_DIR.test(path) || text.startsWith("#!");
+  return (
+    CODE_FILE.test(path) || CODE_DIR.test(path) || CODE_NAME.test(path) || text.startsWith("#!")
+  );
 }
 
 function insideEmojiZwj(text: string, at: number): boolean {
@@ -396,7 +400,7 @@ function splitNul(output: Buffer): string[] {
 }
 
 function diffPaths(root: string, base: string, includeDeleted: boolean): string[] {
-  const args = ["diff", "--name-only", "--no-renames", "-z"];
+  const args = ["diff", "--cached", "--name-only", "--no-renames", "-z"];
   if (!includeDeleted) args.push("--diff-filter=d");
   args.push(base, "--");
   return splitNul(gitBuffer(root, args));
@@ -413,6 +417,9 @@ function addedLines(root: string, base: string, path: string): Set<number> {
     [
       "--literal-pathspecs",
       "diff",
+      "--cached",
+      // The pull request controls .gitattributes: without --text it can turn every hunk off.
+      "--text",
       "--unified=0",
       "--no-renames",
       "--no-color",
@@ -494,7 +501,8 @@ export function runGate(root: string, args: string[] = []): GateResult {
     for (const path of new Set(selected)) {
       const entry = byPath.get(path);
       if (!entry || !isRegular(entry)) continue;
-      if (existsSync(join(root, path))) paths.push(path);
+      // --base reads blobs, so what the checkout wrote to disk does not matter.
+      if (base ? !entry.invalidUtf8 : existsSync(join(root, path))) paths.push(path);
       else if (!entry.invalidUtf8)
         missing.push({
           path,
@@ -506,18 +514,17 @@ export function runGate(root: string, args: string[] = []): GateResult {
       .filter((entry) => isRegular(entry) && existsSync(join(root, entry.path)))
       .map((entry) => entry.path);
   }
+  // Under --base, judge the bytes git will merge: .gitattributes can rewrite the checked-out copy.
+  const read = (path: string): Buffer =>
+    base ? gitBuffer(root, ["cat-file", "blob", `:0:${path}`]) : readFileSync(join(root, path));
   const problems = [
     ...checkIndex(checkedEntries),
     ...missing,
     ...paths
       .filter((path) => WORKFLOW_FILE.test(path))
-      .flatMap((path) => checkWorkflow(path, readFileSync(join(root, path), "utf8"))),
+      .flatMap((path) => checkWorkflow(path, read(path).toString("utf8"))),
     ...paths.flatMap((path) =>
-      scanFile(
-        path,
-        readFileSync(join(root, path)),
-        base ? addedLines(root, base, path) : undefined,
-      ),
+      scanFile(path, read(path), base ? addedLines(root, base, path) : undefined),
     ),
   ];
   const warnings = warningPaths.filter(decidesWhatCiRuns).sort();
