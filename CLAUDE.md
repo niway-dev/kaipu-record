@@ -56,21 +56,33 @@ source of truth for docs — not scattered `docs/` folders or app-local notes.
 
 Rules:
 
-- **Every new feature gets a doc.** Before/while building, add one under
-  `apps/documentation/src/content/docs/`:
+- **Every new feature gets a doc** under `apps/documentation/src/content/docs/`:
   - `backlog/` — proposed or in-flight work, and shipped-but-unvalidated features.
     Start it with a status banner. The work queue is the issue tracker (Linear); there is no
     hand-kept backlog index.
   - `specs/` and `plans/` — design specs and implementation plans (including those the
     superpowers brainstorming / writing-plans skills produce). **Do not leave them in
     `docs/superpowers/` — migrate them here** (add Starlight frontmatter `title` +
-    `description`, keep the body).
-  - `desktop/`, `features/`, `architecture/`, … — stable reference docs once a feature
-    has shipped and been validated.
+    `description`, keep the body). They are ephemeral: the PR that ships the feature moves the
+    surviving decisions into the feature doc and deletes them.
+  - `features/<slug>.md` — the living doc of a feature, created or updated by the PR that
+    ships it. Subsystem docs live the same way in `desktop/`, `deployment/` and `testing/`.
+- **Living feature docs** (read the owning one before changing its code; the
+  `cs-document-feature` skill defines the format and `.github/wachiman.md` is what PR review
+  checks):
+  - one flat file per feature, at most 120 lines, no code dumps, no history or status tables;
+  - frontmatter `title`, `description`, `lastVerified` (`YYYY-MM-DD`) and `paths:` (every
+    entry exists in the checkout);
+  - four headings in order: `## What it does`, `## How it works`, `## Decisions`,
+    `## Gotchas`; `## Modes & flags` and `## Contracts` only when the feature has them;
+  - it states what `main` does today.
+- **Decisions** are bullets under `## Decisions` in the owning doc (choice, why, rejected
+  alternative, reopen signal), edited in place; git holds the history. A decision that spans
+  three or more features goes under `## Invariants` in `architecture/index.mdx`. There are
+  no numbered ADRs.
 - **Status legend** (use in backlog docs):
   🔵 Proposed · 🟡 In progress · 🟢 Ready to validate (prod review pending) · ✅ Done.
-  When a backlog feature ships, flip it to 🟢; after prod validation, fold the lasting
-  knowledge into a `desktop/`/`features/` reference doc.
+  When a backlog feature ships, flip it to 🟢; after prod validation, mark it ✅.
 - **Sidebar:** `apps/documentation/astro.config.mjs`. Every content folder autogenerates from
   its directory; creating the page is enough (Getting Started is the one fixed group). Order
   inside a group comes from `sidebar.order` in a page's frontmatter, never from a list. No hand-kept index anywhere: no rows to add to
@@ -92,10 +104,6 @@ packages/infra-auth/    Infrastructure. Server-only. Better Auth configuration.
 ```
 
 Infrastructure packages use the `infra-*` naming convention to make architectural intent explicit.
-
-## Skill Configuration
-
-Skills in `.claude/skills/` may have a **Configuration** table with paths (e.g., `DOCS_BASE`). If you detect a mismatch between a skill's configured path and the actual project path, update the skill's Configuration table directly so future sessions use the correct path without re-discovering it.
 
 ## Client-Server Architecture (Web + Elysia API)
 
