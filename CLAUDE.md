@@ -156,6 +156,9 @@ A desktop UI PR adds its screens, areas and states to `apps/kaipu-record/src/sha
 
 All environment values come from Infisical. There are no hand-maintained `.env`
 files — where one exists it is **generated** and gitignored, never edited.
+Contributors without Infisical access copy the committed template where an app has
+one (`cp apps/kaipu-record/.env.example apps/kaipu-record/.env`); `bun run verify`
+needs no `.env`.
 
 First-time setup (once per machine):
 

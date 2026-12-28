@@ -40,6 +40,14 @@ if [ "$missing" -eq 1 ]; then
        If that fails with an auth error, run `infisical login` first.
        If it says Infisical did not respond, retry; the pull is all or
        nothing and leaves existing files untouched.
+
+       No Infisical access? Where the app has a committed template, copy it
+       instead (from the app directory):
+
+         cp .env.example .env
+
+       apps/console, apps/kaipu-record, apps/server-hono and apps/web-hono
+       have one; packages/infra-db/.env has none.
 MSG
   exit 1
 fi
