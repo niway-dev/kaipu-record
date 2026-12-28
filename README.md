@@ -54,8 +54,8 @@ All maintained project documentation lives in the Astro Starlight site at
 Maintainers also need the [Infisical CLI](https://infisical.com/docs/cli/overview)
 and access to the `kaipu-recorder` Infisical project. Contributors do not.
 
-`bun run setup` checks Bun, reports optional tools, and prints the command to install
-anything missing. It never installs on your behalf.
+`bun run setup` checks Bun, reports optional tools, and prints how to install Bun or
+the Infisical CLI when they are missing. It never installs on your behalf.
 
 ### Installation
 
@@ -89,8 +89,13 @@ cd apps/kaipu-record
 bun run dev
 ```
 
+If `bun run setup` reports that the native rebuild is pending, run
+`bun run rebuild:native` from the repo root before recording. Without it the app
+starts, but the global click hook can freeze it.
+
 `apps/console`, `apps/server-hono` and `apps/web-hono` also ship a `.env.example`
-that documents the values each app validates. `packages/infra-db/.env` has none, so
+that lists the values each app reads. Unlike the desktop one, they do not work as
+copied: fill in your own database and secrets. `packages/infra-db/.env` has none, so
 the database scripts and database-backed suites still need Infisical access.
 
 For any `.env`-bearing command, a missing file prints both routes: `bun env:pull`

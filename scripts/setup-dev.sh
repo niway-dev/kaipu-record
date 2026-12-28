@@ -57,6 +57,10 @@ check() { # $1 = entry, $2 = "required" | "optional"
 
   found="$(version_of "$name")"
   if [ -n "$min" ] && [ -n "$found" ] && ! version_at_least "$found" "$min"; then
+    if [ "$2" = "optional" ]; then
+      printf '  %s·%s %-12s %s %s(maintainers need >= %s: %s)%s\n' "$yellow" "$off" "$name" "$found" "$dim" "$min" "$install" "$off"
+      return
+    fi
     printf '  %s✗%s %-12s %s %s(need >= %s)%s\n' "$red" "$off" "$name" "$found" "$red" "$min" "$off"
     printf '       %supgrade:%s    %s\n\n' "$dim" "$off" "$install"
     missing=$((missing + 1))
@@ -145,6 +149,7 @@ print_contributor_route() {
   printf '      %scp apps/kaipu-record/.env.example apps/kaipu-record/.env%s\n' "$bold" "$off"
   printf '    %sapps/console, apps/kaipu-record, apps/server-hono and apps/web-hono have one;%s\n' "$dim" "$off"
   printf '    %spackages/infra-db/.env has none.%s\n' "$dim" "$off"
+  printf '    %sThe desktop example works as copied; the others need your own values filled in.%s\n' "$dim" "$off"
 }
 
 printf '\n%sInfisical access%s\n' "$bold" "$off"
