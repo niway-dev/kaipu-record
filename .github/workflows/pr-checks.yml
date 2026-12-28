@@ -378,7 +378,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/3", "2/3", "3/3"]
+        include:
+          - shard: "1/3"
+            shard_id: "1"
+          - shard: "2/3"
+            shard_id: "2"
+          - shard: "3/3"
+            shard_id: "3"
     concurrency:
       group: tests-desktop-${{ matrix.shard }}-pr-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && format('-{0}', github.run_id) || '' }}
       cancel-in-progress: true
@@ -455,14 +461,27 @@ jobs:
         working-directory: apps/kaipu-record
         env:
           SHARD: ${{ matrix.shard }}
+          SHARD_ID: ${{ matrix.shard_id }}
         timeout-minutes: 20
-        run: bun run test -- --shard="$SHARD" --exclude="e2e/helpers/av-sync.test.ts"
+        run: bun run test -- --shard="$SHARD" --exclude="e2e/helpers/av-sync.test.ts" --reporter=default --reporter=json --outputFile="test-results/vitest-desktop-shard-${SHARD_ID}.json"
 
       - name: Run A/V sync unit test (requires ffmpeg)
         if: ${{ matrix.shard == '1/3' }}
         working-directory: apps/kaipu-record
+        env:
+          SHARD_ID: ${{ matrix.shard_id }}
         timeout-minutes: 20
-        run: bun run test -- e2e/helpers/av-sync.test.ts
+        run: bun run test -- e2e/helpers/av-sync.test.ts --reporter=default --reporter=json --outputFile="test-results/vitest-av-sync-shard-${SHARD_ID}.json"
+
+      - name: Upload Vitest JSON results
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vitest-desktop-shard-${{ matrix.shard_id }}
+          path: apps/kaipu-record/test-results
+          retention-days: 7
+          if-no-files-found: ignore
 
   # The two app bundles are otherwise built only inside release-web / release-api. Each
   # candidate bundles the Worker it ships; a desktop candidate ships none, so the job is
@@ -568,14 +587,42 @@ jobs:
         timeout-minutes: 10
         run: |
           echo '{}' > apps/server-hono/worker-secrets.json
-          bash scripts/deploy-worker.sh apps/server-hono --dry-run
+          bash scripts/deploy-worker.sh apps/server-hono --dry-run --outdir .bundle-out/worker-api
 
       - name: Dry-run the web Worker deploy
         if: ${{ needs.changes.outputs.scope == 'web' || needs.changes.outputs.scope == 'all' }}
         timeout-minutes: 10
         run: |
           echo '{}' > apps/web-hono/worker-secrets.json
-          bash scripts/deploy-worker.sh apps/web-hono --dry-run
+          bash scripts/deploy-worker.sh apps/web-hono --dry-run --outdir .bundle-out/worker-web
+
+      - name: Collect bundle metrics
+        continue-on-error: true
+        env:
+          SCOPE: ${{ needs.changes.outputs.scope }}
+        timeout-minutes: 5
+        run: |
+          args=(--out bundle-metrics.json --markdown bundle-metrics.md)
+          if [ "$SCOPE" = "api" ] || [ "$SCOPE" = "all" ]; then
+            args+=(--worker-api .bundle-out/worker-api)
+          fi
+          if [ "$SCOPE" = "web" ] || [ "$SCOPE" = "all" ]; then
+            args+=(--worker-web .bundle-out/worker-web --web-client apps/web-hono/dist/client)
+          fi
+          bun scripts/collect-bundle-metrics.ts "${args[@]}"
+          cat bundle-metrics.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload bundle metrics
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: bundle-metrics-web-api
+          path: |
+            bundle-metrics.json
+            bundle-metrics.md
+          retention-days: 7
+          if-no-files-found: ignore
 
   # The docs site (`apps/documentation`, Astro Starlight) was built nowhere in CI: a broken
   # frontmatter or a page that fails to compile reached `main` unnoticed, and two of every
@@ -1004,6 +1051,25 @@ jobs:
           bun run build:native-capture
           bunx electron-vite build
 
+      - name: Collect Electron bundle metrics
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          bun scripts/collect-bundle-metrics.ts --electron apps/kaipu-record/out --out bundle-metrics.json --markdown bundle-metrics.md
+          cat bundle-metrics.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Electron bundle metrics
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: bundle-metrics-electron
+          path: |
+            bundle-metrics.json
+            bundle-metrics.md
+          retention-days: 7
+          if-no-files-found: ignore
+
       # `playwright test` directly, not `bun run test:e2e`, so the build above is not
       # repeated. ffprobe is deliberately not installed (`brew install ffmpeg` costs macOS
       # minutes): the export still runs end to end and only the codec assertion skips.
@@ -1016,8 +1082,19 @@ jobs:
         timeout-minutes: 20
         run: node node_modules/@playwright/test/cli.js test
 
+      - name: Upload Playwright JSON results
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-results-pr
+          path: apps/kaipu-record/test-results/playwright-results.json
+          retention-days: 7
+          if-no-files-found: ignore
+
       - name: Upload Playwright artifacts on failure
         if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-report-pr

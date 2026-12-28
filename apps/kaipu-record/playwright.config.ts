@@ -44,7 +44,10 @@ export default defineConfig({
    * real defect gets to live in the suite forever. */
   retries: process.env.CI ? 1 : 0,
   timeout: TEST_TIMEOUT_MS,
-  reporter: [["list"]],
+  // CI adds a JSON reporter for the timing artifact (deployment/pr-checks.md).
+  reporter: process.env.CI
+    ? [["list"], ["json", { outputFile: "test-results/playwright-results.json" }]]
+    : [["list"]],
   use: {
     trace: "retain-on-failure",
     screenshot: "only-on-failure",

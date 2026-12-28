@@ -12,7 +12,11 @@ paths:
   - scripts/security-gate.ts
   - scripts/security-gate.test.ts
   - scripts/check-workflow-eligibility.ts
+  - scripts/collect-bundle-metrics.ts
+  - scripts/collect-bundle-metrics.test.ts
+  - scripts/deploy-worker.sh
   - scripts/verify-release.sh
+  - apps/kaipu-record/playwright.config.ts
   - CONTRIBUTING.md
 ---
 
@@ -87,6 +91,23 @@ passed` (`verify`), gathers them. External runs use `actions/cache/restore` and 
   already type-checks `kaipu-record...` and `gate` requires `types`; this builds the same `out/`
   bundle without repeating `check-types`. The harness is described in
   [Desktop E2E harness](/testing/desktop-e2e-harness/).
+- **Bundle size and test timing artifacts.** Verified runs emit advisory data without changing the
+  verdict. `bundles` builds the web app and API, dry-runs both Workers with
+  `scripts/deploy-worker.sh --dry-run --outdir <dir>` (the production deploy path rejects
+  `--outdir`), and runs `scripts/collect-bundle-metrics.ts` over the API Worker bundle, the web
+  Worker bundle and `apps/web-hono/dist/client/`. `e2e_desktop` runs the same collector over the
+  Electron `apps/kaipu-record/out/` bundle after building it. Each run writes
+  `bundle-metrics.json` plus a Markdown table appended to `$GITHUB_STEP_SUMMARY`, and uploads an
+  artifact (`bundle-metrics-web-api` or `bundle-metrics-electron`); files are matched by hash-normalized
+  names (`index-BDdoD2bo.js` to `index.js`) with raw and gzip level 9 byte counts, and `--compare`
+  adds a delta table against a previous JSON file. Desktop unit shards keep `--reporter=default` and
+  add `--reporter=json --outputFile=...`, uploading unique artifacts
+  `vitest-desktop-shard-1`, `vitest-desktop-shard-2` and `vitest-desktop-shard-3`; shard `1/3`
+  also uploads the A/V sync run in its artifact. `e2e_desktop` adds a Playwright JSON reporter
+  (`test-results/playwright-results.json`) beside `list` when `CI` is set and uploads it as
+  `playwright-results-pr`. The bundle collection and artifact upload steps are non-blocking
+  (`continue-on-error: true`); the Vitest and Playwright JSON reporter flags run inside the
+  gating test steps, so a reporter failure there fails the check.
 - **The required check.** `Merge requirements` (`gate`) reports once per commit. For an ordinary pull
   request from this repository its condition reads `release == 'false'` and `external == 'false'` and
   it passes at once. For a candidate it fails unless `verify` and the E2E (or a legitimate skip of it)
@@ -163,6 +184,7 @@ release` repository ruleset (checked with the GitHub API on 2026-12-12) still re
 - **Docs-only detection is an allowlist that fails toward running the E2E:** no app imports Markdown. _Reopen when:_ an app imports Markdown at build or run time, or a docs-only PR breaks the desktop app.
 - **Light pre-push is the only check an ordinary PR gets:** the full E2E opened the app thirteen times and took the screen for half a minute per push.
 - **Agent review is advisory, not a gate, and runs on every push to a ready PR from this repository; it stays off for forks:** the owner wants review without a gate, and on one PR three of six valid findings sat on fix commits pushed after the first review. Fork pull requests get no repository secrets and the called workflow excludes them, so the owner reviews fork pull requests. _Rejected:_ a merge gate through the ruleset, hosted review products (the owner wants control of prompt, cost rules and output), and running Wachiman on forks. _Reopen when:_ the owner wants fork reviews and a secret-free review path exists, or a second collaborator joins.
+- **Bundle size and test timing artifacts are advisory and run only on verified jobs, never on ordinary PRs:** the approved Option A keeps the existing release-candidate, `workflow_dispatch` and fork paths unchanged and adds machine-readable JSON plus `$GITHUB_STEP_SUMMARY` tables inside `pr-checks.yml`, so ordinary pull requests pay no extra CI minutes; the bundle collection and artifact upload steps are non-blocking (`continue-on-error: true`), while the Vitest and Playwright JSON reporter flags run inside the gating test steps. _Rejected:_ a separate metrics workflow, blocking size thresholds, and running artifacts on ordinary PRs. _Reopen when:_ bundle or test-time regressions need a blocking budget, or another workflow needs the same metrics.
 
 ## Gotchas
 
