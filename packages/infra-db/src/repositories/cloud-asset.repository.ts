@@ -7,7 +7,7 @@ import type {
 } from "@kaipu/domain/repositories";
 import type { CloudAsset, CloudRevision } from "@kaipu/domain/schemas";
 import { AssetConflictError, decodeAssetCursor, encodeAssetCursor } from "@kaipu/domain/schemas";
-import { and, desc, eq, gt, inArray, lt, lte, or, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, lte, or, type SQL, sql } from "drizzle-orm";
 import type { DatabaseClient } from "../client";
 import { mapCloudAssetToDomain, mapCloudRevisionToDomain } from "../mappers/cloud.mapper";
 import { cloudAssetTable, cloudRevisionTable, cloudStorageAccountTable } from "../schema/cloud";
@@ -280,10 +280,16 @@ export class CloudAssetRepository implements ICloudAssetRepository {
   ): Promise<CloudRevision | null> {
     const flipped = await this.runTransition(sql`
       with f as (
-        update ${cloudRevisionTable}
+        update ${cloudRevisionTable} r
         set status = 'ready', verified_at = ${toTimestamp(verifiedAt)}::timestamp, updated_at = now()
-        where user_id = ${userId} and revision_id = ${revisionId} and status = 'reserved'
-        returning *
+        where r.user_id = ${userId} and r.revision_id = ${revisionId} and r.status = 'reserved'
+          and exists (
+            select 1 from ${cloudAssetTable} s
+            where s.user_id = r.user_id
+              and s.asset_id = r.asset_id
+              and s.deleted_at is null
+          )
+        returning r.*
       ),
       acct as (
         update ${cloudStorageAccountTable} a
@@ -559,12 +565,26 @@ export class CloudAssetRepository implements ICloudAssetRepository {
     return rows.map(mapCloudRevisionToDomain);
   }
 
-  async listAccountsTouchedSince(since: Date, limit: number): Promise<string[]> {
-    const rows = await this.db
-      .select({ userId: cloudStorageAccountTable.userId })
-      .from(cloudStorageAccountTable)
-      .where(gt(cloudStorageAccountTable.updatedAt, since))
-      .limit(limit);
-    return rows.map((r) => r.userId);
+  async claimAccountsTouchedSince(since: Date, limit: number): Promise<string[]> {
+    if (limit <= 0) return [];
+    const result = await this.db.execute<{ user_id: string }>(sql`
+      with picked as (
+        select user_id, updated_at
+        from ${cloudStorageAccountTable}
+        where updated_at > ${toTimestamp(since)}::timestamp
+        order by updated_at asc, user_id asc
+        limit ${limit}
+        for update skip locked
+      ),
+      claimed as (
+        update ${cloudStorageAccountTable} a
+        set updated_at = now()
+        from picked p
+        where a.user_id = p.user_id
+        returning a.user_id, p.updated_at as picked_at
+      )
+      select user_id from claimed order by picked_at asc, user_id asc
+    `);
+    return result.rows.map((r) => r.user_id);
   }
 }

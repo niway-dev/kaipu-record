@@ -61,7 +61,8 @@ export interface ICloudAssetRepository {
   extendTicket(userId: string, revisionId: string, ticketExpiresAt: Date): Promise<boolean>;
   /**
    * `reserved` → `ready`: moves `reservedBytes` from reserved to used, decrements pending,
-   * points the asset at this revision. No-op (returns the row) when already `ready`.
+   * points the asset at this revision; a tombstoned asset's reservation stays `reserved`.
+   * No-op (returns the row) when already `ready`.
    */
   markReady(userId: string, revisionId: string, verifiedAt: Date): Promise<CloudRevision | null>;
   /**
@@ -106,8 +107,8 @@ export interface ICloudAssetRepository {
    * `keys`. Used by the orphan sweep to decide which listed objects a revision still backs.
    */
   findRevisionsByStorageKeys(userId: string, keys: string[]): Promise<CloudRevision[]>;
-  /** Users whose accounting row was touched since `since` — candidates for `reconcile`. */
-  listAccountsTouchedSince(since: Date, limit: number): Promise<string[]>;
+  /** Claims accounts touched since `since`, oldest claim first; claimed rows move to the back. */
+  claimAccountsTouchedSince(since: Date, limit: number): Promise<string[]>;
 }
 
 /** Account purge queue, filled by the auth `beforeDelete` hook and drained by the sweep. */
@@ -119,8 +120,8 @@ export interface PurgeJob {
 }
 export interface ICloudPurgeRepository {
   enqueue(userId: string): Promise<void>;
-  /** Pending jobs whose user row no longer exists; a live user's job is never returned. */
-  nextPending(limit: number): Promise<PurgeJob[]>;
+  /** Pending eligible jobs whose user row no longer exists. */
+  nextPending(limit: number, maxAttempts: number): Promise<PurgeJob[]>;
   markAttempt(id: string, error: string | null): Promise<void>;
   markDone(id: string): Promise<void>;
 }

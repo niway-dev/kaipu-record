@@ -2,19 +2,7 @@ import type { ICloudPurgeRepository } from "@kaipu/domain/repositories";
 import { accountPrefixes } from "@kaipu/domain/schemas";
 import type { IStorageService } from "@kaipu/domain/services";
 
-/**
- * Remove every object under a deleted account's prefixes. The database rows are
- * already gone (cascade); the queue row is the only memory of the obligation.
- * Jobs past `maxAttempts` are left for an operator (they stay listed as pending).
- *
- * Bounded by objects, not only by jobs: once `maxObjects` deletes have been spent the run
- * stops and returns `exhausted: true`. That is not a failure — `attempts` counts errors
- * only — and the next run carries on from whatever is left.
- *
- * Each prefix is re-listed from the start until a listing comes back empty: everything a
- * listing returns is deleted, so the next one holds what remains (including an object a late
- * PUT landed meanwhile). A job is marked done only after an empty listing of every prefix.
- */
+/** Bounded per run; see docs/features/cloud-server-cleanup.md. */
 export async function purgeAccountObjects(params: {
   purge: ICloudPurgeRepository;
   storage: IStorageService;
@@ -22,9 +10,7 @@ export async function purgeAccountObjects(params: {
   maxAttempts: number;
   maxObjects: number;
 }): Promise<{ done: number; failed: number; exhausted: boolean }> {
-  const jobs = (await params.purge.nextPending(params.limit)).filter(
-    (j) => j.attempts < params.maxAttempts,
-  );
+  const jobs = await params.purge.nextPending(params.limit, params.maxAttempts);
   let done = 0;
   let failed = 0;
   let budget = params.maxObjects;

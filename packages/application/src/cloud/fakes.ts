@@ -25,6 +25,8 @@ export function makeFakeAssets(): ICloudAssetRepository & {
   const assets = new Map<string, CloudAsset>();
   const revisions = new Map<string, CloudRevision>();
   const accounts = new Map<string, AccountUsage>();
+  const claimedSeq = new Map<string, number>();
+  let nextClaimSeq = 0;
   const key = (userId: string, assetId: string): string => `${userId}/${assetId}`;
   const account = (userId: string): AccountUsage => {
     let a = accounts.get(userId);
@@ -145,6 +147,11 @@ export function makeFakeAssets(): ICloudAssetRepository & {
       return true;
     },
     async markReady(userId, revisionId, verifiedAt) {
+      const current = revisions.get(revisionId);
+      const currentAsset = current ? assets.get(key(userId, current.assetId)) : undefined;
+      if (currentAsset?.deletedAt) {
+        return current && current.userId === userId && current.status === "ready" ? current : null;
+      }
       const flipped = flip(userId, revisionId, "reserved", "ready");
       if (!flipped) {
         const r = revisions.get(revisionId);
@@ -157,7 +164,7 @@ export function makeFakeAssets(): ICloudAssetRepository & {
       a.reservedBytes = Math.max(0, a.reservedBytes - ready.reservedBytes);
       a.pendingUploads = Math.max(0, a.pendingUploads - 1);
       const asset = assets.get(key(userId, ready.assetId));
-      if (asset && !asset.deletedAt)
+      if (asset)
         assets.set(key(userId, ready.assetId), { ...asset, currentRevisionId: revisionId });
       return ready;
     },
@@ -252,8 +259,15 @@ export function makeFakeAssets(): ICloudAssetRepository & {
           (wanted.has(r.storageKey) || (r.thumbnailKey !== null && wanted.has(r.thumbnailKey))),
       );
     },
-    async listAccountsTouchedSince(_since, limit) {
-      return [...accounts.keys()].slice(0, limit);
+    async claimAccountsTouchedSince(_since, limit) {
+      const claimed = [...accounts.keys()]
+        .sort(
+          (a, b) =>
+            (claimedSeq.get(a) ?? 0) - (claimedSeq.get(b) ?? 0) || (a < b ? -1 : a > b ? 1 : 0),
+        )
+        .slice(0, limit);
+      for (const userId of claimed) claimedSeq.set(userId, ++nextClaimSeq);
+      return claimed;
     },
   };
 }
@@ -291,9 +305,14 @@ export function makeFakePurge(): ICloudPurgeRepository & {
     async enqueue(userId: string) {
       state.jobs.push({ id: crypto.randomUUID(), userId, attempts: 0, createdAt: new Date() });
     },
-    async nextPending(limit: number) {
+    async nextPending(limit: number, maxAttempts: number) {
       return state.jobs
-        .filter((j) => !state.done.includes(j.id) && !state.liveUsers.has(j.userId))
+        .filter(
+          (j) =>
+            !state.done.includes(j.id) &&
+            j.attempts < maxAttempts &&
+            !state.liveUsers.has(j.userId),
+        )
         .slice(0, limit);
     },
     async markAttempt(id: string, error: string | null) {

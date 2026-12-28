@@ -1,5 +1,5 @@
 import type { ICloudPurgeRepository, PurgeJob } from "@kaipu/domain/repositories";
-import { and, eq, isNull, notExists, sql } from "drizzle-orm";
+import { and, eq, isNull, lt, notExists, sql } from "drizzle-orm";
 import type { DatabaseClient } from "../client";
 import { userTable } from "../schema/auth";
 import { cloudPurgeTable } from "../schema/cloud";
@@ -11,17 +11,14 @@ export class CloudPurgeRepository implements ICloudPurgeRepository {
     await this.db.insert(cloudPurgeTable).values({ userId });
   }
 
-  /**
-   * Only jobs whose user row is really gone. A purge can be enqueued before the user delete
-   * completes, so a job whose user still exists must never get that live account's objects purged.
-   */
-  async nextPending(limit: number): Promise<PurgeJob[]> {
+  async nextPending(limit: number, maxAttempts: number): Promise<PurgeJob[]> {
     const rows = await this.db
       .select()
       .from(cloudPurgeTable)
       .where(
         and(
           isNull(cloudPurgeTable.doneAt),
+          lt(cloudPurgeTable.attempts, maxAttempts),
           notExists(
             this.db
               .select({ one: sql`1` })

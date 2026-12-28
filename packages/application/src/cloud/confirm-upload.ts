@@ -32,8 +32,6 @@ export async function confirmUpload(params: {
     verify(head, revision.sizeBytes, revision.contentType, revision.contentSha256);
     if (revision.thumbnailKey) {
       const thumb = await storage.headObject(revision.thumbnailKey);
-      // Tickets sign content-type and checksum, so a valid thumbnail is JPEG and carries the
-      // stored checksum. The exact digest cannot be compared here without persisting it.
       if (
         !thumb ||
         thumb.sizeBytes !== revision.thumbnailBytes ||
@@ -43,7 +41,7 @@ export async function confirmUpload(params: {
         throw new UploadVerificationError("thumbnail");
     }
     const ready = await assets.markReady(userId, revisionId, params.now ?? new Date());
-    if (!ready) throw new UploadVerificationError("missing");
+    if (!ready || ready.status !== "ready") throw new UploadVerificationError("missing");
   } else if (revision.status !== "ready") {
     return null; // expired / deleting / deleted — nothing to confirm
   }

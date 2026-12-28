@@ -1,13 +1,4 @@
-/**
- * Operator command: read or flip the global cloud upload switch (`cloud_control.uploads_enabled`).
- *
- *   bun run cloud:uploads status
- *   bun run cloud:uploads off
- *   bun run cloud:uploads on
- *
- * Run from the repo root: the root script loads `packages/infra-db/.env` (dev database unless
- * DATABASE_URL is passed explicitly). Prints the database host, never the URL.
- */
+/** Wires `bun run cloud:uploads`; see docs/features/cloud-server-cleanup.md. */
 import { createDatabaseClient } from "@kaipu/infra-db/client";
 import { CloudAccessRepository } from "@kaipu/infra-db/repositories";
 import { runCloudUploadsCommand } from "../src/cloud/cloud-uploads-command";

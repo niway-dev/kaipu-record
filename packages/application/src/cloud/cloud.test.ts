@@ -533,6 +533,43 @@ describe("confirmUpload", () => {
     });
   });
 
+  it("never reports success when the revision is still not ready", async () => {
+    const assets = makeFakeAssets();
+    const storage = makeFakeStorage();
+    const input = intent();
+    const r = await createUploadIntent({
+      assets,
+      access: makeFakeAccess(),
+      storage,
+      userId: "u1",
+      entitlements: grant,
+      input,
+      now: NOW,
+    });
+    storage.land(assets.revisions.get(r.revisionId)!.storageKey, {
+      sizeBytes: 600,
+      contentType: "video/mp4",
+      checksumSha256: SHA,
+    });
+    const stuck = {
+      ...assets,
+      async markReady() {
+        return assets.revisions.get(r.revisionId) ?? null;
+      },
+    };
+    await expect(
+      confirmUpload({
+        assets: stuck,
+        storage,
+        userId: "u1",
+        assetId: input.assetId,
+        revisionId: r.revisionId,
+        now: NOW,
+      }),
+    ).rejects.toMatchObject({ name: "UploadVerificationError", reason: "missing" });
+    expect(assets.revisions.get(r.revisionId)?.status).toBe("reserved");
+  });
+
   it("verifies the thumbnail's size, content type and stored checksum", async () => {
     const assets = makeFakeAssets();
     const storage = makeFakeStorage();
@@ -582,7 +619,7 @@ describe("confirmUpload", () => {
     expect(assets.revisions.get(r.revisionId)?.status).toBe("ready");
   });
 
-  it("markReady does not resurrect a tombstoned asset's current pointer", async () => {
+  it("refuses to promote a reservation on a tombstoned asset and confirm does not report success", async () => {
     const assets = makeFakeAssets();
     const storage = makeFakeStorage();
     const input = intent();
@@ -602,19 +639,26 @@ describe("confirmUpload", () => {
       contentType: "video/mp4",
       checksumSha256: SHA,
     });
-    await confirmUpload({
-      assets,
-      storage,
-      userId: "u1",
-      assetId: input.assetId,
-      revisionId: r.revisionId,
-      now: NOW,
-    });
+    expect(await assets.markReady("u1", r.revisionId, NOW)).toBeNull();
+    await expect(
+      confirmUpload({
+        assets,
+        storage,
+        userId: "u1",
+        assetId: input.assetId,
+        revisionId: r.revisionId,
+        now: NOW,
+      }),
+    ).rejects.toMatchObject({ name: "UploadVerificationError", reason: "missing" });
     const found = assets.assets.get(`u1/${input.assetId}`)!;
     expect(found.deletedAt).toEqual(NOW);
     expect(found.currentRevisionId).toBeNull();
-    expect(assets.revisions.get(r.revisionId)?.status).toBe("ready");
-    expect((await assets.usage("u1")).usedBytes).toBe(600);
+    expect(assets.revisions.get(r.revisionId)?.status).toBe("reserved");
+    expect(await assets.usage("u1")).toEqual({
+      usedBytes: 0,
+      reservedBytes: 600,
+      pendingUploads: 1,
+    });
   });
 
   it("returns null for a stranger", async () => {
@@ -1151,7 +1195,15 @@ describe("sweepOrphanObjects", () => {
     storage.land(orphan, { sizeBytes: 600 });
 
     expect(
-      await sweepOrphanObjects({ assets, storage, now: AFTER, since: SINCE, accountLimit: 10 }),
+      await sweepOrphanObjects({
+        assets,
+        storage,
+        now: AFTER,
+        since: SINCE,
+        accountLimit: 10,
+        pageLimit: 100,
+        deleteLimit: 100,
+      }),
     ).toEqual({ accounts: 1, deleted: 1, skipped: 0 });
     expect(storage.objects.has(orphan)).toBe(false);
     for (const key of [
@@ -1176,12 +1228,28 @@ describe("sweepOrphanObjects", () => {
 
     const inside = new Date(NOW.getTime() + 60_000);
     expect(
-      await sweepOrphanObjects({ assets, storage, now: inside, since: SINCE, accountLimit: 10 }),
+      await sweepOrphanObjects({
+        assets,
+        storage,
+        now: inside,
+        since: SINCE,
+        accountLimit: 10,
+        pageLimit: 100,
+        deleteLimit: 100,
+      }),
     ).toEqual({ accounts: 1, deleted: 0, skipped: 1 });
     expect(storage.objects.has(key)).toBe(true);
 
     expect(
-      await sweepOrphanObjects({ assets, storage, now: AFTER, since: SINCE, accountLimit: 10 }),
+      await sweepOrphanObjects({
+        assets,
+        storage,
+        now: AFTER,
+        since: SINCE,
+        accountLimit: 10,
+        pageLimit: 100,
+        deleteLimit: 100,
+      }),
     ).toEqual({ accounts: 1, deleted: 1, skipped: 0 });
     expect(storage.objects.has(key)).toBe(false);
   });
@@ -1193,7 +1261,15 @@ describe("sweepOrphanObjects", () => {
     const legacy = `videos/u1/${crypto.randomUUID()}.mp4`;
     storage.land(legacy, { sizeBytes: 600 });
     expect(
-      await sweepOrphanObjects({ assets, storage, now: AFTER, since: SINCE, accountLimit: 10 }),
+      await sweepOrphanObjects({
+        assets,
+        storage,
+        now: AFTER,
+        since: SINCE,
+        accountLimit: 10,
+        pageLimit: 100,
+        deleteLimit: 100,
+      }),
     ).toEqual({ accounts: 1, deleted: 0, skipped: 1 });
     expect(storage.objects.has(legacy)).toBe(true);
   });
@@ -1219,6 +1295,8 @@ describe("sweepOrphanObjects", () => {
       now: AFTER,
       since: SINCE,
       accountLimit: 10,
+      pageLimit: 100,
+      deleteLimit: 100,
     });
     storage.afterList = null;
     expect(result.deleted).toBe(0);
@@ -1231,14 +1309,110 @@ describe("sweepOrphanObjects", () => {
     await reserved(assets, storage);
     storage.land(`img/u1/${crypto.randomUUID()}/${crypto.randomUUID()}.png`, { sizeBytes: 1 });
     expect(
-      await sweepOrphanObjects({ assets, storage, now: AFTER, since: SINCE, accountLimit: 10 }),
+      await sweepOrphanObjects({
+        assets,
+        storage,
+        now: AFTER,
+        since: SINCE,
+        accountLimit: 10,
+        pageLimit: 100,
+        deleteLimit: 100,
+      }),
     ).toMatchObject({ deleted: 1 });
     expect(
-      await sweepOrphanObjects({ assets, storage, now: AFTER, since: SINCE, accountLimit: 10 }),
+      await sweepOrphanObjects({
+        assets,
+        storage,
+        now: AFTER,
+        since: SINCE,
+        accountLimit: 10,
+        pageLimit: 100,
+        deleteLimit: 100,
+      }),
     ).toMatchObject({ deleted: 0 });
     expect(
-      await sweepOrphanObjects({ assets, storage, now: AFTER, since: SINCE, accountLimit: 0 }),
+      await sweepOrphanObjects({
+        assets,
+        storage,
+        now: AFTER,
+        since: SINCE,
+        accountLimit: 0,
+        pageLimit: 100,
+        deleteLimit: 100,
+      }),
     ).toEqual({ accounts: 0, deleted: 0, skipped: 0 });
+  });
+
+  it("caps list pages and deletes per run", async () => {
+    const assets = makeFakeAssets();
+    const storage = makeFakeStorage();
+    await reserved(assets, storage);
+    const imgOrphan = `img/u1/${crypto.randomUUID()}/${crypto.randomUUID()}.png`;
+    storage.land(imgOrphan, { sizeBytes: 1 });
+    storage.land(`videos/u1/${crypto.randomUUID()}/${crypto.randomUUID()}.mp4`, {
+      sizeBytes: 1,
+    });
+    const capped = await sweepOrphanObjects({
+      assets,
+      storage,
+      now: AFTER,
+      since: SINCE,
+      accountLimit: 10,
+      pageLimit: 1,
+      deleteLimit: 100,
+    });
+    expect(capped).toEqual({ accounts: 1, deleted: 1, skipped: 0 });
+    expect(storage.objects.has(imgOrphan)).toBe(true);
+
+    await reserved(assets, storage);
+    for (const n of [1, 2]) {
+      storage.land(`videos/u1/${crypto.randomUUID()}/r${n}.mp4`, { sizeBytes: 1 });
+    }
+    const deleteCapped = await sweepOrphanObjects({
+      assets,
+      storage,
+      now: AFTER,
+      since: SINCE,
+      accountLimit: 10,
+      pageLimit: 100,
+      deleteLimit: 1,
+    });
+    expect(deleteCapped.deleted).toBe(1);
+  });
+
+  it("claims accounts in deterministic order so no account starves", async () => {
+    const assets = makeFakeAssets();
+    const storage = makeFakeStorage();
+    for (const userId of ["u1", "u2", "u3"]) {
+      await createUploadIntent({
+        assets,
+        access: makeFakeAccess(),
+        storage,
+        userId,
+        entitlements: roomy,
+        input: intent(),
+        now: NOW,
+      });
+      storage.land(`videos/${userId}/${crypto.randomUUID()}/${crypto.randomUUID()}.mp4`, {
+        sizeBytes: 1,
+      });
+    }
+    const deletedUsers: string[] = [];
+    for (let run = 0; run < 3; run += 1) {
+      const before = new Set(storage.objects.keys());
+      await sweepOrphanObjects({
+        assets,
+        storage,
+        now: AFTER,
+        since: SINCE,
+        accountLimit: 1,
+        pageLimit: 100,
+        deleteLimit: 100,
+      });
+      const gone = [...before].filter((key) => !storage.objects.has(key));
+      deletedUsers.push(...gone.map((key) => key.split("/")[1]!));
+    }
+    expect(deletedUsers).toEqual(["u1", "u2", "u3"]);
   });
 });
 
@@ -1538,5 +1712,24 @@ describe("sweeps", () => {
       await purgeAccountObjects({ purge, storage, limit: 5, maxAttempts: 3, maxObjects: 100 }),
     ).toEqual({ done: 0, failed: 0, exhausted: false });
     expect(storage.objects.has("videos/alive/a/r.mp4")).toBe(true);
+  });
+
+  it("does not let exhausted purge jobs crowd out later jobs", async () => {
+    const storage = makeFakeStorage();
+    const purge = makeFakePurge();
+    storage.land("videos/gone/a/r.mp4", { sizeBytes: 1 });
+    for (let n = 0; n < 5; n += 1) {
+      purge.jobs.push({
+        id: crypto.randomUUID(),
+        userId: `exhausted-${n}`,
+        attempts: 3,
+        createdAt: new Date(0),
+      });
+    }
+    await purge.enqueue("gone");
+    expect(
+      await purgeAccountObjects({ purge, storage, limit: 2, maxAttempts: 3, maxObjects: 100 }),
+    ).toEqual({ done: 1, failed: 0, exhausted: false });
+    expect(storage.objects.size).toBe(0);
   });
 });

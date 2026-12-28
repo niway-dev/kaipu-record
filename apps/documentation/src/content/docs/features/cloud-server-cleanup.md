@@ -26,16 +26,25 @@ flags, so cleanup never strands files.
   cloud repositories and awaits `runScheduledJobs` with `tryGetStorage()`.
 - Four bounded jobs run in `runScheduledJobs`, each in its own `try/catch`:
   `sweepExpiredReservations` (100), `retryPendingDeletes` (100), `purgeAccountObjects`
-  (5 jobs, 5 attempts, 1000 objects) and `sweepOrphanObjects` (10 accounts touched in the last
-  24 h).
-- A failed job logs one `cloud.sweep.failed` line naming the job and error type and never skips
-  the remaining jobs. The orphan sweep logs `cloud.sweep.orphans`, and the run logs one
-  `cloud.sweep` summary. Event payloads carry counts, ids and error names only.
+  (5 jobs, 5 attempts, 1000 objects) and `sweepOrphanObjects` (10 claimed accounts, 100 list
+  pages, 100 deletes; accounts touched in the last 24 h).
+- A failed job logs one `cloud.sweep.failed` line naming the job and a sanitized error name,
+  never skips the remaining jobs, and the run throws after the summary line when any failed so
+  Cron Events records the failure. The orphan sweep logs `cloud.sweep.orphans`, and the run logs
+  one `cloud.sweep` summary. Event payloads carry counts, ids and error names only.
 - `cloud:uploads` runs `apps/server-hono/scripts/cloud-uploads.ts` from the repo root through
   `scripts/require-env.sh` and `packages/infra-db/.env`. `status` only reads; `on`/`off` upsert
-  the single `cloud_control` row and never print `DATABASE_URL`.
-- The purge query returns only jobs whose `user` row no longer exists; a job enqueued before a
-  failed user delete never purges a live account.
+  the single `cloud_control` row and never print `DATABASE_URL`. Off makes new upload intents
+  fail with SERVICE_UNAVAILABLE and `/me/storage` report `uploadsEnabled: false`; downloads,
+  deletes and already-issued ticket PUTs are not cut.
+- The purge query returns only jobs whose `user` row no longer exists and whose attempts are
+  below `maxAttempts`, so exhausted jobs cannot crowd out later ones. Each prefix is re-listed
+  until empty, and a job is marked done only after every prefix comes back empty; spending the
+  per-run object budget returns `exhausted: true` without counting an attempt.
+- On each orphan page the sweep lists storage first and looks revisions up second, because a
+  revision row is inserted before its ticket is signed; the reverse order could delete a fresh
+  reservation's object. Legacy one-segment keys are skipped, and an expired/deleted revision's
+  object waits until its ticket window closes.
 - No database schema or migration is introduced by this feature.
 
 ## Decisions
@@ -56,13 +65,22 @@ flags, so cleanup never strands files.
   and enqueue become one transaction, or storage limits no longer require a budget.
 - **Each job is isolated, idempotent and bounded, and logs counts only.** Why: one failing
   job must not block the others, overlapping runs must be harmless, and logs must never carry
-  URLs, keys, titles or user content. _Rejected:_ one shared `try/catch` around the whole sweep
-  or per-object log lines. _Reopen when:_ scheduling moves to Queues/Workflows with per-job
-  retries and observability.
-- **The orphan sweep looks only at accounts touched in the last 24 h.** Why: that window is
-  much longer than a ticket's life, so skipped open-window objects are revisited while quiet
-  accounts cost nothing. _Rejected:_ listing every account every 15 minutes. _Reopen when:_
-  storage listing becomes cheap enough for a full global scan each tick.
+  URLs, keys, titles or user content; throwing after the summary makes Cron Events show the
+  failed run without hiding any job's output. _Rejected:_ one shared `try/catch` around the
+  whole sweep, per-object log lines, or throwing before the remaining jobs run. _Reopen when:_
+  scheduling moves to Queues/Workflows with per-job retries and observability.
+- **The orphan sweep claims the oldest-touched accounts first, moves them to the back and caps
+  pages and deletes per run.** Why: the 24 h lookback is longer than a ticket's life, but a
+  fixed account order with a limit would starve later accounts; refreshing the claim order and
+  bounding list/delete work keeps each run inside Worker limits without starving any account.
+  _Rejected:_ arbitrary database order, scanning every account on every tick, or unbounded list
+  pages/deletes. _Reopen when:_ storage listing becomes cheap enough for a full global scan or
+  an explicit cursor can be persisted.
+- **Confirmation never promotes a reservation whose asset is tombstoned (`deleted_at` set).**
+  Why: a ready revision behind a hidden asset cannot be listed or deleted and no sweep removes
+  it; keeping it reserved lets the normal expiry release its bytes. _Rejected:_ flipping the
+  revision to ready while skipping only the asset pointer. _Reopen when:_ a supported workflow
+  restores tombstoned assets.
 
 ## Gotchas
 
@@ -91,3 +109,4 @@ Not verified — every item is an operator action against production.
 7. `bun run cloud:uploads on`, turn on `cloud-uploads` for yourself, upload one recording and see
    the used space grow.
 8. Turn on `library-sweep`.
+9. The API Worker must be on the paid plan (not verified).

@@ -237,6 +237,22 @@ describe("CloudAssetRepository (real database)", () => {
     expect(await revisionRows()).toHaveLength(1);
   });
 
+  it("markReady leaves a reservation on a tombstoned asset reserved and accounting untouched", async () => {
+    const r = await repo.reserve(reserveData());
+    if (r.kind !== "reserved") throw new Error(r.kind);
+    await db
+      .update(cloudAssetTable)
+      .set({ deletedAt: new Date() })
+      .where(and(eq(cloudAssetTable.userId, USER), eq(cloudAssetTable.assetId, r.asset.assetId)));
+
+    expect(await repo.markReady(USER, r.revision.revisionId, new Date())).toBeNull();
+    expect((await repo.findRevision(USER, r.asset.assetId, r.revision.revisionId))?.status).toBe(
+      "reserved",
+    );
+    expect(await repo.usage(USER)).toEqual({ usedBytes: 0, reservedBytes: 600, pendingUploads: 1 });
+    expect((await repo.findAsset(USER, r.asset.assetId))?.asset.currentRevisionId).toBeNull();
+  });
+
   it("confirming an older revision after a newer one keeps the asset on the newer revision", async () => {
     const assetId = crypto.randomUUID();
     const older = await repo.reserve(reserveData({ assetId, sizeBytes: 100, reservedBytes: 100 }));

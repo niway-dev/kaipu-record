@@ -31,7 +31,6 @@ export type CloudEvent =
       purged: number;
       purgeFailed: number;
       purgeExhausted: boolean;
-      reconciled: number;
     }
   | { name: "cloud.sweep.failed"; job: string; error: string }
   /** NIW2-323: `sweepOrphanObjects` run summary; emitted by the scheduled handler (NIW2-328). */
