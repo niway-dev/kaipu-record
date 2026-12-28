@@ -10,6 +10,7 @@ import { exportNew } from "./export-new";
 import { libraryCatalog } from "./library";
 import { libraryDetail } from "./library-detail";
 import { onboarding } from "./onboarding";
+import { openDirectory } from "./open-directory";
 import { record } from "./record";
 import { settingsApp } from "./settings-app";
 import { settingsGeneral } from "./settings-general";
@@ -67,6 +68,7 @@ export const CATALOGS: readonly AnyScreenCatalog[] = [
   shell,
   // Creates a second workspace that stays registered for the rest of the run.
   settingsWorkspaces,
+  openDirectory,
   // Last of the recording profile: a pick that ends badly can leave main refusing the next
   // pick and the next take, so nothing that needs a take comes after it.
   captureOverlay,

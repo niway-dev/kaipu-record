@@ -47,7 +47,9 @@ import { WorkspaceRegistry, type WorkspaceEntry } from "./registry";
 import { probeDataless, type EvictionProbe } from "../library/dataless";
 import { setStagingResolver, setSyncRootResolver } from "../library/atomic-write";
 import { syncRootOfPath } from "./synced-folder";
+import { readIdentity, type IdentityRead } from "./identity";
 import {
+  boundedProbe,
   probeWorkspaceFacts,
   scratchRoot,
   scratchTmp,
@@ -109,11 +111,57 @@ export async function startWorkspaceDirectory(
   const reg = requireRegistry();
   directory = await registerWorkspaceDirectory({
     ...deps,
+    opening: {
+      // The synced-folder safety read: a Drive file that is still downloading answers nothing
+      // within the bound, and that is "waiting", never "missing".
+      readIdentity: (folder) =>
+        boundedProbe<IdentityRead | "timeout">(
+          readIdentity(folder),
+          "timeout",
+          SYNCED_PROBE_TIMEOUT_MS,
+        ),
+      register: registerForDirectory,
+      switchTo: (id) => runSwitch(id),
+      pickFolder: pickCopyFolder,
+    },
     installationFile: join(app.getPath("userData"), "installation.json"),
     installationSource: await systemInstallationSource(),
     workspaces: reg,
     broadcastState,
   });
+}
+
+/** "Choose a copy…": the native folder picker, the same pattern as Add workspace. */
+async function pickCopyFolder(): Promise<string | null> {
+  const window = BrowserWindow.getFocusedWindow();
+  const t = createMainTranslator(getAppSettings().locale);
+  const options: Electron.OpenDialogOptions = {
+    title: t("dialogs.openCopyWorkspace"),
+    buttonLabel: t("dialogs.openCopyWorkspaceButton"),
+    properties: ["openDirectory"],
+  };
+  const picked = window
+    ? await dialog.showOpenDialog(window, options)
+    : await dialog.showOpenDialog(options);
+  return picked.canceled ? null : (picked.filePaths[0] ?? null);
+}
+
+/**
+ * Adds a folder whose identity.json already carries the entry's id: `reg.add` adopts that id and
+ * writes nothing (the caller checked the id first), and registering records the cloud-folder
+ * connection. The steps after it are the ones Add workspace runs; the switch is the caller's.
+ */
+async function registerForDirectory(
+  folder: string,
+  workspaceId: string,
+): Promise<{ ok: true; id: string } | { ok: false }> {
+  const reg = requireRegistry();
+  const outcome = await reg.add(folder, { adoptId: workspaceId });
+  if (!outcome.ok) return { ok: false };
+  await syncStates.refresh(outcome.entry);
+  await reg.dismissHint();
+  await workspaceSettings?.refresh(outcome.entry.id);
+  return { ok: true, id: outcome.entry.id };
 }
 
 /** Opened, renamed, recolored or reconnected: update the account's entry, if there is one. */

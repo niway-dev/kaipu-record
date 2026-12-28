@@ -86,8 +86,9 @@ export async function checkAvailability(
   let answered: Checked | null | undefined;
   if (!entry || syncStates.of(entry) === null) {
     syncStates.answered(id); // relocated to a plain folder: nothing is left to verify
-    const provisional = entry !== undefined && syncStates.needsRecheck(id);
-    const plain = provisional
+    const bounded =
+      entry !== undefined && (syncStates.needsRecheck(id) || syncStates.isDetectionPending(entry));
+    const plain = bounded
       ? await boundedProbe(reg.availability(id), null, probeMs)
       : await reg.availability(id);
     if (plain) {

@@ -87,6 +87,12 @@ export class SyncStates {
     return this.provisional.has(id);
   }
 
+  /** True while `entry` has not completed a detection for its current path yet. */
+  isDetectionPending(entry: { id: string; path: string }): boolean {
+    const hit = this.known.get(entry.id);
+    return !hit || hit.path !== entry.path;
+  }
+
   /**
    * An availability check of `id` starts: its number. Checks run side by side, so one that
    * finishes late asks `isCurrentCheck` before it changes what a newer one learned.
