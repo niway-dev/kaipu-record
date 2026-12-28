@@ -17,35 +17,67 @@ type Paint = string | SoftGradient;
 
 class SoftGradient {
   private readonly stops: Array<{ at: number; color: Rgba }> = [];
+  private readonly dx: number;
+  private readonly dy: number;
+  private readonly len2: number;
   constructor(
     private readonly x0: number,
     private readonly y0: number,
-    private readonly x1: number,
-    private readonly y1: number,
-  ) {}
+    x1: number,
+    y1: number,
+  ) {
+    this.dx = x1 - x0;
+    this.dy = y1 - y0;
+    this.len2 = this.dx * this.dx + this.dy * this.dy;
+  }
   addColorStop(at: number, color: string): void {
     this.stops.push({ at, color: parseColor(color) });
     this.stops.sort((a, b) => a.at - b.at);
   }
-  colorAt(x: number, y: number): Rgba {
-    const dx = this.x1 - this.x0;
-    const dy = this.y1 - this.y0;
-    const len2 = dx * dx + dy * dy;
+  writeColorAt(x: number, y: number, out: Rgba): void {
+    const dx = this.dx;
+    const dy = this.dy;
+    const len2 = this.len2;
     const t = len2 === 0 ? 0 : ((x - this.x0) * dx + (y - this.y0) * dy) / len2;
     const first = this.stops[0];
     const last = this.stops[this.stops.length - 1];
-    if (!first || !last) return [0, 0, 0, 0];
-    if (t <= first.at) return first.color;
-    if (t >= last.at) return last.color;
+    if (!first || !last) {
+      out[0] = 0;
+      out[1] = 0;
+      out[2] = 0;
+      out[3] = 0;
+      return;
+    }
+    if (t <= first.at) {
+      out[0] = first.color[0]!;
+      out[1] = first.color[1]!;
+      out[2] = first.color[2]!;
+      out[3] = first.color[3]!;
+      return;
+    }
+    if (t >= last.at) {
+      out[0] = last.color[0]!;
+      out[1] = last.color[1]!;
+      out[2] = last.color[2]!;
+      out[3] = last.color[3]!;
+      return;
+    }
     for (let i = 1; i < this.stops.length; i++) {
       const a = this.stops[i - 1]!;
       const b = this.stops[i]!;
       if (t <= b.at) {
         const k = (t - a.at) / (b.at - a.at || 1);
-        return a.color.map((v, c) => v + (b.color[c]! - v) * k) as Rgba;
+        for (let c = 0; c < 4; c++) {
+          const v = a.color[c]!;
+          out[c] = v + (b.color[c]! - v) * k;
+        }
+        return;
       }
     }
-    return last.color;
+    out[0] = last.color[0]!;
+    out[1] = last.color[1]!;
+    out[2] = last.color[2]!;
+    out[3] = last.color[3]!;
   }
 }
 
@@ -77,6 +109,16 @@ export function parseColor(input: string): Rgba {
     return [parts[0]!, parts[1]!, parts[2]!, Math.round((parts[3] ?? 1) * 255)];
   }
   throw new Error(`soft-canvas: unsupported colour ${input}`);
+}
+
+const colorCache = new Map<string, Rgba>();
+function parseColorCached(input: string): Rgba {
+  let color = colorCache.get(input);
+  if (!color) {
+    color = parseColor(input);
+    colorCache.set(input, color);
+  }
+  return color;
 }
 
 type Point = { x: number; y: number };
@@ -287,26 +329,23 @@ export class SoftContext {
     const i = (py * width + px) * 4;
     const da = data[i + 3]! / 255;
     const oa = a + da * (1 - a);
-    for (let c = 0; c < 3; c++) {
-      data[i + c] = (color[c]! * a + data[i + c]! * da * (1 - a)) / (oa || 1);
-    }
+    const inv = 1 - a;
+    const denom = oa || 1;
+    data[i] = (color[0]! * a + data[i]! * da * inv) / denom;
+    data[i + 1] = (color[1]! * a + data[i + 1]! * da * inv) / denom;
+    data[i + 2] = (color[2]! * a + data[i + 2]! * da * inv) / denom;
     data[i + 3] = oa * 255;
-  }
-  private paintAt(x: number, y: number): Rgba {
-    return typeof this.fillStyle === "string"
-      ? parseColor(this.fillStyle)
-      : this.fillStyle.colorAt(x, y);
   }
   private hasShadow(): boolean {
     return (
-      parseColor(this.shadowColor)[3] > 0 &&
+      parseColorCached(this.shadowColor)[3] > 0 &&
       (this.shadowBlur > 0 || this.shadowOffsetX !== 0 || this.shadowOffsetY !== 0)
     );
   }
   /** The shadow of a shape given as a coverage test in device space, under the clip. */
   private paintShadow(covers: (x: number, y: number) => number): void {
     const { width, height } = this.canvas;
-    const shadow = parseColor(this.shadowColor);
+    const shadow = parseColorCached(this.shadowColor);
     const offX = this.shadowOffsetX;
     const offY = this.shadowOffsetY;
     let mask: Float32Array = new Float32Array(width * height);
@@ -332,10 +371,26 @@ export class SoftContext {
     const covers = (px: number, py: number): number =>
       px >= x0 && px < x1 && py >= y0 && py < y1 ? 1 : 0;
     if (this.hasShadow()) this.paintShadow(covers);
-    for (let py = Math.floor(y0); py < Math.ceil(y1); py++) {
-      for (let px = Math.floor(x0); px < Math.ceil(x1); px++) {
-        if (covers(px + 0.5, py + 0.5) && this.inClip(px + 0.5, py + 0.5)) {
-          this.blend(px, py, this.paintAt(px + 0.5, py + 0.5));
+    const paint = this.fillStyle;
+    const solid = typeof paint === "string" ? parseColorCached(paint) : null;
+    const grad = solid ? null : (paint as SoftGradient);
+    const scratch: Rgba = [0, 0, 0, 0];
+    const { width, height } = this.canvas;
+    const startY = Math.max(0, Math.floor(y0));
+    const endY = Math.min(height, Math.ceil(y1));
+    const startX = Math.max(0, Math.floor(x0));
+    const endX = Math.min(width, Math.ceil(x1));
+    for (let py = startY; py < endY; py++) {
+      const cy = py + 0.5;
+      for (let px = startX; px < endX; px++) {
+        const cx = px + 0.5;
+        if (covers(cx, cy) && this.inClip(cx, cy)) {
+          if (solid) {
+            this.blend(px, py, solid);
+          } else {
+            grad!.writeColorAt(cx, cy, scratch);
+            this.blend(px, py, scratch);
+          }
         }
       }
     }
@@ -344,10 +399,39 @@ export class SoftContext {
     const polygons = this.path.map((p) => [...p]);
     const covers = (px: number, py: number): number => (pointInPolygons(polygons, px, py) ? 1 : 0);
     if (this.hasShadow()) this.paintShadow(covers);
-    for (let py = 0; py < this.canvas.height; py++) {
-      for (let px = 0; px < this.canvas.width; px++) {
-        if (covers(px + 0.5, py + 0.5) && this.inClip(px + 0.5, py + 0.5)) {
-          this.blend(px, py, this.paintAt(px + 0.5, py + 0.5));
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const poly of polygons) {
+      for (const point of poly) {
+        if (point.x < minX) minX = point.x;
+        if (point.x > maxX) maxX = point.x;
+        if (point.y < minY) minY = point.y;
+        if (point.y > maxY) maxY = point.y;
+      }
+    }
+    if (minX > maxX) return;
+    const { width, height } = this.canvas;
+    const paint = this.fillStyle;
+    const solid = typeof paint === "string" ? parseColorCached(paint) : null;
+    const grad = solid ? null : (paint as SoftGradient);
+    const scratch: Rgba = [0, 0, 0, 0];
+    const startY = Math.max(0, Math.floor(minY));
+    const endY = Math.min(height, Math.ceil(maxY));
+    const startX = Math.max(0, Math.floor(minX));
+    const endX = Math.min(width, Math.ceil(maxX));
+    for (let py = startY; py < endY; py++) {
+      const cy = py + 0.5;
+      for (let px = startX; px < endX; px++) {
+        const cx = px + 0.5;
+        if (covers(cx, cy) && this.inClip(cx, cy)) {
+          if (solid) {
+            this.blend(px, py, solid);
+          } else {
+            grad!.writeColorAt(cx, cy, scratch);
+            this.blend(px, py, scratch);
+          }
         }
       }
     }
@@ -384,32 +468,57 @@ export class SoftContext {
     const [x0, x1] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
     const [y0, y1] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
     const flipX = b.x < a.x;
-    const sample = (px: number, py: number): Rgba | null => {
-      if (px < x0 || px >= x1 || py < y0 || py >= y1) return null;
+    const src = image.data;
+    const iw = image.width;
+    const ih = image.height;
+    const sampleIndex = (px: number, py: number): number => {
+      if (px < x0 || px >= x1 || py < y0 || py >= y1) return -1;
       const u = (px - x0) / (x1 - x0);
       const v = (py - y0) / (y1 - y0);
-      const ix = Math.min(
-        image.width - 1,
-        Math.max(0, Math.floor(sx! + (flipX ? 1 - u : u) * sw!)),
-      );
-      const iy = Math.min(image.height - 1, Math.max(0, Math.floor(sy! + v * sh!)));
-      return image.pixel(ix, iy);
+      const ix = Math.min(iw - 1, Math.max(0, Math.floor(sx! + (flipX ? 1 - u : u) * sw!)));
+      const iy = Math.min(ih - 1, Math.max(0, Math.floor(sy! + v * sh!)));
+      return (iy * iw + ix) * 4;
     };
     if (this.hasShadow()) {
-      this.paintShadow((px, py) => (sample(px, py)?.[3] ?? 0) / 255);
+      this.paintShadow((px, py) => {
+        const idx = sampleIndex(px, py);
+        return (idx < 0 ? 0 : src[idx + 3]!) / 255;
+      });
     }
-    for (let py = Math.floor(y0); py < Math.ceil(y1); py++) {
-      for (let px = Math.floor(x0); px < Math.ceil(x1); px++) {
-        if (!this.inClip(px + 0.5, py + 0.5)) continue;
-        const color = sample(px + 0.5, py + 0.5);
-        if (color) this.blend(px, py, color);
+    const pixel: Rgba = [0, 0, 0, 0];
+    const { width, height } = this.canvas;
+    const startY = Math.max(0, Math.floor(y0));
+    const endY = Math.min(height, Math.ceil(y1));
+    const startX = Math.max(0, Math.floor(x0));
+    const endX = Math.min(width, Math.ceil(x1));
+    for (let py = startY; py < endY; py++) {
+      const cy = py + 0.5;
+      for (let px = startX; px < endX; px++) {
+        const cx = px + 0.5;
+        if (!this.inClip(cx, cy)) continue;
+        const idx = sampleIndex(cx, cy);
+        if (idx < 0) continue;
+        pixel[0] = src[idx]!;
+        pixel[1] = src[idx + 1]!;
+        pixel[2] = src[idx + 2]!;
+        pixel[3] = src[idx + 3]!;
+        this.blend(px, py, pixel);
       }
     }
   }
   getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } {
     const out = new Uint8ClampedArray(w * h * 4);
+    const { width, data } = this.canvas;
     for (let j = 0; j < h; j++) {
-      for (let i = 0; i < w; i++) out.set(this.canvas.pixel(x + i, y + j), (j * w + i) * 4);
+      const row = Math.floor(y + j) * width * 4;
+      for (let i = 0; i < w; i++) {
+        const si = row + Math.floor(x + i) * 4;
+        const di = (j * w + i) * 4;
+        out[di] = data[si]!;
+        out[di + 1] = data[si + 1]!;
+        out[di + 2] = data[si + 2]!;
+        out[di + 3] = data[si + 3]!;
+      }
     }
     return { data: out };
   }

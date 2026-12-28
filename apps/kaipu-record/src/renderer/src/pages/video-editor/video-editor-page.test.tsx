@@ -506,34 +506,46 @@ describe("VideoEditorLoader — a project that cannot be read opens read-only (N
 
   const BANNER = /this project is read-only/i;
 
-  it("a pointer track that cannot be read opens read-only: banner, disabled tools, nothing saved", async () => {
-    window.electronAPI.acquireEditorSession = vi.fn(async () => SOURCE.id) as never;
-    window.electronAPI.loadCursorTrack = vi.fn(async () => {
-      throw new Error("Error invoking remote method: EvictedFileError: Not downloaded");
-    });
-    window.electronAPI.loadVideoEditSession = vi.fn(async () => null);
-    const save = vi.fn(async () => {});
-    window.electronAPI.saveVideoEditSession = save;
+  // These read-only tests advance the autosave debounce. Fake timers make that instant;
+  // `shouldAdvanceTime` keeps Testing Library's waitFor polling alive while they are active.
+  async function withFastDebounce(run: () => Promise<void>): Promise<void> {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await run();
+    } finally {
+      vi.useRealTimers();
+    }
+  }
 
-    renderEditor();
-    const footer = await waitForEditorLoaded();
+  it("a pointer track that cannot be read opens read-only: banner, disabled tools, nothing saved", () =>
+    withFastDebounce(async () => {
+      window.electronAPI.acquireEditorSession = vi.fn(async () => SOURCE.id) as never;
+      window.electronAPI.loadCursorTrack = vi.fn(async () => {
+        throw new Error("Error invoking remote method: EvictedFileError: Not downloaded");
+      });
+      window.electronAPI.loadVideoEditSession = vi.fn(async () => null);
+      const save = vi.fn(async () => {});
+      window.electronAPI.saveVideoEditSession = save;
 
-    expect(await screen.findByText(BANNER)).toBeInTheDocument();
-    expect(screen.queryByText(/no longer in your library/i)).toBeNull();
-    expect(footer).toHaveAttribute("inert");
-    expect(document.querySelector('[role="toolbar"][aria-orientation="vertical"]')).toHaveAttribute(
-      "inert",
-    );
-    // Split is a transport control, not a read-only one: it must change nothing.
-    fireEvent.click(screen.getByRole("button", { name: "Forward" }));
-    await waitFor(() => expect(screen.getByText("0:05.0 / 0:30.0")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Split here" }));
-    expect(footer.querySelectorAll(BLOCK_BUTTONS)).toHaveLength(1);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_DEBOUNCE_MS + 100));
-    });
-    expect(save).not.toHaveBeenCalled();
-  });
+      renderEditor();
+      const footer = await waitForEditorLoaded();
+
+      expect(await screen.findByText(BANNER)).toBeInTheDocument();
+      expect(screen.queryByText(/no longer in your library/i)).toBeNull();
+      expect(footer).toHaveAttribute("inert");
+      expect(
+        document.querySelector('[role="toolbar"][aria-orientation="vertical"]'),
+      ).toHaveAttribute("inert");
+      // Split is a transport control, not a read-only one: it must change nothing.
+      fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+      await waitFor(() => expect(screen.getByText("0:05.0 / 0:30.0")).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Split here" }));
+      expect(footer.querySelectorAll(BLOCK_BUTTONS)).toHaveLength(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+      });
+      expect(save).not.toHaveBeenCalled();
+    }));
 
   it("a read-only editor ignores the edit shortcuts: no tool is armed", async () => {
     window.electronAPI.acquireEditorSession = vi.fn(async () => SOURCE.id) as never;
@@ -568,80 +580,83 @@ describe("VideoEditorLoader — a project that cannot be read opens read-only (N
     expect(screen.queryByText(/only in the cloud/i)).toBeNull();
   });
 
-  it("a project that cannot be read opens read-only on a blank scene, never as a new project", async () => {
-    window.electronAPI.acquireEditorSession = vi.fn(async () => SOURCE.id) as never;
-    window.electronAPI.loadCursorTrack = vi.fn(async () => null);
-    window.electronAPI.loadVideoEditSession = vi.fn(async () => {
-      throw new Error("vault-edit-project-unavailable: could not be read");
-    });
-    const save = vi.fn(async () => {});
-    window.electronAPI.saveVideoEditSession = save;
+  it("a project that cannot be read opens read-only on a blank scene, never as a new project", () =>
+    withFastDebounce(async () => {
+      window.electronAPI.acquireEditorSession = vi.fn(async () => SOURCE.id) as never;
+      window.electronAPI.loadCursorTrack = vi.fn(async () => null);
+      window.electronAPI.loadVideoEditSession = vi.fn(async () => {
+        throw new Error("vault-edit-project-unavailable: could not be read");
+      });
+      const save = vi.fn(async () => {});
+      window.electronAPI.saveVideoEditSession = save;
 
-    renderEditor();
-    const footer = await waitForEditorLoaded();
+      renderEditor();
+      const footer = await waitForEditorLoaded();
 
-    expect(await screen.findByText(BANNER)).toBeInTheDocument();
-    expect(footer).toHaveAttribute("inert");
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_DEBOUNCE_MS + 100));
-    });
-    expect(save).not.toHaveBeenCalled();
-  });
-
-  it("a project file that does not parse opens read-only, never as a new project (round 11 Z3)", async () => {
-    window.electronAPI.acquireEditorSession = vi.fn(async () => SOURCE.id) as never;
-    window.electronAPI.loadCursorTrack = vi.fn(async () => null);
-    window.electronAPI.loadVideoEditSession = vi.fn(async () => ({
-      sessionJson: "{ this is not a project",
-      assets: [],
+      expect(await screen.findByText(BANNER)).toBeInTheDocument();
+      expect(footer).toHaveAttribute("inert");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+      });
+      expect(save).not.toHaveBeenCalled();
     }));
-    const save = vi.fn(async () => {});
-    window.electronAPI.saveVideoEditSession = save;
 
-    renderEditor();
-    const footer = await waitForEditorLoaded();
+  it("a project file that does not parse opens read-only, never as a new project (round 11 Z3)", () =>
+    withFastDebounce(async () => {
+      window.electronAPI.acquireEditorSession = vi.fn(async () => SOURCE.id) as never;
+      window.electronAPI.loadCursorTrack = vi.fn(async () => null);
+      window.electronAPI.loadVideoEditSession = vi.fn(async () => ({
+        sessionJson: "{ this is not a project",
+        assets: [],
+      }));
+      const save = vi.fn(async () => {});
+      window.electronAPI.saveVideoEditSession = save;
 
-    expect(await screen.findByText(BANNER)).toBeInTheDocument();
-    expect(footer).toHaveAttribute("inert");
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_DEBOUNCE_MS + 100));
-    });
-    expect(save).not.toHaveBeenCalled();
-  });
+      renderEditor();
+      const footer = await waitForEditorLoaded();
 
-  it("a project whose slide image is missing opens read-only, so the dropped slide is never saved over it (round 11 Z3)", async () => {
-    window.electronAPI.acquireEditorSession = vi.fn(async () => SOURCE.id) as never;
-    window.electronAPI.loadCursorTrack = vi.fn(async () => null);
-    window.electronAPI.loadVideoEditSession = vi.fn(async () => ({
-      sessionJson: serializeSession({
-        ...initialScene(30),
-        items: [
-          { id: "clip-1", kind: "clip" as const, sourceStart: 0, sourceEnd: 30 },
-          {
-            id: "slide-1",
-            kind: "slide" as const,
-            assetId: "slide-asset-gone",
-            duration: 2,
-            naturalWidth: 100,
-            naturalHeight: 100,
-          },
-        ],
-      }),
-      assets: [],
+      expect(await screen.findByText(BANNER)).toBeInTheDocument();
+      expect(footer).toHaveAttribute("inert");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+      });
+      expect(save).not.toHaveBeenCalled();
     }));
-    const save = vi.fn(async () => {});
-    window.electronAPI.saveVideoEditSession = save;
 
-    renderEditor();
-    const footer = await waitForEditorLoaded();
+  it("a project whose slide image is missing opens read-only, so the dropped slide is never saved over it (round 11 Z3)", () =>
+    withFastDebounce(async () => {
+      window.electronAPI.acquireEditorSession = vi.fn(async () => SOURCE.id) as never;
+      window.electronAPI.loadCursorTrack = vi.fn(async () => null);
+      window.electronAPI.loadVideoEditSession = vi.fn(async () => ({
+        sessionJson: serializeSession({
+          ...initialScene(30),
+          items: [
+            { id: "clip-1", kind: "clip" as const, sourceStart: 0, sourceEnd: 30 },
+            {
+              id: "slide-1",
+              kind: "slide" as const,
+              assetId: "slide-asset-gone",
+              duration: 2,
+              naturalWidth: 100,
+              naturalHeight: 100,
+            },
+          ],
+        }),
+        assets: [],
+      }));
+      const save = vi.fn(async () => {});
+      window.electronAPI.saveVideoEditSession = save;
 
-    expect(await screen.findByText(BANNER)).toBeInTheDocument();
-    expect(footer).toHaveAttribute("inert");
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_DEBOUNCE_MS + 100));
-    });
-    expect(save).not.toHaveBeenCalled();
-  });
+      renderEditor();
+      const footer = await waitForEditorLoaded();
+
+      expect(await screen.findByText(BANNER)).toBeInTheDocument();
+      expect(footer).toHaveAttribute("inert");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+      });
+      expect(save).not.toHaveBeenCalled();
+    }));
 
   it("Capture frame is disabled in a read-only editor and enabled in an editable one (round 11 #24)", async () => {
     stubDecodedVideoSize(1280, 720);
@@ -673,36 +688,37 @@ describe("VideoEditorLoader — a project that cannot be read opens read-only (N
     expect(footer).not.toHaveAttribute("inert");
   });
 
-  it("a save the folder refuses turns the editor read-only, keeps the edit on screen and still warns on leaving", async () => {
-    const save = vi.fn(async () => {
-      throw new Error("vault-edit-project-unavailable vault-edit-project-cloud-only: not saved");
-    });
-    window.electronAPI.saveVideoEditSession = save;
-    const router = renderEditor();
-    const footer = await waitForEditorLoaded();
-    expect(footer.querySelectorAll(BLOCK_BUTTONS)).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Forward" }));
-    await waitFor(() => expect(screen.getByText("0:05.0 / 0:30.0")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Split here" }));
-    await waitFor(() => expect(footer.querySelectorAll(BLOCK_BUTTONS)).toHaveLength(2));
+  it("a save the folder refuses turns the editor read-only, keeps the edit on screen and still warns on leaving", () =>
+    withFastDebounce(async () => {
+      const save = vi.fn(async () => {
+        throw new Error("vault-edit-project-unavailable vault-edit-project-cloud-only: not saved");
+      });
+      window.electronAPI.saveVideoEditSession = save;
+      const router = renderEditor();
+      const footer = await waitForEditorLoaded();
+      expect(footer.querySelectorAll(BLOCK_BUTTONS)).toHaveLength(1);
+      fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+      await waitFor(() => expect(screen.getByText("0:05.0 / 0:30.0")).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Split here" }));
+      await waitFor(() => expect(footer.querySelectorAll(BLOCK_BUTTONS)).toHaveLength(2));
 
-    expect(
-      await screen.findByText(/recent changes could not be saved/i, {}, { timeout: 4000 }),
-    ).toBeInTheDocument();
-    expect(footer).toHaveAttribute("inert");
-    // The unsaved edit stays on screen, and no later write is tried.
-    expect(footer.querySelectorAll(BLOCK_BUTTONS)).toHaveLength(2);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, AUTOSAVE_DEBOUNCE_MS + 100));
-    });
-    expect(save).toHaveBeenCalledTimes(1);
+      expect(
+        await screen.findByText(/recent changes could not be saved/i, {}, { timeout: 4000 }),
+      ).toBeInTheDocument();
+      expect(footer).toHaveAttribute("inert");
+      // The unsaved edit stays on screen, and no later write is tried.
+      expect(footer.querySelectorAll(BLOCK_BUTTONS)).toHaveLength(2);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+      });
+      expect(save).toHaveBeenCalledTimes(1);
 
-    // Leaving through the app still asks first: the change is not on disk.
-    await act(async () => {
-      await router.navigate("/library/rec-1");
-    });
-    expect(await screen.findByText("Discard the video changes?")).toBeInTheDocument();
-  });
+      // Leaving through the app still asks first: the change is not on disk.
+      await act(async () => {
+        await router.navigate("/library/rec-1");
+      });
+      expect(await screen.findByText("Discard the video changes?")).toBeInTheDocument();
+    }));
 });
 
 describe("VideoEditorPage — actions in the title bar (NIW2-619)", () => {

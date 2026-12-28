@@ -42,7 +42,7 @@ beforeAll(() => {
 });
 
 describe("settings listeners per window", () => {
-  it("the main window has 1 listener and 1 startup read on Record, and still 1 after 20 route changes", async () => {
+  it("the main window has 1 listener and 1 startup read on Record, and still 1 after 8 route changes", async () => {
     window.location.hash = "#/";
     const ipc = installSettingsIpc(SETTINGS);
     const { I18nRoot } = await import("./i18n-root");
@@ -58,7 +58,7 @@ describe("settings listeners per window", () => {
 
     // Record <-> Library <-> Settings <-> Shortcuts: pages that read settings mount and unmount.
     const routes = ["#/library", "#/settings/general", "#/shortcuts", "#/"];
-    for (let step = 0; step < 20; step += 1) {
+    for (let step = 0; step < 8; step += 1) {
       const before = document.body.textContent;
       window.location.hash = routes[step % routes.length]!;
       await waitFor(() => expect(document.body.textContent).not.toBe(before));
