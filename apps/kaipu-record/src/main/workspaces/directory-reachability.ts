@@ -50,14 +50,15 @@ export function stayedInside(root: string, path: string): boolean {
   return !(inside === ".." || inside.startsWith("../") || isAbsolute(inside));
 }
 
-/** Metadata probe bounded by the synced-folder deadline; a silent provider answers "timeout". */
-function probe(env: ReachabilityEnv, path: string): Promise<boolean | "timeout"> {
+/** Metadata probe bounded by the remaining budget; a silent provider answers "timeout". */
+function probe(
+  env: ReachabilityEnv,
+  path: string,
+  remainingMs: number,
+): Promise<boolean | "timeout"> {
+  if (remainingMs <= 0) return Promise.resolve("timeout");
   const answer = env.exists(path).catch(() => false);
-  return boundedProbe<boolean | "timeout">(
-    answer,
-    "timeout",
-    env.probeMs ?? SYNCED_PROBE_TIMEOUT_MS,
-  );
+  return boundedProbe<boolean | "timeout">(answer, "timeout", remainingMs);
 }
 
 /**
@@ -96,10 +97,11 @@ export async function reachabilityOf(
   const providerRoot = join(accountRoot, root);
   const path = resolve(providerRoot, folder);
   if (!stayedInside(providerRoot, path)) return { verdict: "invalid" };
-  const hasAccount = await probe(env, accountRoot);
+  const deadline = Date.now() + (env.probeMs ?? SYNCED_PROBE_TIMEOUT_MS);
+  const hasAccount = await probe(env, accountRoot, deadline - Date.now());
   if (hasAccount === "timeout") return { verdict: "waiting-sync" };
   if (!hasAccount) return { verdict: "install-drive" };
-  const hasFolder = await probe(env, path);
+  const hasFolder = await probe(env, path, deadline - Date.now());
   if (hasFolder === "timeout" || !hasFolder) return { verdict: "waiting-sync" };
   return { verdict: "open", path };
 }

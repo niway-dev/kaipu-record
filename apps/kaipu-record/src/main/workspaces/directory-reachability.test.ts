@@ -150,4 +150,16 @@ describe("reachabilityOf", () => {
       "waiting-sync",
     );
   });
+  it("shares one deadline across both probes instead of waiting twice", async () => {
+    const started = Date.now();
+    let calls = 0;
+    const slow = (): Promise<boolean> => {
+      calls += 1;
+      if (calls === 1) return new Promise((resolve) => setTimeout(() => resolve(true), 25));
+      return new Promise(() => undefined);
+    };
+    const result = await reachabilityOf(drive(), env({ exists: slow, probeMs: 40 }));
+    expect(result.verdict).toBe("waiting-sync");
+    expect(Date.now() - started).toBeLessThan(70);
+  });
 });
