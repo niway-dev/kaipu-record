@@ -113,12 +113,28 @@ export async function datalessPaths(
     const unanswered = answer.failed ? batch.filter((path) => !flags.has(path)) : [];
     for (let index = 0; index < unanswered.length; index++) {
       const path = unanswered[index]!;
-      const info = left() <= 0 ? TIMED_OUT : await within(deps.lstat(path), left(), null);
-      if (info === TIMED_OUT) {
+      const probe = deps.lstat(path).then(
+        (info) => ({ ok: true as const, info }),
+        (error: unknown) => ({
+          ok: false as const,
+          enoent: (error as NodeJS.ErrnoException)?.code === "ENOENT",
+        }),
+      );
+      const outcome =
+        left() <= 0
+          ? TIMED_OUT
+          : await within(probe, left(), { ok: false as const, enoent: false });
+      if (outcome === TIMED_OUT) {
         for (const rest of unanswered.slice(index)) evicted.add(rest);
         return giveUp(start + batch.length);
       }
-      if (info && info.blocks === 0 && info.size > 0) evicted.add(path);
+      if (!outcome.ok) {
+        // Only a missing file counts as local; any other lstat error (EIO, EACCES, provider error)
+        // stays on the safe side and reads as evicted.
+        if (!outcome.enoent) evicted.add(path);
+        continue;
+      }
+      if (outcome.info.blocks === 0 && outcome.info.size > 0) evicted.add(path);
     }
   }
   return evicted;

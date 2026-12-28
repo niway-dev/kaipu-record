@@ -193,6 +193,8 @@ beforeEach(async () => {
   src = { workspaceId: "ws-src", directory: join(root, "src") };
   dst = { workspaceId: "ws-dst", directory: join(root, "dst") };
   journalDir = join(root, "userData", "workspace-moves");
+  seen.created.length = 0;
+  seen.renames.length = 0;
   seen.afterRename = null;
   await mkdir(src.directory);
   await mkdir(dst.directory);

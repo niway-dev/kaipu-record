@@ -34,6 +34,7 @@ import {
   isPlainItemId,
   kindFromExt,
   SharedCompanionError,
+  SYNCED_LIST_CONCURRENCY,
   SYNCED_READS_BUDGET_MS,
   type CompanionPaths,
   type RetryPolicy,
@@ -270,8 +271,9 @@ export async function scanVault(input: ScanInput): Promise<VaultScan> {
     }
   }
 
-  // 3. Each live item's record, read strictly.
-  const live: LiveItem[] = await mapLimit(single, READ_CONCURRENCY, async (media) => ({
+  // 3. Each live item's record, read strictly (bounded concurrency in a synced vault).
+  const recordConcurrency = vault.synced ? SYNCED_LIST_CONCURRENCY : READ_CONCURRENCY;
+  const live: LiveItem[] = await mapLimit(single, recordConcurrency, async (media) => ({
     ...media,
     read: await vault.readRecordStrict(vault.sidecarPath(media.stem), {
       deadline: readsDeadline,
@@ -459,7 +461,7 @@ export async function scanVault(input: ScanInput): Promise<VaultScan> {
   const isRecordName = (entry: Entry): boolean =>
     entry.found.length === 1 && entry.found[0]!.role === "sidecar";
   const records = ownerless.filter(isRecordName);
-  const reads = await mapLimit(records, READ_CONCURRENCY, (entry) =>
+  const reads = await mapLimit(records, recordConcurrency, (entry) =>
     vault.readRecordStrict(join(directory, META_DIR, entry.name), { deadline: readsDeadline }),
   );
 

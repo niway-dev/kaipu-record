@@ -79,16 +79,17 @@ describe("datalessPaths (SF_DATALESS via /usr/bin/stat, one call per batch)", ()
   it("a path a failed stat did not print is asked again, never assumed local", async () => {
     const lstat = vi.fn(async (path: string) => {
       if (path === "/w/gone.jpg") throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+      if (path === "/w/io.mp4") throw Object.assign(new Error("EIO"), { code: "EIO" });
       return { size: 500, blocks: 0 }; // unprinted and offloaded: stat stopped before it
     });
     const result = await datalessPaths(
-      ["/w/a.mp4", "/w/b.mp4", "/w/gone.jpg"],
+      ["/w/a.mp4", "/w/b.mp4", "/w/gone.jpg", "/w/io.mp4"],
       deps({
         runStat: async () => ({ stdout: `${LOCAL_FLAGS} /w/a.mp4\n`, failed: true }),
         lstat,
       }),
     );
-    expect([...result]).toEqual(["/w/b.mp4"]);
+    expect([...result]).toEqual(["/w/b.mp4", "/w/io.mp4"]);
     expect(lstat).not.toHaveBeenCalledWith("/w/a.mp4"); // stat answered for it
   });
 
