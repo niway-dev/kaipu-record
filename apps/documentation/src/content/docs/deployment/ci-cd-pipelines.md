@@ -208,8 +208,9 @@ Rules that follow from the table:
 - **Actions and reusable workflows are pinned to a full commit SHA** with a `# vX.Y.Z` comment. Bump them by
   resolving the new tag's commit (`gh api repos/<owner>/<action>/commits/<tag> --jq .sha`).
 - **Dispatch inputs are untrusted.** `preview-web.yml` validates `ref` and `message` in a first
-  step and passes them to later steps through `env:`; never put `${{ inputs.* }}` or
-  `${{ github.event.* }}` text inside a `run:` script.
+  step. After it, `ref` reaches a script only through `env:`, and the validated `message` reaches the
+  wrangler command as a step output. Never put `${{ inputs.* }}` or `${{ github.event.* }}` text
+  inside a `run:` script.
 
 ## Public Worker URLs
 

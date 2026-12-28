@@ -29,14 +29,14 @@ compatibility window), a dashboard change only the owner can make, or a recurrin
 
 ### Decisions
 
-| Decision                                                                                                                                                                     | Why                                                                                                                                                                                                                         | ADR                                                                                                                     |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| The API's public address becomes `api.kaipu.app` (Worker custom domain); `workers.dev` and Version URLs on `kaipu-api` are turned off once nothing installed still uses them | A zone hostname gets WAF, rate limiting and Access; `workers.dev` is Cloudflare's hobby tier and sits outside every zone rule. The desktop app inlines the URL at build time, so the switch needs a window, not a flag flip | creates **ADR 0011** — _Workers are reachable only on zone hostnames_ — written in the migration PR (phase 2), not here |
-| Web previews stay Version URLs behind Cloudflare Access; no separate preview secrets yet                                                                                     | Once phase 5 removes `DATABASE_URL`, the web Worker holds no secret worth isolating; the only privileged thing a preview touches is the `API_SERVICE` binding, and that is the no-write rule ADR 0007 already states        | reuses [ADR 0007](/deployment/web-preview/); its reopen condition is not met (see [ADR check](#adr-0007-check))         |
-| Access on previews is attached at the **Worker** level ("Previews only"), and measurements authenticate with an Access service token instead of turning Access off           | A Worker-level policy survives route and domain changes; the technical-debt log records Access turned off for a measurement twice and never confirmed back on                                                               | none                                                                                                                    |
-| Action SHA pins are maintained by Dependabot (`github-actions` ecosystem, weekly, grouped, 7-day cooldown)                                                                   | Dependabot rewrites both the SHA and the `# vX.Y.Z` comment, and it does **not** raise alerts for SHA-pinned actions, so version-update PRs are the only signal that a pin is stale                                         | none                                                                                                                    |
-| The `preview` GitHub Environment gets its own, narrower Cloudflare token                                                                                                     | A version upload needs Workers Scripts edit only; the production token also needs zone DNS edit for custom domains. Any collaborator with write access can dispatch `Preview Web` on any ref                                | none                                                                                                                    |
-| `DATABASE_URL` leaves the web Worker in three ordered steps: schema and workflow, release, `wrangler secret delete`                                                          | `apps/web-hono/src/env/server.ts` parses the schema at module load; deleting the secret first would break the deployed Worker                                                                                               | none                                                                                                                    |
+| Decision                                                                                                                                                                     | Why                                                                                                                                                                                                                         | ADR                                                                                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The API's public address becomes `api.kaipu.app` (Worker custom domain); `workers.dev` and Version URLs on `kaipu-api` are turned off once nothing installed still uses them | A zone hostname gets WAF, rate limiting and Access; `workers.dev` is Cloudflare's hobby tier and sits outside every zone rule. The desktop app inlines the URL at build time, so the switch needs a window, not a flag flip | a decision, _Workers are reachable only on zone hostnames_, recorded under `## Decisions` in `deployment/ci-cd-pipelines` by the migration PR (phase 2) |
+| Web previews stay Version URLs behind Cloudflare Access; no separate preview secrets yet                                                                                     | Once phase 5 removes `DATABASE_URL`, the web Worker holds no secret worth isolating; the only privileged thing a preview touches is the `API_SERVICE` binding, and that is the no-write rule ADR 0007 already states        | reuses [ADR 0007](/deployment/web-preview/); its reopen condition is not met (see [ADR check](#adr-0007-check))                                         |
+| Access on previews is attached at the **Worker** level ("Previews only"), and measurements authenticate with an Access service token instead of turning Access off           | A Worker-level policy survives route and domain changes; the technical-debt log records Access turned off for a measurement twice and never confirmed back on                                                               | none                                                                                                                                                    |
+| Action SHA pins are maintained by Dependabot (`github-actions` ecosystem, weekly, grouped, 7-day cooldown)                                                                   | Dependabot rewrites both the SHA and the `# vX.Y.Z` comment, and it does **not** raise alerts for SHA-pinned actions, so version-update PRs are the only signal that a pin is stale                                         | none                                                                                                                                                    |
+| The `preview` GitHub Environment gets its own, narrower Cloudflare token                                                                                                     | A version upload needs Workers Scripts edit only; the production token also needs zone DNS edit for custom domains. Any collaborator with write access can dispatch `Preview Web` on any ref                                | none                                                                                                                                                    |
+| `DATABASE_URL` leaves the web Worker in three ordered steps: schema and workflow, release, `wrangler secret delete`                                                          | `apps/web-hono/src/env/server.ts` parses the schema at module load; deleting the secret first would break the deployed Worker                                                                                               | none                                                                                                                                                    |
 
 ### Open questions
 
@@ -69,14 +69,14 @@ compatibility window), a dashboard change only the owner can make, or a recurrin
 
 ## What PR #275 changes (implemented, verified)
 
-| Area                     | Before                                                                                                      | After                                                                                                                                                      |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `preview-web.yml` inputs | `inputs.ref` and `inputs.message` were expanded inside `run:` scripts and a wrangler argument               | A first step validates both (charset, length, no leading `-`, no `..`) and later steps read them through `env:` / step outputs only                        |
-| Token scope              | Six workflows had no `permissions:`; `release-desktop.yml` granted `contents: write` to every job           | Top-level `permissions: contents: read` everywhere; `contents: write` only on jobs that need it                                                            |
-| Action references        | Mutable tags (`@v4`, `@v2`, `@v3.14.1`) in jobs holding signing, Cloudflare and R2 credentials              | All seven third-party actions pinned to a full commit SHA with a `# vX.Y.Z` comment                                                                        |
-| Web Worker secrets       | The web builds received the production `DATABASE_URL`, which no build step needs                            | Removed from both build steps. `release-web.yml` still writes it to the Worker secrets file, because the env schema requires it at startup (phase 5 below) |
-| Public hostnames         | `kaipu-web` never set `workers_dev`, so a redeploy could re-enable a second public origin for the live site | `workers_dev: false` explicit in `apps/web-hono/wrangler.jsonc`; `preview_urls: true` stays for the Preview Web workflow                                   |
-| Documentation            | —                                                                                                           | `deployment/ci-cd-pipelines` gains "Workflow hardening" and "Public Worker URLs"                                                                           |
+| Area                     | Before                                                                                                                                              | After                                                                                                                                                      |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `preview-web.yml` inputs | `inputs.ref` and `inputs.message` were expanded inside `run:` scripts and a wrangler argument                                                       | A first step validates both (charset, length, no leading `-`, no `..`) and later steps read them through `env:` / step outputs only                        |
+| Token scope              | Six workflows had no `permissions:`; `release-please.yml`, `cache-cleanup.yml` and `wachiman-review.yml` granted write scopes to the whole workflow | Top-level `permissions: contents: read` everywhere; write scopes only on the jobs that need them                                                           |
+| Action references        | Mutable tags (`@v4`, `@v2`, `@v3.14.1`) in jobs holding signing, Cloudflare and R2 credentials                                                      | Eight third-party actions and one reusable workflow pinned to a full commit SHA with a `# vX.Y.Z` comment                                                  |
+| Web Worker secrets       | The web builds received the production `DATABASE_URL`, which no build step needs                                                                    | Removed from both build steps. `release-web.yml` still writes it to the Worker secrets file, because the env schema requires it at startup (phase 5 below) |
+| Public hostnames         | `kaipu-web` never set `workers_dev`, so a redeploy could re-enable a second public origin for the live site                                         | `workers_dev: false` explicit in `apps/web-hono/wrangler.jsonc`; `preview_urls: true` stays for the Preview Web workflow                                   |
+| Documentation            | —                                                                                                                                                   | `deployment/ci-cd-pipelines` gains "Workflow hardening" and "Public Worker URLs"                                                                           |
 
 Verification on the branch: `actionlint` reports nothing, `bun run verify` passes, and the
 `Validate inputs` step was exercised with a rejected and an accepted input pair.
@@ -146,7 +146,7 @@ explicitly. Step A therefore pins `workers_dev: true` on purpose; step D removes
 4. Release the API (`api-v*` tag). Verify `https://api.kaipu.app/api/v1/health` and the
    same path on the `workers.dev` host both answer; verify a desktop sign-in still works
    against the old host.
-5. Write ADR 0011 in this PR.
+5. Record the zone-hostname decision in this PR.
 
 **B. Move the clients.**
 
@@ -186,8 +186,7 @@ host still answers.
    URLs have no consumer.
 2. Release the API. Verify the `workers.dev` host no longer answers and
    `api.kaipu.app` does; verify a desktop sign-in and an upload on the current release.
-3. Amend ADR 0011's status to "implemented"; update "Public Worker URLs" in the deployment
-   doc.
+3. Update "Public Worker URLs" and the zone-hostname decision in the deployment doc.
 
 ### Backout
 
@@ -328,8 +327,8 @@ on the next cold start.
    workflow declares top-level `permissions: contents: read`; every third-party action is a
    full SHA with a version comment. _(Done in PR #275.)_
 2. `kaipu-api` is served on `api.kaipu.app`; its `workers.dev` host and Version URLs are
-   off; the desktop release in production and the console use the new host; ADR 0011 is
-   recorded.
+   off; the desktop release in production and the console use the new host; the
+   zone-hostname decision is recorded.
 3. Anonymous requests to `kaipu-web` Version URLs and to `console.kaipu.app` meet
    Cloudflare Access; the technical-debt entry about Access is closed with a dated check.
 4. `.github/dependabot.yml` exists and has produced at least one grouped pull request.
@@ -370,13 +369,13 @@ Ordered and resumable: pick up at the first unchecked item.
 - [ ] **5.5** Drop `DATABASE_URL` from `webServerEnvSchema`; release web.
 - [ ] **5.6** `wrangler secret delete DATABASE_URL --name kaipu-web` right after 5.5.
 - [ ] **2A** API custom domain added with `workers_dev: true` explicit; API released;
-      both hosts verified; ADR 0011 written.
+      both hosts verified; zone-hostname decision recorded.
 - [ ] **2B** `MAIN_VITE_SERVER_URL` and `CONSOLE_API_URL` moved (GitHub `production` +
       `testing`, Infisical `prod`); desktop released — version: _(fill in)_; docs updated.
 - [ ] **2C** Window opened on _(date)_; `minVersion` raised on _(date)_; exit criteria met
       on _(date)_ with the Workers Logs query recorded.
-- [ ] **2D** `workers_dev: false`, `preview_urls: false` on the API; released; ADR 0011
-      marked implemented; "Public Worker URLs" doc updated.
+- [ ] **2D** `workers_dev: false`, `preview_urls: false` on the API; released;
+      "Public Worker URLs" doc updated.
 - [ ] **3.1** Baseline document switched to `--extra-headers` with the service token;
       measurement windows (PageSpeed only) logged with start and end.
 
