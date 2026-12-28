@@ -99,8 +99,6 @@ const EMOJI_BASE = /\p{Extended_Pictographic}$/u;
 const LETTER_OR_MARK = /[\p{L}\p{M}]/u;
 
 const CYRILLIC = /\p{Script=Cyrillic}/u;
-const GREEK = /\p{Script=Greek}/u;
-const LATIN = /\p{Script=Latin}/u;
 const FULLWIDTH_LETTER = /[\uff21-\uff3a\uff41-\uff5a]/u;
 /** Mathematical alphanumeric symbols can pass for plain Latin letters. */
 const STYLED_LETTER = /[\u{1d400}-\u{1d7ff}]/u;
