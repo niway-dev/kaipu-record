@@ -5,6 +5,8 @@ import {
   sessionTable,
   verificationTable,
   rateLimitTable,
+  featureStateTable,
+  featureGrantTable,
 } from "@kaipu/infra-db/schemas";
 import type { BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -21,13 +23,16 @@ export const baseConfig: BetterAuthOptions = {
     // requests (SCHEMA_MISMATCH), not just the flows that use it. `verification` holds OAuth
     // state (storeStateStrategy defaults to "database" when a database is configured),
     // password-reset tokens and one-time notices. `rateLimit` holds the limiter's counters
-    // (`rateLimit.storage: "database"` below).
+    // (`rateLimit.storage: "database"` below). `featureState` and `featureGrant` are the
+    // `features` add-on's models; their keys must match the plugin's camelCase model names.
     schema: {
       user: userTable,
       account: accountTable,
       session: sessionTable,
       verification: verificationTable,
       rateLimit: rateLimitTable,
+      featureState: featureStateTable,
+      featureGrant: featureGrantTable,
     },
   }),
   session: {

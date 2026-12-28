@@ -117,3 +117,35 @@ export const rateLimitTable = createTable("rate_limit", {
   count: integer("count").notNull(),
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
+
+/**
+ * Per-key feature flag state for the `features` add-on (`niway-admin-kit/features`).
+ * No row means the key is `targeted` with opt-in disallowed, so the registry default wins.
+ */
+export const featureStateTable = createTable("feature_state", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  mode: text("mode").notNull().default("targeted"),
+  optInAllowed: boolean("opt_in_allowed").notNull().default(false),
+  updatedBy: text("updated_by"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+/**
+ * Per-person feature grants and Labs opt-ins for the `features` add-on. One row per
+ * (user, key); deleting the user removes their grants and opt-ins.
+ */
+export const featureGrantTable = createTable(
+  "feature_grant",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    source: text("source").notNull(),
+    decidedBy: text("decided_by"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("feature_grant_userId_key_uidx").on(table.userId, table.key)],
+);
