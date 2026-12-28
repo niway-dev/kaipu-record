@@ -375,36 +375,37 @@ export function WorkspacesSettingsPage(): React.JSX.Element {
           }
         />
       </Section>
-      {providerNamed && (
-        <Section ui={uiArea("settingsWorkspaces.connections")} title={tCloud("connections")}>
-          {state?.workspaces
-            .filter((workspace) => workspace.sync !== null)
-            .map((workspace) => (
-              <Row
-                key={workspace.id}
-                label={workspace.name}
-                description={tCloud(
-                  workspace.connection ? "cloudFolderFeatures" : "cloudFolderRootUnknown",
-                )}
-                action={
-                  <Toggle
-                    aria-label={`${tCloud("cloudFolderFeatures")} — ${workspace.name}`}
-                    checked={workspace.connection?.cloudFolderFeatures ?? false}
-                    disabled={state.readOnly || !workspace.connection}
-                    onChange={(checked) => {
-                      void window.electronAPI.workspaces
-                        .edit({ id: workspace.id, cloudFolderFeatures: checked })
-                        .then((result) => {
-                          if (!result.ok) showToast({ message: tCloud("cloudFolderSaveFailed") });
-                        })
-                        .catch(() => showToast({ message: tCloud("cloudFolderSaveFailed") }));
-                    }}
-                  />
-                }
-              />
-            ))}
-        </Section>
-      )}
+      {providerNamed &&
+        (state?.workspaces.some((workspace) => workspace.sync !== null) ?? false) && (
+          <Section ui={uiArea("settingsWorkspaces.connections")} title={tCloud("connections")}>
+            {state?.workspaces
+              .filter((workspace) => workspace.sync !== null)
+              .map((workspace) => (
+                <Row
+                  key={workspace.id}
+                  label={workspace.name}
+                  description={tCloud(
+                    workspace.connection ? "cloudFolderFeatures" : "cloudFolderRootUnknown",
+                  )}
+                  action={
+                    <Toggle
+                      aria-label={`${tCloud("cloudFolderFeatures")} — ${workspace.name}`}
+                      checked={workspace.connection?.cloudFolderFeatures ?? false}
+                      disabled={state.readOnly || !workspace.connection}
+                      onChange={(checked) => {
+                        void window.electronAPI.workspaces
+                          .edit({ id: workspace.id, cloudFolderFeatures: checked })
+                          .then((result) => {
+                            if (!result.ok) showToast({ message: tCloud("cloudFolderSaveFailed") });
+                          })
+                          .catch(() => showToast({ message: tCloud("cloudFolderSaveFailed") }));
+                      }}
+                    />
+                  }
+                />
+              ))}
+          </Section>
+        )}
       <div className={styles.workspacesActions}>
         <Button
           variant="outline"

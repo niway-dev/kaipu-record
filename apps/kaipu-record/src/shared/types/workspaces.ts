@@ -144,6 +144,7 @@ export interface WorkspaceEditRequest {
 export type WorkspaceEditRefusal =
   | "read-only"
   | "unknown"
+  | "invalid-request"
   | "invalid-name"
   | "invalid-color"
   | "name-taken"

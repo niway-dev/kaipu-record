@@ -357,4 +357,88 @@ describe("Settings → Workspaces: a synced folder (decisions 13 and 15)", () =>
     expect(await screen.findByText("/Users/me/Bravo")).toBeTruthy();
     expect(screen.queryByText(/Synced by|Google Drive/)).toBeNull();
   });
+
+  it("hides the Connections section when no workspace is synced", async () => {
+    syncedFlag.on = true;
+    window.electronAPI = {
+      ...realApi,
+      workspaces: { ...realApi.workspaces, list: async () => STATE },
+    };
+    render(
+      <WorkspacesProvider>
+        <WorkspacesSettingsPage />
+      </WorkspacesProvider>,
+    );
+    await screen.findByText("Alpha");
+    expect(screen.queryByText("Connections")).toBeNull();
+  });
+
+  it("toggling Cloud folder features calls edit and shows a toast on refusal", async () => {
+    syncedFlag.on = true;
+    const edit = vi.fn(async () => ({ ok: false as const, reason: "not-writable" as const }));
+    window.electronAPI = {
+      ...realApi,
+      workspaces: {
+        ...realApi.workspaces,
+        edit,
+        list: async () => ({
+          ...STATE,
+          workspaces: [
+            view("ws-a", "Alpha"),
+            {
+              ...view("ws-b", "Bravo"),
+              sync: "google-drive",
+              connection: {
+                provider: "google-drive",
+                account: "me",
+                folder: "assets",
+                labelProvider: "google-drive",
+                cloudFolderFeatures: false,
+              },
+            },
+          ],
+        }),
+      },
+    };
+    render(
+      <WorkspacesProvider>
+        <WorkspacesSettingsPage />
+      </WorkspacesProvider>,
+    );
+    const toggle = await screen.findByRole("switch", { name: "Cloud folder features — Bravo" });
+    fireEvent.click(toggle);
+    await vi.waitFor(() =>
+      expect(edit).toHaveBeenCalledWith({ id: "ws-b", cloudFolderFeatures: true }),
+    );
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledOnce());
+  });
+
+  it("disables the toggle and explains when a synced workspace has no derived connection", async () => {
+    syncedFlag.on = true;
+    window.electronAPI = {
+      ...realApi,
+      workspaces: {
+        ...realApi.workspaces,
+        list: async () => ({
+          ...STATE,
+          workspaces: [
+            view("ws-a", "Alpha"),
+            { ...view("ws-b", "Bravo"), sync: "google-drive", connection: undefined },
+          ],
+        }),
+      },
+    };
+    render(
+      <WorkspacesProvider>
+        <WorkspacesSettingsPage />
+      </WorkspacesProvider>,
+    );
+    const toggle = await screen.findByRole("switch", { name: "Cloud folder features — Bravo" });
+    expect(toggle).toBeDisabled();
+    expect(
+      screen.getByText(
+        "Cloud folder features unavailable: the synced account root could not be identified.",
+      ),
+    ).toBeInTheDocument();
+  });
 });

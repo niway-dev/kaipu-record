@@ -13,6 +13,7 @@ import {
   connectionEntries,
   connectionOfPath,
   reconcileConnections,
+  resolveCanonicalHome,
   sameConnection,
 } from "./connections";
 import { newWorkspaceFolderName, validateWorkspaceName } from "@shared/workspace-name";
@@ -235,43 +236,79 @@ function entryFromIdentity(
   };
 }
 
+export type CloudFolderFeaturesOutcome = "ok" | "read-only" | "unknown" | "not-writable";
+
 export class WorkspaceRegistry {
   private connections: Record<string, WorkspaceConnection> = {};
   private readonly connectionPaths = new Map<string, string>();
+  private readonly unresolvedConnectionPaths = new Set<string>();
+  private canonicalHomePromise: Promise<string> | null = null;
 
-  /** Resolve each registered path once per launch, not while every preferences write holds locks. */
+  private canonicalHome(): Promise<string> {
+    this.canonicalHomePromise ??= resolveCanonicalHome(this.env.home);
+    return this.canonicalHomePromise;
+  }
+
+  /** Resolve each registered path once per launch, sharing one canonical home across the batch. */
   private async connectionEntries(
     entries: readonly { id: string; path: string }[] = this.key.entries,
-  ): Promise<{ id: string; path: string }[]> {
-    return Promise.all(
-      entries.map(async (entry) => {
-        const known = this.connectionPaths.get(entry.path);
-        if (known !== undefined) return { id: entry.id, path: known };
-        const resolved = (await connectionEntries([entry], this.env.home))[0]!;
-        if (resolved.resolved) this.connectionPaths.set(entry.path, resolved.path);
-        return resolved;
-      }),
-    );
+  ): Promise<{ id: string; path: string; resolved: boolean }[]> {
+    const uncached: { id: string; path: string }[] = [];
+    for (const entry of entries) {
+      if (!this.connectionPaths.has(entry.path)) uncached.push(entry);
+    }
+    const resolvedByPath = new Map<string, { path: string; resolved: boolean }>();
+    if (uncached.length > 0) {
+      const home = await this.canonicalHome();
+      const batch = await connectionEntries(uncached, this.env.home, home);
+      for (let i = 0; i < uncached.length; i += 1) {
+        const raw = uncached[i]!.path;
+        const result = batch[i]!;
+        if (result.resolved) {
+          this.connectionPaths.set(raw, result.path);
+          this.unresolvedConnectionPaths.delete(raw);
+        } else {
+          this.unresolvedConnectionPaths.add(raw);
+        }
+        resolvedByPath.set(raw, { path: result.path, resolved: result.resolved });
+      }
+    }
+    return entries.map((entry) => {
+      const cached = this.connectionPaths.get(entry.path);
+      if (cached !== undefined) return { id: entry.id, path: cached, resolved: true };
+      const fresh = resolvedByPath.get(entry.path);
+      if (fresh) return { id: entry.id, path: fresh.path, resolved: fresh.resolved };
+      return { id: entry.id, path: entry.path, resolved: false };
+    });
   }
 
   connection(id: string): WorkspaceConnection | undefined {
     return this.connections[id];
   }
 
-  async setCloudFolderFeatures(id: string, enabled: boolean): Promise<boolean> {
-    if (this.readOnly) return false;
+  async setCloudFolderFeatures(id: string, enabled: boolean): Promise<CloudFolderFeaturesOutcome> {
+    if (this.readOnly) return "read-only";
     const originalPath = this.get(id)?.path;
-    if (!originalPath) return false;
+    if (!originalPath) return "unknown";
     const resolved = (await this.connectionEntries([{ id, path: originalPath }]))[0]!;
-    let changed = false;
-    await this.update(() => {
-      if (this.get(id)?.path !== originalPath) return;
-      const detected = connectionOfPath(resolved.path, this.env.home);
-      if (!detected) return;
-      this.connections[id] = { ...detected, cloudFolderFeatures: enabled };
-      changed = true;
-    });
-    return changed;
+    let outcome: CloudFolderFeaturesOutcome = "not-writable";
+    try {
+      await this.update(() => {
+        const current = this.get(id);
+        if (!current) {
+          outcome = "unknown";
+          return;
+        }
+        if (current.path !== originalPath) return;
+        const detected = connectionOfPath(resolved.path, this.env.home);
+        if (!detected) return;
+        this.connections[id] = { ...detected, cloudFolderFeatures: enabled };
+        outcome = "ok";
+      });
+    } catch {
+      return "not-writable";
+    }
+    return outcome;
   }
   private constructor(
     private readonly env: RegistryEnv,
@@ -926,9 +963,16 @@ export class WorkspaceRegistry {
   async relocate(id: string, path: string): Promise<RelocateOutcome> {
     const checked = await this.checkRelocate(id, path);
     if (!checked.ok) return checked;
-    const resolved = (await connectionEntries([{ id, path }], this.env.home))[0]!;
     const cachedBefore = this.connectionPaths.get(path);
-    if (resolved.resolved) this.connectionPaths.set(path, resolved.path);
+    const unresolvedBefore = this.unresolvedConnectionPaths.has(path);
+    const home = await this.canonicalHome();
+    const resolved = (await connectionEntries([{ id, path }], this.env.home, home))[0]!;
+    if (resolved.resolved) {
+      this.connectionPaths.set(path, resolved.path);
+      this.unresolvedConnectionPaths.delete(path);
+    } else {
+      this.unresolvedConnectionPaths.add(path);
+    }
     try {
       await this.update(
         (key) => {
@@ -951,6 +995,8 @@ export class WorkspaceRegistry {
     } catch {
       if (cachedBefore === undefined) this.connectionPaths.delete(path);
       else this.connectionPaths.set(path, cachedBefore);
+      if (unresolvedBefore) this.unresolvedConnectionPaths.add(path);
+      else this.unresolvedConnectionPaths.delete(path);
       return { ok: false, reason: "not-writable" };
     }
     const entry = this.get(id);
@@ -1037,10 +1083,14 @@ export class WorkspaceRegistry {
       preferences.workspaces = this.key;
       this.connections = reconcileConnections(
         this.connections,
-        this.key.entries.map((entry) => ({
-          id: entry.id,
-          path: this.connectionPaths.get(entry.path) ?? entry.path,
-        })),
+        this.key.entries.map((entry) => {
+          const known = this.connectionPaths.get(entry.path);
+          return {
+            id: entry.id,
+            path: known ?? entry.path,
+            resolved: known !== undefined ? true : !this.unresolvedConnectionPaths.has(entry.path),
+          };
+        }),
         this.env.home,
       );
       preferences["workspaceConnections"] = this.connections;

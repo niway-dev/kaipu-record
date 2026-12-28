@@ -51,40 +51,65 @@ export function sameConnection(a: WorkspaceConnection, b: WorkspaceConnection): 
   );
 }
 
+function isStoredConnection(value: unknown): value is WorkspaceConnection {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.provider === "string" &&
+    typeof record.account === "string" &&
+    typeof record.folder === "string" &&
+    typeof record.labelProvider === "string" &&
+    typeof record.cloudFolderFeatures === "boolean"
+  );
+}
+
 /** Reconcile only known entries; old builds preserve this separate preferences key. */
 export function reconcileConnections(
   value: unknown,
-  entries: readonly { id: string; path: string }[],
+  entries: readonly { id: string; path: string; resolved?: boolean }[],
   home = homedir(),
 ): Record<string, WorkspaceConnection> {
   const records = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const result: Record<string, WorkspaceConnection> = {};
   for (const entry of entries) {
+    const old = records[entry.id];
+    if (entry.resolved === false && isStoredConnection(old)) {
+      // An alias whose target did not answer (offline/stalled provider) keeps its saved opt-in.
+      result[entry.id] = { ...old };
+      continue;
+    }
     const detected = connectionOfPath(entry.path, home);
     if (!detected) continue;
-    const old = records[entry.id] as WorkspaceConnection | undefined;
+    const previous = isStoredConnection(old) ? old : undefined;
     result[entry.id] = {
       ...detected,
       cloudFolderFeatures:
-        !!old && sameConnection(old, detected) && old.cloudFolderFeatures === true,
+        !!previous && sameConnection(previous, detected) && previous.cloudFolderFeatures === true,
     };
   }
   return result;
+}
+
+/** Resolve the home directory once with a bounded timeout. */
+export function resolveCanonicalHome(home = homedir()): Promise<string> {
+  return withTimeout(realpath(home), 2_000, home);
 }
 
 /** Resolve aliases with the same bounded, metadata-only operation as safety detection. */
 export async function connectionEntries(
   entries: readonly { id: string; path: string }[],
   home = homedir(),
+  canonicalHome?: string,
 ): Promise<{ id: string; path: string; resolved: boolean }[]> {
-  const canonicalHome = await withTimeout(realpath(home), 2_000, home);
+  if (entries.length === 0) return [];
+  const resolvedHome = canonicalHome ?? (await resolveCanonicalHome(home));
   return Promise.all(
     entries.map(async (entry) => {
       const resolved = await withTimeout<string | null>(realpath(entry.path), 2_000, null);
       if (resolved === null) return { id: entry.id, path: entry.path, resolved: false };
       const path =
-        resolved === canonicalHome || resolved.startsWith(`${canonicalHome}/`)
-          ? join(home, relative(canonicalHome, resolved))
+        resolved === resolvedHome || resolved.startsWith(`${resolvedHome}/`)
+          ? join(home, relative(resolvedHome, resolved))
           : resolved;
       return { id: entry.id, path, resolved: true };
     }),

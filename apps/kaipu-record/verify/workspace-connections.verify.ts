@@ -2,7 +2,8 @@ import { test, expect } from "@playwright/test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dismissOnboarding, launchApp } from "../e2e/helpers/launch";
+import { dismissOnboarding } from "../e2e/helpers/launch";
+import { startScenario } from "./helpers";
 
 // Real Electron UI, isolated path-rule fixture. Does not claim a provider client is syncing it.
 test("cloud folder switch hides provider labels until explicitly enabled", async () => {
@@ -15,11 +16,7 @@ test("cloud folder switch hides provider labels until explicitly enabled", async
     join(vault, ".kaipu/workspace/identity.json"),
     JSON.stringify({ version: 1, id, name: "Demo workspace", color: "rose", createdAt: 0 }),
   );
-  const session = await launchApp({
-    onLaunch: (app) => {
-      app.process().stderr?.on("data", (data) => console.error(String(data)));
-      app.process().stdout?.on("data", (data) => console.log(String(data)));
-    },
+  const s = await startScenario("workspace-connections", {
     env: { HOME: home, KAIPU_FLAG_OVERRIDES: JSON.stringify({ "synced-workspaces": true }) },
     seedUserData: async (userData) => {
       await writeFile(
@@ -29,24 +26,22 @@ test("cloud folder switch hides provider labels until explicitly enabled", async
     },
   });
   try {
-    await dismissOnboarding(session.page);
-    await session.page.evaluate(() => {
+    await dismissOnboarding(s.page);
+    await s.page.evaluate(() => {
       location.hash = "#/settings/workspaces";
     });
-    const toggle = session.page.getByRole("switch", { name: /Cloud folder features/ });
+    const toggle = s.page.getByRole("switch", { name: /Cloud folder features/ });
     await expect(toggle).not.toBeChecked();
-    const output = join(process.cwd(), "test-results/verify/workspace-connections");
-    await mkdir(output, { recursive: true });
-    await session.page.screenshot({ path: join(output, "off.png") });
+    await s.shot("off");
     await toggle.click();
     await expect(toggle).toBeChecked();
-    await expect(session.page.getByText(/Synced by Google Drive/)).toBeVisible();
-    await session.page.screenshot({ path: join(output, "on.png") });
+    await expect(s.page.getByText(/Synced by Google Drive/)).toBeVisible();
+    await s.shot("on");
     await toggle.click();
     await expect(toggle).not.toBeChecked();
-    await expect(session.page.getByText(/Synced by Google Drive/)).toHaveCount(0);
+    await expect(s.page.getByText(/Synced by Google Drive/)).toHaveCount(0);
   } finally {
-    await session.teardown();
+    await s.finish();
     await rm(home, { recursive: true, force: true });
   }
 });
