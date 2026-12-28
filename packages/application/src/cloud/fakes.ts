@@ -157,12 +157,8 @@ export function makeFakeAssets(): ICloudAssetRepository & {
       a.reservedBytes = Math.max(0, a.reservedBytes - ready.reservedBytes);
       a.pendingUploads = Math.max(0, a.pendingUploads - 1);
       const asset = assets.get(key(userId, ready.assetId));
-      if (asset)
-        assets.set(key(userId, ready.assetId), {
-          ...asset,
-          currentRevisionId: revisionId,
-          deletedAt: null,
-        });
+      if (asset && !asset.deletedAt)
+        assets.set(key(userId, ready.assetId), { ...asset, currentRevisionId: revisionId });
       return ready;
     },
     async release(userId, revisionId, opts) {
@@ -282,14 +278,23 @@ export function makeFakePurge(): ICloudPurgeRepository & {
   jobs: PurgeJob[];
   done: string[];
   errors: string[];
+  /** Users whose row still exists; `nextPending` skips their jobs, like the SQL `NOT EXISTS`. */
+  liveUsers: Set<string>;
 } {
-  const state = { jobs: [] as PurgeJob[], done: [] as string[], errors: [] as string[] };
+  const state = {
+    jobs: [] as PurgeJob[],
+    done: [] as string[],
+    errors: [] as string[],
+    liveUsers: new Set<string>(),
+  };
   return Object.assign(state, {
     async enqueue(userId: string) {
       state.jobs.push({ id: crypto.randomUUID(), userId, attempts: 0, createdAt: new Date() });
     },
     async nextPending(limit: number) {
-      return state.jobs.filter((j) => !state.done.includes(j.id)).slice(0, limit);
+      return state.jobs
+        .filter((j) => !state.done.includes(j.id) && !state.liveUsers.has(j.userId))
+        .slice(0, limit);
     },
     async markAttempt(id: string, error: string | null) {
       const job = state.jobs.find((j) => j.id === id);

@@ -533,6 +533,90 @@ describe("confirmUpload", () => {
     });
   });
 
+  it("verifies the thumbnail's size, content type and stored checksum", async () => {
+    const assets = makeFakeAssets();
+    const storage = makeFakeStorage();
+    const input = intent({ thumbnail: { sizeBytes: 10, contentSha256: SHA } });
+    const r = await createUploadIntent({
+      assets,
+      access: makeFakeAccess(),
+      storage,
+      userId: "u1",
+      entitlements: grant,
+      input,
+      now: NOW,
+    });
+    const revision = assets.revisions.get(r.revisionId)!;
+    const args = {
+      assets,
+      storage,
+      userId: "u1",
+      assetId: input.assetId,
+      revisionId: r.revisionId,
+      now: NOW,
+    };
+    storage.land(revision.storageKey, {
+      sizeBytes: 600,
+      contentType: "video/mp4",
+      checksumSha256: SHA,
+    });
+    storage.land(revision.thumbnailKey!, {
+      sizeBytes: 10,
+      contentType: "image/png",
+      checksumSha256: SHA,
+    });
+    await expect(confirmUpload(args)).rejects.toMatchObject({
+      name: "UploadVerificationError",
+      reason: "thumbnail",
+    });
+    storage.land(revision.thumbnailKey!, { sizeBytes: 10, contentType: "image/jpeg" });
+    await expect(confirmUpload(args)).rejects.toMatchObject({ reason: "thumbnail" });
+    expect(assets.revisions.get(r.revisionId)?.status).toBe("reserved");
+
+    storage.land(revision.thumbnailKey!, {
+      sizeBytes: 10,
+      contentType: "image/jpeg",
+      checksumSha256: SHA,
+    });
+    expect(await confirmUpload(args)).not.toBeNull();
+    expect(assets.revisions.get(r.revisionId)?.status).toBe("ready");
+  });
+
+  it("markReady does not resurrect a tombstoned asset's current pointer", async () => {
+    const assets = makeFakeAssets();
+    const storage = makeFakeStorage();
+    const input = intent();
+    const r = await createUploadIntent({
+      assets,
+      access: makeFakeAccess(),
+      storage,
+      userId: "u1",
+      entitlements: grant,
+      input,
+      now: NOW,
+    });
+    const asset = assets.assets.get(`u1/${input.assetId}`)!;
+    assets.assets.set(`u1/${input.assetId}`, { ...asset, deletedAt: NOW });
+    storage.land(assets.revisions.get(r.revisionId)!.storageKey, {
+      sizeBytes: 600,
+      contentType: "video/mp4",
+      checksumSha256: SHA,
+    });
+    await confirmUpload({
+      assets,
+      storage,
+      userId: "u1",
+      assetId: input.assetId,
+      revisionId: r.revisionId,
+      now: NOW,
+    });
+    const found = assets.assets.get(`u1/${input.assetId}`)!;
+    expect(found.deletedAt).toEqual(NOW);
+    expect(found.currentRevisionId).toBeNull();
+    expect(assets.revisions.get(r.revisionId)?.status).toBe("ready");
+    expect((await assets.usage("u1")).usedBytes).toBe(600);
+  });
+
   it("returns null for a stranger", async () => {
     const assets = makeFakeAssets();
     const storage = makeFakeStorage();
@@ -1023,7 +1107,11 @@ describe("sweepOrphanObjects", () => {
 
     const ready = await reserved(assets, storage);
     storage.land(ready.key, { sizeBytes: 600, contentType: "video/mp4", checksumSha256: SHA });
-    storage.land(ready.thumb, { sizeBytes: 10 });
+    storage.land(ready.thumb, {
+      sizeBytes: 10,
+      contentType: "image/jpeg",
+      checksumSha256: SHA,
+    });
     await confirmUpload({
       assets,
       storage,
@@ -1035,7 +1123,11 @@ describe("sweepOrphanObjects", () => {
 
     const deleting = await reserved(assets, storage);
     storage.land(deleting.key, { sizeBytes: 600, contentType: "video/mp4", checksumSha256: SHA });
-    storage.land(deleting.thumb, { sizeBytes: 10 });
+    storage.land(deleting.thumb, {
+      sizeBytes: 10,
+      contentType: "image/jpeg",
+      checksumSha256: SHA,
+    });
     await confirmUpload({
       assets,
       storage,
@@ -1385,15 +1477,66 @@ describe("sweeps", () => {
     storage.land("videos/other/a/r.mp4", { sizeBytes: 1 });
     await purge.enqueue("gone");
     storage.failDeletes = true;
-    expect(await purgeAccountObjects({ purge, storage, limit: 5, maxAttempts: 3 })).toEqual({
+    expect(
+      await purgeAccountObjects({ purge, storage, limit: 5, maxAttempts: 3, maxObjects: 100 }),
+    ).toEqual({
       done: 0,
       failed: 1,
+      exhausted: false,
     });
     storage.failDeletes = false;
-    expect(await purgeAccountObjects({ purge, storage, limit: 5, maxAttempts: 3 })).toEqual({
+    expect(
+      await purgeAccountObjects({ purge, storage, limit: 5, maxAttempts: 3, maxObjects: 100 }),
+    ).toEqual({
       done: 1,
       failed: 0,
+      exhausted: false,
     });
     expect([...storage.objects.keys()]).toEqual(["videos/other/a/r.mp4"]);
+  });
+
+  it("stops at the per-run object budget without counting an attempt, and resumes next run", async () => {
+    const storage = makeFakeStorage();
+    const purge = makeFakePurge();
+    for (const n of [1, 2, 3]) storage.land(`videos/gone/a/r${n}.mp4`, { sizeBytes: 1 });
+    storage.land("img/gone/a/t.png", { sizeBytes: 1 });
+    await purge.enqueue("gone");
+    const run = () =>
+      purgeAccountObjects({ purge, storage, limit: 5, maxAttempts: 3, maxObjects: 3 });
+    expect(await run()).toEqual({ done: 0, failed: 0, exhausted: true });
+    expect(storage.objects.size).toBe(1);
+    expect(purge.jobs[0]?.attempts).toBe(0);
+    expect(await run()).toEqual({ done: 1, failed: 0, exhausted: false });
+    expect(storage.objects.size).toBe(0);
+  });
+
+  it("marks a job done only once a listing of every prefix comes back empty", async () => {
+    const storage = makeFakeStorage();
+    const purge = makeFakePurge();
+    storage.land("videos/gone/a/r.mp4", { sizeBytes: 1 });
+    await purge.enqueue("gone");
+    // A late PUT lands right after the first listing: the purge must catch it before markDone.
+    let landed = false;
+    storage.afterList = () => {
+      if (landed) return;
+      landed = true;
+      storage.land("videos/gone/b/late.mp4", { sizeBytes: 1 });
+    };
+    expect(
+      await purgeAccountObjects({ purge, storage, limit: 5, maxAttempts: 3, maxObjects: 100 }),
+    ).toEqual({ done: 1, failed: 0, exhausted: false });
+    expect(storage.objects.size).toBe(0);
+  });
+
+  it("never purges an account whose user row still exists", async () => {
+    const storage = makeFakeStorage();
+    const purge = makeFakePurge();
+    storage.land("videos/alive/a/r.mp4", { sizeBytes: 1 });
+    await purge.enqueue("alive");
+    purge.liveUsers.add("alive");
+    expect(
+      await purgeAccountObjects({ purge, storage, limit: 5, maxAttempts: 3, maxObjects: 100 }),
+    ).toEqual({ done: 0, failed: 0, exhausted: false });
+    expect(storage.objects.has("videos/alive/a/r.mp4")).toBe(true);
   });
 });

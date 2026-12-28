@@ -56,6 +56,7 @@
     "db:generate": "bash scripts/require-env.sh packages/infra-db/.env && bun --env-file=packages/infra-db/.env run turbo run db:generate -F @kaipu/infra-db",
     "db:migrate": "bash scripts/require-env.sh packages/infra-db/.env && bun --env-file=packages/infra-db/.env run turbo run db:migrate -F @kaipu/infra-db",
     "plan": "bash scripts/require-env.sh packages/infra-db/.env && bun --env-file=packages/infra-db/.env run apps/server-hono/scripts/plan.ts",
+    "cloud:uploads": "bash scripts/require-env.sh packages/infra-db/.env && bun --env-file=packages/infra-db/.env run apps/server-hono/scripts/cloud-uploads.ts",
     "test": "turbo run test",
     "test:integration": "bash scripts/require-env.sh packages/infra-db/.env && bun --env-file=packages/infra-db/.env run turbo run test:integration -F @kaipu/infra-db"
   },

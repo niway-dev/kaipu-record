@@ -301,6 +301,7 @@ export class CloudAssetRepository implements ICloudAssetRepository {
         from f
         where s.user_id = f.user_id
           and s.asset_id = f.asset_id
+          and s.deleted_at is null
           and (
             s.current_revision_id is null
             or not exists (

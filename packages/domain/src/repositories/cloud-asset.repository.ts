@@ -119,6 +119,7 @@ export interface PurgeJob {
 }
 export interface ICloudPurgeRepository {
   enqueue(userId: string): Promise<void>;
+  /** Pending jobs whose user row no longer exists; a live user's job is never returned. */
   nextPending(limit: number): Promise<PurgeJob[]>;
   markAttempt(id: string, error: string | null): Promise<void>;
   markDone(id: string): Promise<void>;
