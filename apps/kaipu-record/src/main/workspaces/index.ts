@@ -97,7 +97,7 @@ export interface WorkspaceHost {
 
 let host: WorkspaceHost | null = null;
 
-/** The account directory (ADR 0072). Null until `startWorkspaceDirectory`; every hook no-ops then. */
+/** The account directory (features/workspace-directory). Null until `startWorkspaceDirectory`; every hook no-ops then. */
 let directory: DirectoryHost | null = null;
 
 /**

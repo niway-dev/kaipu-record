@@ -3,9 +3,9 @@ title: Workspace directory API
 description: Why the account's workspace directory is keyed, scoped, written and capped the way it is on the server side.
 ---
 
-The API behind ADR 0072, "the account keeps an optional directory of workspace references"
-(it lands with the design pull request, so it is not linked from here yet): five routes under `/api/v1/workspace-directory` that keep an optional list of workspace
-references for the signed-in user. Code comments point here instead of carrying the reasoning.
+The API behind the [workspace directory](/features/workspace-directory/): five routes under
+`/api/v1/workspace-directory` that keep an optional list of workspace references for the signed-in
+user. Code comments point here instead of carrying the reasoning.
 
 ## Key and cascade
 

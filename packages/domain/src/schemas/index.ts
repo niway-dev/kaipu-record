@@ -90,7 +90,7 @@ export {
   type TextRecognizer,
 } from "./text-recognition";
 
-// Workspace directory (ADR 0072): the account's optional list of workspace references
+// Workspace directory (features/workspace-directory): the account's optional list of workspace references
 export {
   DIRECTORY_MAX_ENTRIES,
   DIRECTORY_MAX_SEEN_ON,

@@ -39,7 +39,7 @@ function isRelative(folder: string): boolean {
 }
 
 /**
- * The per-machine connection (ADR 0070) as the directory publishes it: provider, account, root
+ * The per-machine connection (features/synced-workspaces) as the directory publishes it: provider, account, root
  * and the folder relative to it. No absolute path ever leaves the machine; a folder that is not
  * relative is published as "local" instead of leaking one.
  */

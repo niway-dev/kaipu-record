@@ -62,7 +62,7 @@ export function openTranscriptionVault(): TranscriptionVault {
   return {
     workspaceId,
     // A synced workspace stages its decoded audio and partials in its scratch folder, never in
-    // the folder the provider uploads (ADR 0069).
+    // the folder the provider uploads (features/synced-workspaces).
     tmpDir: vault.stagingDirectory ?? join(vault.directory, META_DIR, "tmp"),
     async resolve({ id, assetId }) {
       if (!isPlainItemId(id)) return null;
@@ -104,13 +104,14 @@ export async function hashMediaThroughCache(
 ): Promise<string> {
   // The job decodes the audio right after this: an offloaded file would be downloaded by that
   // read even when the cache answers the hash without reading anything (size and mtime survive
-  // an eviction). ADR 0069.
+  // an eviction). features/synced-workspaces.
   await currentVault().assertLocal([item.mediaPath]);
   try {
     const hashed = await currentVault().ensureContentHash(item.id);
     if (hashed) return hashed.contentSha256;
   } catch (error) {
-    // An offloaded file is never hashed plainly either: that would download it (ADR 0069).
+    // An offloaded file is never hashed plainly either: that would download it
+    // (features/synced-workspaces).
     if (error instanceof EvictedFileError) throw error;
     // The cache could not answer (the file kept changing, or the sidecar cannot be written on a
     // read-only vault): hash plainly, as before the cache. A file that is gone fails with ENOENT.

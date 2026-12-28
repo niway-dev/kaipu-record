@@ -258,7 +258,7 @@ function DirectoryOpenRowView({
   );
 }
 
-/** "Open one of your workspaces": the account's directory, one row per entry (ADR 0072). */
+/** "Open one of your workspaces": the account's directory, one row per entry (features/workspace-directory). */
 export function OpenDirectoryDialog({
   list,
   refresh,

@@ -63,12 +63,12 @@ export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   // own time when the timeline is zoomed in. On by default on macOS, off elsewhere until validated;
   // with it off the filmstrip is the 24 frames per file it always was.
   "zoom-filmstrip": { default: false, darwin: true },
-  // Synced workspaces (NIW2-912, ADR 0069): every surface that names a cloud provider (the
+  // Synced workspaces (NIW2-912, features/synced-workspaces): every surface that names a cloud provider (the
   // "Synced by <provider>" label, the provider as a workspace's location) shows only with this
   // on. The safety rules (staging outside the folder, no hard links, no implicit reads of an
   // evicted file) and the neutral "Not downloaded" and delete guards run whatever it says.
   "synced-workspaces": false,
-  // Workspace directory (NIW2-945, ADR 0072): "Show on my other machines" in Settings → Workspaces
+  // Workspace directory (NIW2-945, features/workspace-directory): "Show on my other machines" in Settings → Workspaces
   // and everything that talks to the account's directory (publish, refresh, reconcile at sign-in).
   // With it off nothing is visible and nothing is sent. Off until the API layer is deployed.
   "workspace-directory": false,

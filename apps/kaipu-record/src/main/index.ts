@@ -942,7 +942,8 @@ async function revealSavedScreenshot(id: string): Promise<void> {
 function readSavedScreenshot(id: string): Promise<Buffer> {
   return vaultActivity.run("library", async () => {
     const vault = currentVault();
-    // An offloaded shot (synced folder) is never read: that would download it (ADR 0069).
+    // An offloaded shot (synced folder) is never read: that would download it
+    // (features/synced-workspaces).
     return vault.readLocalFile(await vault.filePath(id));
   });
 }

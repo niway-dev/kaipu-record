@@ -5,7 +5,7 @@ description: How a Kaipu library kept in a synced folder (Google Drive, iCloud D
 
 > Status: 🟡 In progress. Shown behind the `synced-workspaces` flag. See the
 > [shared-library design](/specs/2026-12-03-synced-workspaces-shared-library-design/) and
-> [ADR 0071](/architecture/decisions/0071-a-synced-workspace-is-a-shared-library-found-by-polling/).
+> [Synced workspaces](/features/synced-workspaces/).
 
 A workspace kept in a folder that your cloud provider syncs is one library. Every Mac that adds
 that folder as a workspace sees the same items.

@@ -447,7 +447,7 @@ const fsReader: VaultReader = { readText: (path) => readFile(path, "utf-8") };
 /**
  * The longest a synced vault waits for one sidecar. A provider can offload that small file too,
  * and reading it downloads it: a stalled or offline provider would hang a Library listing, so
- * the read gives up and the item is listed read-only (spec AC13, ADR 0069 decision 5).
+ * the read gives up and the item is listed read-only (spec AC13, features/synced-workspaces).
  */
 export const SYNCED_SIDECAR_READ_TIMEOUT_MS = 5_000;
 
@@ -2234,7 +2234,8 @@ export class LibraryVault {
    */
   private async placeNewFile(target: string, bytes: Uint8Array): Promise<PlacedFile> {
     // A synced workspace stages outside its folder (no `.part` for the provider to upload) and
-    // places by rename: a hard link inside a synced folder renames the cloud item (ADR 0069).
+    // places by rename: a hard link inside a synced folder renames the cloud item
+    // (features/synced-workspaces).
     const folder = this.synced ? await this.stagingFolderFor(target) : null;
     const part = uniqueTempPath(folder ? join(folder, basename(target)) : target, "part");
     try {

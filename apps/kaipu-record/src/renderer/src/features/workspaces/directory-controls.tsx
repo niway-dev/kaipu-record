@@ -5,7 +5,7 @@ import type { WorkspaceView } from "@shared/types/workspaces";
 import styles from "@renderer/pages/settings/settings-page.module.css";
 
 /**
- * The "Show on my other machines" switch for one workspace (ADR 0072). Publishing is offered only
+ * The "Show on my other machines" switch for one workspace (features/workspace-directory). Publishing is offered only
  * while signed in; a published workspace stays visible when signed out, disabled, so the reader
  * learns why it cannot be removed from the list. The caller hides the row otherwise.
  */

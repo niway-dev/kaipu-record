@@ -367,7 +367,8 @@ export function registerLibraryVaultHandlers(deps: {
   handleVault(IPC_CHANNELS.openLocalRecording, async (id: string) => {
     const file = await localRecordingFile(id);
     if (!file) throw new Error("open: no local recording for this id");
-    // An evicted file opens by downloading it; Kaipu never starts that itself (ADR 0069).
+    // An evicted file opens by downloading it; Kaipu never starts that itself
+    // (features/synced-workspaces).
     await currentVault().assertLocal([file]);
     const error = await shell.openPath(file);
     if (error) throw new Error(error);

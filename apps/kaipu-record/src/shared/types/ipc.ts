@@ -540,7 +540,7 @@ export const IPC_CHANNELS = {
   windowCloseFlushResult: "window:close-flush-result",
   // Preload → main (sync, once at load): the workspace stamp item calls carry.
   workspacesStampSync: "workspaces:stamp-sync",
-  // Workspace directory (NIW2-945, ADR 0072). The release flag is resolved in the renderer, so a
+  // Workspace directory (NIW2-945, features/workspace-directory). The release flag is resolved in the renderer, so a
   // window tells main its value; until it does, main sends nothing.
   directorySetFlag: "workspace-directory:set-flag",
   directoryPublish: "workspace-directory:publish",

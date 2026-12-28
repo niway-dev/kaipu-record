@@ -3,7 +3,8 @@ import { stat } from "node:fs/promises";
 import type { EvictedDownloadStatus } from "@shared/types/library-storage";
 
 /**
- * "Download" for an evicted file in a shared library (spec layer 3, AC3; ADR 0071 decision 3).
+ * "Download" for an evicted file in a shared library (spec layer 3, AC3;
+ * features/synced-workspaces).
  *
  * The download is a plain sequential read of the file in a child process Kaipu can kill: reading
  * a placeholder makes the provider fetch it, and the child is the only thing that waits on the
