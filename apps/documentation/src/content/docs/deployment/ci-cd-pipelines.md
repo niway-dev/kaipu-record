@@ -226,12 +226,14 @@ Rules that follow from the table:
 
 ## PR checks
 
-One workflow, `pr-checks.yml`, runs on every pull request and deploys nothing. An ordinary pull
-request gets an immediate pass from the required check; only release candidates (release-please
-pull requests and a manual dispatch) are verified, each for the component it ships. The required
-status context in the `main` ruleset is `Release candidate verified`, reported by the transitional
-`legacy-gate` job, an alias of the `Merge requirements` gate. How the gate reports, how to reproduce it locally and the transitional
-context are in [PR checks](/deployment/pr-checks/).
+One workflow, `pr-checks.yml`, runs on every pull request and deploys nothing. Release candidates
+(release-please pull requests and a manual dispatch) are verified, each for the component it ships;
+pull requests from forks run every Linux check after the security gate, never the macOS E2E, an
+environment or a secret; an ordinary pull request from this repository gets an immediate pass from
+the required check. The required status context in the `main` ruleset is `Release candidate
+verified`, reported by the transitional `legacy-gate` job, an alias of the `Merge requirements`
+gate. How the gate reports, how to reproduce it locally and the transitional context are in
+[PR checks](/deployment/pr-checks/).
 
 ## Claude review (advisory)
 

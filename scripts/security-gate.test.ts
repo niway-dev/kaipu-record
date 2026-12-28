@@ -119,6 +119,16 @@ describe("letters that can pass for ASCII", () => {
       "src/a.ts",
       "src/a.test.ts",
       "src/fixtures/a.json",
+      "src/fixtures/a.jsonc",
+      "src/a.swift",
+      "scripts/a.ps1",
+      "patches/a.patch",
+      "scripts/a.nsh",
+      "src/a.html",
+      "src/a.css",
+      "src/a.svg",
+      ".npmrc",
+      "src/a.astro",
       ".github/workflows/a.yml",
       "scripts/a.sh",
       "package.json",
@@ -128,6 +138,18 @@ describe("letters that can pass for ASCII", () => {
         expect(messages(path, `p${char}y`)).toHaveLength(1);
       }
     }
+  });
+
+  test("letters outside the allowlist and blank lookalikes are rejected in code", () => {
+    for (const char of ["\u0430", "\u05d0", "\u0627", "\u0915"]) {
+      expect(messages("src/a.ts", `p${char}y`)).toHaveLength(1);
+    }
+    for (const char of ["\u2800", "\u00a0", "\u202f", "\u3000", "\u2007"]) {
+      expect(messages("src/a.ts", `a${char}b`)).toHaveLength(1);
+    }
+    expect(
+      messages("src/a.ts", "caf\u00e9 \u0394\u03c3\u03a3\u03b5\u03c9\u03b1 \u65e5 \ud55c \u304b"),
+    ).toEqual([]);
   });
 
   test("extensionless shebang scripts are checked as code", () => {
@@ -177,24 +199,35 @@ describe("letters that can pass for ASCII", () => {
 });
 
 describe("files", () => {
-  test("binary types are skipped, and a NUL byte does not hide a source file", () => {
+  test("binary types are skipped, and a NUL byte does not hide a non-binary file", () => {
     const binary = new Uint8Array([0, 0xff, 0xfe]);
     for (const path of [
       "docs/a.png",
+      "docs/a.jpg",
       "docs/a.icns",
       "docs/a.mp4",
       "docs/a.webm",
       "docs/a.icc",
       "docs/a.woff2",
       "docs/a.ttf",
-      "docs/a.pdf",
     ]) {
       expect(scanFile(path, binary)).toEqual([]);
     }
-    expect(scanFile("src/a.ts", binary)).toMatchObject([
-      { message: expect.stringContaining("not valid UTF-8") },
-    ]);
+    for (const path of [
+      "docs/a.pdf",
+      "docs/a.zip",
+      "docs/a.wasm",
+      "docs/a.node",
+      "docs/a.exe",
+      "src/a.ts",
+      "src/a.txt",
+    ]) {
+      expect(scanFile(path, binary)).toMatchObject([
+        { message: expect.stringContaining("not valid UTF-8") },
+      ]);
+    }
     expect(scanFile("src/a.ts", bytes("a\0\u202e"))).toHaveLength(2);
+    expect(scanFile("src/a.txt", bytes("a\0\u202e"))).toHaveLength(2);
     expect(scanFile("docs/a.png", bytes("\u202e"))).toHaveLength(1);
   });
 
@@ -235,13 +268,13 @@ describe("git index", () => {
 describe("workflow triggers", () => {
   const path = ".github/workflows/a.yml";
 
-  test("ordinary triggers, comments and an inline comment pass", () => {
+  test("ordinary triggers and comments pass, but the forbidden words are rejected even in comments", () => {
     expect(
-      checkWorkflow(
-        path,
-        "# no pull_request_target\non:\n  # nor workflow_run\n  pull_request: # pull_request_target\n  push:\n",
-      ),
+      checkWorkflow(path, "# ordinary comment\non:\n  pull_request: # inline\n  push:\n"),
     ).toEqual([]);
+    for (const comment of ["# no pull_request_target", "# no workflow_run"]) {
+      expect(checkWorkflow(path, `${comment}\non: [pull_request]\n`)).toHaveLength(1);
+    }
   });
 
   test("a forbidden trigger is rejected in every form YAML gives it", () => {
@@ -251,6 +284,8 @@ describe("workflow triggers", () => {
         `on: [push, ${trigger}]`,
         `on:\n  ${trigger}:\n    branches: [main]`,
         `"on":\n  "${trigger}": {}`,
+        `? "${trigger}"\n: {}`,
+        `--- { on: ${trigger}, jobs: {} }`,
       ]) {
         expect(checkWorkflow(path, on)).toMatchObject([
           { message: expect.stringContaining(trigger) },
@@ -259,9 +294,26 @@ describe("workflow triggers", () => {
     }
   });
 
-  test("an escape inside a quoted key does not hide it", () => {
+  test("an escape or a line continuation inside a quoted key does not hide it", () => {
     expect(checkWorkflow(path, 'on:\n  "pull_request\\x5ftarget": {}\n')).toHaveLength(1);
     expect(checkWorkflow(path, 'on: ["workflow\\u005frun"]\n')).toHaveLength(1);
+    for (const trigger of ["pull_request_target", "workflow_run"]) {
+      const [first, second] = [trigger.slice(0, -6), trigger.slice(-6)];
+      expect(checkWorkflow(path, `on: "${first}\\\n  ${second}"\n`)).toHaveLength(1);
+      expect(checkWorkflow(path, `on: ["${first}\\\n  ${second}"]\n`)).toHaveLength(1);
+      expect(checkWorkflow(path, `{ name: "a\n# ", on: ${trigger}, jobs: {} }\n`)).toHaveLength(1);
+      expect(checkWorkflow(path, `{ name: 'a\n# ', on: ${trigger}, jobs: {} }\n`)).toHaveLength(1);
+    }
+  });
+
+  test("bare CR, YAML tags, multiple documents and an out-of-range escape", () => {
+    expect(checkWorkflow(path, "on: [pull_request]\rjobs: {}\r")).toMatchObject([
+      { message: expect.stringContaining("carriage return") },
+    ]);
+    expect(checkWorkflow(path, "on: [pull_request]\nx: !!str 1\n")).toMatchObject([
+      { message: expect.stringContaining("YAML tag") },
+    ]);
+    expect(() => checkWorkflow(path, 'on: "\\UFFFFFFFF"\n')).not.toThrow();
   });
 
   test("a multi-document workflow is rejected even when a forbidden trigger is escaped", () => {
@@ -290,7 +342,17 @@ describe("CI-deciding paths", () => {
       ".oxlintrc.json",
       ".oxfmtrc.json",
       "apps/web-hono/vitest.config.ts",
+      "apps/web-hono/vitest.browser.config.ts",
       "apps/kaipu-record/playwright.config.ts",
+      "apps/web-hono/scripts/deploy.ts",
+      "wrangler.jsonc",
+      "vite.config.ts",
+      "astro.config.mjs",
+      "tsconfig.json",
+      "apps/kaipu-record/tsconfig.web.json",
+      ".npmrc",
+      ".gitattributes",
+      ".gitmodules",
     ]) {
       expect(decidesWhatCiRuns(path)).toBe(true);
     }
@@ -397,6 +459,81 @@ describe("the gate on a repository", () => {
     expect(runGate(dir, ["--base", base]).problems).toEqual([
       { path: "new-link.ts", message: "symlink (mode 120000)" },
     ]);
+  });
+
+  test("a non-UTF-8 or control-character path fails and is never dropped", () => {
+    const dir = repo();
+    mkdirSync(join(dir, "src"), { recursive: true });
+    writeFileSync(
+      Buffer.concat([Buffer.from(`${dir}/src/evil`), Buffer.from([0xff]), Buffer.from(".ts")]),
+      "export const x = 1;\n",
+    );
+    write(dir, "src/new\nline.ts", "x\n");
+    write(dir, "src/new\ttab.ts", "x\n");
+    write(dir, "src/new\ufffd.ts", "x\n");
+    git(dir, "add", "-A");
+    const problems = runGate(dir).problems;
+    expect(problems.some((p) => p.message === "file path is not valid UTF-8")).toBe(true);
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: "src/new\nline.ts",
+          message: "file path contains a newline",
+        }),
+        expect.objectContaining({ path: "src/new\ttab.ts", message: "file path contains a tab" }),
+        expect.objectContaining({
+          path: "src/new\ufffd.ts",
+          message: "file path contains U+FFFD",
+        }),
+      ]),
+    );
+  });
+
+  test("a non-UTF-8 path in --base is reported and not dropped from the changed entries", () => {
+    const dir = repo();
+    const base = git(dir, "rev-parse", "HEAD");
+    mkdirSync(join(dir, "src"), { recursive: true });
+    writeFileSync(
+      Buffer.concat([Buffer.from(`${dir}/src/evil`), Buffer.from([0xff]), Buffer.from(".ts")]),
+      "export const x = 1;\n",
+    );
+    git(dir, "add", "-A");
+    const result = runGate(dir, ["--base", base]);
+    expect(result.problems.some((p) => p.message === "file path is not valid UTF-8")).toBe(true);
+  });
+
+  test("--base reports a character problem only when its line is not already in the base file", () => {
+    const dir = repo();
+    write(dir, "src/a.ts", "// \uff21 fullwidth\nconst a = 1;\n");
+    write(
+      dir,
+      "apps/kaipu-record/build/installer-privacy-notice.txt",
+      "\ufeffline one\nline two\n",
+    );
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "base");
+    const base = git(dir, "rev-parse", "HEAD");
+    write(dir, "src/a.ts", "// \uff21 fullwidth\nconst a = 2;\n");
+    write(
+      dir,
+      "apps/kaipu-record/build/installer-privacy-notice.txt",
+      "\ufeffline one\nline two changed\n",
+    );
+    git(dir, "add", "-A");
+    expect(runGate(dir, ["--base", base]).problems).toEqual([]);
+    write(dir, "src/a.ts", "// \uff21 fullwidth \u202e\nconst a = 3;\n");
+    git(dir, "add", "src/a.ts");
+    const problems = runGate(dir, ["--base", base]).problems;
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: "src/a.ts",
+          line: 1,
+          message: expect.stringContaining("U+202E"),
+        }),
+      ]),
+    );
+    expect(runGate(dir, ["--files", "src/a.ts"]).problems.length).toBeGreaterThan(0);
   });
 
   test("warnings list changed CI-deciding files without failing the gate", () => {
@@ -546,5 +683,22 @@ describe("CI wiring", () => {
     const gate = jobBlock("gate");
     expect(gate).toContain("needs.changes.outputs.external == 'false'");
     expect(gate).toContain('if [ "$RELEASE" = "false" ] && [ "$EXTERNAL" = "false" ]');
+  });
+
+  test("fork-capable checkouts do not persist credentials, and PR-code steps have a timeout", () => {
+    for (const id of ["lint", "types", "tests", "tests_desktop", "bundles", "docs"]) {
+      const block = jobBlock(id);
+      expect(block).toContain(
+        "persist-credentials: ${{ needs.changes.outputs.external != 'true' }}",
+      );
+      for (const match of block.matchAll(/^ {6}- name: (.+)$/gm)) {
+        const after = block.slice(match.index!);
+        const next = after.slice(1).search(/^ {6}- name: /m);
+        const step = next === -1 ? after : after.slice(0, next + 1);
+        if (/^ {8}run: \|/m.test(step) || /^ {8}run: [^|]/m.test(step)) {
+          expect(step).toMatch(/^ {8}timeout-minutes: \d+$/m);
+        }
+      }
+    }
   });
 });

@@ -38,6 +38,7 @@ export interface Problem {
 export interface IndexEntry {
   mode: string;
   path: string;
+  invalidUtf8?: boolean;
 }
 
 export interface GateResult {
@@ -46,9 +47,10 @@ export interface GateResult {
   scanned: number;
 }
 
-const CODE_FILE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|sh|py|yml|yaml|json|toml)$/i;
+const CODE_FILE =
+  /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|sh|py|yml|yaml|json|jsonc|swift|ps1|patch|nsh|html|css|svg|npmrc|astro|toml)$/i;
 const CODE_DIR = /^bin\//;
-/** These types are binary: a NUL byte skips them instead of failing UTF-8 decoding. */
+/** Binary files that may contain a NUL byte; nothing else is skipped on a NUL byte. */
 const BINARY_EXTENSIONS = new Set([
   ".png",
   ".jpg",
@@ -62,31 +64,14 @@ const BINARY_EXTENSIONS = new Set([
   ".tiff",
   ".icns",
   ".icc",
-  ".icm",
   ".mp4",
   ".webm",
-  ".mov",
-  ".mp3",
-  ".wav",
-  ".m4a",
-  ".ogg",
-  ".wasm",
-  ".sqlite",
   ".woff",
   ".woff2",
   ".ttf",
   ".ttc",
   ".otf",
   ".eot",
-  ".pdf",
-  ".zip",
-  ".gz",
-  ".dmg",
-  ".exe",
-  ".dll",
-  ".so",
-  ".dylib",
-  ".node",
 ]);
 
 const SUSPECT = /[^\t\n\r -~]/gu;
@@ -94,31 +79,39 @@ const MARKDOWN_FILE = /\.(md|mdx)$/i;
 /** Default_Ignorable covers zero-width characters, bidi marks, tag characters and invisible fillers. */
 const HIDDEN = /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Zl}\p{Zp}]/u;
 const CONTROL = /\p{Cc}/u;
+const UNUSUAL_SPACE = /[\p{Zs}\u2800]/u;
 const VARIATION_SELECTOR = /[\u{fe00}-\u{fe0f}\u{e0100}-\u{e01ef}]/u;
 const EMOJI_BASE = /\p{Extended_Pictographic}$/u;
 const LETTER_OR_MARK = /[\p{L}\p{M}]/u;
 
+const LATIN = /\p{Script=Latin}/u;
 const CYRILLIC = /\p{Script=Cyrillic}/u;
+const GREEK = /\p{Script=Greek}/u;
+const ALLOWED_OTHER_SCRIPTS =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const FULLWIDTH_LETTER = /[\uff21-\uff3a\uff41-\uff5a]/u;
 /** Mathematical alphanumeric symbols can pass for plain Latin letters. */
 const STYLED_LETTER = /[\u{1d400}-\u{1d7ff}]/u;
-/**
- * Greek letters whose glyph is a Latin letter (or close enough to fool a reader). Lowercase
- * sigma, epsilon and delta are not here, so math and the Spanish copy stay editable.
- */
+/** Greek letters whose glyph is a Latin letter (or close enough to fool a reader). */
 const GREEK_LOOKALIKE =
   /[\u0391\u0392\u0395\u0396\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7\u03b9\u03ba\u03bd\u03bf\u03c1\u03c4\u03c5\u03c7]/u;
 
 const CI_DECIDING_PATHS = [
   /^\.github\//,
   /^scripts\//,
+  /^apps\/[^/]+\/scripts\//,
   /^patches\//,
   /(^|\/)package\.json$/,
   /(^|\/)bun\.lock$/,
   /(^|\/)bunfig\.toml$/,
   /(^|\/)turbo\.json$/,
+  /(^|\/)wrangler\.(?:jsonc?|toml)$/,
+  /(^|\/)tsconfig[^/]*\.json$/,
+  /(^|\/)\.npmrc$/,
+  /(^|\/)\.gitattributes$/,
+  /(^|\/)\.gitmodules$/,
   /(^|\/)(?:\.oxlintrc\.json|oxlint\.jsonc?|oxlint\.config\.[cm]?[jt]s|\.oxfmtrc\.json|oxfmt\.jsonc?|oxfmt\.config\.[cm]?[jt]s|\.eslintrc(?:\.[^/]+)?|eslint\.config\.[cm]?[jt]s|\.prettierrc(?:\.[^/]+)?|prettier\.config\.[cm]?[jt]s|biome\.jsonc?|\.stylelintrc(?:\.[^/]+)?|stylelint\.config\.[cm]?[jt]s)$/,
-  /(^|\/)(?:vitest\.config\.[cm]?[jt]s|vitest\.workspace\.[cm]?[jt]s|playwright\.config\.[cm]?[jt]s|jest\.config\.[cm]?[jt]s|cypress\.config\.[cm]?[jt]s|karma\.config\.[cm]?[jt]s)$/,
+  /(^|\/)(?:(?:vite|vitest|astro)\.config\.[cm]?[jt]s|vitest[^/]*\.config\.[cm]?[jt]s|vitest\.workspace\.[cm]?[jt]s|playwright\.config\.[cm]?[jt]s|jest\.config\.[cm]?[jt]s|cypress\.config\.[cm]?[jt]s|karma\.config\.[cm]?[jt]s)$/,
 ];
 
 /** True when a changed path decides what CI runs, so a reviewer should read it closely. */
@@ -147,13 +140,18 @@ function insideEmojiZwj(text: string, at: number): boolean {
 function lookalikeProblem(char: string): string | undefined {
   if (CYRILLIC.test(char)) return "Cyrillic letter in code (it can pass for a Latin one)";
   if (FULLWIDTH_LETTER.test(char)) return "fullwidth letter in code (it can pass for a Latin one)";
-  if (GREEK_LOOKALIKE.test(char)) return "Greek letter in code that can pass for a Latin one";
   if (STYLED_LETTER.test(char))
     return "styled mathematical letter in code (it can pass for a Latin one)";
-  // Accented Latin is ordinary copy, non-lookalike Greek symbols (sigma, epsilon, delta)
-  // belong in the editor math, and other scripts are localized product data (the Korean,
-  // Japanese and Chinese AM/PM labels in the library). None of them pass for Latin.
-  if (/\p{L}/u.test(char)) return undefined;
+  if (GREEK.test(char)) {
+    if (GREEK_LOOKALIKE.test(char)) return "Greek letter in code that can pass for a Latin one";
+    // Non-lookalike Greek stays allowed for math (sigma, epsilon, delta, and the rest).
+    return undefined;
+  }
+  if (LATIN.test(char)) return undefined;
+  // Han, Hangul and Kana are localized product data (the Korean, Japanese and Chinese
+  // AM/PM labels in the library). They do not pass for Latin.
+  if (ALLOWED_OTHER_SCRIPTS.test(char)) return undefined;
+  if (/\p{L}/u.test(char)) return "letter outside the allowed scripts in code";
   return "non-ASCII combining mark in code";
 }
 
@@ -168,6 +166,10 @@ function characterProblem(
   code: boolean,
 ): string | undefined {
   if (CONTROL.test(char)) return "control character";
+  if (UNUSUAL_SPACE.test(char))
+    return char === "\u2800"
+      ? "Braille blank character that looks like a space"
+      : "unusual space character";
   if (char === "\u200d" && MARKDOWN_FILE.test(path) && insideEmojiZwj(text, at)) return undefined;
   if (VARIATION_SELECTOR.test(char)) {
     // U+FE0F after an emoji only asks for its colour form; anywhere else a selector is invisible data.
@@ -205,7 +207,11 @@ export function scanText(path: string, text: string): Problem[] {
   return problems;
 }
 
-export function scanFile(path: string, bytes: Uint8Array): Problem[] {
+export function scanFile(
+  path: string,
+  bytes: Uint8Array,
+  baseLines?: ReadonlySet<string>,
+): Problem[] {
   if (BINARY_EXTENSIONS.has(extname(path).toLowerCase()) && bytes.includes(0)) return [];
   let text: string;
   try {
@@ -214,25 +220,69 @@ export function scanFile(path: string, bytes: Uint8Array): Problem[] {
   } catch {
     return [{ path, message: "not valid UTF-8, so it cannot be checked" }];
   }
-  return scanText(path, text);
+  const problems = scanText(path, text);
+  if (!baseLines) return problems;
+  const lines = text.split("\n");
+  return problems.filter((problem) => {
+    if (problem.line === undefined) return true;
+    return !baseLines.has(lines[problem.line - 1] ?? "");
+  });
+}
+
+function decodePathBytes(bytes: Uint8Array): { path: string; valid: boolean } {
+  try {
+    return { path: new TextDecoder("utf-8", { fatal: true }).decode(bytes), valid: true };
+  } catch {
+    return { path: new TextDecoder("utf-8").decode(bytes), valid: false };
+  }
 }
 
 /** Entries of `git ls-files -s -z`: `<mode> <object> <stage>\t<path>`. */
-export function parseIndex(output: string): IndexEntry[] {
-  return output
-    .split("\0")
-    .filter(Boolean)
-    .map((record) => ({
-      mode: record.slice(0, record.indexOf(" ")),
-      path: record.slice(record.indexOf("\t") + 1),
-    }));
+export function parseIndex(output: string | Uint8Array): IndexEntry[] {
+  if (typeof output === "string") {
+    return output
+      .split("\0")
+      .filter(Boolean)
+      .map((record) => ({
+        mode: record.slice(0, record.indexOf(" ")),
+        path: record.slice(record.indexOf("\t") + 1),
+      }));
+  }
+  const entries: IndexEntry[] = [];
+  let start = 0;
+  for (let end = 0; end <= output.length; end++) {
+    if (end < output.length && output[end] !== 0) continue;
+    if (end > start) {
+      const record = output.subarray(start, end);
+      const space = record.indexOf(0x20);
+      const tab = record.indexOf(0x09);
+      const mode = new TextDecoder().decode(record.subarray(0, space));
+      const { path, valid } = decodePathBytes(record.subarray(tab + 1));
+      entries.push(valid ? { mode, path } : { mode, path, invalidUtf8: true });
+    }
+    start = end + 1;
+  }
+  return entries;
 }
 
 const isRegular = (entry: IndexEntry) => entry.mode === "100644" || entry.mode === "100755";
 
+const PATH_PROBLEMS: Array<[RegExp, string]> = [
+  [/\uFFFD/, "file path contains U+FFFD"],
+  [/\n/, "file path contains a newline"],
+  [/\r/, "file path contains a carriage return"],
+  [/\t/, "file path contains a tab"],
+];
+
 export function checkIndex(entries: IndexEntry[]): Problem[] {
   const kinds: Record<string, string> = { "120000": "symlink", "160000": "submodule" };
   return entries.flatMap((entry) => [
+    ...(entry.invalidUtf8
+      ? [{ path: entry.path, message: "file path is not valid UTF-8" }]
+      : PATH_PROBLEMS.filter(([pattern]) => pattern.test(entry.path)).map(([, message]) => ({
+          path: entry.path,
+          message,
+        }))),
     ...(isRegular(entry)
       ? []
       : [
@@ -251,122 +301,69 @@ export function checkIndex(entries: IndexEntry[]): Problem[] {
 const WORKFLOW_FILE = /^\.github\/workflows\/[^/]+\.ya?ml$/i;
 const FORBIDDEN_TRIGGERS = ["pull_request_target", "workflow_run"];
 
-/**
- * A line with YAML comments removed and double-quoted escapes decoded, so a quoted or escaped
- * key cannot hide a trigger. This is deliberately not a YAML parser: it needs no dependency and
- * works on the Bun version CI pins.
- */
-function visibleYaml(line: string): string {
-  let out = "";
-  let i = 0;
-  let quote: '"' | "'" | null = null;
-  while (i < line.length) {
-    const char = line[i]!;
-    if (quote === "'") {
-      if (char === "'") {
-        if (line[i + 1] === "'") {
-          out += "'";
-          i += 2;
-          continue;
-        }
-        quote = null;
-      } else {
-        out += char;
-      }
-      i++;
+function decodeYamlEscapes(text: string): string {
+  return text.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})/g, (match, group) => {
+    const value = parseInt(group.slice(1), 16);
+    if (group[0] === "U") {
+      if (value > 0x10ffff || (value >= 0xd800 && value <= 0xdfff)) return match;
+      return String.fromCodePoint(value);
+    }
+    return String.fromCharCode(value);
+  });
+}
+
+function hasMultipleDocuments(text: string): boolean {
+  let seenContent = false;
+  let started = false;
+  let ended = false;
+  for (const rawLine of text.split("\n")) {
+    const line = rawLine.replace(/\r$/, "");
+    const trimmed = line.trim();
+    if (trimmed === "" || trimmed.startsWith("#")) continue;
+    if (/^---(?:\s|$)/.test(line)) {
+      if (seenContent || started || ended) return true;
+      started = true;
+      const rest = line.slice(3).trim();
+      if (rest !== "" && !rest.startsWith("#")) seenContent = true;
       continue;
     }
-    if (quote === '"') {
-      if (char === "\\") {
-        const marker = line[i + 1];
-        const hex = (start: number, length: number) =>
-          new RegExp(`^[0-9a-fA-F]{${length}}$`).test(line.slice(start, start + length))
-            ? parseInt(line.slice(start, start + length), 16)
-            : undefined;
-        if (marker === "x") {
-          const value = hex(i + 2, 2);
-          if (value !== undefined) {
-            out += String.fromCharCode(value);
-            i += 4;
-            continue;
-          }
-        }
-        if (marker === "u") {
-          const value = hex(i + 2, 4);
-          if (value !== undefined) {
-            out += String.fromCharCode(value);
-            i += 6;
-            continue;
-          }
-        }
-        if (marker === "U") {
-          const value = hex(i + 2, 8);
-          if (value !== undefined) {
-            out += String.fromCodePoint(value);
-            i += 10;
-            continue;
-          }
-        }
-        const simple: Record<string, string> = {
-          n: "\n",
-          t: "\t",
-          r: "\r",
-          '"': '"',
-          "\\": "\\",
-          "/": "/",
-          " ": " ",
-        };
-        if (marker !== undefined && simple[marker] !== undefined) {
-          out += simple[marker];
-          i += 2;
-          continue;
-        }
-        out += marker ?? "";
-        i += 2;
-        continue;
-      }
-      if (char === '"') quote = null;
-      else out += char;
-      i++;
+    if (/^\.\.\.(?:\s|$)/.test(line)) {
+      if (ended) return true;
+      ended = true;
       continue;
     }
-    if (char === "#" && (i === 0 || /\s/.test(line[i - 1]!))) break;
-    if (char === '"' || char === "'") {
-      quote = char;
-      i++;
-      continue;
-    }
-    out += char;
-    i++;
+    if (ended) return true;
+    seenContent = true;
   }
-  return out;
+  return false;
 }
 
 export function checkWorkflow(path: string, text: string): Problem[] {
   const problems: Problem[] = [];
-  let seenContent = false;
-  let multiDocument = false;
-  text.split("\n").forEach((line, index) => {
-    const visible = visibleYaml(line);
-    const trimmed = visible.trim();
-    if (trimmed === "") return;
-    if (/^---\s*$/.test(trimmed)) {
-      if (seenContent) multiDocument = true;
-      return;
-    }
-    seenContent = true;
-    for (const trigger of FORBIDDEN_TRIGGERS) {
-      if (new RegExp(`(?<![A-Za-z0-9_-])${trigger}(?![A-Za-z0-9_-])`).test(visible)) {
-        problems.push({
-          path,
-          line: index + 1,
-          message: `${trigger} runs with this repository's secrets on untrusted input`,
-        });
-      }
-    }
-  });
-  if (multiDocument)
+  if (/\r(?!\n)/.test(text)) {
+    problems.push({ path, message: "bare carriage return in workflow" });
+  }
+  if (hasMultipleDocuments(text)) {
     problems.push({ path, message: "multi-document YAML workflow is not allowed" });
+  }
+  const joined = text.replace(/\\\r?\n[ \t]*/g, "");
+  const decoded = decodeYamlEscapes(joined);
+  if (text.includes("!!") || decoded.includes("!!")) {
+    problems.push({ path, message: "YAML tags (!!) are not allowed in a workflow" });
+  }
+  const lower = decoded.toLowerCase();
+  const rawLower = text.toLowerCase();
+  for (const trigger of FORBIDDEN_TRIGGERS) {
+    if (lower.includes(trigger)) {
+      const at = rawLower.indexOf(trigger);
+      const line = at === -1 ? undefined : text.slice(0, at).split("\n").length;
+      problems.push({
+        path,
+        ...(line !== undefined ? { line } : {}),
+        message: `${trigger} runs with this repository's secrets on untrusted input`,
+      });
+    }
+  }
   return problems;
 }
 
@@ -380,62 +377,110 @@ export function format({ path, line, column, message }: Problem): string {
   return `${place.join(":")}: ${message}`;
 }
 
-function git(root: string, args: string[]): string {
-  const out = spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  if (out.status !== 0)
-    throw new Error(`git ${args[0]} failed: ${out.stderr?.trim() || out.error?.message}`);
-  return out.stdout;
+function gitBuffer(root: string, args: string[]): Buffer {
+  const out = spawnSync("git", args, { cwd: root, maxBuffer: 64 * 1024 * 1024 });
+  if (out.status !== 0) {
+    const stderr = out.stderr ? new TextDecoder().decode(out.stderr).trim() : "";
+    throw new Error(`git ${args[0]} failed: ${stderr || out.error?.message}`);
+  }
+  return out.stdout as Buffer;
 }
 
 const USAGE = "usage: security-gate.ts [--root <dir>] [--base <commit> | --files <path>...]";
 
-function diffPaths(root: string, baseArg: string, includeDeleted: boolean): string[] {
-  const base = git(root, [
-    "rev-parse",
-    "--verify",
-    "--end-of-options",
-    `${baseArg}^{commit}`,
-  ]).trim();
+function splitNul(output: Buffer): string[] {
+  const paths: string[] = [];
+  let start = 0;
+  for (let end = 0; end <= output.length; end++) {
+    if (end < output.length && output[end] !== 0) continue;
+    if (end > start) paths.push(decodePathBytes(output.subarray(start, end)).path);
+    start = end + 1;
+  }
+  return paths;
+}
+
+function diffPaths(root: string, base: string, includeDeleted: boolean): string[] {
   const args = ["diff", "--name-only", "--no-renames", "-z"];
   if (!includeDeleted) args.push("--diff-filter=d");
   args.push(base, "--");
-  return git(root, args).split("\0").filter(Boolean);
+  return splitNul(gitBuffer(root, args));
+}
+
+function baseLines(root: string, base: string, path: string): Set<string> {
+  const out = spawnSync("git", ["cat-file", "-p", `${base}:${path}`], {
+    cwd: root,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (out.status !== 0) return new Set();
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      out.stdout as Buffer,
+    );
+    return new Set(text.split("\n"));
+  } catch {
+    return new Set();
+  }
 }
 
 export function runGate(root: string, args: string[] = []): GateResult {
-  const entries = parseIndex(git(root, ["ls-files", "-s", "-z"]));
+  const entries = parseIndex(gitBuffer(root, ["ls-files", "-s", "-z"]));
   if (entries.length === 0) throw new Error("git lists no tracked file");
-  // A symlink is reported by checkIndex and never followed. A file deleted but not staged has nothing to read.
-  const readable = new Set(
-    entries.filter((e) => isRegular(e) && existsSync(join(root, e.path))).map((e) => e.path),
-  );
-  const tracked = new Set(entries.map((e) => e.path));
+  const byPath = new Map(entries.map((entry) => [entry.path, entry]));
+  let base: string | undefined;
   let selected: string[] | undefined;
   let warningPaths: string[];
   if (args.length === 0) {
-    warningPaths = [...tracked];
+    warningPaths = [...byPath.keys()];
   } else if (args[0] === "--files" && args.length > 1) {
     selected = args.slice(1);
-    const unknown = selected.filter((path) => !tracked.has(path));
+    const unknown = selected.filter((path) => !byPath.has(path));
     if (unknown.length > 0) throw new Error(`not a tracked file: ${unknown.join(", ")}`);
     warningPaths = selected;
   } else if (args[0] === "--base" && args.length === 2) {
-    selected = diffPaths(root, args[1], false);
-    warningPaths = diffPaths(root, args[1], true);
-    const unknown = selected.filter((path) => !tracked.has(path));
+    base = new TextDecoder()
+      .decode(gitBuffer(root, ["rev-parse", "--verify", "--end-of-options", `${args[1]}^{commit}`]))
+      .trim();
+    selected = diffPaths(root, base, false);
+    warningPaths = diffPaths(root, base, true);
+    const unknown = selected.filter((path) => !byPath.has(path));
     if (unknown.length > 0) throw new Error(`not a tracked file: ${unknown.join(", ")}`);
   } else {
     throw new Error(USAGE);
   }
   const changed = selected ? new Set(selected) : undefined;
   const checkedEntries = changed ? entries.filter((entry) => changed.has(entry.path)) : entries;
-  const paths = selected ? selected.filter((path) => readable.has(path)) : [...readable];
+  const missing: Problem[] = [];
+  let paths: string[];
+  if (selected) {
+    paths = [];
+    for (const path of new Set(selected)) {
+      const entry = byPath.get(path);
+      if (!entry || !isRegular(entry)) continue;
+      if (existsSync(join(root, path))) paths.push(path);
+      else if (!entry.invalidUtf8)
+        missing.push({
+          path,
+          message: "changed file is missing from the checkout, so it cannot be checked",
+        });
+    }
+  } else {
+    paths = entries
+      .filter((entry) => isRegular(entry) && existsSync(join(root, entry.path)))
+      .map((entry) => entry.path);
+  }
   const problems = [
     ...checkIndex(checkedEntries),
+    ...missing,
     ...paths
       .filter((path) => WORKFLOW_FILE.test(path))
       .flatMap((path) => checkWorkflow(path, readFileSync(join(root, path), "utf8"))),
-    ...paths.flatMap((path) => scanFile(path, readFileSync(join(root, path)))),
+    ...paths.flatMap((path) =>
+      scanFile(
+        path,
+        readFileSync(join(root, path)),
+        base ? baseLines(root, base, path) : undefined,
+      ),
+    ),
   ];
   const warnings = warningPaths.filter(decidesWhatCiRuns).sort();
   return { problems, warnings, scanned: paths.length };

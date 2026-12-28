@@ -44,6 +44,23 @@ function jobBlock(id: string): string {
   return lines.slice(start, end).join("\n");
 }
 
+const needsCache = new Map<string, string[]>();
+
+/** The job ids in a job's `needs:` list. */
+function needsOf(id: string): string[] {
+  const cached = needsCache.get(id);
+  if (cached) return cached;
+  const m = jobBlock(id).match(/\n {4}needs: \[([^\]]*)\]/);
+  const needs = m
+    ? m[1]!
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean)
+    : [];
+  needsCache.set(id, needs);
+  return needs;
+}
+
 /** The job's `if:` expression, unwrapped from `>-` folding and `${{ }}`. */
 function ifExpression(id: string): string {
   const block = jobBlock(id);
@@ -144,7 +161,25 @@ function truthy(v: Val): boolean {
   return v !== 0;
 }
 
-function evaluate(expr: string, ctx: Record<string, unknown>): boolean {
+function evaluate(
+  expr: string,
+  ctx: Record<string, unknown>,
+  options: { jobId?: string; cancelled?: boolean } = {},
+): boolean {
+  const explicitStatus = /\b(?:always|success|failure|cancelled)\s*\(/.test(expr);
+  const needResult = (id: string): string | null => {
+    const needs = ctx.needs as Record<string, { result?: string }> | undefined;
+    const value = needs?.[id]?.result;
+    return typeof value === "string" ? value : null;
+  };
+  const jobSuccess = (): boolean =>
+    !options.jobId || needsOf(options.jobId).every((id) => needResult(id) === "success");
+  const jobFailure = (): boolean =>
+    Boolean(options.jobId) &&
+    needsOf(options.jobId!).some((id) => {
+      const result = needResult(id);
+      return result === "failure" || result === "cancelled";
+    });
   const tokens = tokenize(expr);
   let pos = 0;
   const peek = (): string | undefined => tokens[pos];
@@ -192,6 +227,12 @@ function evaluate(expr: string, ctx: Record<string, unknown>): boolean {
       switch (t) {
         case "always":
           return true;
+        case "success":
+          return jobSuccess();
+        case "failure":
+          return jobFailure();
+        case "cancelled":
+          return Boolean(options.cancelled);
         case "startsWith":
           return String(args[0] ?? "")
             .toLowerCase()
@@ -240,7 +281,10 @@ function evaluate(expr: string, ctx: Record<string, unknown>): boolean {
 
   const result = orExpr();
   if (pos !== tokens.length) throw new Error(`trailing tokens in: ${expr}`);
-  return truthy(result);
+  let value = truthy(result);
+  // GitHub applies an implicit success() to a job `if:` that names no status function.
+  if (!explicitStatus && options.jobId) value = value && jobSuccess();
+  return value;
 }
 
 // ── Scenarios ──────────────────────────────────────────────────────────────────
@@ -355,8 +399,7 @@ function needsContext(
 ) {
   // `changes` runs on every non-draft revision; everything else waits on its verdict.
   // Whether it ran comes from evaluating its own condition, not from the expectation.
-  const changes: JobResult =
-    override.changes ?? (evaluate(exprs.changes, ctx) ? "success" : "skipped");
+  const changes: JobResult = override.changes ?? (jobRuns("changes", ctx) ? "success" : "skipped");
   const verify: JobResult = override.verify ?? (expect.verify ? "success" : "skipped");
   const e2e: JobResult = override.e2e_desktop ?? (expect.e2e ? "success" : "skipped");
   const gate: JobResult = override.gate ?? (expect.gate ? "success" : "skipped");
@@ -370,19 +413,13 @@ function needsContext(
   };
   const securityGate: JobResult =
     override.security_gate ??
-    (evaluate(exprs.security_gate, { ...ctx, needs: { changes: changesNeed } })
-      ? "success"
-      : "skipped");
+    (jobRuns("security_gate", { ...ctx, needs: { changes: changesNeed } }) ? "success" : "skipped");
   const securityNeed = { result: securityGate };
   const partNeeds = { changes: changesNeed, security_gate: securityNeed };
   // The parallel parts `verify` collects. Each one ran exactly when its OWN condition says
   // so, given the classification — that is how a scope skips `tests_desktop` or `bundles`.
-  const part = (id: string): { result: JobResult } => ({
-    result:
-      override[id] ??
-      (evaluate(exprs[id as keyof typeof exprs], { ...ctx, needs: partNeeds })
-        ? "success"
-        : "skipped"),
+  const part = (id: ExprKey): { result: JobResult } => ({
+    result: override[id] ?? (jobRuns(id, { ...ctx, needs: partNeeds }) ? "success" : "skipped"),
   });
   return {
     changes: changesNeed,
@@ -413,6 +450,8 @@ const scenarios: Array<{
   parts?: { tests_desktop: boolean; bundles: boolean };
   /** Whether the security_gate job's condition runs (external pull requests only). */
   securityGate?: boolean;
+  /** Whether GitHub cancelled the whole run (a newer revision superseded it). */
+  runCancelled?: boolean;
 }> = [
   {
     n: 1,
@@ -693,8 +732,6 @@ const scenarios: Array<{
     title: "External PR passing all Linux checks",
     ctx: pullRequestEvent({ action: "opened", headRepo: FORK_REPO }),
     eventType: "opened",
-    // A fork runs every Linux part after the security gate, never the macOS E2E, and the gate
-    // reports the verdict of verify rather than an immediate pass.
     expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
     parts: { tests_desktop: true, bundles: true },
     securityGate: true,
@@ -705,7 +742,6 @@ const scenarios: Array<{
     ctx: pullRequestEvent({ action: "synchronize", headRepo: FORK_REPO }),
     eventType: "synchronize",
     results: { lint: "failure", verify: "failure" },
-    // A real verdict: the gate reports failure instead of passing the fork at once.
     expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
     parts: { tests_desktop: true, bundles: true },
     securityGate: true,
@@ -719,8 +755,6 @@ const scenarios: Array<{
       headRepo: FORK_REPO,
     }),
     eventType: "ready_for_review",
-    // External is decided before release detection: the fork is never a candidate, never runs
-    // macOS E2E, and still verifies on Linux with scope=all.
     expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
     parts: { tests_desktop: true, bundles: true },
     securityGate: true,
@@ -730,7 +764,6 @@ const scenarios: Array<{
     title: "External PR whose fork was deleted (null head repo)",
     ctx: pullRequestEvent({ action: "synchronize", headRepo: null }),
     eventType: "synchronize",
-    // An empty head repository still means external, never the owner's immediate pass.
     expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
     parts: { tests_desktop: true, bundles: true },
     securityGate: true,
@@ -741,10 +774,55 @@ const scenarios: Array<{
     ctx: pullRequestEvent({ action: "opened", headRepo: FORK_REPO }),
     eventType: "opened",
     results: { security_gate: "failure", verify: "failure" },
-    // The parts wait for the gate and are skipped; verify still runs to report the failure,
-    // and the gate reports it instead of staying silent.
     expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
     parts: { tests_desktop: false, bundles: false },
+    securityGate: true,
+  },
+  {
+    n: 43,
+    title: "External PR whose test job was cancelled or timed out",
+    ctx: pullRequestEvent({ action: "opened", headRepo: FORK_REPO }),
+    eventType: "opened",
+    results: { tests: "cancelled", verify: "failure" },
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
+    securityGate: true,
+  },
+  {
+    n: 44,
+    title: "External PR superseded while a part ran",
+    ctx: pullRequestEvent({ action: "synchronize", headRepo: FORK_REPO }),
+    eventType: "synchronize",
+    results: { tests: "cancelled" },
+    runCancelled: true,
+    expect: { verify: false, e2e: false, gate: false, legacy: false, cancel: false },
+    securityGate: true,
+  },
+  {
+    n: 45,
+    title: "External PR whose security gate was cancelled by timeout",
+    ctx: pullRequestEvent({ action: "opened", headRepo: FORK_REPO }),
+    eventType: "opened",
+    results: { security_gate: "cancelled", verify: "failure" },
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
+    parts: { tests_desktop: false, bundles: false },
+    securityGate: true,
+  },
+  {
+    n: 46,
+    title: "External PR whose verify job was cancelled by timeout",
+    ctx: pullRequestEvent({ action: "opened", headRepo: FORK_REPO }),
+    eventType: "opened",
+    results: { verify: "cancelled" },
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
+    securityGate: true,
+  },
+  {
+    n: 47,
+    title: "External PR whose gate job was cancelled by timeout",
+    ctx: pullRequestEvent({ action: "opened", headRepo: FORK_REPO }),
+    eventType: "opened",
+    results: { verify: "failure", gate: "cancelled" },
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
     securityGate: true,
   },
   {
@@ -780,6 +858,27 @@ const exprs = {
   legacy: ifExpression("legacy-gate"),
   cancel: ifExpression("cancel-superseded"),
 };
+const jobIds = {
+  changes: "changes",
+  security_gate: "security_gate",
+  lint: "lint",
+  types: "types",
+  tests: "tests",
+  tests_desktop: "tests_desktop",
+  bundles: "bundles",
+  docs: "docs",
+  verify: "verify",
+  e2e: "e2e_desktop",
+  gate: "gate",
+  legacy: "legacy-gate",
+  cancel: "cancel-superseded",
+} as const;
+type ExprKey = keyof typeof exprs;
+
+/** Evaluates one job's `if:` with its needs and the run's cancelled state. */
+function jobRuns(key: ExprKey, ctx: Record<string, unknown>, cancelled = false): boolean {
+  return evaluate(exprs[key], ctx, { jobId: jobIds[key], cancelled });
+}
 
 const classify = stepScript("changes", "Classify the change");
 const scratch = mkdtempSync(join(tmpdir(), "kaipu-classify-"));
@@ -857,6 +956,7 @@ const scenarioNeeds = (s: (typeof scenarios)[number]) =>
   needsContext(s.ctx, s.expect, s.results, s.docsOnly);
 
 for (const s of scenarios) {
+  const runCancelled = s.runCancelled ?? false;
   const ctx = { ...s.ctx, needs: scenarioNeeds(s) };
   // The verifying parts run exactly when `changes` succeeded and classified a release
   // candidate, or a fork whose security gate passed (deployment/pr-checks). An ordinary
@@ -868,30 +968,30 @@ for (const s of scenarios) {
         ctx.needs.security_gate.result === "success"));
   for (const id of ["lint", "types", "tests", "docs"] as const) {
     ok(
-      evaluate(exprs[id], ctx) === partsRun,
+      jobRuns(id, ctx, runCancelled) === partsRun,
       `scenario ${s.n} (${s.title}): part '${id}' expected to ${partsRun ? "run" : "be skipped"}`,
     );
   }
   if (s.securityGate !== undefined) {
     ok(
-      evaluate(exprs.security_gate, ctx) === s.securityGate,
+      jobRuns("security_gate", ctx, runCancelled) === s.securityGate,
       `scenario ${s.n} (${s.title}): security_gate expected to ${s.securityGate ? "run" : "be skipped"}`,
     );
   }
   if (s.parts) {
     for (const id of ["tests_desktop", "bundles"] as const) {
       ok(
-        evaluate(exprs[id], ctx) === s.parts[id],
+        jobRuns(id, ctx, runCancelled) === s.parts[id],
         `scenario ${s.n} (${s.title}): part '${id}' expected to ${s.parts[id] ? "run" : "be skipped"}`,
       );
     }
   }
   const got = {
-    verify: evaluate(exprs.verify, ctx),
-    e2e: evaluate(exprs.e2e, ctx),
-    gate: evaluate(exprs.gate, ctx),
-    legacy: evaluate(exprs.legacy, ctx),
-    cancel: evaluate(exprs.cancel, ctx),
+    verify: jobRuns("verify", ctx, runCancelled),
+    e2e: jobRuns("e2e", ctx, runCancelled),
+    gate: jobRuns("gate", ctx, runCancelled),
+    legacy: jobRuns("legacy", ctx, runCancelled),
+    cancel: jobRuns("cancel", ctx, runCancelled),
   };
   const mark = (a: boolean, b: boolean): string => (a === b ? (a ? "run" : " - ") : "BAD");
   console.log(
@@ -970,6 +1070,7 @@ ok(
 console.log("\nThe one report per commit invariant");
 for (const s of scenarios) {
   if (s.eventType === "workflow_dispatch") continue;
+  const runCancelled = s.runCancelled ?? false;
   const needs = scenarioNeeds(s);
   const ctx = { ...s.ctx, needs };
   const verified = ["success", "failure"].includes(needs.verify.result);
@@ -981,13 +1082,18 @@ for (const s of scenarios) {
     (needs.e2e_desktop.result === "skipped" &&
       needs.changes.result === "success" &&
       needs.changes.outputs.e2e === "false");
+  const externalVerifyCancelled =
+    needs.changes.result === "success" &&
+    needs.changes.outputs.external === "true" &&
+    needs.verify.result === "cancelled" &&
+    !runCancelled;
   const mustReport =
     (needs.changes.result === "success" &&
       needs.changes.outputs.release === "false" &&
       needs.changes.outputs.external === "false") ||
     needs.changes.result === "failure" ||
-    (verified && e2eDecided);
-  const reports = evaluate(exprs.gate, ctx);
+    ((verified || externalVerifyCancelled) && e2eDecided);
+  const reports = jobRuns("gate", ctx, runCancelled);
   console.log(
     `  ${String(s.n).padStart(2)} ${s.title.slice(0, 52).padEnd(54)}` +
       `${mustReport ? "must report" : "must stay silent"} -> ${reports ? "reports" : "silent"}`,
@@ -997,8 +1103,23 @@ for (const s of scenarios) {
     `scenario ${s.n} (${s.title}): the gate must ${mustReport ? "report" : "stay silent"}`,
   );
   ok(
-    !reports || evaluate(exprs.legacy, ctx),
+    !reports || jobRuns("legacy", ctx, runCancelled),
     `scenario ${s.n} (${s.title}): the alias must report whenever the gate does`,
+  );
+}
+
+// GitHub applies an implicit success() when a job `if:` names no status function. Removing
+// `always() &&` from a job with a skipped or failed need must therefore skip it.
+{
+  const release = scenarios.find((s) => s.n === 5)!;
+  const needs = scenarioNeeds(release);
+  const ctx = { ...release.ctx, needs };
+  const stripped = exprs.lint.replace(/^\s*always\(\)\s*&&/, "");
+  ok(exprs.lint !== stripped, "lint's condition must start with always() &&");
+  ok(jobRuns("lint", ctx), "release candidate lint must run despite the skipped security gate");
+  ok(
+    !evaluate(stripped, ctx, { jobId: "lint" }),
+    "without always(), lint's skipped security_gate need must make implicit success() skip it",
   );
 }
 
@@ -1667,6 +1788,8 @@ interface Chain {
   failing?: Partial<Record<string, JobResult>>;
   /** The security_gate result to simulate, instead of the one its own condition produces. */
   securityGate?: JobResult;
+  /** Whether GitHub cancelled the whole run (a newer revision superseded it). */
+  cancelled?: boolean;
   want: {
     scope: string;
     testsDesktop: JobResult;
@@ -1915,16 +2038,62 @@ const chains: Chain[] = [
     },
   },
   {
+    label: "external PR whose security gate was cancelled by timeout",
+    event: "pull_request",
+    headRef: "feat/fork",
+    headRepo: FORK_REPO,
+    securityGate: "cancelled",
+    want: {
+      scope: "all",
+      testsDesktop: "skipped",
+      bundles: "skipped",
+      e2e: "skipped",
+      verify: "failure",
+      gate: 1,
+    },
+  },
+  {
     label: "external PR superseded while the gate ran",
     event: "pull_request",
     headRef: "feat/fork",
     headRepo: FORK_REPO,
     securityGate: "cancelled",
-    // A cancelled security gate means a newer revision owns the verdict: stay silent.
+    cancelled: true,
     want: {
       scope: "all",
       testsDesktop: "skipped",
       bundles: "skipped",
+      e2e: "skipped",
+      verify: "skipped",
+      gate: null,
+    },
+  },
+  {
+    label: "external PR whose test job was cancelled or timed out",
+    event: "pull_request",
+    headRef: "feat/fork",
+    headRepo: FORK_REPO,
+    failing: { tests: "cancelled" },
+    want: {
+      scope: "all",
+      testsDesktop: "success",
+      bundles: "success",
+      e2e: "skipped",
+      verify: "failure",
+      gate: 1,
+    },
+  },
+  {
+    label: "external PR superseded while a part ran",
+    event: "pull_request",
+    headRef: "feat/fork",
+    headRepo: FORK_REPO,
+    failing: { tests: "cancelled" },
+    cancelled: true,
+    want: {
+      scope: "all",
+      testsDesktop: "success",
+      bundles: "success",
       e2e: "skipped",
       verify: "skipped",
       gate: null,
@@ -1936,14 +2105,16 @@ for (const c of chains) {
     c.event === "workflow_dispatch"
       ? { ...dispatchEvent }
       : pullRequestEvent({ action: "ready_for_review", headRef: c.headRef, headRepo: c.headRepo });
+  const cancelled = c.cancelled ?? false;
   const outputs = classifyFor(ctx, c.docsOnly ?? false);
   const changes = { result: "success" as JobResult, outputs };
   const securityGateResult: JobResult =
     c.securityGate ??
-    (evaluate(exprs.security_gate, { ...ctx, needs: { changes } }) ? "success" : "skipped");
+    (jobRuns("security_gate", { ...ctx, needs: { changes } }, cancelled) ? "success" : "skipped");
   const partNeeds = { changes, security_gate: { result: securityGateResult } };
-  const partResult = (id: keyof typeof exprs): JobResult =>
-    c.failing?.[id] ?? (evaluate(exprs[id], { ...ctx, needs: partNeeds }) ? "success" : "skipped");
+  const partResult = (id: ExprKey): JobResult =>
+    c.failing?.[id] ??
+    (jobRuns(id, { ...ctx, needs: partNeeds }, cancelled) ? "success" : "skipped");
   const parts = {
     lint: partResult("lint"),
     types: partResult("types"),
@@ -1952,19 +2123,23 @@ for (const c of chains) {
     bundles: partResult("bundles"),
     docs: partResult("docs"),
   };
-  const verifyRuns = evaluate(exprs.verify, {
-    ...ctx,
-    needs: {
-      changes,
-      security_gate: { result: securityGateResult },
-      lint: { result: parts.lint },
-      types: { result: parts.types },
-      tests: { result: parts.tests },
-      tests_desktop: { result: parts.tests_desktop },
-      bundles: { result: parts.bundles },
-      docs: { result: parts.docs },
+  const verifyRuns = jobRuns(
+    "verify",
+    {
+      ...ctx,
+      needs: {
+        changes,
+        security_gate: { result: securityGateResult },
+        lint: { result: parts.lint },
+        types: { result: parts.types },
+        tests: { result: parts.tests },
+        tests_desktop: { result: parts.tests_desktop },
+        bundles: { result: parts.bundles },
+        docs: { result: parts.docs },
+      },
     },
-  });
+    cancelled,
+  );
   let verify: JobResult = "skipped";
   if (verifyRuns) {
     verify =
@@ -1983,10 +2158,10 @@ for (const c of chains) {
         ? "success"
         : "failure";
   }
-  const e2eEligible = evaluate(exprs.e2e, { ...ctx, needs: { changes } });
+  const e2eEligible = jobRuns("e2e", { ...ctx, needs: { changes } }, cancelled);
   const e2e: JobResult = e2eEligible ? (c.failing?.e2e_desktop ?? "success") : "skipped";
   const gateNeeds = { changes, verify: { result: verify }, e2e_desktop: { result: e2e } };
-  const gateReports = evaluate(exprs.gate, { ...ctx, needs: gateNeeds });
+  const gateReports = jobRuns("gate", { ...ctx, needs: gateNeeds }, cancelled);
   let gateCode: number | null = null;
   if (gateReports) {
     gateCode = runScript(decide, {

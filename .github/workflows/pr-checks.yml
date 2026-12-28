@@ -9,11 +9,7 @@ name: PR checks
 # immediate pass from the gate; the author's pre-push hook (lint, format, cached builds,
 # types) is its check. Merges stay fast; a regression surfaces on the release pull request.
 #
-# A fork pull request runs everything on Linux after the security gate, never the macOS E2E,
-# an environment, a secret or a cache save. GitHub runs the workflow from the pull request's
-# merge commit, so a fork can edit the workflow that judges it; what protects the repository
-# is owner approval before any run, no secrets, a read-only token and the owner reading the
-# diff. The gate checks content, not the workflow's own integrity.
+# Fork rules, the security gate and the evidence are in deployment/pr-checks.
 #
 # 1. `Classify the change` — runs first on every non-draft revision. It outputs `external`
 #    (is the head repository another one?), `release` (is this a candidate?), `scope` (which
@@ -130,7 +126,6 @@ jobs:
     name: Lint, format and workflow rules
     runs-on: ubuntu-latest
     needs: [changes, security_gate]
-    # Release candidates and fork PRs that passed the security gate; an ordinary PR starts no runner here.
     # Repo-wide for every scope (deployment/release-pipeline): it is seconds and guards config.
     if: >-
       ${{
@@ -147,6 +142,8 @@ jobs:
     steps:
       - name: Check out candidate code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: ${{ needs.changes.outputs.external != 'true' }}
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -172,22 +169,25 @@ jobs:
             ${{ runner.os }}-bun-
 
       - name: Install locked dependencies
+        timeout-minutes: 10
         run: bun install --frozen-lockfile
 
       - name: Check the PR workflow's eligibility rules
+        timeout-minutes: 10
         run: bun run check-workflows
 
       - name: Lint
+        timeout-minutes: 10
         run: bun run lint
 
       - name: Check formatting
+        timeout-minutes: 10
         run: bunx oxfmt --check .
 
   types:
     name: Build and type-check
     runs-on: ubuntu-latest
     needs: [changes, security_gate]
-    # Release candidates and fork PRs that passed the security gate; an ordinary PR starts no runner here.
     # The candidate's own app and its dependencies; the whole workspace for `all`
     # (deployment/release-pipeline).
     if: >-
@@ -205,6 +205,8 @@ jobs:
     steps:
       - name: Check out candidate code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: ${{ needs.changes.outputs.external != 'true' }}
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -230,6 +232,7 @@ jobs:
             ${{ runner.os }}-bun-
 
       - name: Install locked dependencies
+        timeout-minutes: 10
         run: bun install --frozen-lockfile
 
       # Turbo's local cache. Keyed on the lockfile + turbo config, NOT on the SHA: entries
@@ -259,11 +262,13 @@ jobs:
       - name: Build the workspace packages
         env:
           BUILD_FILTER: ${{ needs.changes.outputs.build_filter }}
+        timeout-minutes: 20
         run: bun run build --filter="$BUILD_FILTER"
 
       - name: Type-check the candidate
         env:
           TYPES_FILTER: ${{ needs.changes.outputs.types_filter }}
+        timeout-minutes: 20
         run: bun run check-types --filter="$TYPES_FILTER"
 
   # The workspace's unit tests, except the desktop app's own: its renderer suite is most of
@@ -273,7 +278,6 @@ jobs:
     name: Workspace - unit tests
     runs-on: ubuntu-latest
     needs: [changes, security_gate]
-    # Release candidates and fork PRs that passed the security gate; an ordinary PR starts no runner here.
     if: >-
       ${{
         always() &&
@@ -289,6 +293,8 @@ jobs:
     steps:
       - name: Check out candidate code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: ${{ needs.changes.outputs.external != 'true' }}
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -314,6 +320,7 @@ jobs:
             ${{ runner.os }}-bun-
 
       - name: Install locked dependencies
+        timeout-minutes: 10
         run: bun install --frozen-lockfile
 
       # Turbo's local cache. Keyed on the lockfile + turbo config, NOT on the SHA: entries
@@ -341,11 +348,13 @@ jobs:
       - name: Build the workspace packages
         env:
           BUILD_FILTER: ${{ needs.changes.outputs.build_filter }}
+        timeout-minutes: 20
         run: bun run build --filter="$BUILD_FILTER"
 
       - name: Test the candidate's workspace
         env:
           TEST_FILTER: ${{ needs.changes.outputs.test_filter }}
+        timeout-minutes: 20
         run: bunx turbo run test --filter="$TEST_FILTER"
 
   # The desktop app's own unit tests, split three ways with Vitest's own sharding. Only a
@@ -376,6 +385,8 @@ jobs:
     steps:
       - name: Check out candidate code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: ${{ needs.changes.outputs.external != 'true' }}
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -401,6 +412,7 @@ jobs:
             ${{ runner.os }}-bun-
 
       - name: Install locked dependencies
+        timeout-minutes: 10
         run: bun install --frozen-lockfile
 
       # Turbo's local cache. Keyed on the lockfile + turbo config, NOT on the SHA: entries
@@ -428,18 +440,21 @@ jobs:
       - name: Build the workspace packages
         env:
           BUILD_FILTER: ${{ needs.changes.outputs.build_filter }}
+        timeout-minutes: 20
         run: bun run build --filter="$BUILD_FILTER"
 
       # The A/V sync measurement (e2e/helpers/av-sync.test.ts) decodes committed fixtures
       # with ffmpeg, which the runner image does not ship. Under CI that test fails rather
       # than skips without it, so a fixture that stops measuring right cannot pass unseen.
       - name: Install ffmpeg
+        timeout-minutes: 10
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: Test one shard of the desktop app
         working-directory: apps/kaipu-record
         env:
           SHARD: ${{ matrix.shard }}
+        timeout-minutes: 20
         run: bun run test -- --shard="$SHARD"
 
   # The two app bundles are otherwise built only inside release-web / release-api. Each
@@ -449,7 +464,6 @@ jobs:
     name: Web and API - Workers bundle
     runs-on: ubuntu-latest
     needs: [changes, security_gate]
-    # Release candidates and fork PRs that passed the security gate; an ordinary PR starts no runner here.
     if: >-
       ${{
         always() &&
@@ -466,6 +480,8 @@ jobs:
     steps:
       - name: Check out candidate code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: ${{ needs.changes.outputs.external != 'true' }}
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -491,6 +507,7 @@ jobs:
             ${{ runner.os }}-bun-
 
       - name: Install locked dependencies
+        timeout-minutes: 10
         run: bun install --frozen-lockfile
 
       # Turbo's local cache. Keyed on the lockfile + turbo config, NOT on the SHA: entries
@@ -518,6 +535,7 @@ jobs:
       - name: Build the workspace packages
         env:
           BUILD_FILTER: ${{ needs.changes.outputs.build_filter }}
+        timeout-minutes: 20
         run: bun run build --filter="$BUILD_FILTER"
 
       - name: Build web app
@@ -526,11 +544,13 @@ jobs:
         env:
           VITE_SERVER_URL: https://placeholder.example.com
           DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+        timeout-minutes: 20
         run: bun run build
 
       - name: Build API
         if: ${{ needs.changes.outputs.scope == 'api' || needs.changes.outputs.scope == 'all' }}
         working-directory: apps/server-hono
+        timeout-minutes: 20
         run: bun run build
 
       # The exact deploy command of release-api.yml / release-web.yml, with --dry-run:
@@ -538,12 +558,14 @@ jobs:
       # tag with "Unknown arguments: secrets-file" because nothing ran it before.
       - name: Dry-run the API Worker deploy
         if: ${{ needs.changes.outputs.scope == 'api' || needs.changes.outputs.scope == 'all' }}
+        timeout-minutes: 10
         run: |
           echo '{}' > apps/server-hono/worker-secrets.json
           bash scripts/deploy-worker.sh apps/server-hono --dry-run
 
       - name: Dry-run the web Worker deploy
         if: ${{ needs.changes.outputs.scope == 'web' || needs.changes.outputs.scope == 'all' }}
+        timeout-minutes: 10
         run: |
           echo '{}' > apps/web-hono/worker-secrets.json
           bash scripts/deploy-worker.sh apps/web-hono --dry-run
@@ -557,7 +579,6 @@ jobs:
     name: Documentation - build
     runs-on: ubuntu-latest
     needs: [changes, security_gate]
-    # Release candidates and fork PRs that passed the security gate; an ordinary PR starts no runner here.
     if: >-
       ${{
         always() &&
@@ -573,6 +594,8 @@ jobs:
     steps:
       - name: Check out candidate code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: ${{ needs.changes.outputs.external != 'true' }}
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -595,9 +618,11 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-bun-
       - name: Install locked dependencies
+        timeout-minutes: 10
         run: bun install --frozen-lockfile
       - name: Build the docs site
         working-directory: apps/documentation
+        timeout-minutes: 20
         run: bun run build
 
   # Collects the parts above into the one result `Merge requirements` reads.
@@ -621,18 +646,20 @@ jobs:
         always() &&
         needs.changes.result == 'success' &&
         (
-          needs.changes.outputs.release == 'true' ||
+          (
+            needs.changes.outputs.release == 'true' &&
+            needs.lint.result != 'cancelled' &&
+            needs.types.result != 'cancelled' &&
+            needs.tests.result != 'cancelled' &&
+            needs.tests_desktop.result != 'cancelled' &&
+            needs.bundles.result != 'cancelled' &&
+            needs.docs.result != 'cancelled'
+          ) ||
           (
             needs.changes.outputs.external == 'true' &&
-            needs.security_gate.result != 'cancelled'
+            !cancelled()
           )
-        ) &&
-        needs.lint.result != 'cancelled' &&
-        needs.types.result != 'cancelled' &&
-        needs.tests.result != 'cancelled' &&
-        needs.tests_desktop.result != 'cancelled' &&
-        needs.bundles.result != 'cancelled' &&
-        needs.docs.result != 'cancelled'
+        )
       }}
     concurrency:
       group: verify-pr-${{ github.event.pull_request.number || github.ref }}
@@ -650,6 +677,7 @@ jobs:
           WORKERS: ${{ needs.changes.outputs.workers }}
           EXTERNAL: ${{ needs.changes.outputs.external }}
           SECURITY_GATE: ${{ needs.security_gate.result }}
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           echo "lint=$LINT types=$TYPES tests=$TESTS tests_desktop=$TESTS_DESKTOP bundles=$BUNDLES docs=$DOCS (desktop=$DESKTOP workers=$WORKERS external=$EXTERNAL security_gate=$SECURITY_GATE)"
@@ -718,6 +746,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           gh api --paginate "repos/$REPO/pulls/$PR/files" \
@@ -731,6 +760,7 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           REPO: ${{ github.repository }}
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           docs_only=false
@@ -741,18 +771,14 @@ jobs:
             fi
           fi
 
-          # External = the head repository is not this repository, including a deleted fork
-          # (empty head repo). Decided before release detection: a fork cannot become a release
-          # candidate by naming its branch release-please--branches--*.
+          # External = head repo is another repo or empty; decided before release detection
+          # (deployment/pr-checks).
           external=false
           if [ "$EVENT" = "pull_request" ] && [ "$HEAD_REPO" != "$REPO" ]; then
             external=true
           fi
 
-          # Verification runs on release candidates (release-please branches), a manual
-          # dispatch, and pull requests from forks (every Linux check, never the macOS E2E)
-          # (deployment/pr-checks). Every other pull request gets an immediate verdict from the
-          # gate.
+          # Candidates, dispatch and forks verify; other pull requests pass at once (deployment/pr-checks).
           release=false
           scope=none
           if [ "$external" = "true" ]; then
@@ -832,10 +858,7 @@ jobs:
             echo "test_filter=$test_filter"
           } | tee -a "$GITHUB_OUTPUT"
 
-  # External pull requests only, before any dependency install or pull-request script. The base
-  # commit's copy of scripts/security-gate.ts checks the entries the pull request changes. The
-  # base copy is required: there is no fallback to the pull request's own gate. A base commit
-  # that predates the script fails the job loudly instead of letting a fork run unchecked.
+  # Fork PRs only: the base commit's gate checks the changed entries; no fallback (deployment/pr-checks).
   security_gate:
     name: Security gate
     runs-on: ubuntu-latest
@@ -877,6 +900,7 @@ jobs:
       - name: Check the pull request tree with the base commit's gate
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           gate="$GITHUB_WORKSPACE/base/scripts/security-gate.ts"
@@ -933,6 +957,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: ${{ needs.changes.outputs.external != 'true' }}
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -940,6 +966,7 @@ jobs:
           bun-version: 1.3.4
 
       - name: Install dependencies
+        timeout-minutes: 10
         run: bun install --frozen-lockfile
 
       # Same reasoning as release-desktop.yml: `electron-builder.yml` sets
@@ -948,6 +975,7 @@ jobs:
       # deadlock included), which would let this suite pass against something users
       # never run.
       - name: Rebuild native dependencies for Electron
+        timeout-minutes: 10
         run: bash scripts/rebuild-native.sh
 
       - name: Build
@@ -955,6 +983,7 @@ jobs:
         env:
           MAIN_VITE_SERVER_URL: ${{ vars.MAIN_VITE_SERVER_URL }}
           MAIN_VITE_WEB_URL: ${{ vars.MAIN_VITE_WEB_URL }}
+        timeout-minutes: 20
         run: |
           test -n "$MAIN_VITE_SERVER_URL" || {
             echo "::error::MAIN_VITE_SERVER_URL is not set — add it to the testing Environment"
@@ -971,6 +1000,7 @@ jobs:
       # nothing while looking like it ran. See playwright.config.ts.
       - name: E2E (Playwright, built app)
         working-directory: apps/kaipu-record
+        timeout-minutes: 20
         run: node node_modules/@playwright/test/cli.js test
 
       - name: Upload Playwright artifacts on failure
@@ -1059,7 +1089,15 @@ jobs:
           ) ||
           needs.changes.result == 'failure' ||
           (
-            (needs.verify.result == 'success' || needs.verify.result == 'failure') &&
+            (
+              needs.verify.result == 'success' || needs.verify.result == 'failure' ||
+              (
+                needs.verify.result == 'cancelled' &&
+                needs.changes.result == 'success' &&
+                needs.changes.outputs.external == 'true' &&
+                !cancelled()
+              )
+            ) &&
             (
               needs.e2e_desktop.result == 'success' || needs.e2e_desktop.result == 'failure' ||
               (needs.e2e_desktop.result == 'skipped' && needs.changes.result == 'success' && needs.changes.outputs.e2e == 'false')
@@ -1173,7 +1211,7 @@ jobs:
   legacy-gate:
     name: Release candidate verified
     runs-on: ubuntu-latest
-    needs: [gate]
+    needs: [gate, changes]
     # Mirror the gate's silence as well as its verdict. This job carries the name the live
     # ruleset requires, so reporting a failure here when `gate` declined to speak would
     # leave the same permanent FAILURE on the commit that the gate's own condition exists
@@ -1181,7 +1219,18 @@ jobs:
     if: >-
       ${{
         always() && github.event_name == 'pull_request' &&
-        needs.gate.result != 'skipped' && needs.gate.result != 'cancelled'
+        (
+          (
+            needs.gate.result != 'skipped' &&
+            needs.gate.result != 'cancelled'
+          ) ||
+          (
+            needs.gate.result == 'cancelled' &&
+            !cancelled() &&
+            needs.changes.result == 'success' &&
+            needs.changes.outputs.external == 'true'
+          )
+        )
       }}
     steps:
       - name: Mirror merge requirements for the existing branch rule

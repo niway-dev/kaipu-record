@@ -44,14 +44,19 @@ and stays off for forks.
   copy** of `scripts/security-gate.ts` against the pull request tree. If the base commit has no copy
   of the script the job fails; there is no fallback to the pull request's copy. The gate checks only
   entries changed between base and pull request: hidden and bidirectional Unicode, new or changed
-  symlinks and submodules, `pull_request_target` or `workflow_run` in a workflow, and lookalike
-  letters (Cyrillic, fullwidth, Greek letters that pass for Latin) in code. Latin accents and the
-  Greek symbols used by the translations and editor math (sigma, epsilon, delta) stay allowed; the
-  zero-width joiner is allowed only inside an emoji in Markdown; `.icns`, `.mp4`, `.webm`, `.icc`,
-  images and fonts are binary. It prints a warning, not a failure, for changed files that decide what
-  CI runs: `.github/**`, `scripts/**`, any `package.json`, `bun.lock`, `bunfig.toml`, `turbo.json`,
-  `patches/**`, lint/format configs and test-runner configs. **Honest limit:** a fork can edit the
-  workflow that judges it, because GitHub runs the workflow from the pull request's merge commit.
+  symlinks and submodules, `pull_request_target` or `workflow_run` in a workflow (raw scan, comments
+  and escapes included; bare CR, YAML tags and multiple documents are rejected), and lookalike
+  letters or blank characters in code (letters are limited to Latin with diacritics, math Greek and
+  CJK/Hangul/Kana; Cyrillic, fullwidth and lookalike Greek fail, and U+2800 and unusual spaces fail).
+  Latin accents and the Greek symbols used by the translations and editor math (sigma, epsilon,
+  delta) stay allowed; the zero-width joiner is allowed only inside an emoji in Markdown; `.icns`,
+  `.mp4`, `.webm`, `.icc`, images and fonts are binary. A character problem is reported only when its
+  line is not already in the base version of the file. It prints a warning, not a failure, for
+  changed files that decide what CI runs: `.github/**`, `scripts/**`, `apps/*/scripts/**`, any
+  `package.json`, `bun.lock`, `bunfig.toml`, `turbo.json`, `wrangler.jsonc`, `tsconfig*.json`,
+  `.npmrc`, `.gitattributes`, `.gitmodules`, `patches/**`, lint/format configs, vite/astro configs
+  and test-runner configs. **Honest limit:** a fork can edit the workflow that judges it, because
+  GitHub runs the workflow from the pull request's merge commit.
   What protects the repository is owner approval before any run, no secrets, a read-only token and
   the owner reading the diff; the gate does not prevent a fork from editing the workflow.
 - **Verifying jobs** run side by side on Linux. Release candidates run them when `release == 'true'`;
@@ -60,8 +65,12 @@ and stays off for forks.
   tests), `Build and type-check`, `Workspace - unit tests`, `Desktop - unit tests (n/3)` (three
   shards), `Web and API - Workers bundle` and `Documentation - build`. One collector, `All checks
 passed` (`verify`), gathers them. External runs use `actions/cache/restore` and never the saving
-  `actions/cache` action, so a fork cannot fill the shared 10 GB cache budget; a fork pull request
-  sees no secret and no `environment:`. `cache-cleanup.yml` skips forks (their token is read-only, so
+  `actions/cache` action, so a fork cannot fill the shared 10 GB cache budget; fork-capable checkouts
+  set `persist-credentials: false` when `external`, every step that runs pull request code has a
+  `timeout-minutes`, and a fork pull request sees no secret and no `environment:`. A job cancelled
+  or timed out while the run itself is not cancelled is a failure for an external pull request;
+  `cancelled()` distinguishes a superseded run, which stays silent. `cache-cleanup.yml` skips forks
+  (their token is read-only, so
   closing would fail with 403) and `text-recognition-windows.yml` skips forks because it runs pull
   request code without the gate.
 - **Desktop E2E.** `Desktop - E2E tests (macOS)` (`e2e_desktop`) runs for desktop candidates that
@@ -112,7 +121,7 @@ release` repository ruleset (checked with the GitHub API on 2026-12-12) still re
 
 ## Decisions
 
-- **Release candidates and pull requests from forks are verified; an ordinary pull request from this repository gets an immediate pass:** verifying every PR cost 1.5 to 2 minutes of Linux checks each and stacked PRs waited per layer. A release candidate still verifies its release scope; a fork PR verifies every Linux check after the security gate and never the macOS E2E, an environment, a secret or a cache save. The owner's own PRs keep the pre-push hook so the release PR remains the gate. Consequence: `main` can be red between releases for the owner's PRs. Measurements are in [CI usage baseline](/specs/2026-09-ci-usage-baseline/) and [CI minutes audit](/specs/2026-09-23-ci-minutes-audit/). This rewrote the earlier "only release candidates are verified" rule when its reopen signal — outside contributors' PRs accepted — was met. _Rejected:_ verifying every PR with a narrowed E2E, skipping only docs-only PRs, unit tests in pre-push, removing the required check, and skipping checks for forks. _Reopen when:_ fork checks become frequent enough to split the owner's and forks' paths, a release PR fails on an ordinary-PR regression and finding the culprit takes more than one bisect, or a second person merges to `main` regularly.
+- **Release candidates and pull requests from forks are verified; an ordinary pull request from this repository gets an immediate pass:** verifying every PR cost 1.5 to 2 minutes of Linux checks each and stacked PRs waited per layer. A release candidate still verifies its release scope; a fork PR verifies every Linux check after the security gate and never the macOS E2E, an environment, a secret or a cache save. The owner's own PRs keep the pre-push hook so the release PR remains the gate. Consequence: `main` can be red between releases for the owner's PRs. Measurements are in [CI usage baseline](/specs/2026-09-ci-usage-baseline/) and [CI minutes audit](/specs/2026-09-23-ci-minutes-audit/). This rewrote the earlier "only release candidates are verified" rule: forks can open pull requests, so they are checked. _Rejected:_ verifying every PR with a narrowed E2E, skipping only docs-only PRs, unit tests in pre-push, removing the required check, and skipping checks for forks. _Reopen when:_ fork checks become frequent enough to split the owner's and forks' paths, a release PR fails on an ordinary-PR regression and finding the culprit takes more than one bisect, or a second person merges to `main` regularly.
 - **An external pull request runs the base commit's security gate, and only on changed entries:** the fork is decided by the head repository before release detection, the base script is required (no fallback to the pull request's copy), and the gate checks only entries changed from base so existing Spanish copy, math symbols and skill symlinks are not false hits. Caches are restore-only and no environment or secret reaches fork code. _Rejected:_ trusting the pull request's own gate copy, scanning the whole tree, using `pull_request_target` or `workflow_run`, and running the macOS E2E for forks. _Reopen when:_ a real fork pull request shows a false positive or a delegate/secret-free path makes macOS verification safe for forks.
 - **The path filter is a job, never `on.pull_request.paths`:** a skipped workflow reports nothing, so the required check waits at Expected forever (the deadlock on PR #173). `scripts/check-workflow-eligibility.ts` enforces it. _Rejected:_ path-filtering the macOS job and having the gate read its output.
 - **The required check reports exactly once per commit, from a run that decided:** GitHub takes the worst conclusion across check runs of one name, so a run with no verdict must stay silent.
