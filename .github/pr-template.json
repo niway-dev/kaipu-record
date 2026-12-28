@@ -1,6 +1,7 @@
 {
   "base": "default",
   "preamble": [
-    "<!-- First pull request from someone other than the maintainer? Comment the CLA statement from CLA.md (\"How to sign\") before review. -->"
+    "<!-- First pull request from someone other than the maintainer? Comment the CLA statement from CLA.md (\"How to sign\") before review. -->",
+    "<!-- Outside contributor? Fill in every section: the status table, What, Why, Evidence and Needs you. In Agent context, say whether an AI tool wrote part of the change and confirm you ran it. No extra tooling is needed; if you do not have wachiman installed, fill the sections by hand. -->"
   ]
 }
