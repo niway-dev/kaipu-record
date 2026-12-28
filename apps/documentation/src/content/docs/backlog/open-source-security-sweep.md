@@ -84,7 +84,7 @@ keep the slugs, keep the tables. Legacy Spanish is tech debt already declared in
 - `desktop/main-process-architecture.mdx`
 - `desktop/permissions-and-onboarding.mdx`
 - `desktop/recording-pipeline.mdx`
-- `features/library-detail-player.mdx`
+- `features/library-detail-player.md`
 - `plans/2026-09-02-desktop-authentication.md`
 - `plans/2026-09-15-01-transactional-email.md`
 - `plans/2026-09-15-03-cloud-access-states.md`

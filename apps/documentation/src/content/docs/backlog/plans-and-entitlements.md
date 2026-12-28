@@ -30,16 +30,16 @@ from the operational document once a decision is made:
   — the decision, why identity and billing are two modules, and every alternative that was
   rejected (`additionalFields`, the `admin` plugin, `@better-auth/stripe`, a shared
   `profile` table) with the reasoning for each.
-- **[Pro mode — entitlements conditions](/features/pro-mode)** — the reviewable reference:
-  the exact grant/revoke rule, the offline behavior table, every file involved, how to grant
-  or revoke a plan by hand, and the test commands.
+- **[Pro mode — entitlements conditions](/features/pro-mode/)** — the reviewable reference:
+  the exact grant/revoke rule, the offline behavior, and how to grant or revoke a plan by
+  hand.
 
 ## What's left before this leaves the backlog
 
-- A real account flipping to `pro` (via the manual-grant SQL in the [pro mode
-  doc](/features/pro-mode#how-to-grant-or-revoke-pro-by-hand)) and confirming an exported
-  recording has no watermark. Once run, flip this page's status to ✅ and fold it into
-  `features/pro-mode.mdx` directly (drop this row per the usual backlog → feature promotion).
+- A real account flipping to `pro` (with the [plan
+  command](/features/pro-mode/#grant-or-revoke-by-hand)) and confirming that the cloud capacity
+  changes. Once run, flip this page's status to ✅; the lasting rules already live in
+  [Pro mode](/features/pro-mode/).
 - A payment provider is not chosen yet. See the [plans decisions](/features/plans/#decisions) for how
   Stripe or Autumn plug into the existing `ISubscriptionRepository` port without changing
   the route or the desktop.
