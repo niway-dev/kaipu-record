@@ -316,8 +316,7 @@ describe("flagDefault", () => {
     for (const name of FLAG_NAMES) {
       for (const platform of PLATFORMS) {
         const onByDefault =
-          name === "native-cursor-capture" ||
-          (platform === "darwin" && !offEverywhere.has(name));
+          name === "native-cursor-capture" || (platform === "darwin" && !offEverywhere.has(name));
         expect(flagDefault(name, platform)).toBe(onByDefault);
       }
     }
