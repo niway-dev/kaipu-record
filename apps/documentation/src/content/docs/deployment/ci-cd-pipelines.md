@@ -151,16 +151,18 @@ Deploys read from the repo's **`production`** Environment:
 | --------------------------------------------------------------------------------------- | -------- | -------------------------------- |
 | `CLOUDFLARE_API_TOKEN`                                                                  | secret   | web + api deploy (wrangler auth) |
 | `CLOUDFLARE_ACCOUNT_ID`                                                                 | secret   | web + api deploy                 |
-| `DATABASE_URL`                                                                          | secret   | web build + web/api Workers      |
+| `DATABASE_URL`                                                                          | secret   | api + web Worker                 |
 | `BETTER_AUTH_SECRET`                                                                    | secret   | api Worker                       |
 | `CORS_ORIGIN`                                                                           | variable | api Worker                       |
 | `VITE_SERVER_URL`                                                                       | variable | web build + Worker               |
 | `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | secrets  | desktop sign/notarize            |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`                                              | secrets  | desktop → R2 upload (S3 token)   |
 
-> The web app proxies auth/CORS to the backend and never runs Better Auth, so its env is only
-> `DATABASE_URL` + `VITE_SERVER_URL` (+ the build-time `VITE_PUBLIC_DOWNLOAD_URL`). `BETTER_AUTH_*` /
-> `CORS_ORIGIN` live on the **API** only.
+> The web app proxies auth/CORS to the backend and never runs Better Auth or queries the database.
+> Its env schema (`packages/infra-env/src/web-server.ts`) still **requires** `DATABASE_URL` when the
+> Worker starts, so `release-web.yml` keeps shipping it in the Worker secrets file. No web build step
+> needs it. To remove it: drop it from the schema, release the web, stop writing it in the workflow,
+> then `wrangler secret delete` it. `BETTER_AUTH_*` / `CORS_ORIGIN` live on the **API** only.
 
 > **R2 credentials:** the upload uses R2's S3-compatible API, which needs **R2-specific** keys
 > (`R2_ACCESS_KEY_ID` + `R2_SECRET_ACCESS_KEY`, created in **R2 → Manage R2 API Tokens**) — the
@@ -178,7 +180,7 @@ this is the configuration as applied here (inspected 2026-10-06).
 | Environment  | May be declared from                                     | Holds                                                                                 | Declared by                                                                                     |
 | ------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `production` | `main` (branch), `desktop-v*`, `web-v*`, `api-v*` (tags) | everything in the table above, plus `RELEASE_PLEASE_TOKEN` and `MAIN_VITE_SERVER_URL` | `release-desktop.yml`, `release-web.yml`, `release-api.yml` (tags); `release-please.yml` (main) |
-| `preview`    | any ref                                                  | the Cloudflare token and account id, a throwaway `DATABASE_URL`                       | `preview-web.yml` — uploads a version, deploys nothing                                          |
+| `preview`    | any ref                                                  | the Cloudflare token and account id                                                   | `preview-web.yml` — uploads a version, deploys nothing                                          |
 | `testing`    | any ref                                                  | `MAIN_VITE_SERVER_URL` only (a public URL the desktop build inlines)                  | `pr-checks.yml` → `Desktop - E2E tests (macOS)`                                                 |
 
 Rules that follow from the table:
@@ -195,6 +197,32 @@ Rules that follow from the table:
   contributors"); a fork's run holds no Environment secrets and a read-only token either way.
 - **Secret scanning, push protection and Dependabot alerts are on.** They were off while the
   repository was private; nothing fails when they are off, which is why they are listed here.
+
+## Workflow hardening
+
+- **Least-privilege tokens.** Every workflow declares top-level `permissions: contents: read`.
+  A job that needs more declares it on itself: `release-desktop.yml`'s `publish`,
+  `release-please.yml`, `cache-cleanup.yml`, `wachiman-review.yml` and the read-only pull request
+  scope in `pr-checks.yml`. Also set the repository default token to read-only (Settings → Actions →
+  General → Workflow permissions).
+- **Actions and reusable workflows are pinned to a full commit SHA** with a `# vX.Y.Z` comment. Bump them by
+  resolving the new tag's commit (`gh api repos/<owner>/<action>/commits/<tag> --jq .sha`).
+- **Dispatch inputs are untrusted.** `preview-web.yml` validates `ref` and `message` in a first
+  step. After it, `ref` reaches a script only through `env:`, and the validated `message` reaches the
+  wrangler command as a step output. Never put `${{ inputs.* }}` or `${{ github.event.* }}` text
+  inside a `run:` script.
+
+## Public Worker URLs
+
+- **API (`kaipu-api`)** has no custom-domain route, so its `workers.dev` URL is its only public
+  address: the desktop build (`MAIN_VITE_SERVER_URL`) and the console (`CONSOLE_API_URL`) use it.
+  `workers_dev` therefore stays on until the API gets a custom domain and those values move.
+- **Web (`kaipu-web`)** serves `kaipu.app` through custom domains and sets `workers_dev = false`.
+  `preview_urls` stays on for the Preview Web workflow's Version URLs; those URLs are public
+  and run with production secrets and bindings, so put **Cloudflare Access** in front of them
+  (Workers → kaipu-web → Settings → Domains & Routes → Preview URLs).
+- **Console (`kaipu-console`)** has `workers_dev` and `preview_urls` off and one custom domain;
+  put Cloudflare Access in front of `console.kaipu.app` as well.
 
 ## PR checks
 

@@ -8,10 +8,13 @@ on:
   pull_request: { types: [opened, ready_for_review, synchronize] }
   pull_request_review_comment: { types: [created] }
   issue_comment: { types: [created] }
-permissions: { contents: read, pull-requests: write, issues: read, actions: read, id-token: write }
+permissions:
+  contents: read
 jobs:
   review:
-    uses: niway-dev/wachiman/.github/workflows/wachiman-platform.yml@v2.0.0-beta.5
+    permissions:
+      { contents: read, pull-requests: write, issues: read, actions: read, id-token: write }
+    uses: niway-dev/wachiman/.github/workflows/wachiman-platform.yml@2ee29b5382b53fbe7ae1d1c852c772e883d70f10 # v2.0.0-beta.5
     with:
       operator: csdev19
       context_lsp: "on"

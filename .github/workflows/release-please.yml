@@ -35,9 +35,9 @@ on:
       - ".github/workflows/release-please.yml"
   workflow_dispatch:
 
+# Least privilege: the write grant sits on the one job that needs it.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -46,13 +46,16 @@ concurrency:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     # RELEASE_PLEASE_TOKEN lives in the `production` environment (where this repo
     # keeps all its secrets). A job only sees an environment's secrets when it
     # declares that environment. `production` has no protection rules, so this
     # does not gate or pause the run.
     environment: production
     steps:
-      - uses: googleapis/release-please-action@v4
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           config-file: release-please-config.json
