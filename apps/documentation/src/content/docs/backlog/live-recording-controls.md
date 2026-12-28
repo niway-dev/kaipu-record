@@ -18,7 +18,7 @@ description: "Proposal: let the user mute the microphone, turn system audio on o
 ## Problem
 
 Once a take starts, every input is frozen. The main window hides, the floating
-[control bar](/desktop/recording-pipeline/#ventanas-flotantes-transparentes-barra-y-burbuja)
+[control bar](/desktop/recording-pipeline/#floating-windows)
 offers **pause · resume · stop** and nothing else, and the three toggles the user set
 before recording — microphone, system audio, camera — cannot be touched until the take
 ends. The situations this hurts are the ordinary ones:
