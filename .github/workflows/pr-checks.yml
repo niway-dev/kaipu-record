@@ -2,26 +2,41 @@ name: PR checks
 
 # Tier: pull-request gate (deployment/pr-checks).
 #
-# Only release candidates are verified here: the pull requests release-please opens
-# (`release-please--branches--*`) and a manual dispatch. `main` is validated as it will be
-# tagged, before the tag exists. Every other pull request, stacked ones included, gets an
+# Two kinds of pull request are verified here: release candidates (the pull requests
+# release-please opens, `release-please--branches--*`, and a manual dispatch) and pull
+# requests from forks (`external`). `main` is validated as it will be tagged, before the tag
+# exists. Every other pull request from this repository, stacked ones included, gets an
 # immediate pass from the gate; the author's pre-push hook (lint, format, cached builds,
 # types) is its check. Merges stay fast; a regression surfaces on the release pull request.
 #
-# 1. `Classify the change` — runs first on every non-draft revision. It outputs `release`
-#    (is this a candidate?), `scope` (which component it ships), `docs_only`, `e2e` and the
-#    turbo filters the jobs below use. Everything below waits on it.
-# 2. `Merge requirements` — the REQUIRED check. It reports exactly once per commit: an
-#    immediate pass for an ordinary pull request, or the verdict of the run that verified a
-#    candidate. The rule and the evidence are on the job itself.
-# 3. `All checks passed` — candidates only. `bun run verify:release <component>` split into
-#    parallel parts (lint, build and type-check, unit tests, the Workers bundle, the docs site
-#    build), on Linux. Job names carry no prefix when they cover the whole workspace, and
-#    `<scope> - <what>` when they cover one part of it (`Desktop - unit tests (1/3)`).
-# 4. `Desktop - E2E tests (macOS)` — desktop candidates that change more than documentation,
-#    and a manual dispatch. Playwright drives the real Electron build on the platform that
-#    ships; it is the only thing that exercises the export path, the library actions and
-#    settings persistence against a real build (deployment/release-pipeline).
+# A fork pull request runs everything on Linux after the security gate, never the macOS E2E,
+# an environment, a secret or a cache save. GitHub runs the workflow from the pull request's
+# merge commit, so a fork can edit the workflow that judges it; what protects the repository
+# is owner approval before any run, no secrets, a read-only token and the owner reading the
+# diff. The gate checks content, not the workflow's own integrity.
+#
+# 1. `Classify the change` — runs first on every non-draft revision. It outputs `external`
+#    (is the head repository another one?), `release` (is this a candidate?), `scope` (which
+#    component it ships), `docs_only`, `e2e` and the turbo filters the jobs below use.
+#    `external` is decided before release detection: a fork cannot become a release
+#    candidate by naming its branch `release-please--branches--*`. Everything below waits on it.
+# 2. `Security gate` — fork pull requests only, before any install or pull-request script. The
+#    base commit's copy of `scripts/security-gate.ts` checks the entries the pull request
+#    changes, and warns about changed files that decide what CI runs.
+# 3. `Merge requirements` — the REQUIRED check. It reports exactly once per commit: an
+#    immediate pass for an ordinary pull request from this repository, or the verdict of the
+#    run that verified a candidate or a fork pull request. The rule and the evidence are on
+#    the job itself.
+# 4. `All checks passed` — candidates and fork pull requests. `bun run verify:release
+#    <component>` split into parallel parts (lint, build and type-check, unit tests, the
+#    Workers bundle, the docs site build), on Linux. Job names carry no prefix when they cover
+#    the whole workspace, and `<scope> - <what>` when they cover one part of it
+#    (`Desktop - unit tests (1/3)`). Fork pull requests run the whole workspace (`scope=all`).
+# 5. `Desktop - E2E tests (macOS)` — desktop candidates that change more than documentation,
+#    and a manual dispatch, never a fork pull request. Playwright drives the real Electron
+#    build on the platform that ships; it is the only thing that exercises the export path,
+#    the library actions and settings persistence against a real build
+#    (deployment/release-pipeline).
 #
 # SCOPE (deployment/release-pipeline): a candidate verifies the component it ships and that
 # component's workspace dependencies, nothing else. A flaky desktop perf test blocked the web 0.12.0
@@ -114,11 +129,18 @@ jobs:
   lint:
     name: Lint, format and workflow rules
     runs-on: ubuntu-latest
-    needs: [changes]
-    # Release candidates only (deployment/pr-checks): an ordinary PR starts no runner here.
+    needs: [changes, security_gate]
+    # Release candidates and fork PRs that passed the security gate; an ordinary PR starts no runner here.
     # Repo-wide for every scope (deployment/release-pipeline): it is seconds and guards config.
     if: >-
-      ${{ needs.changes.result == 'success' && needs.changes.outputs.release == 'true' }}
+      ${{
+        always() &&
+        needs.changes.result == 'success' &&
+        (
+          needs.changes.outputs.release == 'true' ||
+          (needs.changes.outputs.external == 'true' && needs.security_gate.result == 'success')
+        )
+      }}
     concurrency:
       group: lint-pr-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: true
@@ -131,7 +153,17 @@ jobs:
         with:
           bun-version: 1.3.4
 
+      - name: Restore Bun dependency cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
       - name: Restore Bun dependency cache
+        if: ${{ needs.changes.outputs.external != 'true' }}
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.bun/install/cache
@@ -154,12 +186,19 @@ jobs:
   types:
     name: Build and type-check
     runs-on: ubuntu-latest
-    needs: [changes]
-    # Release candidates only (deployment/pr-checks): an ordinary PR starts no runner here.
+    needs: [changes, security_gate]
+    # Release candidates and fork PRs that passed the security gate; an ordinary PR starts no runner here.
     # The candidate's own app and its dependencies; the whole workspace for `all`
     # (deployment/release-pipeline).
     if: >-
-      ${{ needs.changes.result == 'success' && needs.changes.outputs.release == 'true' }}
+      ${{
+        always() &&
+        needs.changes.result == 'success' &&
+        (
+          needs.changes.outputs.release == 'true' ||
+          (needs.changes.outputs.external == 'true' && needs.security_gate.result == 'success')
+        )
+      }}
     concurrency:
       group: types-pr-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: true
@@ -172,7 +211,17 @@ jobs:
         with:
           bun-version: 1.3.4
 
+      - name: Restore Bun dependency cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
       - name: Restore Bun dependency cache
+        if: ${{ needs.changes.outputs.external != 'true' }}
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.bun/install/cache
@@ -187,7 +236,17 @@ jobs:
       # are immutable, so a per-SHA key mints a fresh entry on every push of an open PR and
       # eats the repository's 10 GB budget. Turbo validates each task's own input hash, so
       # an entry that predates the current code is partially reused, never wrongly reused.
+      - name: Restore Turbo task cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ hashFiles('bun.lock', 'turbo.json') }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+
       - name: Restore Turbo task cache
+        if: ${{ needs.changes.outputs.external != 'true' }}
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .turbo
@@ -213,10 +272,17 @@ jobs:
   tests:
     name: Workspace - unit tests
     runs-on: ubuntu-latest
-    needs: [changes]
-    # Release candidates only (deployment/pr-checks): an ordinary PR starts no runner here.
+    needs: [changes, security_gate]
+    # Release candidates and fork PRs that passed the security gate; an ordinary PR starts no runner here.
     if: >-
-      ${{ needs.changes.result == 'success' && needs.changes.outputs.release == 'true' }}
+      ${{
+        always() &&
+        needs.changes.result == 'success' &&
+        (
+          needs.changes.outputs.release == 'true' ||
+          (needs.changes.outputs.external == 'true' && needs.security_gate.result == 'success')
+        )
+      }}
     concurrency:
       group: tests-packages-pr-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: true
@@ -229,7 +295,17 @@ jobs:
         with:
           bun-version: 1.3.4
 
+      - name: Restore Bun dependency cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
       - name: Restore Bun dependency cache
+        if: ${{ needs.changes.outputs.external != 'true' }}
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.bun/install/cache
@@ -244,7 +320,17 @@ jobs:
       # are immutable, so a per-SHA key mints a fresh entry on every push of an open PR and
       # eats the repository's 10 GB budget. Turbo validates each task's own input hash, so
       # an entry that predates the current code is partially reused, never wrongly reused.
+      - name: Restore Turbo task cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ hashFiles('bun.lock', 'turbo.json') }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+
       - name: Restore Turbo task cache
+        if: ${{ needs.changes.outputs.external != 'true' }}
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .turbo
@@ -269,12 +355,16 @@ jobs:
   tests_desktop:
     name: Desktop - unit tests (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    needs: [changes]
+    needs: [changes, security_gate]
     if: >-
       ${{
+        always() &&
         needs.changes.result == 'success' &&
-        needs.changes.outputs.release == 'true' &&
-        needs.changes.outputs.desktop == 'true'
+        needs.changes.outputs.desktop == 'true' &&
+        (
+          needs.changes.outputs.release == 'true' ||
+          (needs.changes.outputs.external == 'true' && needs.security_gate.result == 'success')
+        )
       }}
     strategy:
       fail-fast: false
@@ -292,7 +382,17 @@ jobs:
         with:
           bun-version: 1.3.4
 
+      - name: Restore Bun dependency cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
       - name: Restore Bun dependency cache
+        if: ${{ needs.changes.outputs.external != 'true' }}
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.bun/install/cache
@@ -307,7 +407,17 @@ jobs:
       # are immutable, so a per-SHA key mints a fresh entry on every push of an open PR and
       # eats the repository's 10 GB budget. Turbo validates each task's own input hash, so
       # an entry that predates the current code is partially reused, never wrongly reused.
+      - name: Restore Turbo task cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ hashFiles('bun.lock', 'turbo.json') }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+
       - name: Restore Turbo task cache
+        if: ${{ needs.changes.outputs.external != 'true' }}
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .turbo
@@ -338,13 +448,17 @@ jobs:
   bundles:
     name: Web and API - Workers bundle
     runs-on: ubuntu-latest
-    needs: [changes]
-    # Release candidates only (deployment/pr-checks): an ordinary PR starts no runner here.
+    needs: [changes, security_gate]
+    # Release candidates and fork PRs that passed the security gate; an ordinary PR starts no runner here.
     if: >-
       ${{
+        always() &&
         needs.changes.result == 'success' &&
-        needs.changes.outputs.release == 'true' &&
-        needs.changes.outputs.workers == 'true'
+        needs.changes.outputs.workers == 'true' &&
+        (
+          needs.changes.outputs.release == 'true' ||
+          (needs.changes.outputs.external == 'true' && needs.security_gate.result == 'success')
+        )
       }}
     concurrency:
       group: bundles-pr-${{ github.event.pull_request.number || github.ref }}
@@ -358,7 +472,17 @@ jobs:
         with:
           bun-version: 1.3.4
 
+      - name: Restore Bun dependency cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
       - name: Restore Bun dependency cache
+        if: ${{ needs.changes.outputs.external != 'true' }}
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.bun/install/cache
@@ -373,7 +497,17 @@ jobs:
       # are immutable, so a per-SHA key mints a fresh entry on every push of an open PR and
       # eats the repository's 10 GB budget. Turbo validates each task's own input hash, so
       # an entry that predates the current code is partially reused, never wrongly reused.
+      - name: Restore Turbo task cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ hashFiles('bun.lock', 'turbo.json') }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+
       - name: Restore Turbo task cache
+        if: ${{ needs.changes.outputs.external != 'true' }}
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .turbo
@@ -422,10 +556,17 @@ jobs:
   docs:
     name: Documentation - build
     runs-on: ubuntu-latest
-    needs: [changes]
-    # Release candidates only (deployment/pr-checks): an ordinary PR starts no runner here.
+    needs: [changes, security_gate]
+    # Release candidates and fork PRs that passed the security gate; an ordinary PR starts no runner here.
     if: >-
-      ${{ needs.changes.result == 'success' && needs.changes.outputs.release == 'true' }}
+      ${{
+        always() &&
+        needs.changes.result == 'success' &&
+        (
+          needs.changes.outputs.release == 'true' ||
+          (needs.changes.outputs.external == 'true' && needs.security_gate.result == 'success')
+        )
+      }}
     concurrency:
       group: docs-pr-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: true
@@ -436,7 +577,17 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.3.4
+      - name: Restore Bun dependency cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
       - name: Restore Bun dependency cache
+        if: ${{ needs.changes.outputs.external != 'true' }}
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.bun/install/cache
@@ -464,12 +615,18 @@ jobs:
   verify:
     name: All checks passed
     runs-on: ubuntu-latest
-    needs: [changes, lint, types, tests, tests_desktop, bundles, docs]
+    needs: [changes, security_gate, lint, types, tests, tests_desktop, bundles, docs]
     if: >-
       ${{
         always() &&
         needs.changes.result == 'success' &&
-        needs.changes.outputs.release == 'true' &&
+        (
+          needs.changes.outputs.release == 'true' ||
+          (
+            needs.changes.outputs.external == 'true' &&
+            needs.security_gate.result != 'cancelled'
+          )
+        ) &&
         needs.lint.result != 'cancelled' &&
         needs.types.result != 'cancelled' &&
         needs.tests.result != 'cancelled' &&
@@ -491,10 +648,16 @@ jobs:
           DOCS: ${{ needs.docs.result }}
           DESKTOP: ${{ needs.changes.outputs.desktop }}
           WORKERS: ${{ needs.changes.outputs.workers }}
+          EXTERNAL: ${{ needs.changes.outputs.external }}
+          SECURITY_GATE: ${{ needs.security_gate.result }}
         run: |
           set -euo pipefail
-          echo "lint=$LINT types=$TYPES tests=$TESTS tests_desktop=$TESTS_DESKTOP bundles=$BUNDLES docs=$DOCS (desktop=$DESKTOP workers=$WORKERS)"
+          echo "lint=$LINT types=$TYPES tests=$TESTS tests_desktop=$TESTS_DESKTOP bundles=$BUNDLES docs=$DOCS (desktop=$DESKTOP workers=$WORKERS external=$EXTERNAL security_gate=$SECURITY_GATE)"
           fail=0
+          if [ "$EXTERNAL" = "true" ] && [ "$SECURITY_GATE" != "success" ]; then
+            echo "::error title=Security gate did not pass::A pull request from a fork must pass the security gate before its checks can verify it (security_gate: $SECURITY_GATE)."
+            fail=1
+          fi
           [ "$LINT" = success ] || fail=1
           [ "$TYPES" = success ] || fail=1
           [ "$TESTS" = success ] || fail=1
@@ -542,6 +705,7 @@ jobs:
       desktop: ${{ steps.classify.outputs.desktop }}
       docs_only: ${{ steps.classify.outputs.docs_only }}
       e2e: ${{ steps.classify.outputs.e2e }}
+      external: ${{ steps.classify.outputs.external }}
       release: ${{ steps.classify.outputs.release }}
       scope: ${{ steps.classify.outputs.scope }}
       test_filter: ${{ steps.classify.outputs.test_filter }}
@@ -565,6 +729,8 @@ jobs:
           FILES: ${{ runner.temp }}/changed-files.txt
           EVENT: ${{ github.event_name }}
           HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           docs_only=false
@@ -575,28 +741,41 @@ jobs:
             fi
           fi
 
-          # Verification runs only on release candidates (release-please branches) and on a
-          # manual dispatch (deployment/pr-checks). Every other pull request gets an immediate
-          # verdict from the gate.
+          # External = the head repository is not this repository, including a deleted fork
+          # (empty head repo). Decided before release detection: a fork cannot become a release
+          # candidate by naming its branch release-please--branches--*.
+          external=false
+          if [ "$EVENT" = "pull_request" ] && [ "$HEAD_REPO" != "$REPO" ]; then
+            external=true
+          fi
+
+          # Verification runs on release candidates (release-please branches), a manual
+          # dispatch, and pull requests from forks (every Linux check, never the macOS E2E)
+          # (deployment/pr-checks). Every other pull request gets an immediate verdict from the
+          # gate.
           release=false
           scope=none
-          case "$EVENT:$HEAD_REF" in
-            workflow_dispatch:*)
-              release=true
-              scope=all
-              ;;
-            pull_request:release-please--branches--*)
-              release=true
-              # The component is the branch suffix (release-please-config.json). One this
-              # file does not know is `all`: verify more, never less.
-              case "$HEAD_REF" in
-                *--components--web) scope=web ;;
-                *--components--api) scope=api ;;
-                *--components--desktop) scope=desktop ;;
-                *) scope=all ;;
-              esac
-              ;;
-          esac
+          if [ "$external" = "true" ]; then
+            scope=all
+          else
+            case "$EVENT:$HEAD_REF" in
+              workflow_dispatch:*)
+                release=true
+                scope=all
+                ;;
+              pull_request:release-please--branches--*)
+                release=true
+                # The component is the branch suffix (release-please-config.json). One this
+                # file does not know is `all`: verify more, never less.
+                case "$HEAD_REF" in
+                  *--components--web) scope=web ;;
+                  *--components--api) scope=api ;;
+                  *--components--desktop) scope=desktop ;;
+                  *) scope=all ;;
+                esac
+                ;;
+            esac
+          fi
 
           # What the scope covers (deployment/release-pipeline). `build_filter` is the packages
           # the candidate needs built; `types_filter` adds the app itself; `test_filter` is the
@@ -634,14 +813,15 @@ jobs:
           esac
 
           # The macOS E2E exercises the desktop build, so it runs for a desktop candidate
-          # and never for a docs-only one.
+          # and never for a docs-only one or a pull request from a fork.
           e2e=false
-          if [ "$release" = "true" ] && [ "$docs_only" = "false" ] && [ "$desktop" = "true" ]; then
+          if [ "$external" = "false" ] && [ "$release" = "true" ] && [ "$docs_only" = "false" ] && [ "$desktop" = "true" ]; then
             e2e=true
           fi
 
           {
             echo "docs_only=$docs_only"
+            echo "external=$external"
             echo "release=$release"
             echo "scope=$scope"
             echo "desktop=$desktop"
@@ -651,6 +831,62 @@ jobs:
             echo "types_filter=$types_filter"
             echo "test_filter=$test_filter"
           } | tee -a "$GITHUB_OUTPUT"
+
+  # External pull requests only, before any dependency install or pull-request script. The base
+  # commit's copy of scripts/security-gate.ts checks the entries the pull request changes. The
+  # base copy is required: there is no fallback to the pull request's own gate. A base commit
+  # that predates the script fails the job loudly instead of letting a fork run unchecked.
+  security_gate:
+    name: Security gate
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: >-
+      ${{
+        needs.changes.result == 'success' &&
+        needs.changes.outputs.external == 'true'
+      }}
+    permissions:
+      contents: read
+    concurrency:
+      group: security-gate-pr-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Check out the pull request tree
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: pr
+          persist-credentials: false
+          # The base commit must be reachable to diff the changed entries.
+          fetch-depth: 0
+
+      - name: Check out the base commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/security-gate.ts
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.4
+
+      - name: Check the pull request tree with the base commit's gate
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          gate="$GITHUB_WORKSPACE/base/scripts/security-gate.ts"
+          if [ ! -f "$gate" ]; then
+            echo "::error title=Security gate missing::The base commit has no scripts/security-gate.ts, so this pull request cannot be checked."
+            exit 1
+          fi
+          # Not from the checkout: Bun reads bunfig.toml (whose preload runs code) from cwd.
+          cd "$RUNNER_TEMP"
+          bun "$gate" --root "$GITHUB_WORKSPACE/pr" --base "$BASE_SHA"
 
   # The desktop end-to-end suite, on desktop release candidates that are not docs-only
   # (a web or API release ships nothing this suite exercises; deployment/release-pipeline).
@@ -672,10 +908,11 @@ jobs:
     timeout-minutes: 30
     environment: testing
     needs: [changes]
-    # Same eligibility as `verify`, minus docs-only pull requests and minus candidates that
+    # Same eligibility as `verify`, minus docs-only pull requests, forks and candidates that
     # ship no desktop build (`e2e` is false for them). The scope skip is about coupling, not
     # money: a macOS minute used to bill at ten, on a public repository it bills at nothing,
     # but a web release must not wait on a desktop suite. The docs-only skip is wall-clock.
+    # Fork PRs never reach the `testing` Environment here: all their checks run on Linux.
     # A failed or missing classification runs nothing here; the gate reports it as a failure.
     if: >-
       ${{
@@ -687,6 +924,7 @@ jobs:
           )
         ) &&
         needs.changes.result == 'success' &&
+        needs.changes.outputs.external == 'false' &&
         needs.changes.outputs.e2e == 'true'
       }}
     concurrency:
@@ -814,7 +1052,11 @@ jobs:
       ${{
         always() && github.event_name == 'pull_request' &&
         (
-          (needs.changes.result == 'success' && needs.changes.outputs.release == 'false') ||
+          (
+            needs.changes.result == 'success' &&
+            needs.changes.outputs.release == 'false' &&
+            needs.changes.outputs.external == 'false'
+          ) ||
           needs.changes.result == 'failure' ||
           (
             (needs.verify.result == 'success' || needs.verify.result == 'failure') &&
@@ -836,6 +1078,7 @@ jobs:
           E2E_REQUIRED: ${{ needs.changes.outputs.e2e }}
           SCOPE: ${{ needs.changes.outputs.scope }}
           RELEASE: ${{ needs.changes.outputs.release }}
+          EXTERNAL: ${{ needs.changes.outputs.external }}
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
@@ -854,9 +1097,9 @@ jobs:
             exit 1
           fi
 
-          # Only release candidates are verified here (deployment/pr-checks). The author's
-          # pre-push hook (lint, format, builds, types) is the check for everything else.
-          if [ "$RELEASE" = "false" ]; then
+          # Only release candidates and pull requests from forks are verified here
+          # (deployment/pr-checks). The author's pre-push hook is the check for everything else.
+          if [ "$RELEASE" = "false" ] && [ "$EXTERNAL" = "false" ]; then
             echo "Not a release candidate: verification runs on the release-please pull request."
             exit 0
           fi
@@ -884,7 +1127,9 @@ jobs:
           case "$E2E" in
             success) ;;
             skipped)
-              if [ "$E2E_REQUIRED" = "false" ] && [ "$DOCS_ONLY" = "true" ]; then
+              if [ "$E2E_REQUIRED" = "false" ] && [ "$EXTERNAL" = "true" ]; then
+                echo "Pull request from a fork: the desktop end-to-end suite does not run; the Linux checks verify it."
+              elif [ "$E2E_REQUIRED" = "false" ] && [ "$DOCS_ONLY" = "true" ]; then
                 echo "Docs-only change: the desktop end-to-end suite is not required."
               elif [ "$E2E_REQUIRED" = "false" ] && [ "$RELEASE" = "true" ]; then
                 echo "Not a desktop release: the desktop end-to-end suite is not required."
@@ -911,6 +1156,8 @@ jobs:
 
           if [ "$E2E" = "success" ]; then
             echo "Verified on $SHA: checks, builds and the desktop end-to-end suite passed."
+          elif [ "$EXTERNAL" = "true" ]; then
+            echo "Verified on $SHA (fork pull request): Linux checks, builds and the security gate passed; no macOS end-to-end suite."
           else
             echo "Verified on $SHA ($SCOPE scope): checks and builds passed; no desktop end-to-end suite required."
           fi

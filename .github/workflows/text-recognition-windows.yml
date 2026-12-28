@@ -35,6 +35,13 @@ jobs:
     name: Recognize and measure (Windows)
     runs-on: windows-latest
     timeout-minutes: 20
+    # Fork pull requests skip this workflow: it runs pull-request code without the security
+    # gate. A manual dispatch and the owner's own pull requests still run as before.
+    if: >-
+      ${{
+        github.event_name == 'workflow_dispatch' ||
+        github.event.pull_request.head.repo.full_name == github.repository
+      }}
     defaults:
       run:
         shell: bash # Git Bash is on the runner
