@@ -69,6 +69,20 @@ describe("checkAvailability", () => {
     expect(states.isUnverified("w")).toBe(true);
   });
 
+  it("bounds availability when first detection has not completed for a path outside provider rules", async () => {
+    // No `states.refresh` has completed yet: the folder could be a stalled custom cloud mount.
+    const d = deps(`${HOME}/Documents/K`, { availability: never });
+    expect(d.states.isDetectionPending({ id: "w", path: `${HOME}/Documents/K` })).toBe(true);
+    const result = checkAvailability(d, "w");
+    await vi.advanceTimersByTimeAsync(SYNCED_PROBE_TIMEOUT_MS + 1);
+    expect(await result).toEqual({
+      availability: { state: "available" },
+      id: "w",
+      unverified: true,
+    });
+    expect(d.states.isUnverified("w")).toBe(true);
+  });
+
   describe("a workspace first detected as plain without its identity file (AC13)", () => {
     const PLAIN_PATH = `${HOME}/Documents/K`;
     /** Detected plain once with no identity file to ask about, then again on the recheck. */

@@ -314,6 +314,20 @@ describe("openFromDirectory", () => {
     expect(setPublished).not.toHaveBeenCalled();
     expect(t.switchTo).not.toHaveBeenCalled();
   });
+  it("an account change while setPublished is pending does not switch workspaces", async () => {
+    let userId: string | null = "u1";
+    const setPublished = vi.fn(async () => {
+      userId = "u2";
+      return true;
+    });
+    const t = setup({
+      account: () => (userId ? { userId, token: "tok" } : null),
+      setPublished,
+    });
+    expect(await t.opener.openFromDirectory("w-1")).toEqual({ ok: false, reason: "signed-out" });
+    expect(setPublished).toHaveBeenCalledWith("w-1", "u1");
+    expect(t.switchTo).not.toHaveBeenCalled();
+  });
   it("a failing cache write does not fail the open", async () => {
     const t = setup({
       setPublished: async () => {

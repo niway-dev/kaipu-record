@@ -75,7 +75,11 @@ export async function reachabilityOf(
   }
   const { account } = connection;
   let { root, folder } = connection;
-  if (root === "" && folder.startsWith(`${SHARED_DRIVES}/`)) {
+  if (
+    root === "" &&
+    folder.startsWith(`${SHARED_DRIVES}/`) &&
+    folder.length > SHARED_DRIVES.length + 1
+  ) {
     root = SHARED_DRIVES;
     folder = folder.slice(SHARED_DRIVES.length + 1);
   }

@@ -250,6 +250,8 @@ export class DirectoryOpener {
     const changed = this.stillSignedInAs(userId);
     if (changed) return changed;
     await this.deps.setPublished(workspaceId, userId).catch(() => false);
+    const changedAfterPublish = this.stillSignedInAs(userId);
+    if (changedAfterPublish) return changedAfterPublish;
     const result = await this.deps.switchTo(workspaceId).catch(() => ({ ok: false }));
     return result.ok ? { ok: true } : { ok: false, reason: "switch-refused" };
   }

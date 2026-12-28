@@ -463,7 +463,7 @@ describe("opening handlers", () => {
     expect(t.broadcast).toHaveBeenCalledTimes(1);
   });
 
-  it("an open answers while the state broadcast is still pending", async () => {
+  it("an open or removal answers while the state broadcast is still pending", async () => {
     listing();
     const t = await setup({
       opening: {
@@ -481,7 +481,8 @@ describe("opening handlers", () => {
     t.broadcast.mockImplementation(() => new Promise<undefined>(() => {}));
 
     expect(await t.call("workspace-directory:open", "w-3")).toEqual({ ok: true });
-    expect(t.broadcast).toHaveBeenCalledTimes(1);
+    expect(await t.call("workspace-directory:remove-from-account", "w-3")).toEqual({ ok: true });
+    expect(t.broadcast).toHaveBeenCalledTimes(2);
   });
 
   it("a broadcast that rejects does not change the open or remove result", async () => {

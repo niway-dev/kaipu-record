@@ -153,8 +153,9 @@ export async function registerWorkspaceDirectory(deps: DirectoryHostDeps): Promi
   ipcMain.handle(IPC_CHANNELS.directoryRemoveFromAccount, async (_event, id: unknown) => {
     if (typeof id !== "string") return { ok: false, reason: "failed" };
     const result = await opener.removeFromAccount(id);
-    // The queue may have cleared this machine's cached `published` flag.
-    if (result.ok) await broadcastQuietly(deps.broadcastState, "after a removal");
+    // The queue may have cleared this machine's cached `published` flag; do not block the IPC
+    // reply on a state broadcast that may wait on a stalled provider.
+    if (result.ok) void broadcastQuietly(deps.broadcastState, "after a removal");
     return result;
   });
   ipcMain.handle(IPC_CHANNELS.directoryGetLabel, () => installation.label());
