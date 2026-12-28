@@ -5,7 +5,7 @@ import { useState } from "react";
 import { authClient } from "../lib/auth-client";
 import { getOperatorSession } from "../server-functions/session";
 
-// The kit's selection toolbar is one unwrapped row; on a phone its last buttons run off screen.
+// Kit toolbar overflows on phones; wrap it.
 const PHONE_SELECTION_BAR =
   '@media (max-width: 640px) { [role="toolbar"] { flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 32px); } }';
 
@@ -21,7 +21,6 @@ export const Route = createFileRoute("/")({
   component: Ops,
 });
 
-// Only chooses between the form and the panel; the API enforces access on every call.
 function Ops() {
   const user = Route.useLoaderData();
   const router = useRouter();
@@ -86,9 +85,6 @@ function Ops() {
           </label>
           <button disabled={busy}>{busy ? "Please wait…" : "Sign in →"}</button>
         </form>
-        <button className="quiet" disabled={busy} onClick={signOut}>
-          Sign out of this account
-        </button>
         {error && (
           <p role="alert" className="error">
             {error}
@@ -112,7 +108,7 @@ function Ops() {
           {error}
         </p>
       )}
-      <AdminPanel client={client} branding={{ appName: "Kaipu" }} />
+      <AdminPanel client={client} branding={{ appName: "Kaipu" }} user={user} />
     </div>
   );
 }

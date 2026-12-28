@@ -11,16 +11,20 @@
 body {
   margin: 0;
 }
-button,
-input {
+.login button,
+.login input,
+.ops-bar button {
   font: inherit;
 }
-button,
-a,
-input {
+.login button,
+.login a,
+.login input,
+.ops-bar a,
+.ops-bar button {
   outline-offset: 4px;
 }
-button {
+.login button,
+.ops-bar button {
   cursor: pointer;
   border: 1px solid #234d38;
   background: #234d38;
@@ -29,58 +33,66 @@ button {
   padding: 11px 18px;
   font-weight: 600;
 }
-button:disabled {
+.login button:disabled,
+.ops-bar button:disabled {
   opacity: 0.45;
   cursor: default;
 }
-button:hover:not(:disabled) {
+.login button:hover:not(:disabled),
+.ops-bar button:hover:not(:disabled) {
   filter: brightness(0.94);
 }
-a {
+.login a {
   color: inherit;
 }
-h1 {
-  font-size: 44px;
+.login h1 {
+  font-size: 40px;
   letter-spacing: -2px;
   line-height: 1.1;
   margin: 10px 0 14px;
   font-weight: 600;
 }
-p {
+.login p,
+.ops-note,
+.ops-error {
   line-height: 1.6;
 }
-.eyebrow {
+.login .eyebrow {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 2px;
   color: #6c7e72;
 }
-.muted {
+.login .muted {
   color: #66766b;
 }
-.wordmark {
+.login .wordmark,
+.ops-bar .wordmark {
   font-size: 29px;
   font-weight: 800;
   letter-spacing: -2px;
 }
-.wordmark span {
+.login .wordmark span,
+.ops-bar .wordmark span {
   font-size: 11px;
   letter-spacing: 2px;
   margin-left: 9px;
   font-weight: 600;
 }
-.quiet {
+.login .quiet,
+.ops-bar .quiet {
   background: none;
   border-color: transparent;
   color: #53664d;
   padding-left: 0;
 }
-label {
+.login label {
   display: block;
   font-weight: 600;
   font-size: 12px;
+  margin-bottom: 20px;
 }
-input {
+.login input {
   display: block;
   width: 100%;
   border: 1px solid #d3dccd;
@@ -98,27 +110,19 @@ input {
 .login .wordmark {
   margin-bottom: 45px;
 }
-.login h1 {
-  font-size: 40px;
-}
 .login form {
   margin-top: 28px;
-}
-.login label {
-  margin-bottom: 20px;
 }
 .login form button {
   width: 100%;
 }
-.error {
+.login .error,
+.ops-error {
   padding: 13px;
-  background: #eee9dc;
-  border-radius: 5px;
-  font-size: 12px;
-}
-.error {
   background: #f8e5df;
   color: #983e28;
+  border-radius: 5px;
+  font-size: 12px;
 }
 .ops-bar {
   display: flex;

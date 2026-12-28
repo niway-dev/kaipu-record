@@ -30,19 +30,45 @@ describe("ops auth proxy", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
-  it.each([
-    "/api/auth/sign-up/email",
-    "/api/auth/features/me",
-    "/api/auth/features/opt-in",
-    "/api/auth/features/labs",
-    "/api/auth/sign-in/email/",
-    "/api/auth/features/config/",
-    "/api/auth/%73ign-in/email",
-    "/api/auth/sign-in/%65mail",
-    "/api/auth/features%2Fconfig",
-  ])("rejects %s with 404 and no-store", async (path) => {
+  it.each(allowed)(
+    "rejects the wrong method on %s %s with 404 and no-store",
+    async (method, path) => {
+      const wrong = method === "GET" ? "POST" : "GET";
+      const { fetchFn, proxy } = setup();
+      const response = await proxy(new Request(`https://ops.kaipu.app${path}`, { method: wrong }));
+      expect(response.status).toBe(404);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(fetchFn).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects an unsupported method on an allowed path", async () => {
     const { fetchFn, proxy } = setup();
-    const response = await proxy(new Request(`https://ops.kaipu.app${path}`));
+    const response = await proxy(
+      new Request("https://ops.kaipu.app/api/auth/features/config", { method: "DELETE" }),
+    );
+    expect(response.status).toBe(404);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["POST", "/api/auth/sign-up/email"],
+    ["GET", "/api/auth/features/me"],
+    ["POST", "/api/auth/features/opt-in"],
+    ["GET", "/api/auth/features/labs"],
+    ["POST", "/api/auth/sign-in/email/"],
+    ["GET", "/api/auth/features/config/"],
+    ["POST", "/api/auth/%73ign-in/email"],
+    ["POST", "/api/auth/sign-in/%65mail"],
+    ["GET", "/api/auth/features%2Fconfig"],
+    ["GET", "/api/auth/features/config/../me"],
+    ["POST", "/api/auth//sign-in/email"],
+    ["POST", "/api/auth/Sign-In/email"],
+    ["GET", "/api/auth/Features/config"],
+  ])("rejects %s %s with 404 and no-store", async (method, path) => {
+    const { fetchFn, proxy } = setup();
+    const response = await proxy(new Request(`https://ops.kaipu.app${path}`, { method }));
     expect(response.status).toBe(404);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(fetchFn).not.toHaveBeenCalled();
