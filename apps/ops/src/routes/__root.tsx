@@ -5,7 +5,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Kaipu Console" },
+      { title: "Kaipu Ops" },
       { name: "robots", content: "noindex, nofollow" },
     ],
     links: [{ rel: "stylesheet", href: css }],
@@ -24,12 +24,12 @@ export const Route = createRootRoute({
   notFoundComponent: () => (
     <main className="login">
       <h1>Page not found</h1>
-      <a href="/">Back to Console</a>
+      <a href="/">Back to Ops</a>
     </main>
   ),
   errorComponent: ({ reset }) => (
     <main className="login">
-      <h1>Unable to load Console</h1>
+      <h1>Unable to load Ops</h1>
       <p>The service is unavailable. Try again shortly.</p>
       <button onClick={reset}>Try again</button>
     </main>
