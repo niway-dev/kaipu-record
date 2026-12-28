@@ -258,7 +258,7 @@ The shared backend packages follow DDD + Hexagonal Architecture with a layer-fir
                  └─────────────┘
 ```
 
-See the [desktop recording pipeline](apps/documentation/src/content/docs/desktop/recording-pipeline.mdx)
+See the [desktop recording pipeline](apps/documentation/src/content/docs/desktop/recording-pipeline.md)
 and [architecture docs](apps/documentation/src/content/docs/architecture/) for the current implementation.
 
 ## Tech Stack

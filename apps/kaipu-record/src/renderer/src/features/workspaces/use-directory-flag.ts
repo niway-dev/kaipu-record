@@ -3,7 +3,7 @@ import { useFlagState } from "@renderer/features/analytics/use-flag";
 
 /**
  * Reports the `workspace-directory` flag to main. When it reports and when it goes off: see
- * "Flags that main also reads" in `desktop/analytics-and-flags.mdx`.
+ * "Flags that main also reads" in `desktop/analytics-and-flags.md`.
  */
 export function useDirectoryFlag(): void {
   const { value, resolved } = useFlagState("workspace-directory");
