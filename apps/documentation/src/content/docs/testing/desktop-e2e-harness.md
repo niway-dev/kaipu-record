@@ -1,7 +1,7 @@
 ---
 title: Desktop E2E harness
 description: How Playwright drives the production build of the desktop app against a throwaway vault, what the suite guards, and where it runs in CI.
-lastVerified: 2026-12-12
+lastVerified: 2026-12-28
 paths:
   - apps/kaipu-record/e2e
   - apps/kaipu-record/playwright.config.ts
@@ -55,6 +55,11 @@ Two regressions were each proven by running the test red against the bug, then g
   and asserts h264 video, aac audio, audio within 0.5 s of the video, and audio longer than the source
   length minus one second. If `ffprobe` is not on `PATH` that last step is skipped with a visible
   annotation, and the export still runs end to end.
+- **Editor toolbar across viewports.** `screenshot-editor.e2e.ts` opens the screenshot editor once and
+  checks the toolbar at 1440, 1180, 900 and 680 px as four `test.step`s in descending order (the
+  below-floor resize clears the window minimum size permanently). Above the floor it expects one clean
+  row with action labels and a readable title; at and below it the compact row keeps Save labelled,
+  folds the tools into Draw and More, and drops the title input.
 
 ## Where it runs
 
