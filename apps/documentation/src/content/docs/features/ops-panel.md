@@ -75,7 +75,7 @@ still exists and the `apps/ops` panel is not built here.
   _Reopen when:_ the desktop follow-up replaces PostHog resolution with these flags.
 - **Adapter map keys are camelCase `featureState` and `featureGrant`:** the plugin looks them up by
   its model names; a missing key fails every auth request with `SCHEMA_MISMATCH`, not only features.
-  _Rejected:_ snake*case keys or relying on the Drizzle table names. \_Reopen when:* the kit renames
+  _Rejected:_ `snake_case` keys or relying on the Drizzle table names. _Reopen when:_ the kit renames
   its models or supports explicit key overrides.
 
 ## Gotchas
@@ -83,7 +83,7 @@ still exists and the `apps/ops` panel is not built here.
 - **Emptying a GitHub secret does not revoke a Worker value.** The secrets file is additive and empty
   values are dropped; to revoke one, delete it on the Worker with `wrangler secret delete NAME`.
 - **Forgetting one of the four settings denies everyone.** `serverEnvSchema` strips undeclared keys
-  and the operators require all four values, so a missing production environment entry looks like a
+  and the proofs need all of them, so a missing production environment entry looks like a
   broken login.
 - **Production needs both tables before `/features/*` works.** The API boots without them, but only
   `/features/*` fails until `feature_state` and `feature_grant` exist.
