@@ -312,9 +312,12 @@ const PLATFORMS = ["darwin", "win32", "linux", "freebsd", undefined] as const;
 describe("flagDefault", () => {
   it("resolves per-platform overrides and falls back to default", () => {
     // Today every release flag is off, except the shipped flag and the darwin-on flags.
+    const offEverywhere = new Set<string>(["synced-workspaces"]);
     for (const name of FLAG_NAMES) {
       for (const platform of PLATFORMS) {
-        const onByDefault = name === "native-cursor-capture" || platform === "darwin";
+        const onByDefault =
+          name === "native-cursor-capture" ||
+          (platform === "darwin" && !offEverywhere.has(name));
         expect(flagDefault(name, platform)).toBe(onByDefault);
       }
     }
@@ -375,12 +378,13 @@ describe("isReleaseFlag and releaseFlagsFor", () => {
       "image-canvas",
       "image-inspect",
       "image-text",
+      "synced-workspaces",
       "timeline-levels",
       "zoom-filmstrip",
     ].sort();
     for (const platform of PLATFORMS) {
       expect([...releaseFlagsFor(platform)].sort()).toEqual(
-        platform === "darwin" ? [] : offElsewhere,
+        platform === "darwin" ? ["synced-workspaces"] : offElsewhere,
       );
       expect(isReleaseFlag("native-cursor-capture", platform)).toBe(false);
     }
@@ -388,10 +392,11 @@ describe("isReleaseFlag and releaseFlagsFor", () => {
 });
 
 describe("FLAG_PLATFORM_DEFAULTS", () => {
-  it("keeps the shipped flag at true and every rollout flag on only on macOS", () => {
+  it("keeps the shipped flag at true, synced-workspaces off, and macOS rollout flags on only on macOS", () => {
     expect(FLAG_PLATFORM_DEFAULTS["native-cursor-capture"]).toBe(true);
+    expect(FLAG_PLATFORM_DEFAULTS["synced-workspaces"]).toBe(false);
     for (const name of FLAG_NAMES) {
-      if (name !== "native-cursor-capture") {
+      if (name !== "native-cursor-capture" && name !== "synced-workspaces") {
         expect(FLAG_PLATFORM_DEFAULTS[name]).toEqual({ default: false, darwin: true });
       }
     }
