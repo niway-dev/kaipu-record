@@ -32,7 +32,7 @@ rules do not apply to it; the rate limits do.
    (`CORS_ORIGIN`, `PUBLIC_WEB_URL`, `BETTER_AUTH_URL`), or with no `Origin`, from
    `Sec-Fetch-Site: same-origin` or `none`. Better Auth does its own check on `/api/auth/*`.
 4. The session cookie is `SameSite=Lax; Secure; HttpOnly`. Linking or unlinking an account,
-   editing the user and minting a desktop code ignore the cookie cache and read the database: the
+   editing the user, listing sessions and minting a desktop code ignore the cookie cache and read the database: the
    `live-session` plugin removes the cache cookie from those requests before anything reads it.
 
 ## Decisions

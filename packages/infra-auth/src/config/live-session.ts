@@ -1,7 +1,7 @@
 import type { BetterAuthPlugin } from "better-auth";
 
 /**
- * Endpoints that can give lasting access to an account. They must see the session row in the
+ * Endpoints that can give lasting access to an account, or reveal its other sessions. They must see the session row in the
  * database: the cookie cache would accept a revoked session for up to 10 minutes, long enough to
  * link a Google account or mint a new desktop session with it.
  */
@@ -10,6 +10,8 @@ const LIVE_SESSION_PATHS = [
   "/link-social",
   "/unlink-account",
   "/update-user",
+  // Returns the token of every other session.
+  "/list-sessions",
 ];
 
 /**

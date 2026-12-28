@@ -66,6 +66,7 @@ describe("a revoked session that is still in the cookie cache", () => {
     ["/link-social", { provider: "google" }],
     ["/unlink-account", { accountId: "any" }],
     ["/update-user", { name: "Someone else" }],
+    ["/list-sessions", undefined],
   ])("is refused by %s", async (path, body) => {
     const { db, call } = await revokedBrowser();
     expect((await call(path, body)).status).toBe(401);
