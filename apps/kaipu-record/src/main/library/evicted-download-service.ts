@@ -26,6 +26,8 @@ export class EvictedDownloadService {
   /** The last progress of each running read, keyed by item id so `status()` needs no fs lookup. */
   private readonly progressById = new Map<string, EvictedDownloadStatus>();
   private readonly downloads: EvictedDownloads;
+  /** Bumped on `killAll()` so a `start()` awaiting fs/probe checks during a workspace switch aborts. */
+  private generation = 0;
 
   constructor(private readonly deps: EvictedDownloadServiceDeps) {
     this.downloads = new EvictedDownloads({
@@ -46,10 +48,14 @@ export class EvictedDownloadService {
 
   async start(id: string): Promise<void> {
     if (!this.deps.synced()) throw new Error("download: not a synced workspace");
+    const gen = this.generation;
     const path = await this.deps.resolveFile(id);
+    if (this.generation !== gen || !this.deps.synced()) return;
     if (path === null) throw new Error("download: no file for this item");
     if (this.downloads.isRunning(path)) return;
-    if (!(await this.deps.isEvicted(path))) {
+    const evicted = await this.deps.isEvicted(path);
+    if (this.generation !== gen || !this.deps.synced()) return;
+    if (!evicted) {
       // Already here (Finder or another window got it first): nothing to read.
       this.deps.publish({ id, status: { state: "done" } });
       this.deps.changed();
@@ -74,6 +80,7 @@ export class EvictedDownloadService {
    * that outlives the switch stops showing "downloading"; quit has no window left to tell.
    */
   killAll({ notify = false }: { notify?: boolean } = {}): void {
+    this.generation += 1;
     if (notify) {
       for (const id of this.ids.values()) this.deps.publish({ id, status: { state: "idle" } });
     }

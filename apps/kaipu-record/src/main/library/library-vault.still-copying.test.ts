@@ -115,6 +115,18 @@ describe("LibraryVault — still copying (AC5)", () => {
     expect(listed.find((r) => r.id === "Incoming")?.stillCopying).toBe(true);
   });
 
+  it("carries the own-file exemption across a rename so a fresh item stays ready", async () => {
+    const vault = synced();
+    await writeFile(join(directory, "Fresh.mp4"), Buffer.alloc(16));
+    await seedRecord("Fresh", "asset-fresh");
+    vault.noteOwnFile("Fresh");
+    const renamed = await vault.renameItem({ id: "Fresh", assetId: "asset-fresh" }, "Renamed Take");
+    expect(renamed.file).toBe("renamed");
+    expect(renamed.recording.stillCopying).toBeUndefined();
+    const listed = await synced().list();
+    expect(listed.find((r) => r.assetId === "asset-fresh")?.stillCopying).toBeUndefined();
+  });
+
   it("forgets a path the latest listing no longer sees", async () => {
     await writeFile(join(directory, "gone.mp4"), Buffer.alloc(8));
     await seedRecord("gone");

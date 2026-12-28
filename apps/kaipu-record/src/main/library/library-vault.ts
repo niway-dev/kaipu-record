@@ -1247,6 +1247,12 @@ export class LibraryVault {
         }
 
         readOnlyIdentityMemo.delete(oldSidecar);
+        // Carry own-file exemption across a rename so a fresh item (<15 s) does not flip to
+        // "Still copying" right after the user renames it.
+        if (newId !== id && this.copyState.ownIds.has(id)) {
+          this.noteOwnFile(newId);
+          this.copyState.forgetOwn(id);
+        }
         if (hashStampBefore) await this.restampAfterRename(newId, newMedia, hashStampBefore);
         const recording = await this.describe(newId);
         if (!recording) throw new ItemNotFoundError(newId);

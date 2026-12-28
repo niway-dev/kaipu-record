@@ -100,4 +100,29 @@ describe("EvictedDownloadService", () => {
     expect(t.children[0]!.kill).toHaveBeenCalled();
     expect(t.events.slice(before)).toEqual([{ id: "a", status: { state: "idle" } }]);
   });
+
+  it("aborts a start that is awaiting isEvicted when a workspace switch calls killAll", async () => {
+    let releaseEvicted!: (evicted: boolean) => void;
+    const spawn = vi.fn();
+    const publish = vi.fn();
+    const changed = vi.fn();
+    const service = new EvictedDownloadService({
+      synced: () => true,
+      resolveFile: async () => "/vault/a.mp4",
+      isEvicted: () => new Promise<boolean>((resolve) => (releaseEvicted = resolve)),
+      invalidate: vi.fn(),
+      spawn: spawn as unknown as (path: string) => DownloadChild,
+      sizes: async () => ({ size: 100, allocated: 10 }),
+      publish,
+      changed,
+    });
+    const pending = service.start("a");
+    await Promise.resolve();
+    service.killAll({ notify: true });
+    releaseEvicted(true);
+    await pending;
+    expect(spawn).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+  });
 });
