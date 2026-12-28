@@ -86,7 +86,7 @@ function invalidRow(workspaceId: string, raw: Record<string, unknown>): Director
 }
 
 /**
- * "Open one of my workspaces…" (ADR 0072). Opening means "the folder whose identity.json carries
+ * "Open one of my workspaces…" (features/workspace-directory). Opening means "the folder whose identity.json carries
  * this entry's id", or a refusal: it never creates a folder, never writes identity.json and
  * never mints, rewrites or links an id. Remote entries are only ever returned to the dialog.
  */

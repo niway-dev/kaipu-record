@@ -79,7 +79,7 @@ export interface WorkspaceView {
   connection?: WorkspaceConnection;
   /**
    * "Show on my other machines" is on: a per-machine cache of the account directory's entry
-   * (ADR 0072), kept so Settings can show the switch while signed out.
+   * (features/workspace-directory), kept so Settings can show the switch while signed out.
    */
   published?: true;
   /** The Kaipu user who published it; Settings shows the switch on only for that account. */
@@ -327,7 +327,7 @@ export type DirectoryRefusal = "signed-out" | "flag-off" | "unknown" | "failed" 
 
 export type DirectoryChangeResult = { ok: true } | { ok: false; reason: DirectoryRefusal };
 
-/** What this machine needs before an account-directory entry can be opened (ADR 0072, decision 4). */
+/** What this machine needs before an account-directory entry can be opened (features/workspace-directory). */
 export type DirectoryVerdict =
   | "open"
   | "install-drive"

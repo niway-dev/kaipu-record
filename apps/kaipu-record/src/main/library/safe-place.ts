@@ -837,9 +837,9 @@ export async function replaceConfirmed(
   if (resolve(from) === resolve(to) || (await isSameFile(from, to))) return;
   if (byRename) {
     // `from` is a synced workspace's scratch file and `to` may sit in a provider folder: a hard
-    // link between the two leaves the cloud item unsynced (ADR 0069), so move it with one
-    // rename, which also replaces `to` atomically. Across volumes the link below fails with
-    // EXDEV too, so the copy that follows never links.
+    // link between the two leaves the cloud item unsynced (features/synced-workspaces), so move it
+    // with one rename, which also replaces `to` atomically. Across volumes the link below fails
+    // with EXDEV too, so the copy that follows never links.
     try {
       await rename(from, to);
       await syncDir(dirname(to)).catch(() => {});

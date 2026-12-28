@@ -4,7 +4,7 @@ import type {
   RefreshEntryInput,
 } from "../schemas/workspace-directory";
 
-/** Why every method takes the user id first: ADR 0072 and backend/workspace-directory-api. */
+/** Why every method takes the user id first: features/workspace-directory and backend/workspace-directory-api. */
 export interface IWorkspaceDirectoryRepository {
   list(userId: string): Promise<DirectoryEntry[]>;
   upsert(

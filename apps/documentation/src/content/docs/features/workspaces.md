@@ -1,7 +1,7 @@
 ---
 title: Workspaces
 description: How the desktop app keeps work and personal captures apart. A workspace is a folder that carries its own identity, one workspace is active at a time, and a switch is a transaction.
-lastVerified: 2026-12-11
+lastVerified: 2026-12-28
 paths:
   - apps/kaipu-record/src/main/workspaces
   - apps/kaipu-record/src/main/library/vault-location.ts
@@ -19,9 +19,9 @@ editors, tags and every new capture work on it alone, and there is no combined v
 destination picker per capture.
 
 The user-facing word is workspace; "vault" survives only in code identifiers (see the
-[library vault](/desktop/library-vault/)). Per-workspace setting overrides and moving items between
-workspaces have their own docs: [workspace setting overrides](/features/workspace-setting-overrides/)
-and [moving items between workspaces](/features/moving-items-between-workspaces/).
+[library vault](/desktop/library-vault/)). See also
+[workspace setting overrides](/features/workspace-setting-overrides/) and
+[moving items between workspaces](/features/moving-items-between-workspaces/).
 
 ## How it works
 
@@ -76,10 +76,8 @@ and [moving items between workspaces](/features/moving-items-between-workspaces/
   stated.
 - **The list and the active id live in userData:** something on the machine must list the folders,
   and the old `vaultDirectory` already lives there. _Rejected:_ a registry only inside the folders.
-  _Reopen when:_ the list must follow the user to another machine. (Narrowed by
-  [ADR 0072](/architecture/decisions/0072-the-account-keeps-an-optional-directory-of-workspace-references/):
-  a workspace the user publishes may be offered on another machine, while the list itself stays per
-  machine and never syncs automatically.)
+  _Reopen when:_ the list must follow the user to another machine. The
+  [workspace directory](/features/workspace-directory/) narrows this for published workspaces.
 - **Exactly one workspace is active and new captures always land in it:** the other workspace is not
   loaded at all, which is stronger than a filter. _Rejected:_ one combined Library with a workspace
   filter (a cleared filter, a search that ignores it or one buggy query shows everything on a shared
@@ -101,11 +99,8 @@ and [moving items between workspaces](/features/moving-items-between-workspaces/
 - **Workspaces share one app profile:** settings, the signed-in account and shortcuts stay together.
   _Rejected:_ a separate userData per workspace like browser profiles (splits those and needs a
   relaunch to switch). _Reopen when:_ a Kaipu Cloud account or shortcuts per workspace are wanted.
-- **(Not built) A workspace in a sync-provider folder (Drive, OneDrive, iCloud):** the design detects
-  it by path, keeps scratch files outside the folder, shows an evicted file as "in the cloud" and
-  never downloads it by showing it. None of that exists; the folder picker only mentions Drive and
-  OneDrive as folders to adopt. A synced folder open on two Macs would be "same folder, no locking".
-  _Reopen when:_ real sharing is needed.
+- **Sync-provider folders (Drive, OneDrive, iCloud):** now built; see
+  [synced workspaces](/features/synced-workspaces/).
 - **(Not built) The cloud catalog stays per account, each asset records its `workspaceId`:** no cloud
   asset carries a workspace today, no Library hides cloud entries of other workspaces, and there is
   no "Assign to workspace" for orphan entries. The design would never assign them automatically,
@@ -119,5 +114,4 @@ and [moving items between workspaces](/features/moving-items-between-workspaces/
   work is caught by a second busy check and refuses the switch.
 - Only the screenshot capture path is verified to carry the workspace id from start to save. Other
   writers bind their folder when they start, per the design, but this was not re-read for each.
-- Drag-copy cleanup at startup was designed to cover every workspace; only stranded-take recovery
-  was verified to.
+- Startup drag-copy cleanup was designed to cover every workspace; that was never verified.

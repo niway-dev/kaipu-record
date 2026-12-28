@@ -63,7 +63,7 @@ function probe(
 
 /**
  * Whether this machine can open a directory entry, from the entry alone and without reading
- * media (ADR 0072, decision 4). The entry comes from the network, so `account`, `root` and
+ * media (features/workspace-directory). The entry comes from the network, so `account`, `root` and
  * `folder` are validated before any of them becomes a path, and the resolved path must stay
  * inside the provider's root.
  */

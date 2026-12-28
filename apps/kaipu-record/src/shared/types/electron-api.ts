@@ -250,7 +250,7 @@ export interface SettingsScopeBridge {
   ): Promise<ResolvePendingResult>;
 }
 
-/** The account's workspace directory (ADR 0072), behind the `workspace-directory` flag. */
+/** The account's workspace directory (features/workspace-directory), behind the `workspace-directory` flag. */
 export interface WorkspaceDirectoryBridge {
   /** The flag's value in this window; main sends nothing to the account until it is true. */
   setFlag(on: boolean): Promise<void>;

@@ -303,7 +303,8 @@ export function registerScreenshotHandlers(
   ipcMain.handle(
     IPC_CHANNELS.screenshotCopyById,
     scopedAdmitted("library", async (id: string) => {
-      // An offloaded shot (synced folder) is not read: that would download it (ADR 0069).
+      // An offloaded shot (synced folder) is not read: that would download it
+      // (features/synced-workspaces).
       const path = await screenshotFilePath(id);
       if (!path) throw new Error("screenshot: not found");
       const buf = await currentVault().readLocalFile(path);

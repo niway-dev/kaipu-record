@@ -730,7 +730,8 @@ async function moveIntoRun(from: string, to: string, byRename: boolean): Promise
     await rename(from, to);
     return "placed";
   }
-  // A synced workspace: a hard link in the provider's folder renames the cloud item (ADR 0069).
+  // A synced workspace: a hard link in the provider's folder renames the cloud item
+  // (features/synced-workspaces).
   if (byRename) {
     return (await placeByRename(from, to, { intoSynced: true })) === "taken" ? "taken" : "placed";
   }

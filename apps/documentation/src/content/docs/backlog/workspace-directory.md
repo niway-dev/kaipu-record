@@ -7,8 +7,8 @@ description: "Proposal: an optional, opt-in list of your workspaces in your Kaip
 
 > **Status: 🔵 Proposed** (2026-12-03). Design agreed with the owner in conversation. Builds on the
 > shared library layer of [synced workspaces](/specs/2026-12-03-synced-workspaces-shared-library-design/)
-> (NIW2-912). Design: [Workspace directory](/specs/2026-12-03-workspace-directory-design/) · ADR
-> [0072](/architecture/decisions/0072-the-account-keeps-an-optional-directory-of-workspace-references/) ·
+> (NIW2-912). Design: [Workspace directory](/specs/2026-12-03-workspace-directory-design/) ·
+> Feature doc: [Workspace directory](/features/workspace-directory/) ·
 > Tracker: [NIW2-945](https://linear.app/niway/issue/NIW2-945/workspace-directory-an-optional-list-of-your-workspaces-in-your-kaipu).
 
 ## The problem

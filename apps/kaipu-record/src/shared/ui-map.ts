@@ -794,7 +794,7 @@ export const UI_MAP = {
       page: { states: ["list"] },
       list: { states: ["one", "several", "notConnected"] },
       connections: { states: ["off", "on", "unavailable"] },
-      // Behind `workspace-directory` (ADR 0072): one "Show on my other machines" row per
+      // Behind `workspace-directory` (features/workspace-directory): one "Show on my other machines" row per
       // workspace. `signedOutPublished` is the disabled look with its sign-in helper.
       directory: {
         states: ["off", "on", "signedOutPublished"],
@@ -807,7 +807,7 @@ export const UI_MAP = {
       openFromDirectory: { states: ["default"], gatedBy: [{ flag: "workspace-directory" }] },
     },
   },
-  // The dialog behind that button (ADR 0072). One row per directory entry; its look follows the
+  // The dialog behind that button (features/workspace-directory). One row per directory entry; its look follows the
   // entry's verdict, and `alreadyHere` replaces the action whatever the verdict.
   openDirectory: {
     kind: "overlay",
