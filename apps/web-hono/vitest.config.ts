@@ -39,7 +39,10 @@ export default defineConfig({
   // Resolves `@/` from each package's own tsconfig (this app's), so tests
   // import modules the way the app does. The cast is only because the plugin is typed against
   // vite 7.3.0 and Vitest runs 7.3.1: the same plugin, two declaration copies.
-  plugins: [tsconfigPaths() as never, react({ babel: { plugins: [stylexBabel] } }) as never],
+  plugins: [
+    tsconfigPaths({ projects: ["./tsconfig.json"] }) as never,
+    react({ babel: { plugins: [stylexBabel] } }) as never,
+  ],
   resolve: {
     alias: [...reactAliases, ...shimAliases],
     dedupe: ["react", "react-dom"],
