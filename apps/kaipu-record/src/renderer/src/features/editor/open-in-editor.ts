@@ -16,7 +16,12 @@ export type EditableItem = Pick<
   LibraryVideo,
   "id" | "assetId" | "kind" | "title" | "durationSeconds" | "thumbnailUrl"
 > &
-  Partial<Pick<LibraryVideo, "fileSizeBytes" | "webcam" | "capture" | "evicted">>;
+  Partial<
+    Pick<
+      LibraryVideo,
+      "fileSizeBytes" | "webcam" | "capture" | "evicted" | "notInLibrary" | "stillCopying"
+    >
+  >;
 
 /**
  * Whether an item can open in an editor: it needs a local copy, and a video
@@ -27,6 +32,8 @@ export function canOpenInEditor(item: EditableItem): boolean {
   if (item.id === null) return false;
   // A synced workspace's offloaded media: opening it would read it, which downloads it.
   if (item.evicted === "media") return false;
+  // A shared library's outside file has no record to edit, and a file still arriving is not whole.
+  if (item.notInLibrary || item.stillCopying) return false;
   return item.kind === "screenshot" || item.durationSeconds > 0;
 }
 

@@ -17,7 +17,9 @@ type LocalLibraryVideo = LibraryVideo & { id: string };
  * changed and is composed then.
  */
 function needsComposite(video: LocalLibraryVideo): boolean {
-  if (video.metadataIssue || video.evicted || isOrphan(video)) return false;
+  if (video.metadataIssue || video.evicted || video.stillCopying || video.notInLibrary)
+    return false;
+  if (isOrphan(video)) return false;
   return video.kind === "recording" && !!video.webcam && video.thumbnailNeedsWebcam === true;
 }
 

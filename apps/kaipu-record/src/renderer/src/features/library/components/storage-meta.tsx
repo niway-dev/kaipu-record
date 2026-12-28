@@ -30,7 +30,13 @@ export function StorageMeta({ video }: { video: LibraryVideo }): React.JSX.Eleme
         <span className={styles.dot} data-availability={video.availability} />
         {t(AVAILABILITY_LABEL_KEYS[video.availability])}
       </span>
-      {video.metadataIssue && (
+      {video.stillCopying && (
+        <span className={styles.comparisonLine}>{t("stillCopyingLabel")}</span>
+      )}
+      {video.notInLibrary && !video.stillCopying && (
+        <span className={styles.comparisonLine}>{t("notInLibraryLabel")}</span>
+      )}
+      {video.metadataIssue && !video.notInLibrary && (
         <span className={styles.comparisonLine}>{t("metadataUnreadable")}</span>
       )}
       {video.comparison === "local-changes" && (

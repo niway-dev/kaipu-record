@@ -88,6 +88,12 @@ describe("notMovableReason", () => {
   });
 });
 
+describe("notMovableReason, still copying", () => {
+  it("refuses an item the provider is still delivering: a move would delete its source", () => {
+    expect(notMovableReason({ ...rec, stillCopying: true })).toBe("still-copying");
+  });
+});
+
 describe("moveCost", () => {
   const view = (over: Partial<WorkspaceView>): WorkspaceView => ({
     id: "w",

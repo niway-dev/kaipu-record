@@ -10,7 +10,7 @@ import {
   webcamFilePath,
 } from "./library";
 import { activeEvictionProbe, activeWorkspace } from "./workspaces";
-import { EvictionCache } from "./library/dataless";
+import { evictions } from "./library/eviction-gate";
 import { isForeignWorkspaceUrl } from "./media-workspace";
 import { parseByteRange } from "./media-range";
 import { MEDIA_SCHEME, parseMediaUrl } from "@shared/media-url";
@@ -93,11 +93,6 @@ async function streamFile(target: string, rangeHeader: string | null): Promise<R
   });
 }
 
-/** Evicted files of a synced workspace, remembered briefly so a grid costs a few `stat` calls. */
-const evictions = new EvictionCache(
-  (paths) => activeEvictionProbe()?.(paths) ?? Promise.resolve(new Set()),
-);
-
 export function registerMediaProtocol(): void {
   protocol.handle(MEDIA_SCHEME, async (request) => {
     // Decoded exactly once (ids are titles: `#`, `?`, `%` are legal); a malformed escape
@@ -121,6 +116,9 @@ export function registerMediaProtocol(): void {
           : hostname === "webcam"
             ? webcamFilePath(id)
             : await recordingFilePath(id);
+    if (target === null) {
+      return new Response("Not found", { status: 404 });
+    }
     // A synced workspace's evicted file is never opened: reading it downloads it (decision 15).
     // That covers a URL a renderer cached before the file was evicted, for every kind.
     if (activeEvictionProbe() && (await isEvictedFile(target))) {
