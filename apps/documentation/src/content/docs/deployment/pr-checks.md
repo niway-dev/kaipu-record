@@ -105,8 +105,9 @@ passed` (`verify`), gathers them. External runs use `actions/cache/restore` and 
   `vitest-desktop-shard-1`, `vitest-desktop-shard-2` and `vitest-desktop-shard-3`; shard `1/3`
   also uploads the A/V sync run in its artifact. `e2e_desktop` adds a Playwright JSON reporter
   (`test-results/playwright-results.json`) beside `list` when `CI` is set and uploads it as
-  `playwright-results-pr`. Every metrics and upload step has `continue-on-error: true`, so a
-  reporting failure can never block a release.
+  `playwright-results-pr`. The bundle collection and artifact upload steps are non-blocking
+  (`continue-on-error: true`); the Vitest and Playwright JSON reporter flags run inside the
+  gating test steps, so a reporter failure there fails the check.
 - **The required check.** `Merge requirements` (`gate`) reports once per commit. For an ordinary pull
   request from this repository its condition reads `release == 'false'` and `external == 'false'` and
   it passes at once. For a candidate it fails unless `verify` and the E2E (or a legitimate skip of it)
@@ -183,7 +184,7 @@ release` repository ruleset (checked with the GitHub API on 2026-12-12) still re
 - **Docs-only detection is an allowlist that fails toward running the E2E:** no app imports Markdown. _Reopen when:_ an app imports Markdown at build or run time, or a docs-only PR breaks the desktop app.
 - **Light pre-push is the only check an ordinary PR gets:** the full E2E opened the app thirteen times and took the screen for half a minute per push.
 - **Agent review is advisory, not a gate, and runs on every push to a ready PR from this repository; it stays off for forks:** the owner wants review without a gate, and on one PR three of six valid findings sat on fix commits pushed after the first review. Fork pull requests get no repository secrets and the called workflow excludes them, so the owner reviews fork pull requests. _Rejected:_ a merge gate through the ruleset, hosted review products (the owner wants control of prompt, cost rules and output), and running Wachiman on forks. _Reopen when:_ the owner wants fork reviews and a secret-free review path exists, or a second collaborator joins.
-- **Bundle size and test timing artifacts are advisory and run only on verified jobs, never on ordinary PRs:** the approved Option A keeps the existing release-candidate, `workflow_dispatch` and fork paths unchanged and adds machine-readable JSON plus `$GITHUB_STEP_SUMMARY` tables inside `pr-checks.yml`, so ordinary pull requests pay no extra CI minutes and a reporting bug cannot fail the gate because every metrics and upload step is `continue-on-error: true`. _Rejected:_ a separate metrics workflow, blocking size thresholds, and running artifacts on ordinary PRs. _Reopen when:_ bundle or test-time regressions need a blocking budget, or another workflow needs the same metrics.
+- **Bundle size and test timing artifacts are advisory and run only on verified jobs, never on ordinary PRs:** the approved Option A keeps the existing release-candidate, `workflow_dispatch` and fork paths unchanged and adds machine-readable JSON plus `$GITHUB_STEP_SUMMARY` tables inside `pr-checks.yml`, so ordinary pull requests pay no extra CI minutes; the bundle collection and artifact upload steps are non-blocking (`continue-on-error: true`), while the Vitest and Playwright JSON reporter flags run inside the gating test steps. _Rejected:_ a separate metrics workflow, blocking size thresholds, and running artifacts on ordinary PRs. _Reopen when:_ bundle or test-time regressions need a blocking budget, or another workflow needs the same metrics.
 
 ## Gotchas
 

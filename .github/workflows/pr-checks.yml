@@ -457,8 +457,6 @@ jobs:
         timeout-minutes: 10
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
-      # Keep the default console reporter and add a raw JSON report per shard: the timing
-      # data is uploaded as an artifact without changing what the logs show.
       - name: Test one shard of the desktop app
         working-directory: apps/kaipu-record
         env:

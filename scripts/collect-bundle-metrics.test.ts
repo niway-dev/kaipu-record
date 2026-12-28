@@ -45,18 +45,24 @@ describe("hash normalization", () => {
     expect(normalizeBundleName("export-worker-BNk6bGd5.js")).toBe("export-worker.js");
     expect(normalizeBundleName("index-C1x2Y3z4.css")).toBe("index.css");
     expect(normalizeBundleName("gif-worker-ABCD1234.js")).toBe("gif-worker.js");
+    expect(normalizeBundleName("chunk-aB3_d-9f.js")).toBe("chunk.js");
   });
 
   test("leaves unhashed names alone", () => {
     expect(normalizeBundleName("index.js")).toBe("index.js");
     expect(normalizeBundleName("my-component.js")).toBe("my-component.js");
     expect(normalizeBundleName("worker-file.js")).toBe("worker-file.js");
+    expect(normalizeBundleName("export-worker-v2-helper.js")).toBe("export-worker-v2-helper.js");
+    expect(normalizeBundleName("step-1-overview.js")).toBe("step-1-overview.js");
+    expect(normalizeBundleName("my-Icon-component.js")).toBe("my-Icon-component.js");
   });
 
   test("normalizes filenames inside nested paths only", () => {
     expect(normalizeBundlePath("renderer/assets/export-worker-BNk6bGd5.js")).toBe(
       "renderer/assets/export-worker.js",
     );
+    expect(normalizeBundlePath("foo-Bar12345.d/index.js")).toBe("foo-Bar12345.d/index.js");
+    expect(normalizeBundlePath("foo-Bar12345.d/index-BDdoD2bo.js")).toBe("foo-Bar12345.d/index.js");
   });
 });
 
@@ -154,6 +160,15 @@ describe("collectBundleMetrics", () => {
     );
     expect(a.files[0]!.rawBytes).toBe(b.files[0]!.rawBytes);
     expect(a.files[0]!.gzipBytes).toBe(b.files[0]!.gzipBytes);
+  });
+
+  test("orders files by code units, independently of locale", () => {
+    const out = tempDir();
+    write(out, "B.js", "b");
+    write(out, "a.js", "a");
+    write(out, "A.js", "A");
+    const metrics = collectBundleMetrics({ electron: out });
+    expect(metrics.files.map((file) => file.path)).toEqual(["A.js", "B.js", "a.js"]);
   });
 
   test("sums chunks that normalize to the same path", () => {

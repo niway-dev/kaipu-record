@@ -6,9 +6,8 @@
 # The release workflows and the release-candidate PR check run this same script, so a
 # deploy command that cannot run fails on the pull request instead of on the tag.
 #
-# `--outdir <dir>` (or WORKER_DRY_RUN_OUTDIR) keeps the dry-run bundle in a known directory
-# for bundle-size metrics. It is valid only with --dry-run: a real deploy rejects it so the
-# production path is never redirected.
+# `--outdir <dir>` (or WORKER_DRY_RUN_OUTDIR) keeps the dry-run bundle for bundle-size
+# metrics (deployment/pr-checks.md). Real deploys reject `--outdir`.
 #
 # Why not cloudflare/wrangler-action: it resolves wrangler with `npx` inside the app
 # directory, so an app with its own wrangler devDependency (server-hono pins 4.63.0)
@@ -29,6 +28,7 @@ shift
 
 dry_run=false
 outdir="${WORKER_DRY_RUN_OUTDIR:-}"
+outdir_from_flag=false
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --dry-run)
@@ -40,10 +40,12 @@ while [ "$#" -gt 0 ]; do
         exit 1
       }
       outdir="$2"
+      outdir_from_flag=true
       shift
       ;;
     --outdir=*)
       outdir="${1#--outdir=}"
+      outdir_from_flag=true
       ;;
     *)
       echo "::error::unknown argument: $1" >&2
@@ -53,8 +55,12 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 
-if [ "$dry_run" != true ] && [ -n "$outdir" ]; then
+if [ "$dry_run" != true ] && { [ -n "$outdir" ] || [ "$outdir_from_flag" = true ]; }; then
   echo "::error::--outdir / WORKER_DRY_RUN_OUTDIR is only valid with --dry-run" >&2
+  exit 1
+fi
+if [ "$dry_run" = true ] && [ "$outdir_from_flag" = true ] && [ -z "$outdir" ]; then
+  echo "::error::--outdir requires a directory" >&2
   exit 1
 fi
 

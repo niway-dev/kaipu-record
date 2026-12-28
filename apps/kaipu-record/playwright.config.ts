@@ -44,8 +44,7 @@ export default defineConfig({
    * real defect gets to live in the suite forever. */
   retries: process.env.CI ? 1 : 0,
   timeout: TEST_TIMEOUT_MS,
-  /* `list` keeps console output identical; CI adds a JSON file so per-test timings can be
-   * uploaded as an artifact without scraping logs. */
+  // CI adds a JSON reporter for the timing artifact (deployment/pr-checks.md).
   reporter: process.env.CI
     ? [["list"], ["json", { outputFile: "test-results/playwright-results.json" }]]
     : [["list"]],

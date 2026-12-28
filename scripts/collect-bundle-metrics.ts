@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Collects raw and gzip bundle sizes for every shipped surface (deployment/pr-checks).
+ * Collects raw and gzip bundle sizes for every shipped surface; see
+ * apps/documentation/src/content/docs/deployment/pr-checks.md.
  *
  *   bun scripts/collect-bundle-metrics.ts \
  *     --electron apps/kaipu-record/out \
@@ -8,9 +9,6 @@
  *     --worker-web .bundle-out/worker-web \
  *     --web-client apps/web-hono/dist/client \
  *     --out bundle-metrics.json --markdown bundle-metrics.md [--compare base.json]
- *
- * Hashed filenames are normalized (`index-BDdoD2bo.js` -> `index.js`) so entries match
- * across commits. Zero external dependencies: node:fs, node:path and node:zlib only.
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, relative } from "node:path";
@@ -75,15 +73,15 @@ export interface CliOptions {
   compare?: string;
 }
 
-/** Bundle assets worth measuring; source maps and binary assets are not shipped JavaScript/CSS. */
+/** Shipped bundle assets; source maps and binaries are excluded. */
 const BUNDLE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".css", ".html"]);
 
-const HASHED_FILENAME = /^(.*)-([A-Za-z0-9_-]{8,})(\.[^.]+)$/;
+/** Rollup and Vite emit an exact 8-character hash before the extension. */
+const HASHED_FILENAME = /^(.*)-([A-Za-z0-9_-]{8})(\.[^.]+)$/;
 
 /**
- * Strips a content hash before the extension: `index-BDdoD2bo.js` -> `index.js`,
- * `export-worker-BNk6bGd5.js` -> `export-worker.js`. A suffix with no digit or uppercase
- * letter (for example `my-component.js`) is a readable name, not a hash, and stays as-is.
+ * Strips a content hash before the extension: `index-BDdoD2bo.js` -> `index.js`.
+ * A suffix with no digit or uppercase letter (`my-component.js`) stays as-is.
  */
 export function normalizeBundleName(name: string): string {
   const match = HASHED_FILENAME.exec(name);
@@ -93,17 +91,18 @@ export function normalizeBundleName(name: string): string {
   return `${match[1]!}${match[3]!}`;
 }
 
-/** Normalizes every path segment that is a filename while keeping directories intact. */
+/** Normalizes only the final filename segment; directory names stay untouched. */
 export function normalizeBundlePath(relativePath: string): string {
-  return relativePath
-    .split("/")
-    .map((segment) => normalizeBundleName(segment))
-    .join("/");
+  const slash = relativePath.lastIndexOf("/");
+  if (slash === -1) return normalizeBundleName(relativePath);
+  return `${relativePath.slice(0, slash + 1)}${normalizeBundleName(relativePath.slice(slash + 1))}`;
 }
+
+const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 function walkFiles(root: string, dir = root, out: string[] = []): string[] {
   const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
-    a.name.localeCompare(b.name),
+    compareCodeUnits(a.name, b.name),
   );
   for (const entry of entries) {
     const full = join(dir, entry.name);
@@ -116,12 +115,7 @@ function walkFiles(root: string, dir = root, out: string[] = []): string[] {
   return out;
 }
 
-/**
- * Merges entries that normalize to the same path. A Vite build can emit several chunks
- * with the same readable name and different hashes (`index-<hash>.js`); summing them keeps
- * one stable row per normalized path instead of duplicate keys whose order depends on the
- * hash.
- */
+/** Sums entries that normalize to the same path (`index-<hash>.js` chunks) into one row. */
 function aggregateFiles(files: FileMetric[]): FileMetric[] {
   const byKey = new Map<string, FileMetric>();
   for (const file of files) {
@@ -136,11 +130,11 @@ function aggregateFiles(files: FileMetric[]): FileMetric[] {
   }
   return [...byKey.values()].sort(
     (a, b) =>
-      SURFACES.indexOf(a.surface) - SURFACES.indexOf(b.surface) || a.path.localeCompare(b.path),
+      SURFACES.indexOf(a.surface) - SURFACES.indexOf(b.surface) || compareCodeUnits(a.path, b.path),
   );
 }
 
-/** Collects every bundle asset under one surface directory. Throws on a missing directory. */
+/** Collects every bundle asset under one surface directory; throws when it is missing. */
 export function collectSurface(surface: SurfaceName, dir: string): SurfaceMetrics {
   if (!existsSync(dir) || !statSync(dir).isDirectory()) {
     throw new Error(`--${surface} directory does not exist: ${dir}`);
@@ -187,7 +181,7 @@ export function collectBundleMetrics(dirs: Partial<Record<SurfaceName, string>>)
   };
 }
 
-/** Validates a metrics JSON document (for example a `--compare` base file). */
+/** Validates a metrics JSON document, such as a `--compare` base file. */
 export function parseMetrics(text: string): BundleMetrics {
   const raw = JSON.parse(text) as Partial<BundleMetrics>;
   if (!raw || !Array.isArray(raw.files)) {
@@ -263,7 +257,8 @@ export function compareMetrics(base: BundleMetrics, current: BundleMetrics): Com
     })
     .sort(
       (a, b) =>
-        SURFACES.indexOf(a.surface) - SURFACES.indexOf(b.surface) || a.path.localeCompare(b.path),
+        SURFACES.indexOf(a.surface) - SURFACES.indexOf(b.surface) ||
+        compareCodeUnits(a.path, b.path),
     );
   return {
     baseTotals: base.totals,
