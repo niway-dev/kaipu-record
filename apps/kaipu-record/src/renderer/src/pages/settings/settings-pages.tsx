@@ -11,6 +11,7 @@ import { Select } from "@renderer/ui/select";
 import { useOnboarding } from "@renderer/features/onboarding";
 import { usePermissions, useAccessibility } from "@renderer/features/permissions";
 import { useWorkspaces } from "@renderer/features/workspaces/workspaces-context";
+import { useFlag } from "@renderer/features/analytics/use-flag";
 import { WorkspaceTile } from "@renderer/features/workspaces/workspace-switcher";
 import type { WorkspaceView } from "@shared/types/workspaces";
 import {
