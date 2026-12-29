@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { CreateUploadIntent } from "@kaipu/domain/schemas";
 import type { StorageUsage } from "@shared/types/cloud-storage";
 import type {
+  EnqueueDownloadResult,
   EnqueueUploadResult,
   TransferCommandResult,
   TransferListResult,
@@ -12,9 +13,21 @@ import { isUuid } from "@shared/types/cloud-transfers";
 import type { LibraryItem } from "@shared/types/library-item";
 import { withItemLock } from "../../library/item-lock";
 import { isPlainItemId } from "../../library/library-vault";
-import { isCloudAssetsError, type UploadIntentResult } from "./cloud-assets-client";
+import {
+  isCloudAssetsError,
+  type DownloadUrlResult,
+  type UploadIntentResult,
+} from "./cloud-assets-client";
 import { TransferStore } from "./transfer-store";
 import { toTransferView, TransferQueue, type PersistedTransfer } from "./transfer-queue";
+import {
+  runDownloadAttempt,
+  type DownloadAttemptHooks,
+  type DownloadAttemptResult,
+  type DownloadRunnerDeps,
+  type DownloadRunnerFs,
+  type DownloadSourcePort,
+} from "./download-runner";
 import {
   runUploadAttempt,
   type UploadAttemptHooks,
@@ -46,6 +59,7 @@ export interface CloudAssetsPort {
   createUploadIntent(token: string, input: CreateUploadIntent): Promise<UploadIntentResult>;
   confirmUpload(token: string, assetId: string, revisionId: string): Promise<unknown>;
   cancelUpload(token: string, assetId: string, revisionId: string): Promise<{ released: boolean }>;
+  downloadUrl(token: string, assetId: string): Promise<DownloadUrlResult>;
 }
 
 export interface CloudTransferServiceDeps {
@@ -54,6 +68,7 @@ export interface CloudTransferServiceDeps {
   flagOn(): boolean;
   userDataDir: string;
   sources: TransferSourcePort;
+  downloads: DownloadSourcePort;
   fetchUsage(token: string): Promise<StorageUsage>;
   assets: CloudAssetsPort;
   isInCloud?(userId: string, assetId: string): Promise<boolean> | boolean;
@@ -65,6 +80,7 @@ export interface CloudTransferServiceDeps {
   newId?(): string;
   fetch?: typeof fetch;
   fs?: Partial<UploadRunnerFs>;
+  downloadFs?: Partial<DownloadRunnerFs>;
   sha256?: (path: string) => Promise<string>;
   onTransfersChanged?(): void;
   onLibraryChanged?(): void;
@@ -74,6 +90,7 @@ export interface CloudTransferServiceDeps {
 
 interface AttemptContext {
   transferId: string;
+  direction: "upload" | "download";
   controller: AbortController;
   cancelRequested: boolean;
   abortKind: "cancel" | "offline" | "account" | "flag-off" | null;
@@ -88,6 +105,7 @@ interface AccountState {
   queue: TransferQueue;
   saveTail: Promise<void>;
   active: AttemptContext | null;
+  downloadActive: AttemptContext | null;
   draining: Set<AttemptContext>;
   epochs: Map<string, number>;
   admissionMuted: boolean;
@@ -160,7 +178,31 @@ export class CloudTransferService {
         state.active.abortKind = "account";
         state.active.controller.abort();
       }
+      if (state.downloadActive) {
+        state.downloadActive.abortKind = "account";
+        state.downloadActive.controller.abort();
+      }
     }
+  }
+
+  private abortLane(
+    state: AccountState,
+    lane: "active" | "downloadActive",
+    abortKind: AttemptContext["abortKind"],
+  ): void {
+    const context = state[lane];
+    if (!context) return;
+    state[lane] = null;
+    state.draining.add(context);
+    context.abortKind = abortKind;
+    context.controller.abort();
+  }
+
+  private laneDraining(state: AccountState, direction: "upload" | "download"): boolean {
+    for (const context of state.draining) {
+      if (context.direction === direction) return true;
+    }
+    return false;
   }
 
   private async getState(userId: string): Promise<AccountState> {
@@ -191,6 +233,7 @@ export class CloudTransferService {
       queue,
       saveTail: Promise.resolve(),
       active: null,
+      downloadActive: null,
       draining: new Set(),
       epochs: new Map(),
       admissionMuted: false,
@@ -204,6 +247,13 @@ export class CloudTransferService {
       cancelAuthWait: new Set(),
     };
     this.states.set(userId, state);
+    for (const transfer of queue.list()) {
+      if (transfer.direction !== "download") continue;
+      if (transfer.state !== "interrupted") continue;
+      await this.deps.downloads
+        .cleanupPart(transfer.workspaceId, transfer.transferId)
+        .catch(() => undefined);
+    }
     return state;
   }
 
@@ -214,12 +264,9 @@ export class CloudTransferService {
     if (!this.deps.flagOn()) {
       if (previous && previous !== userId) {
         const old = this.states.get(previous);
-        if (old?.active) {
-          const context = old.active;
-          old.active = null;
-          old.draining.add(context);
-          context.abortKind = "account";
-          context.controller.abort();
+        if (old) {
+          this.abortLane(old, "active", "account");
+          this.abortLane(old, "downloadActive", "account");
         }
       }
       return;
@@ -229,13 +276,8 @@ export class CloudTransferService {
       if (old) {
         this.clearTimer(old);
         const changed = old.queue.markUnauthorized();
-        if (old.active) {
-          const context = old.active;
-          old.active = null;
-          old.draining.add(context);
-          context.abortKind = "account";
-          context.controller.abort();
-        }
+        this.abortLane(old, "active", "account");
+        this.abortLane(old, "downloadActive", "account");
         if (changed) {
           await this.persistNow(old);
           this.emitChanged(old);
@@ -249,7 +291,7 @@ export class CloudTransferService {
     const state = await this.getState(userId);
     if (this.activeUserId !== userId) return;
     state.cancelAuthWait.clear();
-    if (!state.active && state.queue.resumeAfterAuth()) {
+    if (!state.active && !state.downloadActive && state.queue.resumeAfterAuth()) {
       await this.persistNow(state);
       this.emitChanged(state);
     }
@@ -266,6 +308,10 @@ export class CloudTransferService {
       if (state.active && !state.active.cancelRequested) {
         state.active.abortKind = "offline";
         state.active.controller.abort();
+      }
+      if (state.downloadActive && !state.downloadActive.cancelRequested) {
+        state.downloadActive.abortKind = "offline";
+        state.downloadActive.controller.abort();
       }
       if (state.queue.markOffline()) {
         void this.persistNow(state);
@@ -284,19 +330,15 @@ export class CloudTransferService {
     if (!this.deps.flagOn()) {
       for (const state of this.states.values()) {
         this.clearTimer(state);
-        if (state.active) {
-          const context = state.active;
-          state.active = null;
-          state.draining.add(context);
-          context.abortKind = "flag-off";
-          context.controller.abort();
-        }
+        this.abortLane(state, "active", "flag-off");
+        this.abortLane(state, "downloadActive", "flag-off");
         let changed = false;
         for (const transfer of state.queue.list()) {
           if (
             transfer.state === "preparing" ||
             transfer.state === "uploading" ||
-            transfer.state === "verifying"
+            transfer.state === "verifying" ||
+            transfer.state === "downloading"
           ) {
             changed = state.queue.requeue(transfer.transferId) || changed;
           }
@@ -312,7 +354,7 @@ export class CloudTransferService {
       state.cancelAuthWait.clear();
       let resumed = false;
       const account = this.deps.account();
-      if (account && account.userId === userId && !state.active) {
+      if (account && account.userId === userId && !state.active && !state.downloadActive) {
         resumed = state.queue.resumeAfterAuth();
       }
       if (resumed) await this.persistNow(state);
@@ -455,9 +497,9 @@ export class CloudTransferService {
     if (!this.effectiveOnline()) {
       if (this.hasWaitingItems(state)) consider(now + (this.deps.offlinePollMs ?? 5_000));
     } else {
-      if (!state.active && state.draining.size === 0 && !state.queue.laneBusy("upload")) {
-        consider(state.queue.nextWakeAt());
-      }
+      const uploadLaneIdle = !state.active && !this.laneDraining(state, "upload");
+      const downloadLaneIdle = !state.downloadActive && !this.laneDraining(state, "download");
+      if (uploadLaneIdle || downloadLaneIdle) consider(state.queue.nextWakeAt());
       for (const transfer of state.queue.list()) {
         if (transfer.state !== "cancelling") continue;
         if (state.cancelAuthWait.has(transfer.transferId)) continue;
@@ -493,15 +535,20 @@ export class CloudTransferService {
       if ((state.cancelRetryAt.get(id) ?? 0) > now) continue;
       this.startCancelCleanup(state, id);
     }
-    if (!state.active && state.draining.size === 0) {
+    if (!state.active && !this.laneDraining(state, "upload")) {
       const next = state.queue.nextRunnable("upload", now, state.admitting);
       if (next) void this.runUpload(state, next);
+    }
+    if (!state.downloadActive && !this.laneDraining(state, "download")) {
+      const next = state.queue.nextRunnable("download", now, state.admitting);
+      if (next) void this.runDownload(state, next);
     }
     this.scheduleNextWake(state);
   }
 
   private finishContext(state: AccountState, context: AttemptContext): void {
     if (state.active === context) state.active = null;
+    if (state.downloadActive === context) state.downloadActive = null;
     state.draining.delete(context);
     if (
       state.epochs.get(context.transferId) === context.epoch &&
@@ -527,6 +574,7 @@ export class CloudTransferService {
     const done = new Promise<void>((resolve) => (resolveDone = resolve));
     const context: AttemptContext = {
       transferId: id,
+      direction: "upload",
       controller,
       cancelRequested: false,
       abortKind: null,
@@ -672,6 +720,134 @@ export class CloudTransferService {
     this.schedule(state);
   }
 
+  private async runDownload(state: AccountState, transfer: PersistedTransfer): Promise<void> {
+    const account = this.deps.account();
+    if (!account || account.userId !== state.userId) return;
+    const token = account.token;
+    const id = transfer.transferId;
+    const epoch = (state.epochs.get(id) ?? 0) + 1;
+    state.epochs.set(id, epoch);
+    const controller = new AbortController();
+    let resolveDone!: () => void;
+    const done = new Promise<void>((resolve) => (resolveDone = resolve));
+    const context: AttemptContext = {
+      transferId: id,
+      direction: "download",
+      controller,
+      cancelRequested: false,
+      abortKind: null,
+      done,
+      resolveDone,
+      settled: false,
+      epoch,
+    };
+    state.downloadActive = context;
+
+    const live = () =>
+      state.downloadActive === context && !context.cancelRequested && context.abortKind === null;
+    const hooks: DownloadAttemptHooks = {
+      setPreparing: () => {
+        if (!live()) return;
+        state.queue.beginPreparing(id);
+        void this.persistNow(state);
+      },
+      setDownloading: (totalBytes) => {
+        if (!live()) return;
+        state.queue.beginDownloading(id, totalBytes);
+        void this.persistNow(state);
+      },
+      setProgress: (doneBytes) => {
+        if (!live()) return;
+        state.queue.setProgress(id, doneBytes, false);
+        this.emitProgress(state);
+      },
+      setVerifying: () => {
+        if (!live()) return;
+        state.queue.beginVerifying(id);
+        void this.persistNow(state);
+      },
+      isCancelRequested: () => context.cancelRequested || context.abortKind !== null,
+      signal: controller.signal,
+    };
+    const runnerDeps: DownloadRunnerDeps = {
+      resolve: (workspaceId, assetId) =>
+        this.deps.downloads.resolve(workspaceId, state.userId, assetId),
+      downloadUrl: (assetId) => this.deps.assets.downloadUrl(token, assetId),
+      isOnline: () => this.effectiveOnline(),
+      now: () => this.now(),
+      ...(this.deps.fetch ? { fetch: this.deps.fetch } : {}),
+      ...(this.deps.downloadFs ? { fs: this.deps.downloadFs } : {}),
+    };
+
+    let result: DownloadAttemptResult;
+    try {
+      result = await runDownloadAttempt(
+        { transferId: id, workspaceId: transfer.workspaceId, assetId: transfer.assetId },
+        hooks,
+        runnerDeps,
+      );
+    } catch (error) {
+      this.log("transfers.download.failed", error instanceof Error ? error.name : "unknown");
+      result = { kind: "failed", error: "unknown", retryable: false };
+    }
+
+    if (state.downloadActive !== context) {
+      this.finishContext(state, context);
+      if (this.deps.flagOn() && this.activeUserId === state.userId) this.schedule(state);
+      return;
+    }
+    if (context.abortKind === "account") {
+      this.finishContext(state, context);
+      if (this.deps.flagOn() && this.activeUserId === state.userId) this.schedule(state);
+      return;
+    }
+    if (context.abortKind === "offline") {
+      this.finishContext(state, context);
+      this.schedule(state);
+      return;
+    }
+    if (context.abortKind === "flag-off") {
+      this.finishContext(state, context);
+      return;
+    }
+    if (context.cancelRequested) {
+      await this.persistNow(state);
+      this.finishContext(state, context);
+      if (this.activeUserId === state.userId) this.schedule(state);
+      return;
+    }
+
+    switch (result.kind) {
+      case "done":
+        state.queue.remove(id);
+        await this.persistNow(state);
+        this.emitChanged(state);
+        break;
+      case "unauthorized":
+        state.queue.markUnauthorized();
+        await this.persistNow(state);
+        this.emitChanged(state);
+        break;
+      case "offline":
+        state.queue.markOffline();
+        await this.persistNow(state);
+        this.emitChanged(state);
+        break;
+      case "cancelled":
+        state.queue.attemptFailed(id, "network", { retryable: false });
+        await this.persistNow(state);
+        this.emitChanged(state);
+        break;
+      case "failed":
+        state.queue.attemptFailed(id, result.error, { retryable: result.retryable });
+        await this.persistNow(state);
+        this.emitChanged(state);
+        break;
+    }
+    this.finishContext(state, context);
+    this.schedule(state);
+  }
+
   async enqueueUpload(input: {
     workspaceId: unknown;
     localId: unknown;
@@ -750,6 +926,58 @@ export class CloudTransferService {
         if (this.activeUserId === state.userId) this.schedule(state);
         return { ok: true, transferId };
       });
+    });
+  }
+
+  async enqueueDownload(input: {
+    workspaceId: unknown;
+    assetId: unknown;
+  }): Promise<EnqueueDownloadResult> {
+    if (!this.deps.flagOn()) return { ok: false, reason: "flag-off" };
+    const account = this.deps.account();
+    if (!account) return { ok: false, reason: "signed-out" };
+    if (
+      typeof input.workspaceId !== "string" ||
+      input.workspaceId.length === 0 ||
+      !isUuid(input.assetId)
+    ) {
+      return { ok: false, reason: "invalid-id" };
+    }
+    const workspaceId = input.workspaceId;
+    const assetId = input.assetId;
+    const state = await this.getState(account.userId);
+    if (this.activeUserId !== account.userId) return { ok: false, reason: "signed-out" };
+    if (this.store.isBlocked(account.userId)) return { ok: false, reason: "store-unavailable" };
+    if (state.queue.hasDownloadFor(assetId)) return { ok: false, reason: "already-downloading" };
+    const entry = await this.deps.downloads.catalogEntry(account.userId, assetId);
+    if (!entry) return { ok: false, reason: "not-in-cloud" };
+    const location = await this.deps.downloads.location(workspaceId, assetId).catch(() => null);
+    if (location?.kind === "local") return { ok: false, reason: "already-local" };
+    if (location?.kind === "trashed") {
+      return { ok: false, reason: "in-trash", entryId: location.entryId };
+    }
+    if (!this.deps.flagOn()) return { ok: false, reason: "flag-off" };
+    const current = this.deps.account();
+    if (!current || current.userId !== account.userId || this.activeUserId !== account.userId) {
+      return { ok: false, reason: "signed-out" };
+    }
+    if (this.store.isBlocked(account.userId)) return { ok: false, reason: "store-unavailable" };
+    if (state.queue.hasDownloadFor(assetId)) return { ok: false, reason: "already-downloading" };
+    return this.withAdmission(state, async () => {
+      const transferId = this.nextId();
+      state.admitting.add(transferId);
+      state.admissionMuted = true;
+      try {
+        state.queue.addDownload({ transferId, assetId, workspaceId });
+      } finally {
+        state.admissionMuted = false;
+      }
+      if (!(await this.persistAdmission(state, transferId))) {
+        return { ok: false, reason: "store-unavailable" };
+      }
+      this.emitChanged(state);
+      if (this.activeUserId === state.userId) this.schedule(state);
+      return { ok: true, transferId };
     });
   }
 
@@ -860,7 +1088,9 @@ export class CloudTransferService {
     const active =
       state.active?.transferId === transferId
         ? state.active
-        : ([...state.draining].find((context) => context.transferId === transferId) ?? null);
+        : state.downloadActive?.transferId === transferId
+          ? state.downloadActive
+          : ([...state.draining].find((context) => context.transferId === transferId) ?? null);
     if (active) {
       active.cancelRequested = true;
       active.abortKind = "cancel";
@@ -923,6 +1153,13 @@ export class CloudTransferService {
       }
       const transfer = state.queue.get(transferId);
       if (!transfer) return { ok: false, reason: "not-found" };
+      if (transfer.direction === "download") {
+        if (!state.queue.retry(transferId)) return { ok: false, reason: "not-retryable" };
+        await this.persistNow(state);
+        this.emitChanged(state);
+        this.schedule(state);
+        return { ok: true };
+      }
       const probe = await this.deps.sources.resolve(transfer.workspaceId, transfer.assetId);
       if (probe.kind !== "ok" || probe.source.assetId !== transfer.assetId) {
         return {
@@ -1089,5 +1326,30 @@ export class CloudTransferService {
     if (!this.deps.flagOn()) return false;
     const state = this.activeUserId ? this.states.get(this.activeUserId) : undefined;
     return state?.queue.isUploading(workspaceId, id, assetId) ?? false;
+  }
+
+  /** Cancel every active upload of one item before moving it to Trash. */
+  async cancelUploadForAsset(workspaceId: string, id: string, assetId: string): Promise<boolean> {
+    if (!this.deps.flagOn()) return true;
+    const account = this.deps.account();
+    if (!account || this.activeUserId !== account.userId) return false;
+    const state = await this.getState(account.userId);
+    if (this.activeUserId !== account.userId) return false;
+    const matching = state.queue
+      .list()
+      .filter(
+        (transfer) =>
+          transfer.direction === "upload" &&
+          transfer.workspaceId === workspaceId &&
+          transfer.assetId === assetId &&
+          transfer.state !== "failed",
+      )
+      .map((transfer) => transfer.transferId);
+    let ok = true;
+    for (const transferId of matching) {
+      const result = await this.cancel(transferId);
+      if (!result.ok) ok = false;
+    }
+    return ok && !state.queue.isUploading(workspaceId, id, assetId);
   }
 }

@@ -566,6 +566,8 @@ export const IPC_CHANNELS = {
   transfersChanged: "transfers:changed",
   // Renderer → main (invoke, workspace-stamped): queue an upload of a local item.
   transfersEnqueueUpload: "transfers:enqueue-upload",
+  // Renderer → main (invoke, workspace-stamped): queue a download of a cloud item.
+  transfersEnqueueDownload: "transfers:enqueue-download",
   // Renderer → main (invoke): cancel a queued or running transfer by its UUID.
   transfersCancel: "transfers:cancel",
   // Renderer → main (invoke): retry one failed/interrupted transfer by UUID.

@@ -1177,7 +1177,8 @@
     "confirmEmptyTitle": "¿Vaciar la Papelera?",
     "confirmEmptyBody": "{count, plural, one {El # elemento de la Papelera se borrará definitivamente. Esto no se puede deshacer.} other {Los # elementos de la Papelera se borrarán definitivamente. Esto no se puede deshacer.}}",
     "errorRestore": "No pudimos restaurar el elemento.",
-    "skipUploading": "Se está subiendo a la nube. Cancela la subida primero y vuelve a intentarlo."
+    "skipUploading": "Se está subiendo a la nube. Cancela la subida primero y vuelve a intentarlo.",
+    "cloudCopyDeletedOn": "La copia en la nube también se borra el {date}."
   },
   "prepare": {
     "pageTitle": "¿A dónde va?",

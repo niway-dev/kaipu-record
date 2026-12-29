@@ -7,9 +7,15 @@ import { activeWorkspace, effectiveUploadModeFor, uploadVaultForWorkspace } from
 import { broadcast, broadcastLibraryChanged, scopedAdmitted } from "../../library";
 import { CatalogCache } from "../catalog-cache";
 import { fetchStorageUsage } from "../storage-client";
-import { cancelUpload, confirmUpload, createUploadIntent } from "./cloud-assets-client";
+import {
+  cancelUpload,
+  confirmUpload,
+  createUploadIntent,
+  downloadUrl,
+} from "./cloud-assets-client";
 import { cloudUploadsEnabled, reportCloudUploadsFlag } from "./flag";
 import { setUploadHoldSource } from "./holds";
+import { createDownloadSourcePort } from "./download-source-port";
 import { createSourcePort } from "./source-port";
 import { CloudTransferService } from "./transfer-service";
 
@@ -17,6 +23,7 @@ export interface CloudTransferRegistrationDeps {
   auth: AuthHandle;
   serverUrl: string;
   refreshCatalog?: () => Promise<unknown>;
+  cache?: CatalogCache;
 }
 
 export interface CloudTransferRegistration {
@@ -27,7 +34,7 @@ export function registerCloudTransferHandlers(
   deps: CloudTransferRegistrationDeps,
 ): CloudTransferRegistration {
   const config = { serverUrl: deps.serverUrl };
-  const cache = new CatalogCache(app.getPath("userData"));
+  const cache = deps.cache ?? new CatalogCache(app.getPath("userData"));
   const service = new CloudTransferService({
     account: deps.auth.getCurrentAccount,
     onAccountChanged: deps.auth.onAccountChanged,
@@ -37,6 +44,10 @@ export function registerCloudTransferHandlers(
       uploadMode: effectiveUploadModeFor,
       resolveVault: uploadVaultForWorkspace,
     }),
+    downloads: createDownloadSourcePort({
+      resolveVault: uploadVaultForWorkspace,
+      catalog: () => cache,
+    }),
     fetchUsage: (token) => fetchStorageUsage(config, token),
     assets: {
       createUploadIntent: (token, input) => createUploadIntent(config, token, input),
@@ -44,6 +55,7 @@ export function registerCloudTransferHandlers(
         confirmUpload(config, token, assetId, revisionId),
       cancelUpload: (token, assetId, revisionId) =>
         cancelUpload(config, token, assetId, revisionId),
+      downloadUrl: (token, assetId) => downloadUrl(config, token, assetId),
     },
     isInCloud: async (userId, assetId) => {
       const entries = await cache.read(userId);
@@ -65,6 +77,8 @@ export function registerCloudTransferHandlers(
 
   setUploadHoldSource({
     isUploading: (workspaceId, id, assetId) => service.isUploading(workspaceId, id, assetId),
+    cancelUpload: (workspaceId, id, assetId) =>
+      service.cancelUploadForAsset(workspaceId, id, assetId),
   });
 
   ipcMain.on(IPC_CHANNELS.cloudUploadsFlag, (_event, enabled: unknown) => {
@@ -80,6 +94,12 @@ export function registerCloudTransferHandlers(
         localId,
         assetId,
       }),
+    ),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.transfersEnqueueDownload,
+    scopedAdmitted("library", (assetId: unknown) =>
+      service.enqueueDownload({ workspaceId: activeWorkspace().id, assetId }),
     ),
   );
   ipcMain.handle(IPC_CHANNELS.transfersCancel, (_event, transferId: unknown) =>

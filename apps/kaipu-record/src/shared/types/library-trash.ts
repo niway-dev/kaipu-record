@@ -49,6 +49,14 @@ export interface TrashItemOutcome {
   reason?: TrashSkipReason;
 }
 
+/** The cloud copy linked to a Trash entry (features/library-trash, D7). */
+export interface TrashCloudRef {
+  /** Account that owns the cloud copy; only that signed-in account may delete it. */
+  userId: string;
+  /** The local files are gone and the server delete is still awaited. */
+  deletePending: boolean;
+}
+
 /** One row of the Trash listing. Only `state: "trashed"` entries of kind `trash` are listed. */
 export interface TrashEntry {
   entryId: string;
@@ -62,6 +70,8 @@ export interface TrashEntry {
   trashedAt: number;
   /** Epoch ms when `purgeExpired` deletes this entry (`trashedAt` + 30 days). */
   expiresAt: number;
+  /** True when the item also has a cloud copy that will be deleted at purge or Delete now. */
+  hasCloudCopy?: boolean;
 }
 
 export type TrashRestoreReason = "not-found" | "already-live" | "evicted" | "failed";

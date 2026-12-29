@@ -54,8 +54,17 @@ import { readSizes, spawnReader } from "./evicted-download";
 import { evictions } from "./eviction-gate";
 import { appShutdown } from "../app-shutdown";
 import { isTrashEntryId, type TrashItemRef, type TrashKind } from "@shared/types/library-trash";
-import { VaultTrash, trashDirectoryExists, trashThumbnailPath } from "./vault-trash";
-import { isItemUploading } from "../cloud/transfers/holds";
+import {
+  VaultTrash,
+  hiddenTrashAssetIds,
+  trashCloudRetryDelayMs,
+  trashDirectoryExists,
+  trashThumbnailPath,
+  type TrashDeps,
+} from "./vault-trash";
+import { cancelItemUpload, isItemUploading } from "../cloud/transfers/holds";
+import { deleteCloudCopy } from "../cloud/transfers/cloud-assets-client";
+import { TrashCloudDeleter } from "../cloud/trash-cloud-delete";
 
 const TRASH_PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const deviceIdPromises = new Map<string, Promise<string>>();
@@ -64,6 +73,92 @@ let trashListenerInstalled = false;
 let trashRecoveryKey: string | null = null;
 let trashRecoveryPromise: Promise<void> | null = null;
 let trashInitPromise: Promise<void> | null = null;
+
+interface TrashCloudRuntime {
+  auth: AuthHandle;
+  serverUrl: string;
+  cache: CatalogCache;
+}
+
+let trashCloudRuntime: TrashCloudRuntime | null = null;
+let trashCloudDelete: NonNullable<TrashDeps["cloudDelete"]> | null = null;
+let cloudRetryTimer: NodeJS.Timeout | null = null;
+let cloudRetryAttempt = 0;
+
+function configureTrashCloud(auth: AuthHandle, serverUrl: string, cache: CatalogCache): void {
+  trashCloudRuntime = { auth, serverUrl, cache };
+  const deleter = new TrashCloudDeleter({
+    account: auth.getCurrentAccount,
+    deleteCloudCopy: (token, assetId) => deleteCloudCopy({ serverUrl }, token, assetId),
+  });
+  trashCloudDelete = async (userId, assetId) => {
+    const outcome = await deleter.delete(userId, assetId);
+    if (outcome === "deleted") {
+      await cache.removeEntry(userId, assetId).catch(() => undefined);
+      broadcastLibraryChanged();
+    }
+    return outcome;
+  };
+}
+
+function cloudTrashDeps(): Pick<TrashDeps, "cloudOwnerFor" | "cloudDelete"> {
+  const runtime = trashCloudRuntime;
+  if (!runtime || !trashCloudDelete) return {};
+  const cloudDelete = trashCloudDelete;
+  return {
+    cloudOwnerFor: async (assetId) => {
+      const account = runtime.auth.getCurrentAccount();
+      if (!account) return null;
+      const entries = await runtime.cache.read(account.userId).catch(() => null);
+      return entries?.some((entry) => entry.assetId === assetId) ? account.userId : null;
+    },
+    cloudDelete,
+  };
+}
+
+function scheduleTrashCloudRetry(pending: number): void {
+  if (pending <= 0) {
+    cloudRetryAttempt = 0;
+    if (cloudRetryTimer) {
+      clearTimeout(cloudRetryTimer);
+      cloudRetryTimer = null;
+    }
+    return;
+  }
+  if (cloudRetryTimer) return;
+  const timer = setTimeout(() => {
+    if (cloudRetryTimer === timer) cloudRetryTimer = null;
+    cloudRetryAttempt += 1;
+    void runTrashCloudRetry();
+  }, trashCloudRetryDelayMs(cloudRetryAttempt));
+  timer.unref?.();
+  cloudRetryTimer = timer;
+}
+
+async function runTrashCloudRetry(): Promise<void> {
+  const active = activeWorkspace();
+  let pending = 0;
+  try {
+    await workspaceGate().runActive(active.id, () =>
+      vaultActivity.run("library", async () => {
+        if (!(await trashDirectoryExists(active.path))) return;
+        const trash = new VaultTrash(currentVault(), {
+          workspaceId: active.id,
+          deviceId: await trashDeviceId(app.getPath("userData")),
+          ...cloudTrashDeps(),
+        });
+        const result = await trash.retryPendingCloudDeletes();
+        if (result.removed.length > 0) broadcastLibraryChanged();
+        pending = result.pending;
+      }),
+    );
+  } catch (error) {
+    console.error("[trash] cloud delete retry failed", error);
+    pending = 1;
+  }
+  if (pending === 0) cloudRetryAttempt = 0;
+  scheduleTrashCloudRetry(pending);
+}
 
 function trashDeviceId(userDataDir: string): Promise<string> {
   const existing = deviceIdPromises.get(userDataDir);
@@ -86,6 +181,7 @@ async function runTrashSweep(
 ): Promise<boolean> {
   let changed = false;
   let completed = true;
+  let pendingCloud = 0;
   try {
     await workspaceGate().runActive(active.id, () =>
       vaultActivity.run("library", async () => {
@@ -93,6 +189,7 @@ async function runTrashSweep(
         const trash = new VaultTrash(currentVault(), {
           workspaceId: active.id,
           deviceId: await trashDeviceId(app.getPath("userData")),
+          ...cloudTrashDeps(),
         });
         if (mode === "recover") {
           const recovered = await trash.recover();
@@ -103,6 +200,7 @@ async function runTrashSweep(
         } else {
           changed = (await trash.purgeExpired(Date.now())).length > 0;
         }
+        pendingCloud = await trash.pendingCloudDeleteCount();
       }),
     );
   } catch (error) {
@@ -110,6 +208,7 @@ async function runTrashSweep(
     console.error(`[trash] ${mode} sweep failed`, error);
   }
   if (changed) broadcastLibraryChanged();
+  scheduleTrashCloudRetry(pendingCloud);
   return completed;
 }
 
@@ -249,15 +348,19 @@ export function registerLibraryVaultHandlers(deps: {
   isRecordingActive?: () => boolean;
   /** The active upload transfer of an asset, from the cloud transfer queue. */
   transferFor?: (assetId: string) => LibraryItem["transfer"] | null;
+  cache?: CatalogCache;
 }): { refreshCatalog: (force?: boolean) => Promise<CatalogRefreshResult> } {
+  const cache = deps.cache ?? new CatalogCache(app.getPath("userData"));
+  configureTrashCloud(deps.auth, deps.serverUrl, cache);
   const service = new LibraryService({
     vault: currentVault,
     vaultDir: vaultPath,
     ownsLegacyCloud,
-    cache: new CatalogCache(app.getPath("userData")),
+    cache,
     account: deps.auth.getCurrentAccount,
     fetchCatalog: (token) => fetchCloudCatalog({ serverUrl: deps.serverUrl }, token),
     reveal: (path) => shell.showItemInFolder(path),
+    trashedAssetIds: async () => hiddenTrashAssetIds(currentVault()).catch(() => new Set<string>()),
     ...(deps.transferFor ? { transferFor: deps.transferFor } : {}),
   });
 
@@ -290,6 +393,8 @@ export function registerLibraryVaultHandlers(deps: {
       void service
         .refreshCatalog({ force: true })
         .then((r) => r.ok && r.changed && broadcastLibraryChanged());
+      cloudRetryAttempt = 0;
+      void runTrashCloudRetry();
     }
   });
 
@@ -421,6 +526,8 @@ export function registerLibraryVaultHandlers(deps: {
       isOpenInEditor: (id, assetId) => editorSessions.isOpen(id, assetId),
       draggedJustNow: (id) => dragLedger.draggedJustNow(activeWorkspace().id, id),
       isUploading: (id, assetId) => isItemUploading(activeWorkspace().id, id, assetId),
+      cancelUpload: (id, assetId) => cancelItemUpload(activeWorkspace().id, id, assetId),
+      ...cloudTrashDeps(),
     });
   };
   handleVault(IPC_CHANNELS.trashList, async () => (await trashForActive()).list());
@@ -725,7 +832,13 @@ export function initializeVaultTrash(): Promise<void> {
       timer.unref?.();
       appShutdown.register({
         name: "vault trash purge timer",
-        dispose: () => clearInterval(timer),
+        dispose: () => {
+          clearInterval(timer);
+          if (cloudRetryTimer) {
+            clearTimeout(cloudRetryTimer);
+            cloudRetryTimer = null;
+          }
+        },
       });
     })();
   }

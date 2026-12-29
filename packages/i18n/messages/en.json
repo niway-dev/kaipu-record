@@ -1177,7 +1177,8 @@
     "confirmEmptyTitle": "Empty the Trash?",
     "confirmEmptyBody": "{count, plural, one {The # item in Trash will be permanently removed. This can't be undone.} other {All # items in Trash will be permanently removed. This can't be undone.}}",
     "errorRestore": "We couldn't restore the item.",
-    "skipUploading": "It's uploading to cloud. Cancel the upload first, then try again."
+    "skipUploading": "It's uploading to cloud. Cancel the upload first, then try again.",
+    "cloudCopyDeletedOn": "The cloud copy is deleted too on {date}."
   },
   "prepare": {
     "pageTitle": "Where is it going?",

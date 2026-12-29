@@ -257,19 +257,20 @@ export function LibraryPage(): React.JSX.Element {
     id: string;
     assetId: string;
     title: string;
+    hasCloudCopy: boolean;
   } | null>(null);
 
   const confirmTrash = async (): Promise<void> => {
     const target = pendingDelete;
     if (!target) return;
-    await remove(target);
+    await remove({ id: target.id, assetId: target.assetId, title: target.title });
     setPendingDelete(null);
   };
 
   const confirmDeleteNow = async (): Promise<void> => {
     const target = pendingDelete;
     if (!target) return;
-    await removeNow(target);
+    await removeNow({ id: target.id, assetId: target.assetId, title: target.title });
     setPendingDelete(null);
   };
 
@@ -565,7 +566,14 @@ export function LibraryPage(): React.JSX.Element {
                 selection={selectionFor(video)}
                 onDelete={() => {
                   const { id, assetId, title } = video;
-                  if (id !== null) setPendingDelete({ id, assetId, title });
+                  if (id !== null) {
+                    setPendingDelete({
+                      id,
+                      assetId,
+                      title,
+                      hasCloudCopy: video.availability === "local-and-cloud",
+                    });
+                  }
                 }}
               />
             ))}
@@ -596,7 +604,14 @@ export function LibraryPage(): React.JSX.Element {
                 selection={selectionFor(video)}
                 onDelete={() => {
                   const { id, assetId, title } = video;
-                  if (id !== null) setPendingDelete({ id, assetId, title });
+                  if (id !== null) {
+                    setPendingDelete({
+                      id,
+                      assetId,
+                      title,
+                      hasCloudCopy: video.availability === "local-and-cloud",
+                    });
+                  }
                 }}
               />
             ))}
@@ -641,6 +656,7 @@ export function LibraryPage(): React.JSX.Element {
       {pendingDelete && (
         <TrashConfirmDialog
           title={pendingDelete.title}
+          hasCloudCopy={pendingDelete.hasCloudCopy}
           onCancel={() => setPendingDelete(null)}
           onMoveToTrash={confirmTrash}
           onDeleteNow={confirmDeleteNow}

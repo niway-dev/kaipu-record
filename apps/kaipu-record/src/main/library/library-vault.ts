@@ -280,6 +280,24 @@ export interface Reservation {
   assetId: string;
 }
 
+/** What `materialiseFromCloud` places: a verified part file and the catalog metadata. */
+export interface MaterialiseCloudInput {
+  partPath: string;
+  assetId: string;
+  title: string;
+  kind: "recording" | "screenshot";
+  /** Includes the dot (".mp4", ".png"). */
+  ext: string;
+  durationSeconds: number;
+  derivedFromAssetId: string | null;
+  createdAt: number;
+}
+
+export interface MaterialisedCloudItem {
+  id: string;
+  filePath: string;
+}
+
 /** A media file a new item placed: where, and which file (for `discardCreated`). */
 export interface NewMedia {
   path: string;
@@ -900,6 +918,49 @@ export class LibraryVault {
         this.copyState.forgetOwn(id);
         throw error;
       }
+    });
+  }
+
+  /**
+   * Place a downloaded file as a new vault item with the given asset id (features/cloud-transfers):
+   * writes the sidecar first under NAMES_LOCK, picks the next free stem on conflict and places
+   * the file by rename without overwriting. A failed placement removes only this call's sidecar.
+   */
+  async materialiseFromCloud(input: MaterialiseCloudInput): Promise<MaterialisedCloudItem> {
+    const fallback = defaultCaptureName(input.kind, new Date(input.createdAt));
+    const base = fileStemFromTitle(input.title) ?? fallback;
+    return withLock(NAMES_LOCK, async () => {
+      const { id } = await this.firstCandidate(base, async (candidate) => {
+        if ((await this.stemState(candidate)) !== "free") return null;
+        this.noteOwnFile(candidate);
+        const sidecar: Sidecar = {
+          sidecarVersion: 2,
+          assetId: input.assetId,
+          title: input.title,
+          createdAt: input.createdAt,
+          durationSeconds: Math.max(0, Math.floor(input.durationSeconds || 0)),
+          derivedFromAssetId: input.derivedFromAssetId,
+        };
+        await mkdir(this.metaDirectory(), { recursive: true });
+        await this.writeAtomic(this.sidecarPath(candidate), JSON.stringify(sidecar, null, 2));
+        const filePath = join(this.directory, `${candidate}${input.ext}`);
+        try {
+          const placed = await placeByRename(
+            input.partPath,
+            filePath,
+            this.synced ? { intoSynced: true } : {},
+          );
+          if (placed === "taken") {
+            await this.releaseReservation({ id: candidate, assetId: input.assetId });
+            return null;
+          }
+          return { id: candidate, mode: "free" as const };
+        } catch (error) {
+          await this.releaseReservation({ id: candidate, assetId: input.assetId }).catch(() => {});
+          throw error;
+        }
+      });
+      return { id, filePath: await this.filePath(id) };
     });
   }
 

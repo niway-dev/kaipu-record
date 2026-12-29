@@ -946,6 +946,7 @@ export function LibraryDetailPage(): React.JSX.Element {
       {confirmingDelete && (
         <TrashConfirmDialog
           title={video.title}
+          hasCloudCopy={video.availability === "local-and-cloud"}
           onCancel={() => setConfirmingDelete(false)}
           onMoveToTrash={doMoveToTrash}
           onDeleteNow={doDeleteNow}

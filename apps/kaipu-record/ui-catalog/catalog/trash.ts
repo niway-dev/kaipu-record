@@ -13,6 +13,14 @@ export const trash = catalog(
       steps: [trashPage],
       demonstrates: ["trash.page:items", "trash.header:items", "trash.grid:items"],
     },
+    "cloud-copy": {
+      profile: "trash",
+      how: "Open the Trash: “Old walkthrough” also has a cloud copy, so its card says the cloud copy is deleted too with the purge date.",
+      steps: [trashPage],
+      demonstrates: ["trash.page:items", "trash.grid:items"],
+      ready: { area: "trash.grid" },
+      crops: { "trash.grid": { hasText: "Old walkthrough" } },
+    },
     empty: {
       profile: "empty",
       steps: [trashPage],

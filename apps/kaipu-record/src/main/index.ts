@@ -64,6 +64,7 @@ import {
   cleanupScratchDragCopies,
 } from "./library/drag-copies";
 import { registerCloudStorageHandlers, registerCloudTransferHandlers } from "./cloud";
+import { CatalogCache } from "./cloud/catalog-cache";
 import { registerMediaProtocol, registerMediaScheme } from "./media-protocol";
 import {
   recordingBlocksTrash,
@@ -1262,12 +1263,14 @@ app.whenReady().then(async () => {
 
   // Cloud transfers (features/cloud-transfers): the persistent upload queue and its IPC.
   let refreshCloudCatalog: (() => Promise<unknown>) | null = null;
+  const catalogCache = new CatalogCache(app.getPath("userData"));
   const cloudTransfers = registerCloudTransferHandlers({
     auth,
     serverUrl: authServerUrl,
     refreshCatalog: async () => {
       await refreshCloudCatalog?.();
     },
+    cache: catalogCache,
   });
   // Library: local recordings vault + cloud catalog.
   const libraryHandlers = registerLibraryVaultHandlers({
@@ -1276,6 +1279,7 @@ app.whenReady().then(async () => {
     isExportActive: () => exportActive,
     isRecordingActive: () => recordingBlocksTrash(hub),
     transferFor: (assetId) => cloudTransfers.service.transferForAsset(assetId),
+    cache: catalogCache,
   });
   refreshCloudCatalog = () => libraryHandlers.refreshCatalog(true);
   // Recover any interrupted Trash move before the first list; the 30-day purge runs in background.

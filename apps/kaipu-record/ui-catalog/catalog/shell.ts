@@ -311,6 +311,10 @@ export const shell = catalog(
         "inducedFailure",
         "drawn only when a page throws while rendering",
       ),
+      "shell.trashDialog:cloudCopy": nc(
+        "needsApi",
+        "needs a signed-in account with a local-and-cloud item; the catalog runs offline",
+      ),
     },
   },
 );

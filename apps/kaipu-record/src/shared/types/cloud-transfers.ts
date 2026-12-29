@@ -21,6 +21,9 @@ export const TRANSFER_ERRORS = [
   "still-copying",
   "file-missing",
   "workspace-unavailable",
+  "vault-unavailable",
+  "disk-full",
+  "integrity",
   "local-only",
   "unknown",
 ] as const;
@@ -61,6 +64,22 @@ export type EnqueueUploadReason =
 export type EnqueueUploadResult =
   | { ok: true; transferId: string }
   | { ok: false; reason: EnqueueUploadReason };
+
+export type EnqueueDownloadReason =
+  | "flag-off"
+  | "signed-out"
+  | "invalid-id"
+  | "not-in-cloud"
+  | "in-trash"
+  | "already-local"
+  | "already-downloading"
+  | "workspace-unavailable"
+  | "store-unavailable"
+  | "unknown";
+
+export type EnqueueDownloadResult =
+  | { ok: true; transferId: string }
+  | { ok: false; reason: EnqueueDownloadReason; entryId?: string };
 
 export type TransferCommandReason =
   | "flag-off"

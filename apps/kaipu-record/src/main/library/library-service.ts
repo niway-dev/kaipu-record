@@ -61,6 +61,8 @@ export interface LibraryServiceDeps {
   activity?: VaultActivity;
   /** The active upload transfer of an asset, when the cloud-transfer queue is running. */
   transferFor?: (assetId: string) => LibraryItem["transfer"] | null;
+  /** Asset ids whose cloud copy is hidden while the item waits in this Mac's Trash. */
+  trashedAssetIds?: () => Promise<ReadonlySet<string>>;
 }
 
 export interface ReconcileFixOptions {
@@ -197,7 +199,9 @@ export class LibraryService {
     const owns = this.deps.ownsLegacyCloud?.() ?? true;
     const localAssets = new Set((local ?? []).map((rec) => rec.assetId));
     // Hiding is a view: the cache keeps every entry (it is rewritten only by the owner).
-    const catalog = owns || !cached ? cached : cached.filter((e) => localAssets.has(e.assetId));
+    const baseCatalog = owns || !cached ? cached : cached.filter((e) => localAssets.has(e.assetId));
+    const trashed = (await this.deps.trashedAssetIds?.().catch(() => null)) ?? new Set<string>();
+    const catalog = baseCatalog ? baseCatalog.filter((e) => !trashed.has(e.assetId)) : null;
 
     const editing: Record<string, EditingState> = {};
     const editSession: Record<string, EditSessionState> = {};
@@ -244,14 +248,16 @@ export class LibraryService {
     if (
       owns &&
       account &&
-      catalog &&
+      baseCatalog &&
       local &&
-      JSON.stringify(catalogUpdates) !== JSON.stringify(catalog)
+      JSON.stringify(catalogUpdates) !== JSON.stringify(baseCatalog)
     ) {
       // Best-effort: remembering which cloud items were also local is what lets an
-      // unplugged drive read as "local unavailable" instead of "cloud only". Skipped
-      // when nothing changed so a plain `list()` doesn't keep rewriting the cache file.
-      await this.deps.cache.write(account.userId, catalogUpdates).catch(() => undefined);
+      // unplugged drive read as "local unavailable" instead of "cloud only". Hidden
+      // Trash entries stay in the cache untouched. Skipped when nothing changed.
+      const updates = new Map(catalogUpdates.map((entry) => [entry.assetId, entry] as const));
+      const merged = baseCatalog.map((entry) => updates.get(entry.assetId) ?? entry);
+      await this.deps.cache.write(account.userId, merged).catch(() => undefined);
     }
     const catalogVerifiedAt = account
       ? (cached ?? []).reduce((max, e) => Math.max(max, e.lastVerifiedAt), 0)

@@ -67,6 +67,20 @@ describe("TrashPage", () => {
     );
   });
 
+  it("says the cloud copy is deleted too, with the purge date, for a cloud-linked item", async () => {
+    entries = [
+      entry({ hasCloudCopy: true }),
+      entry({
+        entryId: "22222222-2222-4222-8222-222222222222",
+        assetId: "asset-2",
+        title: "No cloud copy",
+      }),
+    ];
+    render(<TrashPage />);
+    expect(await screen.findByText("Old walkthrough")).toBeInTheDocument();
+    expect(screen.getAllByText(/The cloud copy is deleted too on .+/)).toHaveLength(1);
+  });
+
   it("hides the header summary and Empty Trash when a reload fails after a successful load", async () => {
     let changed: (() => void) | null = null;
     window.electronAPI.onLibraryChanged = (listener) => {

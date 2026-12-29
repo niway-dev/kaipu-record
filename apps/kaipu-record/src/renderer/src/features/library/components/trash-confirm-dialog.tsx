@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
-import { useTranslations } from "@kaipu/i18n";
+import { useLocale, useTranslations } from "@kaipu/i18n";
+import { TRASH_RETENTION_MS } from "@shared/types/library-trash";
+import { calendarDate } from "@renderer/features/library/format";
 import { uiArea } from "@renderer/lib/ui-area";
 import { useOptionalWorkspaces } from "@renderer/features/workspaces/workspaces-context";
 import {
@@ -15,6 +17,7 @@ import {
 
 interface TrashConfirmDialogProps {
   title: string;
+  hasCloudCopy?: boolean;
   onCancel: () => void;
   onMoveToTrash: () => void | Promise<void>;
   onDeleteNow: () => void | Promise<void>;
@@ -22,6 +25,7 @@ interface TrashConfirmDialogProps {
 
 export function TrashConfirmDialog({
   title,
+  hasCloudCopy = false,
   onCancel,
   onMoveToTrash,
   onDeleteNow,
@@ -29,6 +33,7 @@ export function TrashConfirmDialog({
   const t = useTranslations("trash");
   const tLibrary = useTranslations("library");
   const tCommon = useTranslations("common");
+  const locale = useLocale();
   const synced = useOptionalWorkspaces()?.active?.sync != null;
   const [stage, setStage] = useState<"move" | "deleteNow">("move");
   const [busy, setBusy] = useState(false);
@@ -62,6 +67,13 @@ export function TrashConfirmDialog({
           <ModalName>{title || tLibrary("untitled")}</ModalName>{" "}
           {move ? t("moveBody") : t("deleteNowBody")}
         </ModalText>
+        {hasCloudCopy && (
+          <ModalText>
+            {t("cloudCopyDeletedOn", {
+              date: calendarDate(move ? Date.now() + TRASH_RETENTION_MS : Date.now(), locale),
+            })}
+          </ModalText>
+        )}
         {synced && (
           <div {...uiArea("shell.deleteSyncedWarning")}>
             <ModalText>{move ? t("moveSyncedWarning") : t("deleteNowSyncedWarning")}</ModalText>

@@ -1134,6 +1134,8 @@ export interface TrashSeedEntry {
   mediaRel: string;
   thumbnailSource?: string;
   sidecar: Record<string, unknown>;
+  /** The item also has a cloud copy (card shows when it is deleted). */
+  cloud?: boolean;
 }
 
 export const TRASH_SEED = {
@@ -1172,6 +1174,7 @@ async function seedTrash(meta: string, fixtures: string, now: number) {
         durationSeconds: 4,
         createdAt: now - 12 * DAY,
       },
+      cloud: true,
     },
     {
       entryId: TRASH_SEED.screenshot.entryId,
@@ -1238,6 +1241,7 @@ async function seedTrash(meta: string, fixtures: string, now: number) {
       bytes,
       title: entry.title,
       mediaKind: entry.mediaKind,
+      ...(entry.cloud ? { cloud: { userId: "ui-catalog-account", deletePending: false } } : {}),
     });
   }
 }

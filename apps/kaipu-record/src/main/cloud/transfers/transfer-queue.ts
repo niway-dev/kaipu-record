@@ -42,6 +42,13 @@ export interface NewUploadTransfer {
   createdAt?: number;
 }
 
+export interface NewDownloadTransfer {
+  transferId: string;
+  assetId: string;
+  workspaceId: string;
+  createdAt?: number;
+}
+
 export interface TransferQueueDeps {
   now(): number;
   random?: () => number;
@@ -54,6 +61,7 @@ const UPLOAD_LANE_ACTIVE: ReadonlySet<TransferStateWithoutIdle> = new Set([
   "verifying",
 ]);
 const DOWNLOAD_LANE_ACTIVE: ReadonlySet<TransferStateWithoutIdle> = new Set([
+  "preparing",
   "downloading",
   "verifying",
 ]);
@@ -112,6 +120,14 @@ export class TransferQueue {
     );
   }
 
+  hasDownloadFor(assetId: string): PersistedTransfer | null {
+    return (
+      this.transfers.find(
+        (transfer) => transfer.direction === "download" && transfer.assetId === assetId,
+      ) ?? null
+    );
+  }
+
   isUploading(workspaceId: string, _id: string, assetId: string): boolean {
     return this.transfers.some(
       (transfer) =>
@@ -162,6 +178,30 @@ export class TransferQueue {
     };
     this.transfers.push(transfer);
     this.held.add(input.transferId);
+    this.changed();
+    return transfer;
+  }
+
+  addDownload(input: NewDownloadTransfer): PersistedTransfer {
+    const at = input.createdAt ?? this.now();
+    const transfer: PersistedTransfer = {
+      transferId: input.transferId,
+      direction: "download",
+      assetId: input.assetId,
+      localId: null,
+      workspaceId: input.workspaceId,
+      state: "queued",
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: null,
+      missingBytes: null,
+      createdAt: at,
+      updatedAt: at,
+    };
+    this.transfers.push(transfer);
     this.changed();
     return transfer;
   }

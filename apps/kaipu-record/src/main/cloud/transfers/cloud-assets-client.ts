@@ -120,7 +120,7 @@ async function errorFromResponse(res: Response): Promise<CloudAssetsError> {
 async function requestJson(
   config: CloudClientConfig,
   token: string,
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "DELETE",
   path: string,
   body?: unknown,
 ): Promise<unknown> {
@@ -255,4 +255,21 @@ export async function downloadUrl(
         ? Date.parse(rawExpiry)
         : 0;
   return { asset, downloadUrl: url, expiresAt: Number.isNaN(expiresAt) ? 0 : expiresAt };
+}
+
+export async function deleteCloudCopy(
+  config: CloudClientConfig,
+  token: string,
+  assetId: string,
+): Promise<{ deleted: boolean }> {
+  const data = await requestJson(
+    config,
+    token,
+    "DELETE",
+    `/assets/${encodeURIComponent(assetId)}/cloud`,
+  );
+  if (!isRecord(data) || typeof data["deleted"] !== "boolean") {
+    throw new Error("delete cloud copy returned an invalid body");
+  }
+  return { deleted: data["deleted"] };
 }
