@@ -41,8 +41,8 @@
     "clean": "rm -rf dist",
     "test": "vitest run",
     "check-types": "bun ../../scripts/tsc7.ts --noEmit",
-    "lint": "oxlint src",
-    "lint:fix": "oxlint --fix src"
+    "lint": "bun lint --no-script src",
+    "lint:fix": "bun lint --no-script --fix src"
   },
   "dependencies": {
     "zod": "catalog:"
@@ -53,5 +53,5 @@
     "typescript": "catalog:",
     "vitest": "^4.1.9"
   },
-  "packageManager": "bun@1.3.4"
+  "packageManager": "bun@1.5.0"
 }

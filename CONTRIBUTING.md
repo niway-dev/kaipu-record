@@ -35,7 +35,7 @@ explains.
 ## Quickstart for your first pull request
 
 1. **Fork the repository and branch from the current `main`.** You need Git and
-   [Bun](https://bun.sh) 1.3.4 or later (the version CI pins).
+   [Bun](https://bun.sh) 1.5.0 or later (the version CI pins).
 
    ```sh
    git clone https://github.com/<you>/kaipu-record.git

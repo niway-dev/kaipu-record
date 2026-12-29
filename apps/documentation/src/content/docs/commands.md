@@ -66,8 +66,8 @@ Rules and the offline behaviour: [Pro mode — entitlements conditions](/feature
 | Command                  | What it does                                          |
 | ------------------------ | ----------------------------------------------------- |
 | `bun run check-types`    | Type-check every workspace, apps included.            |
-| `bun run lint`           | Lint with oxlint.                                     |
-| `bun run format`         | Format with oxfmt.                                    |
+| `bun run lint`           | Lint with `bun lint`.                                 |
+| `bun run format`         | Format with `bun fmt`.                                |
 | `bun run format:tracked` | Format only git-tracked files.                        |
 | `bun run check`          | Lint, then format.                                    |
 | `bun run test`           | Run every package's unit tests.                       |

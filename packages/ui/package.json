@@ -13,7 +13,7 @@
   },
   "scripts": {
     "check-types": "bun ../../scripts/tsc7.ts --noEmit",
-    "lint": "oxlint src",
+    "lint": "bun lint --no-script src",
     "test": "vitest run",
     "test:watch": "vitest"
   },

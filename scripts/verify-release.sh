@@ -30,7 +30,7 @@ echo "== Verifying the ${component} release (turbo package: ${app})"
 # Repo-wide, as in the release pull request: seconds, and they guard shared config.
 bun run check-workflows
 bun run lint
-bunx oxfmt --check .
+bun run format:check
 
 # The packages the app imports, built; the app itself is built where it ships.
 bun run build --filter="${app}^..."
