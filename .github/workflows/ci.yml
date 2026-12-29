@@ -99,3 +99,7 @@ jobs:
       - name: Build backend
         working-directory: apps/server-hono
         run: bun run build
+
+      - name: Build ops app
+        working-directory: apps/ops
+        run: bun run build
