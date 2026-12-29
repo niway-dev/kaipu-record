@@ -38,7 +38,7 @@ describe("toast store", () => {
     expect(retry).toHaveBeenCalled();
   });
 
-  it("calls onDismiss once on close, action, timer or drop", () => {
+  it("calls onDismiss once on close or timer, and not when evicted", () => {
     const onDismiss = vi.fn();
     const id = showToast({ message: "sweep", onDismiss });
     dismissToast(id);
@@ -56,7 +56,19 @@ describe("toast store", () => {
     showToast({ message: "2" });
     showToast({ message: "3" });
     showToast({ message: "4" });
-    expect(dropped).toHaveBeenCalledTimes(1);
+    expect(dropped).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("keeps a sticky toast past its duration until it is dismissed", () => {
+    vi.useFakeTimers();
+    const onDismiss = vi.fn();
+    const id = showToast({ message: "retry", sticky: true, durationMs: 100, onDismiss });
+    vi.advanceTimersByTime(60_000);
+    expect(getToasts().some((toast) => toast.id === id)).toBe(true);
+    expect(onDismiss).not.toHaveBeenCalled();
+    dismissToast(id);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
 

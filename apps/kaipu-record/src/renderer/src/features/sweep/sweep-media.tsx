@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Film, Image as ImageIcon } from "lucide-react";
 import type { LibraryVideo } from "@renderer/features/library/types";
 import type { SweepItem } from "@shared/sweep-session";
@@ -8,17 +8,11 @@ import styles from "./sweep-overlay.module.css";
 export interface SweepMediaProps {
   item: SweepItem;
   video?: LibraryVideo;
-  /** Only the top card and the inspect preview play a recording. */
   live?: boolean;
   variant?: "card" | "inspect";
   onDimensions?(width: number, height: number): void;
 }
 
-/**
- * The capture's picture on a Sweep card or in Inspect. Videos play muted on the top card only;
- * a screenshot shows its stored full image in Inspect and its poster on a card. Nothing loads
- * for an evicted or missing local file.
- */
 export function SweepMedia({
   item,
   video,
@@ -30,12 +24,21 @@ export function SweepMedia({
   const id = video?.id ?? null;
   const thumbnail = video?.thumbnailUrl ?? null;
   const kind = item.kind;
+  const evicted = item.evicted || Boolean(video?.evicted);
   const src =
-    id === null || failed
+    id === null || failed || evicted
       ? null
-      : kind === "screenshot"
-        ? mediaUrl("screenshot", id)
-        : mediaUrl("recording", id);
+      : kind === "recording"
+        ? live
+          ? mediaUrl("recording", id)
+          : thumbnail
+        : kind === "gif"
+          ? mediaUrl("recording", id)
+          : mediaUrl("screenshot", id);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [item.assetId, variant, live]);
 
   const fallback = (
     <div className={styles.mediaFallback} aria-hidden>

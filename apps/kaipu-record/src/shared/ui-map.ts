@@ -258,8 +258,6 @@ export const UI_MAP = {
         gatedBy: [{ flag: "cloud-uploads" }],
       },
       switchToManualDialog: { states: ["open"], gatedBy: [{ flag: "cloud-uploads" }] },
-      // Sweep (features/library-sweep): its entry in the Library header, the monthly nudge,
-      // and the overlay session taken over the Library while `library-sweep` is on.
       sweepButton: { states: ["count", "zero"], gatedBy: [{ flag: "library-sweep" }] },
       sweepNudge: { states: ["visible"], gatedBy: [{ flag: "library-sweep" }] },
       sweep: { states: ["intro", "deck", "summary"], gatedBy: [{ flag: "library-sweep" }] },

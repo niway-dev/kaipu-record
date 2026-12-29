@@ -101,11 +101,8 @@ export const ASSETS = {
    */
   weeklyFrame: "c0a1a10c-0000-4000-8000-00000000010f",
   loopGif: "c0a1a10c-0000-4000-8000-000000000201",
-  /** Seeded only where `sweep` is on: a recording 120 days old. */
   oldCheckIn: "c0a1a10c-0000-4000-8000-000000000301",
-  /** Seeded with `sweep`: a screenshot 400 days old (the oldest card). */
   oldPricing: "c0a1a10c-0000-4000-8000-000000000302",
-  /** Seeded with `sweep`: a screenshot 45 days old. */
   oldFlight: "c0a1a10c-0000-4000-8000-000000000303",
 } as const;
 
@@ -717,13 +714,11 @@ export interface SeedOptions {
   reconcile?: "fixable" | "attention";
   trash?: boolean;
   favorites?: boolean;
-  /** Add three old captures (past 30, 45 and 400 days) for the Sweep catalog states. */
   sweep?: boolean;
   synced?: boolean;
   fixturesDir?: string;
 }
 
-/** Seeded only where `sweep` is on: a recording 120 days old, the middle card. */
 const SWEEP_OLD_RECORDING: RecordingFixture = {
   stem: "Quarterly check-in",
   assetId: ASSETS.oldCheckIn,

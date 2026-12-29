@@ -155,11 +155,19 @@ const undoSweep = vi.fn(async () => ({
   }>,
 }));
 const finalizeSweep = vi.fn(async () => ({ ok: true as const, purged: [] }));
-const hashSweepCandidates = vi.fn(async () => ({
-  ok: true as const,
-  hashes: [],
-  cancelled: false,
-}));
+const hashSweepCandidates = vi.fn(
+  async (
+    _request?: unknown,
+  ): Promise<{
+    ok: true;
+    hashes: Array<{ assetId: string; sha256: string }>;
+    cancelled: boolean;
+  }> => ({
+    ok: true as const,
+    hashes: [],
+    cancelled: false,
+  }),
+);
 const cancelSweepHashes = vi.fn(async () => {});
 const beginBrowserSignIn = vi.fn(async () => ({ ok: true as const }));
 const cancelBrowserSignIn = vi.fn(async () => {});
@@ -172,6 +180,7 @@ const setOverride = vi.fn(async () => ({
 function installApi(): void {
   window.electronAPI = {
     ...realApi,
+    flagOverrides: { "library-sweep": true },
     beginSweep,
     applySweep,
     undoSweep,
@@ -189,15 +198,40 @@ function installApi(): void {
 function renderSweep(
   videos: LibraryVideo[],
   cloud: CloudTransfersState = cloudState(),
-): { refresh: ReturnType<typeof vi.fn> } {
+): {
+  refresh: ReturnType<typeof vi.fn>;
+  rerender: (nextVideos: LibraryVideo[], nextCloud?: CloudTransfersState) => void;
+} {
   const refresh = vi.fn(async () => {});
-  render(
+  const build = (nextVideos: LibraryVideo[], nextCloud: CloudTransfersState) => (
     <MemoryRouter initialEntries={["/library"]}>
-      <LibrarySweep videos={videos} cloud={cloud} refresh={refresh} />
+      <LibrarySweep videos={nextVideos} cloud={nextCloud} refresh={refresh} />
       <ToastHost />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
-  return { refresh };
+  const result = render(build(videos, cloud));
+  return {
+    refresh,
+    rerender: (nextVideos, nextCloud = cloud) => result.rerender(build(nextVideos, nextCloud)),
+  };
+}
+
+function renderHarness(
+  videos: LibraryVideo[],
+  cloud: CloudTransfersState = cloudState(),
+): {
+  refresh: ReturnType<typeof vi.fn>;
+  setShown: (shown: boolean) => void;
+} {
+  const refresh = vi.fn(async () => {});
+  const build = (shown: boolean) => (
+    <MemoryRouter initialEntries={["/library"]}>
+      {shown && <LibrarySweep videos={videos} cloud={cloud} refresh={refresh} />}
+      <ToastHost />
+    </MemoryRouter>
+  );
+  const result = render(build(true));
+  return { refresh, setShown: (shown) => result.rerender(build(shown)) };
 }
 
 const wait = (ms: number): Promise<void> =>
@@ -215,17 +249,33 @@ async function openDeck(videos = oldVideos()): Promise<void> {
 
 async function decide(key: string): Promise<void> {
   fireEvent.keyDown(window, { key });
-  await wait(350);
+  await wait(430);
 }
 
 beforeEach(() => {
   localStorage.clear();
   installApi();
   beginSweep.mockClear();
-  applySweep.mockClear();
-  undoSweep.mockClear();
+  applySweep.mockReset();
+  applySweep.mockImplementation(async (decisions: readonly SweepApplyDecision[]) => ({
+    batchId: BATCH,
+    applied: decisions.map((decision) => ({ ...decision })),
+    failed: [],
+  }));
+  undoSweep.mockReset();
+  undoSweep.mockImplementation(async () => ({
+    ok: true as const,
+    batchId: BATCH,
+    restored: [],
+    failed: [],
+  }));
   finalizeSweep.mockClear();
-  hashSweepCandidates.mockClear();
+  hashSweepCandidates.mockReset();
+  hashSweepCandidates.mockImplementation(async () => ({
+    ok: true as const,
+    hashes: [],
+    cancelled: false,
+  }));
   cancelSweepHashes.mockClear();
   beginBrowserSignIn.mockClear();
   setOverride.mockClear();
@@ -298,14 +348,14 @@ describe("LibrarySweep deck keys and data safety", () => {
     await openDeck();
 
     fireEvent.keyDown(window, { key: "ArrowLeft", repeat: true });
-    await wait(350);
+    await wait(430);
     expect(screen.getByRole("heading", { name: "Old pricing table" })).toBeInTheDocument();
 
     const input = document.createElement("input");
     document.body.appendChild(input);
     input.focus();
     fireEvent.keyDown(input, { key: "ArrowLeft" });
-    await wait(350);
+    await wait(430);
     expect(screen.getByRole("heading", { name: "Old pricing table" })).toBeInTheDocument();
     input.remove();
 
@@ -314,7 +364,7 @@ describe("LibrarySweep deck keys and data safety", () => {
       await screen.findByRole("heading", { name: "Sign in to use Kaipu Cloud" }),
     ).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "ArrowLeft" });
-    await wait(350);
+    await wait(430);
     expect(screen.getByRole("heading", { name: "Old pricing table" })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() =>
@@ -330,7 +380,9 @@ describe("LibrarySweep deck keys and data safety", () => {
     await openDeck();
 
     fireEvent.click(screen.getByRole("button", { name: "Trash" }));
-    await wait(350);
+    expect(screen.getByRole("button", { name: "Older than 30 days" })).toBeDisabled();
+    await wait(430);
+    expect(screen.getByRole("button", { name: "Older than 30 days" })).toBeEnabled();
     expect(screen.getByRole("heading", { name: "Quarterly check-in" })).toBeInTheDocument();
     expect(screen.getByText("1 / 3")).toBeInTheDocument();
 
@@ -402,7 +454,10 @@ describe("LibrarySweep deck keys and data safety", () => {
 describe("LibrarySweep cloud sheet", () => {
   it("local-only turns Cloud on with Manual and decides cloud", async () => {
     const only = [oldVideos()[0]!];
-    renderSweep(only, cloudState({ readiness: "local-only", flagOn: true }));
+    renderSweep(
+      only,
+      cloudState({ readiness: "local-only", flagOn: true, usage: USAGE, capacity: USAGE_VIEW }),
+    );
     await openDeck(only);
     fireEvent.click(screen.getByRole("button", { name: "Cloud" }));
     expect(
@@ -410,7 +465,7 @@ describe("LibrarySweep cloud sheet", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Turn on Cloud and upload" }));
     await waitFor(() => expect(setOverride).toHaveBeenCalledWith("w1", "uploadMode", "manual"));
-    await wait(350);
+    await wait(430);
     expect(screen.getByText("All swept!")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(applySweep).toHaveBeenCalledOnce());
@@ -432,7 +487,7 @@ describe("LibrarySweep cloud sheet", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Old pricing table" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Just mark as favourite" }));
-    await wait(350);
+    await wait(430);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(applySweep).toHaveBeenCalledOnce());
     expect(applySweep).toHaveBeenCalledWith([{ assetId: "asset-pricing", action: "favoriteOnly" }]);
@@ -468,7 +523,7 @@ describe("LibrarySweep cloud sheet", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/10 MB more space/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Just mark as favourite" }));
-    await wait(350);
+    await wait(430);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(applySweep).toHaveBeenCalledOnce());
     expect(applySweep).toHaveBeenCalledWith([{ assetId: "asset-big", action: "favoriteOnly" }]);
@@ -563,7 +618,7 @@ describe("LibrarySweep summary, apply and undo", () => {
         ok: true as const,
         batchId: BATCH,
         restored: [{ assetId: "asset-pricing", action: "cloud" }],
-        failed: [{ assetId: "asset-checkin", action: "cloud", reason: "cloud-origin-unproven" }],
+        failed: [{ assetId: "asset-checkin", action: "cloud", reason: "cloud-delete-failed" }],
       })
       .mockResolvedValueOnce({
         ok: true as const,
@@ -580,8 +635,11 @@ describe("LibrarySweep summary, apply and undo", () => {
     await screen.findByText("Sweep finished");
     fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
     expect(await screen.findByText("Sweep was only partly undone")).toBeInTheDocument();
-    expect(screen.getByText(/Its cloud copy may predate this sweep/)).toBeInTheDocument();
+    expect(screen.getByText(/Its new cloud copy couldn't be deleted/)).toBeInTheDocument();
     expect(screen.getByText(/1 capture restored/)).toBeInTheDocument();
+    const retryToast = getToasts().find((toast) => toast.message.includes("partly"));
+    expect(retryToast?.sticky).toBe(true);
+    expect(retryToast?.onDismiss).toBeUndefined();
     fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
     await waitFor(() => expect(undoSweep).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("Sweep undone")).toBeInTheDocument();
@@ -647,5 +705,265 @@ describe("LibrarySweep summary, apply and undo", () => {
     expect(
       await screen.findByText("0 in Trash for 30 days · 1 deleted · 2 kept · 0 uploading"),
     ).toBeInTheDocument();
+    expect(captureEventMock).toHaveBeenCalledWith("sweep_finished", {
+      trash: 0,
+      deleteNow: 1,
+      keep: 2,
+      cloud: 0,
+      favoriteOnly: 0,
+      failed: 0,
+    });
+  });
+});
+
+describe("LibrarySweep review fixes", () => {
+  it("ignores a second decision before the fly-out commits", async () => {
+    renderSweep(oldVideos());
+    await openDeck();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    });
+    await wait(430);
+    expect(screen.getByRole("heading", { name: "Quarterly check-in" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(applySweep).toHaveBeenCalledOnce());
+    expect(applySweep).toHaveBeenCalledWith([{ assetId: "asset-pricing", action: "trash" }]);
+  });
+
+  it("ignores a decision when reconcile changed the top card under it", async () => {
+    const [first, second] = oldVideos();
+    const { rerender } = renderSweep([first!, second!]);
+    await openDeck([first!, second!]);
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    rerender([second!]);
+    await wait(60);
+    expect(screen.getByRole("heading", { name: second!.title })).toBeInTheDocument();
+    await wait(400);
+    expect(screen.getByRole("heading", { name: second!.title })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await wait(50);
+    expect(applySweep).not.toHaveBeenCalled();
+  });
+
+  it("pointercancel only resets the drag, never inspects or trashes", async () => {
+    renderSweep(oldVideos());
+    await openDeck();
+    const card = document.querySelector<HTMLElement>('[data-sweep-card="true"]')!;
+    fireEvent.pointerDown(card, { button: 0 });
+    fireEvent.pointerCancel(window);
+    expect(document.querySelector('[data-ui-area="library.sweepInspect"]')).toBeNull();
+    expect(screen.getByRole("heading", { name: "Old pricing table" })).toBeInTheDocument();
+    await wait(430);
+    expect(screen.getByRole("heading", { name: "Old pricing table" })).toBeInTheDocument();
+  });
+
+  it("Open Trash keeps the result toast and does not finalize; closing it does", async () => {
+    const only = [oldVideos()[0]!];
+    renderSweep(only);
+    await openDeck(only);
+    await decide("ArrowLeft");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await screen.findByText("Sweep finished");
+    fireEvent.click(screen.getByRole("button", { name: "Open Trash" }));
+    expect(finalizeSweep).not.toHaveBeenCalled();
+    expect(screen.getByText("Sweep finished")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo all" })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(finalizeSweep).toHaveBeenCalledWith(BATCH));
+  });
+
+  it("hides Open Trash when nothing went to Trash", async () => {
+    const only = [oldVideos()[0]!];
+    renderSweep(only);
+    await openDeck(only);
+    await decide("ArrowRight");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await screen.findByText("Sweep finished");
+    expect(screen.queryByRole("button", { name: "Open Trash" })).toBeNull();
+  });
+
+  it("applies on unmount and shows the result toast with Undo all", async () => {
+    const { setShown } = renderHarness(oldVideos());
+    await openDeck();
+    await decide("ArrowRight");
+    setShown(false);
+    await waitFor(() => expect(applySweep).toHaveBeenCalledOnce());
+    expect(await screen.findByText("Sweep finished")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo all" })).toBeInTheDocument();
+    expect(captureEventMock).toHaveBeenCalledWith("sweep_finished", {
+      trash: 0,
+      deleteNow: 0,
+      keep: 1,
+      cloud: 0,
+      favoriteOnly: 0,
+      failed: 0,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
+    await waitFor(() => expect(undoSweep).toHaveBeenCalledWith(BATCH));
+  });
+
+  it("discards instead of applying when the flag turned off before unmount", async () => {
+    const { setShown } = renderHarness(oldVideos());
+    await openDeck();
+    await decide("ArrowRight");
+    (window.electronAPI as unknown as { flagOverrides: Record<string, boolean> }).flagOverrides = {
+      "library-sweep": false,
+    };
+    setShown(false);
+    await wait(80);
+    expect(applySweep).not.toHaveBeenCalled();
+    expect(getToasts().some((toast) => toast.message === "Sweep finished")).toBe(false);
+  });
+
+  it("does not finalize a partial-undo toast and only offers Retry when retryable", async () => {
+    undoSweep.mockResolvedValueOnce({
+      ok: true as const,
+      batchId: BATCH,
+      restored: [{ assetId: "asset-pricing", action: "cloud" }],
+      failed: [{ assetId: "asset-checkin", action: "cloud", reason: "cloud-origin-unproven" }],
+    });
+    renderSweep(oldVideos(), readyCloud());
+    await openDeck();
+    await decide("ArrowUp");
+    await decide("ArrowUp");
+    await decide("ArrowUp");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await screen.findByText("Sweep finished");
+    fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
+    expect(await screen.findByText("Sweep was only partly undone")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Undo all" })).toBeNull();
+    const retryToast = getToasts().find((toast) => toast.message.includes("partly"));
+    expect(retryToast?.sticky).toBe(false);
+    expect(retryToast?.onDismiss).toBeUndefined();
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Close" }));
+    await wait(30);
+    expect(finalizeSweep).not.toHaveBeenCalled();
+  });
+
+  it("re-checks the offer after local-only turns Cloud on: GIFs favourite only", async () => {
+    const gif = [
+      video({
+        id: "gif",
+        assetId: "asset-gif",
+        kind: "gif",
+        title: "Moving loop",
+        gif: { width: 480, height: 270, fps: 10 },
+        capture: null,
+      }),
+    ];
+    renderSweep(
+      gif,
+      cloudState({ readiness: "local-only", flagOn: true, usage: USAGE, capacity: USAGE_VIEW }),
+    );
+    await openDeck(gif);
+    fireEvent.click(screen.getByRole("button", { name: "Cloud" }));
+    expect(
+      await screen.findByRole("heading", { name: "Favourites live in Kaipu Cloud" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Turn on Cloud and upload" }));
+    await waitFor(() => expect(setOverride).toHaveBeenCalled());
+    await wait(430);
+    expect(screen.getByText("All swept!")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(applySweep).toHaveBeenCalledOnce());
+    expect(applySweep).toHaveBeenCalledWith([{ assetId: "asset-gif", action: "favoriteOnly" }]);
+  });
+
+  it("re-checks the offer after local-only turns Cloud on: too big opens its sheet", async () => {
+    const huge = [
+      video({
+        id: "huge",
+        assetId: "asset-huge",
+        title: "Huge recording",
+        fileSizeBytes: 2_000_000_000,
+      }),
+    ];
+    renderSweep(
+      huge,
+      cloudState({ readiness: "local-only", flagOn: true, usage: USAGE, capacity: USAGE_VIEW }),
+    );
+    await openDeck(huge);
+    fireEvent.click(screen.getByRole("button", { name: "Cloud" }));
+    await screen.findByRole("heading", { name: "Favourites live in Kaipu Cloud" });
+    fireEvent.click(screen.getByRole("button", { name: "Turn on Cloud and upload" }));
+    expect(
+      await screen.findByRole("heading", { name: "Too big for Kaipu Cloud" }),
+    ).toBeInTheDocument();
+    expect(applySweep).not.toHaveBeenCalled();
+  });
+
+  it("hashes survive a decision made while the request is in flight", async () => {
+    const first = video({
+      id: "dup-a",
+      assetId: "asset-dup-a",
+      title: "Alpha copy",
+      createdAt: Date.now() - 70 * DAY,
+      fileSizeBytes: 5000,
+    });
+    const second = video({
+      id: "dup-b",
+      assetId: "asset-dup-b",
+      title: "Beta copy",
+      createdAt: Date.now() - 60 * DAY,
+      fileSizeBytes: 5000,
+    });
+    let resolveHash!: (value: {
+      ok: true;
+      hashes: Array<{ assetId: string; sha256: string }>;
+      cancelled: boolean;
+    }) => void;
+    hashSweepCandidates.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveHash = resolve;
+        }),
+    );
+    renderSweep([first, second]);
+    await openDeck([first, second]);
+    await waitFor(() => expect(hashSweepCandidates).toHaveBeenCalledOnce());
+    await decide("ArrowRight");
+    expect(screen.getByRole("heading", { name: "Beta copy" })).toBeInTheDocument();
+    resolveHash({
+      ok: true,
+      hashes: [
+        { assetId: "asset-dup-a", sha256: "same" },
+        { assetId: "asset-dup-b", sha256: "same" },
+      ],
+      cancelled: false,
+    });
+    expect(await screen.findByText(/Possible duplicate/)).toBeInTheDocument();
+  });
+
+  it("dismisses the previous Sweep toast when a new Sweep starts", async () => {
+    const only = [oldVideos()[0]!];
+    renderSweep(only);
+    await openDeck(only);
+    await decide("ArrowRight");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await screen.findByText("Sweep finished");
+    fireEvent.click(screen.getByRole("button", { name: /^Sweep, / }));
+    fireEvent.click(screen.getByRole("button", { name: "Start sweeping" }));
+    await waitFor(() => expect(beginSweep).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText("Sweep finished")).toBeNull());
+  });
+
+  it("cycles to an empty filter range through the intro instead of an empty summary", async () => {
+    const fortyFive = [
+      video({
+        id: "forty-five",
+        assetId: "asset-45",
+        title: "Forty five days",
+        createdAt: Date.now() - 45 * DAY,
+      }),
+    ];
+    renderSweep(fortyFive);
+    await openDeck(fortyFive);
+    fireEvent.click(screen.getByRole("button", { name: "Older than 30 days" }));
+    expect(
+      await screen.findByRole("heading", { name: "0 captures to look at" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("All swept!")).toBeNull();
+    expect(screen.getByRole("button", { name: "No captures in this range" })).toBeDisabled();
   });
 });

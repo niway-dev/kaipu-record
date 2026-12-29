@@ -20,17 +20,15 @@ import type { ReactNode } from "react";
 export interface ToastAction {
   label: string;
   onClick: () => void;
+  dismiss?: boolean;
 }
 
 export interface ToastItem {
   id: string;
   message: ReactNode;
-  /** A second, muted line under the message (e.g. "2 lines" under "Text copied"). */
   detail?: string;
   action?: ToastAction;
-  /** A second action next to the first (e.g. Undo all and Open Trash). */
   secondAction?: ToastAction;
-  /** Extra inert attributes for the toast root, such as `data-ui-area`. */
   ui?: { readonly "data-ui-area"?: string };
 }
 
@@ -122,7 +120,7 @@ export function ToastList({ toasts, onDismiss, closeLabel }: ToastListProps) {
               type="button"
               onClick={() => {
                 toast.action?.onClick();
-                onDismiss(toast.id);
+                if (toast.action?.dismiss !== false) onDismiss(toast.id);
               }}
               {...stylex.props(styles.action)}
             >
@@ -134,7 +132,7 @@ export function ToastList({ toasts, onDismiss, closeLabel }: ToastListProps) {
               type="button"
               onClick={() => {
                 toast.secondAction?.onClick();
-                onDismiss(toast.id);
+                if (toast.secondAction?.dismiss !== false) onDismiss(toast.id);
               }}
               {...stylex.props(styles.action)}
             >

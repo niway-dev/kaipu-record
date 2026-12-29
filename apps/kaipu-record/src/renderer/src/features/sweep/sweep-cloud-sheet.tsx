@@ -28,7 +28,6 @@ export interface SweepCloudSheetProps {
   onRefreshQuota(): void;
 }
 
-/** The bottom sheet ↑ opens when Cloud needs a decision, an email or a sign-in first. */
 export function SweepCloudSheet({
   mode,
   kind,

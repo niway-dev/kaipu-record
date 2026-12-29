@@ -50,9 +50,7 @@ export const LOGO_USES = [
    */
   "permissions",
   "done",
-  /** Welcoming Kai for a short introduction screen. */
   "wave",
-  /** Kai looking for what deserves attention, beside a gentle nudge. */
   "search",
 ] as const;
 

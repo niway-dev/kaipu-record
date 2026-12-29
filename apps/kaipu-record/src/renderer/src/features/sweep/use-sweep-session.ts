@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@kaipu/i18n";
+import { flagDefault } from "@shared/analytics";
+import { isFlagEnabled } from "@renderer/features/analytics/analytics-client";
 import type { LibraryVideo } from "@renderer/features/library/types";
 import { registerSwitchFlush } from "@renderer/features/workspaces/prepare-switch";
 import { showToast } from "@renderer/ui/toast-store";
@@ -28,6 +30,17 @@ export interface SweepSessionOptions {
   now?: number;
 }
 
+export type SweepApplyCause = "unmount" | "flush";
+
+export interface UseSweepSessionOptions {
+  onApplied?: (result: SweepApplyResult, cause: SweepApplyCause) => void;
+}
+
+export interface SweepApplyOptions {
+  trashAsDeleteNow?: boolean;
+  cause?: SweepApplyCause | "manual";
+}
+
 export interface SweepSessionApi {
   state: SweepSessionState | null;
   sessionId: string | null;
@@ -35,16 +48,22 @@ export interface SweepSessionApi {
   dispatch(action: SweepReducerAction): SweepHistoryEntry | null;
   reconcile(videos: readonly LibraryVideo[]): void;
   /** Closes and applies; `trashAsDeleteNow` turns this sweep's Trash choices into Delete now. */
-  applyAndClose(options?: { trashAsDeleteNow?: boolean }): Promise<SweepApplyResult | null>;
+  applyAndClose(options?: SweepApplyOptions): Promise<SweepApplyResult | null>;
   undoBatch(batchId: string): Promise<SweepUndoResult>;
   finalizeBatch(batchId: string): Promise<SweepFinalizeResult>;
   discard(): void;
 }
 
-export function useSweepSession(): SweepSessionApi {
+export function useSweepSession(options: UseSweepSessionOptions = {}): SweepSessionApi {
   const t = useTranslations("library");
   const tRef = useRef(t);
   tRef.current = t;
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+  const flagOnNow = (): boolean =>
+    isFlagEnabled("library-sweep", flagDefault("library-sweep", window.electronAPI?.platform));
+  const wasEnabledRef = useRef(false);
+  if (flagOnNow()) wasEnabledRef.current = true;
   const [state, setState] = useState<SweepSessionState | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const stateRef = useRef<SweepSessionState | null>(null);
@@ -57,12 +76,12 @@ export function useSweepSession(): SweepSessionApi {
   }, []);
 
   const applyAndClose = useCallback(
-    (options: { trashAsDeleteNow?: boolean } = {}): Promise<SweepApplyResult | null> => {
+    (applyOptions: SweepApplyOptions = {}): Promise<SweepApplyResult | null> => {
       if (applyingRef.current) return applyingRef.current;
       const current = stateRef.current;
       const decisions = current
         ? sweepDecisions(current).map((decision) =>
-            options.trashAsDeleteNow && decision.action === "trash"
+            applyOptions.trashAsDeleteNow && decision.action === "trash"
               ? { ...decision, action: "deleteNow" as const }
               : decision,
           )
@@ -82,6 +101,9 @@ export function useSweepSession(): SweepSessionApi {
           sessionRef.current = null;
           setSessionId(null);
           if (session) void window.electronAPI.cancelSweepHashes(session);
+          if (applyOptions.cause === "unmount" || applyOptions.cause === "flush") {
+            optionsRef.current.onApplied?.(result, applyOptions.cause);
+          }
           return result;
         } catch (error) {
           console.error("sweep: apply failed", error);
@@ -99,13 +121,20 @@ export function useSweepSession(): SweepSessionApi {
 
   useEffect(() => {
     const unregister = registerSwitchFlush(async () => {
-      if (stateRef.current) await applyAndClose();
+      if (stateRef.current) await applyAndClose({ cause: "flush" });
     });
     return () => {
       unregister();
       const session = sessionRef.current;
+      if (wasEnabledRef.current && !flagOnNow()) {
+        if (applyingRef.current) return;
+        if (session) void window.electronAPI.cancelSweepHashes(session);
+        sessionRef.current = null;
+        stateRef.current = null;
+        return;
+      }
       if (session) void window.electronAPI.cancelSweepHashes(session);
-      if (stateRef.current) void applyAndClose();
+      if (stateRef.current) void applyAndClose({ cause: "unmount" });
     };
   }, [applyAndClose]);
 

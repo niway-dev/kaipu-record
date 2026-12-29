@@ -81,6 +81,27 @@ describe("ToastList", () => {
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 
+  it("keeps a toast open when its action says not to dismiss", async () => {
+    const user = userEvent.setup();
+    const onDismiss = vi.fn();
+    const onOpen = vi.fn();
+    render(
+      <ToastList
+        toasts={[
+          toast({
+            action: { label: "Undo all", onClick: vi.fn() },
+            secondAction: { label: "Open Trash", onClick: onOpen, dismiss: false },
+          }),
+        ]}
+        onDismiss={onDismiss}
+        closeLabel="Close"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Open Trash" }));
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
   it("takes its close label from the caller, not from a catalog of its own", () => {
     render(<ToastList toasts={[toast()]} onDismiss={() => {}} closeLabel="Cerrar" />);
     expect(screen.getByRole("button", { name: "Cerrar" })).toBeInTheDocument();

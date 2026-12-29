@@ -45,7 +45,6 @@
   border: 0;
 }
 
-:global(.reduced-motion) .overlay,
 .overlay[data-reduced="true"] .burst {
   display: none;
 }
@@ -458,8 +457,13 @@
   cursor: pointer;
 }
 
-.filterChip:hover {
+.filterChip:hover:not(:disabled) {
   color: var(--sweep-tx);
+}
+
+.filterChip:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .headerSpacer {
@@ -1101,8 +1105,7 @@
   cursor: default;
 }
 
-.roundButton:focus-visible,
-.stampButton:focus-visible {
+.roundButton:focus-visible {
   outline: 2px solid rgba(255, 255, 255, 0.7);
   outline-offset: 2px;
 }

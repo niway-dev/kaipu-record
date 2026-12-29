@@ -51,7 +51,6 @@ export interface Profile {
   /** Seed three items in Kaipu's Trash (`seed-vault.ts`), with days left for the screen and badge. */
   readonly trash?: boolean;
   readonly favorites?: boolean;
-  /** Add three old captures (past 30, 45 and 400 days) for the Sweep profiles (`seed-vault.ts`). */
   readonly sweep?: boolean;
   /** Tag the workspace's identity file so the app detects it as a synced folder (Drive xattr). */
   readonly synced?: boolean;

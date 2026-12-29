@@ -5,7 +5,6 @@ import { sweepUploadFit, type SweepDirection, type SweepItem } from "@shared/swe
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** How long a dismissed or shown Sweep nudge stays quiet. */
 export const SWEEP_NUDGE_INTERVAL_MS = 30 * DAY_MS;
 export const SWEEP_NUDGE_STORAGE_KEY = "kaipu.sweep.nudgeShownAt";
 
@@ -39,7 +38,6 @@ export function writeSweepNudgeShownAt(now: number): void {
   }
 }
 
-/** What pressing ↑ on the current card means, by the account's Cloud readiness. */
 export type SweepCloudOffer =
   | { readonly kind: "cloud" }
   | { readonly kind: "favourite-only" }
@@ -74,7 +72,6 @@ export function sweepCloudOffer(
   ) {
     return { kind: "sheet", mode: readiness };
   }
-  // ready
   if (item.kind === "gif") return { kind: "favourite-only" };
   const fit = sweepUploadFit(
     { kind: item.kind, fileSizeBytes: item.sizeBytes },
@@ -97,7 +94,6 @@ export function isFavouriteOnlyStamp(offer: SweepCloudOffer): boolean {
   return offer.kind === "favourite-only";
 }
 
-/** Space left in the account after every upload already planned in this session. */
 export function sweepCloudRemainingBytes(
   usage: StorageUsage | null,
   plannedBytes: number,
@@ -115,7 +111,6 @@ export function sweepAgeDays(createdAt: number, now: number): number {
   return Math.max(0, Math.floor((now - createdAt) / DAY_MS));
 }
 
-/** Less than 12 px in both axes is the dead zone; otherwise the dominant axis decides. */
 export function sweepDragDirection(dx: number, dy: number): SweepDirection | null {
   const ax = Math.abs(dx);
   const ay = Math.abs(dy);
@@ -131,7 +126,6 @@ export interface SweepToastCounts {
   uploading: number;
 }
 
-/** The toast counts exactly what main applied, not what the session wished for. */
 export function sweepToastCounts(applied: readonly SweepAppliedItem[]): SweepToastCounts {
   let trash = 0;
   let deleted = 0;

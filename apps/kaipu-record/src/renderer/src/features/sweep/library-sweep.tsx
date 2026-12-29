@@ -22,7 +22,7 @@ import { TRASH_SKIP_KEY } from "@renderer/features/library/use-trash-actions";
 import { calendarDate, formatDuration, formatSize } from "@renderer/features/library/format";
 import type { LibraryVideo } from "@renderer/features/library/types";
 import { captureEvent } from "@renderer/features/analytics";
-import { showToast } from "@renderer/ui/toast-store";
+import { dismissToast, showToast } from "@renderer/ui/toast-store";
 import { uiArea } from "@renderer/lib/ui-area";
 import {
   buildSweepQueue,
@@ -45,7 +45,7 @@ import type { TrashSkipReason } from "@shared/types/library-trash";
 import { sweepItemFromVideo } from "./sweep-candidate";
 import { SweepCloudSheet, type SweepSheetMode } from "./sweep-cloud-sheet";
 import { SweepMedia } from "./sweep-media";
-import { useSweepSession } from "./use-sweep-session";
+import { useSweepSession, type SweepApplyCause } from "./use-sweep-session";
 import {
   isFavouriteOnlyStamp,
   isSweepNudgeDue,
@@ -60,11 +60,17 @@ import {
 } from "./sweep-logic";
 import styles from "./sweep-overlay.module.css";
 
-const FLY_OUT_MS = 300;
+const FLY_OUT_MS = 340;
 const BURST_MS = 800;
 const UNDO_ANIM_MS = 520;
 const SWEEP_TOAST_MS = 12_000;
-const UNDO_TOAST_MS = 16_000;
+const UNDO_FAILED_TOAST_MS = 9000;
+const RETRYABLE_UNDO_REASONS = new Set([
+  "upload-cancel-failed",
+  "cloud-delete-failed",
+  "evicted",
+  "failed",
+]);
 
 type SheetState =
   | { mode: "local-only" | "signed-out" | "email-unverified"; item: SweepItem }
@@ -89,11 +95,6 @@ export interface LibrarySweepProps {
   refresh(): Promise<void>;
 }
 
-/**
- * Sweep's Library entry, monthly nudge, intro, deck, summary and result toast
- * (features/library-sweep). Mounted only while `library-sweep` is on, so with it off no
- * surface, listener or call exists.
- */
 export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): React.JSX.Element {
   const t = useTranslations("sweep");
   const tTrash = useTranslations("trash");
@@ -103,7 +104,12 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
   const workspaces = useOptionalWorkspaces();
   const workspaceId = workspaces?.active?.id ?? null;
   const workspaceName = workspaces?.active?.name ?? null;
-  const session = useSweepSession();
+  const autoAppliedRef = useRef<(result: SweepApplyResult, cause: SweepApplyCause) => void>(
+    () => {},
+  );
+  const session = useSweepSession({
+    onApplied: (result, cause) => autoAppliedRef.current(result, cause),
+  });
   const commands = useTransferCommands();
   const reducedMotion = useReducedMotion();
 
@@ -137,6 +143,9 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
   const hashRequestedRef = useRef<string | null>(null);
   const cloudNoticeShownRef = useRef(false);
   const finishingRef = useRef(false);
+  const unmountedRef = useRef(false);
+  const snapshotItemsRef = useRef<SweepItem[]>([]);
+  const sweepToastIdsRef = useRef<Set<string>>(new Set());
   const actionsRef = useRef<ActionsRef>({
     decide: () => {},
     triggerCloud: () => {},
@@ -144,21 +153,31 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
   });
 
   const now = Date.now();
+  const minuteBucket = Math.floor(now / 60_000);
   const candidates = useMemo(
     () => videos.map(sweepItemFromVideo).filter((item): item is SweepItem => item !== null),
     [videos],
   );
-  const countFor = (filter: SweepAgeFilter): number =>
-    buildSweepQueue(candidates, { age: filter, now }).length;
-  const queueCounts = { 30: countFor(30), 90: countFor(90), all: countFor("all") };
+  const queueCounts = useMemo(() => {
+    const at = Date.now();
+    return {
+      30: buildSweepQueue(candidates, { age: 30, now: at }).length,
+      90: buildSweepQueue(candidates, { age: 90, now: at }).length,
+      all: buildSweepQueue(candidates, { age: "all", now: at }).length,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [candidates, minuteBucket]);
   const queueCount = queueCounts[30];
+  const countFor = (filter: SweepAgeFilter): number =>
+    filter === 30 ? queueCounts[30] : filter === 90 ? queueCounts[90] : queueCounts.all;
   const oldBytes = useMemo(
     () =>
       buildSweepQueue(candidates, { age: 30, now: Date.now() }).reduce(
         (sum, item) => sum + item.sizeBytes,
         0,
       ),
-    [candidates],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [candidates, minuteBucket],
   );
   const videoByAsset = useMemo(
     () => new Map(videos.map((video) => [video.assetId, video])),
@@ -194,6 +213,10 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     if (leaving) seen.set(leaving.item.assetId, leaving.item);
     return [...seen.values()];
   }, [state, leaving]);
+  const latestStateRef = useRef(state);
+  latestStateRef.current = state;
+  const titlesRef = useRef<Map<string, string>>(new Map());
+  titlesRef.current = new Map(allItems.map((item) => [item.assetId, item.title]));
 
   const plannedUploads = useMemo(
     () =>
@@ -263,7 +286,6 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     resetForNewSession();
   };
 
-  // The nudge shows at most once in 30 days, and only with old captures to review.
   useEffect(() => {
     if (view !== "closed" || nudge !== "pending") return;
     if (queueCount <= 0) return;
@@ -276,13 +298,12 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     }
   }, [queueCount, nudge, view]);
 
-  // Hash duplicate candidates once per session, in the background. The hook cancels on close.
   useEffect(() => {
     const sessionId = session.sessionId;
-    if (view === "closed" || !sessionId || !state) return;
+    if (view === "closed" || !sessionId) return;
     if (hashRequestedRef.current === sessionId) return;
     hashRequestedRef.current = sessionId;
-    const dup = duplicateCandidates(hintItems);
+    const dup = duplicateCandidates(snapshotItemsRef.current);
     if (dup.length === 0) return;
     let live = true;
     void window.electronAPI
@@ -295,14 +316,12 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     return () => {
       live = false;
     };
-  }, [view, session.sessionId, state, hintItems]);
+  }, [view, session.sessionId]);
 
-  // The 15-second re-list never reorders the queue; a card that disappeared leaves it.
   useEffect(() => {
     if (view === "deck" && session.state) session.reconcile(videos);
   }, [videos, view, session.state, session]);
 
-  // The summary is announced once the last card leaves.
   useEffect(() => {
     if (view === "deck" && state !== null && state.items.length === 0) {
       setAnnouncement(t("announceSummary", { count: sweepDecisions(state).length }));
@@ -310,7 +329,6 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, state?.items.length]);
 
-  // A session ended outside this component (workspace switch flush, window close) closes the UI.
   useEffect(() => {
     if (view === "deck" && session.state === null && !applying && leaving === null) {
       setView("closed");
@@ -319,7 +337,6 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, session.state, applying, leaving]);
 
-  // Focus is trapped inside the overlay and returned to the opener when it closes.
   useEffect(() => {
     if (!isOpen) return;
     const root = rootRef.current;
@@ -333,14 +350,15 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     };
   }, [isOpen]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
       if (leavingTimerRef.current !== null) clearTimeout(leavingTimerRef.current);
       if (burstTimerRef.current !== null) clearTimeout(burstTimerRef.current);
       if (undoAnimTimerRef.current !== null) clearTimeout(undoAnimTimerRef.current);
-    },
-    [],
-  );
+    };
+  }, []);
 
   const skipReasonText = (reason: TrashSkipReason | "invalid-decision"): string =>
     reason === "invalid-decision"
@@ -366,9 +384,10 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
   };
 
   const triggerDecision = (action: SweepAction, itemOverride?: SweepItem): void => {
-    if (leaving !== null || applying) return;
-    const item = itemOverride ?? session.state?.items[0];
-    if (!item) return;
+    if (leavingTimerRef.current !== null || leaving !== null || applying) return;
+    const top = latestStateRef.current?.items[0] ?? null;
+    const item = itemOverride ?? top;
+    if (!top || !item || top.assetId !== item.assetId) return;
     setSheet(null);
     setInspect(false);
     setConfirmRestart(null);
@@ -380,6 +399,11 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     const delay = reducedMotion ? 0 : FLY_OUT_MS;
     leavingTimerRef.current = window.setTimeout(() => {
       leavingTimerRef.current = null;
+      const dispatchTop = latestStateRef.current?.items[0] ?? null;
+      if (!dispatchTop || dispatchTop.assetId !== item.assetId) {
+        setLeaving(null);
+        return;
+      }
       const moved = session.dispatch(action);
       setLeaving(null);
       if (!moved) {
@@ -414,35 +438,65 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     }, delay);
   };
 
-  const triggerCloud = (): void => {
-    if (leaving !== null || applying || !current || !currentOffer) return;
-    if (currentOffer.kind === "cloud") {
-      triggerDecision("cloud", current);
+  const handleCloudOffer = (item: SweepItem, offer: SweepCloudOffer): void => {
+    if (offer.kind === "cloud") {
+      triggerDecision("cloud", item);
       return;
     }
-    if (currentOffer.kind === "favourite-only") {
-      triggerDecision("favoriteOnly", current);
+    if (offer.kind === "favourite-only") {
+      triggerDecision("favoriteOnly", item);
       return;
     }
+    const top = latestStateRef.current?.items[0] ?? null;
+    if (!top || top.assetId !== item.assetId) return;
     setDragging(false);
     setDrag({ dx: 0, dy: 0 });
     dragOffsetRef.current = { dx: 0, dy: 0 };
     pointerStartRef.current = null;
     setInspect(false);
-    if (currentOffer.kind === "sheet") {
-      setSheet({ mode: currentOffer.mode, item: current });
+    if (offer.kind === "sheet") {
+      setSheet({ mode: offer.mode, item });
       return;
     }
-    if (currentOffer.fit.kind === "over-quota") {
-      setSheet({ mode: "over-quota", item: current, missingBytes: currentOffer.fit.missingBytes });
+    if (offer.fit.kind === "over-quota") {
+      setSheet({ mode: "over-quota", item, missingBytes: offer.fit.missingBytes });
     } else {
-      setSheet({ mode: "too-big", item: current });
+      setSheet({ mode: "too-big", item });
     }
   };
 
+  const triggerCloud = (): void => {
+    if (leavingTimerRef.current !== null || leaving !== null || applying || sheet) return;
+    const top = latestStateRef.current?.items[0] ?? null;
+    if (!top) return;
+    const offer = sweepCloudOffer(top, cloud.readiness, cloud.usage, plannedUploads);
+    handleCloudOffer(top, offer);
+  };
+
+  const decideFromSheet = (
+    item: SweepItem,
+    mode: SweepSheetMode,
+    action: "cloud" | "favoriteOnly",
+  ): void => {
+    const top = latestStateRef.current?.items[0] ?? null;
+    if (!top || top.assetId !== item.assetId) {
+      setSheet(null);
+      return;
+    }
+    setSheet(null);
+    if (action === "favoriteOnly") {
+      triggerDecision("favoriteOnly", item);
+      return;
+    }
+    const readiness = mode === "local-only" ? "ready" : cloud.readiness;
+    const offer = sweepCloudOffer(item, readiness, cloud.usage, plannedUploads);
+    handleCloudOffer(item, offer);
+  };
+
   const triggerUndo = (): void => {
-    if (leaving !== null || applying) return;
-    if (!session.state || session.state.history.length === 0) return;
+    if (leavingTimerRef.current !== null || leaving !== null || applying) return;
+    const stateNow = latestStateRef.current;
+    if (!stateNow || stateNow.history.length === 0) return;
     const moved = session.dispatch("undo");
     if (!moved) return;
     setSheet(null);
@@ -463,19 +517,24 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
   };
 
   const startSweep = async (filter: SweepAgeFilter): Promise<void> => {
-    const result = await session.open(videos, { age: filter });
+    const openedAt = Date.now();
+    const snapshot = buildSweepQueue(candidates, { age: filter, now: openedAt });
+    const result = await session.open(videos, { age: filter, now: openedAt });
     if (!result.ok) {
       showToast({ message: result.reason === "busy" ? t("busy") : t("unavailable") });
       setView("closed");
       return;
     }
+    for (const id of sweepToastIdsRef.current) dismissToast(id);
+    sweepToastIdsRef.current.clear();
     resetForNewSession();
+    snapshotItemsRef.current = snapshot;
     setOpenedAge(filter);
     setAge(filter);
     setView("deck");
     captureEvent("sweep_opened", {
       ageFilter: filter === "all" ? "all" : String(filter),
-      queueSize: countFor(filter),
+      queueSize: snapshot.length,
     });
   };
 
@@ -508,7 +567,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     failed: SweepUndoFailure[],
     titles: Map<string, string>,
   ): void => {
-    let retryRequested = false;
+    const retryable = failed.some((failure) => RETRYABLE_UNDO_REASONS.has(failure.reason));
     const restored = restoredCount > 0 ? ` · ${t("undoDoneDetail", { count: restoredCount })}` : "";
     const detail =
       `${t("undoFailedDetail", { count: failed.length })}${restored} · ` +
@@ -520,21 +579,23 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
           }),
         )
         .join(" · ");
-    showToast({
+    const id = showToast({
       message: t("undoFailed"),
       detail: detail || t("undoFailedDetail", { count: failed.length }),
-      durationMs: UNDO_TOAST_MS,
-      action: {
-        label: t("undoAll"),
-        onClick: () => {
-          retryRequested = true;
-          void runUndoAll(batchId, titles);
-        },
-      },
-      onDismiss: () => {
-        if (!retryRequested) void finalizeBatch(batchId);
-      },
+      durationMs: UNDO_FAILED_TOAST_MS,
+      sticky: retryable,
+      ...(retryable
+        ? {
+            action: {
+              label: t("undoAll"),
+              onClick: () => {
+                void runUndoAll(batchId, titles);
+              },
+            },
+          }
+        : {}),
     });
+    sweepToastIdsRef.current.add(id);
   };
 
   const runUndoAll = async (batchId: string, titles: Map<string, string>): Promise<void> => {
@@ -546,7 +607,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
       return;
     }
     if (result.ok) {
-      void refresh();
+      if (!unmountedRef.current) void refresh();
       captureEvent("sweep_undone", {
         restored: result.restored.length,
         failed: result.failed.length,
@@ -583,11 +644,12 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
           }),
         )
         .join(" · ");
-      showToast({
+      const skippedId = showToast({
         message: t("skippedToast", { count: result.failed.length }),
         detail,
         durationMs: SWEEP_TOAST_MS,
       });
+      sweepToastIdsRef.current.add(skippedId);
     }
     if (result.applied.length > 0) {
       const toastCounts = sweepToastCounts(result.applied);
@@ -598,7 +660,8 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
         uploading: toastCounts.uploading,
       });
       let undoRequested = false;
-      showToast({
+      let toastId = "";
+      toastId = showToast({
         message: t("finished"),
         detail,
         tone: "success",
@@ -611,15 +674,36 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
             void runUndoAll(result.batchId, titles);
           },
         },
-        secondAction: {
-          label: t("openTrash"),
-          onClick: () => navigate("/trash"),
-        },
+        ...(toastCounts.trash > 0
+          ? {
+              secondAction: {
+                label: t("openTrash"),
+                dismiss: false,
+                onClick: () => navigate("/trash"),
+              },
+            }
+          : {}),
         onDismiss: () => {
+          sweepToastIdsRef.current.delete(toastId);
           if (!undoRequested) void finalizeBatch(result.batchId);
         },
       });
+      sweepToastIdsRef.current.add(toastId);
     }
+  };
+
+  const appliedActionCounts = (
+    result: SweepApplyResult,
+  ): {
+    trash: number;
+    keep: number;
+    cloud: number;
+    favoriteOnly: number;
+    deleteNow: number;
+  } => {
+    const applied = { trash: 0, keep: 0, cloud: 0, favoriteOnly: 0, deleteNow: 0 };
+    for (const item of result.applied) applied[item.action] += 1;
+    return applied;
   };
 
   const finishSweep = async (options?: { trashAsDeleteNow?: boolean }): Promise<void> => {
@@ -633,7 +717,6 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     }
     finishingRef.current = true;
     setApplying(true);
-    const countsBefore = sweepCounts(stateNow);
     const titles = new Map(allItems.map((item) => [item.assetId, item.title]));
     try {
       const result = await session.applyAndClose(options);
@@ -641,11 +724,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
       closeOverlay();
       void refresh();
       captureEvent("sweep_finished", {
-        trash: countsBefore.trash,
-        deleteNow: countsBefore.deleteNow,
-        keep: countsBefore.keep,
-        cloud: countsBefore.cloud,
-        favoriteOnly: countsBefore.favoriteOnly,
+        ...appliedActionCounts(result),
         failed: result.failed.length,
       });
       showSweepResult(result, titles);
@@ -655,7 +734,15 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     }
   };
 
-  // Drag: pointer move/up on the window so the card can leave the stack and the window.
+  autoAppliedRef.current = (result, cause) => {
+    if (cause !== "unmount") return;
+    captureEvent("sweep_finished", {
+      ...appliedActionCounts(result),
+      failed: result.failed.length,
+    });
+    showSweepResult(result, titlesRef.current);
+  };
+
   useEffect(() => {
     if (!dragging || !isOpen) return;
     const move = (event: PointerEvent): void => {
@@ -692,17 +779,22 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
       setDrag({ dx: 0, dy: 0 });
       dragOffsetRef.current = { dx: 0, dy: 0 };
     };
+    const cancel = (): void => {
+      pointerStartRef.current = null;
+      setDragging(false);
+      setDrag({ dx: 0, dy: 0 });
+      dragOffsetRef.current = { dx: 0, dy: 0 };
+    };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", finish);
-    window.addEventListener("pointercancel", finish);
+    window.addEventListener("pointercancel", cancel);
     return () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", finish);
-      window.removeEventListener("pointercancel", finish);
+      window.removeEventListener("pointercancel", cancel);
     };
   }, [dragging, isOpen]);
 
-  // Keyboard: every gesture has a key or a button. Ignore repeats, inputs, and any modal.
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -767,7 +859,6 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
       }
       if (busy) return;
 
-      // Any dialog outside this overlay owns its keys; our own sheet and confirm are handled above.
       const externalModal = [
         ...document.querySelectorAll<HTMLElement>(
           '[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]',
@@ -922,16 +1013,27 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
   const nextFilter = (filter: SweepAgeFilter): SweepAgeFilter =>
     filter === 30 ? 90 : filter === 90 ? "all" : 30;
 
+  const restartWithFilter = (next: SweepAgeFilter): void => {
+    setConfirmRestart(null);
+    session.discard();
+    resetForNewSession();
+    if (countFor(next) === 0) {
+      setOpenedAge(next);
+      setAge(next);
+      setView("intro");
+      return;
+    }
+    void startSweep(next);
+  };
+
   const cycleFilter = (): void => {
-    if (!state) return;
+    if (!state || busy) return;
     const next = nextFilter(openedAge);
     if (decisions.length > 0) {
       setConfirmRestart(next);
       return;
     }
-    session.discard();
-    closeOverlay();
-    void startSweep(next);
+    restartWithFilter(next);
   };
 
   const decidedHistory = history.filter((entry) => entry.action !== "later");
@@ -993,13 +1095,6 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
 
   const sheetItem = sheet?.item ?? null;
   const sheetMode: SweepSheetMode | null = sheet?.mode ?? null;
-
-  const discardAndRestart = (next: SweepAgeFilter): void => {
-    setConfirmRestart(null);
-    session.discard();
-    closeOverlay();
-    void startSweep(next);
-  };
 
   return (
     <>
@@ -1140,6 +1235,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                   type="button"
                   className={styles.filterChip}
                   title={t(filterKey(openedAge))}
+                  disabled={busy}
                   onClick={cycleFilter}
                 >
                   {t(filterKey(openedAge))}
@@ -1280,68 +1376,90 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
               ) : !current ? (
                 <div className={styles.summary}>
                   <KaipuLogo use="done" size={96} className={styles.summaryLogo} />
-                  <h2 className={styles.summaryTitle}>{t("summaryTitle")}</h2>
-                  <p className={styles.summaryBody}>
-                    {t("summaryBody", { count: decisions.length })}
-                  </p>
-                  <div className={styles.summaryFreed}>
-                    <span className={styles.summaryFreedValue}>{formatSize(bytesFreedNow)}</span>
-                    <span className={styles.summaryFreedLabel}>{t("summaryFreedNow")}</span>
-                    {bytesIn30Days > 0 && (
-                      <span className={styles.summaryIn30}>
-                        {t("summaryIn30Days", { size: formatSize(bytesIn30Days) })}
-                      </span>
-                    )}
-                    {counts.trash > 0 && (
-                      <button
-                        type="button"
-                        className={styles.summaryFreeNow}
-                        onClick={() => setFreeNowConfirm(true)}
-                      >
-                        {t("summaryFreeItNow")}
-                      </button>
-                    )}
-                  </div>
-                  <div className={styles.summaryStats}>
-                    <div className={styles.statRow}>
-                      <span className={`${styles.statDot} ${styles.statDotTrash}`} />
-                      <span className={styles.statLabel}>{t("summaryStatTrash")}</span>
-                      <span className={styles.statValue}>{counts.trash}</span>
-                    </div>
-                    <div className={styles.statRow}>
-                      <span className={`${styles.statDot} ${styles.statDotDeleted}`} />
-                      <span className={styles.statLabel}>{t("summaryStatDeleted")}</span>
-                      <span className={styles.statValue}>{counts.deleteNow}</span>
-                    </div>
-                    <div className={styles.statRow}>
-                      <span className={`${styles.statDot} ${styles.statDotKept}`} />
-                      <span className={styles.statLabel}>{t("summaryStatKept")}</span>
-                      <span className={styles.statValue}>{counts.keep + counts.favoriteOnly}</span>
-                    </div>
-                    <div className={styles.statRow}>
-                      <span className={`${styles.statDot} ${styles.statDotCloud}`} />
-                      <span className={styles.statLabel}>{t("summaryStatCloud")}</span>
-                      <span className={styles.statValue}>{counts.cloud}</span>
-                    </div>
-                  </div>
-                  <div className={styles.summarySpacer} />
-                  <div className={styles.summaryButtons}>
-                    <button
-                      type="button"
-                      className={styles.summaryUndo}
-                      disabled={decidedHistory.length === 0}
-                      onClick={triggerUndo}
-                    >
-                      {t("summaryUndoLast")}
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.summaryDone}
-                      onClick={() => void finishSweep()}
-                    >
-                      {t("summaryDone")}
-                    </button>
-                  </div>
+                  {decisions.length === 0 ? (
+                    <>
+                      <h2 className={styles.summaryTitle}>{t("startEmpty")}</h2>
+                      <div className={styles.summarySpacer} />
+                      <div className={styles.summaryButtons}>
+                        <button
+                          type="button"
+                          className={styles.summaryDone}
+                          onClick={closeOrFinish}
+                        >
+                          {t("summaryDone")}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <h2 className={styles.summaryTitle}>{t("summaryTitle")}</h2>
+                      <p className={styles.summaryBody}>
+                        {t("summaryBody", { count: decisions.length })}
+                      </p>
+                      <div className={styles.summaryFreed}>
+                        <span className={styles.summaryFreedValue}>
+                          {formatSize(bytesFreedNow)}
+                        </span>
+                        <span className={styles.summaryFreedLabel}>{t("summaryFreedNow")}</span>
+                        {bytesIn30Days > 0 && (
+                          <span className={styles.summaryIn30}>
+                            {t("summaryIn30Days", { size: formatSize(bytesIn30Days) })}
+                          </span>
+                        )}
+                        {counts.trash > 0 && (
+                          <button
+                            type="button"
+                            className={styles.summaryFreeNow}
+                            onClick={() => setFreeNowConfirm(true)}
+                          >
+                            {t("summaryFreeItNow")}
+                          </button>
+                        )}
+                      </div>
+                      <div className={styles.summaryStats}>
+                        <div className={styles.statRow}>
+                          <span className={`${styles.statDot} ${styles.statDotTrash}`} />
+                          <span className={styles.statLabel}>{t("summaryStatTrash")}</span>
+                          <span className={styles.statValue}>{counts.trash}</span>
+                        </div>
+                        <div className={styles.statRow}>
+                          <span className={`${styles.statDot} ${styles.statDotDeleted}`} />
+                          <span className={styles.statLabel}>{t("summaryStatDeleted")}</span>
+                          <span className={styles.statValue}>{counts.deleteNow}</span>
+                        </div>
+                        <div className={styles.statRow}>
+                          <span className={`${styles.statDot} ${styles.statDotKept}`} />
+                          <span className={styles.statLabel}>{t("summaryStatKept")}</span>
+                          <span className={styles.statValue}>
+                            {counts.keep + counts.favoriteOnly}
+                          </span>
+                        </div>
+                        <div className={styles.statRow}>
+                          <span className={`${styles.statDot} ${styles.statDotCloud}`} />
+                          <span className={styles.statLabel}>{t("summaryStatCloud")}</span>
+                          <span className={styles.statValue}>{counts.cloud}</span>
+                        </div>
+                      </div>
+                      <div className={styles.summarySpacer} />
+                      <div className={styles.summaryButtons}>
+                        <button
+                          type="button"
+                          className={styles.summaryUndo}
+                          disabled={decidedHistory.length === 0}
+                          onClick={triggerUndo}
+                        >
+                          {t("summaryUndoLast")}
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.summaryDone}
+                          onClick={() => void finishSweep()}
+                        >
+                          {t("summaryDone")}
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               ) : (
                 <>
@@ -1349,12 +1467,20 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                     <div className={styles.cardStack}>
                       {items[2] && (
                         <div className={`${styles.cardBase} ${styles.cardBack2}`} aria-hidden>
-                          <SweepMedia item={items[2]} video={videoByAsset.get(items[2].assetId)} />
+                          <SweepMedia
+                            key={`${items[2].assetId}-back`}
+                            item={items[2]}
+                            video={videoByAsset.get(items[2].assetId)}
+                          />
                         </div>
                       )}
                       {items[1] && (
                         <div className={`${styles.cardBase} ${styles.cardBack1}`} aria-hidden>
-                          <SweepMedia item={items[1]} video={videoByAsset.get(items[1].assetId)} />
+                          <SweepMedia
+                            key={`${items[1].assetId}-back`}
+                            item={items[1]}
+                            video={videoByAsset.get(items[1].assetId)}
+                          />
                         </div>
                       )}
                       <div
@@ -1371,10 +1497,12 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                             : undefined
                         }
                         data-undo={undoAnim?.action}
+                        data-sweep-card="true"
                         style={topCardStyle()}
                         onPointerDown={(event) => {
                           if (event.button !== 0) return;
                           if (
+                            leavingTimerRef.current !== null ||
                             leaving ||
                             applying ||
                             sheet ||
@@ -1397,6 +1525,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                         }}
                       >
                         <SweepMedia
+                          key={`${current.assetId}-top`}
                           item={current}
                           video={currentVideo}
                           live
@@ -1529,9 +1658,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                       <span className={`${styles.actionLabel} ${styles.actionLabelTrash}`}>
                         {t("labelTrash")}
                       </span>
-                      <span
-                        className={`${styles.actionLabel} ${favouriteStamp ? styles.actionLabelCloud : styles.actionLabelCloud}`}
-                      >
+                      <span className={`${styles.actionLabel} ${styles.actionLabelCloud}`}>
                         {favouriteStamp ? t("labelFavourite") : t("labelCloud")}
                       </span>
                       <span className={`${styles.actionLabel} ${styles.actionLabelKeep}`}>
@@ -1554,6 +1681,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                 >
                   <div className={styles.inspectPreview}>
                     <SweepMedia
+                      key={`${current.assetId}-inspect`}
                       item={current}
                       video={currentVideo}
                       live
@@ -1687,8 +1815,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                   rootRef.current?.focus({ preventScroll: true });
                 }}
                 onDecide={(action) => {
-                  setSheet(null);
-                  triggerDecision(action, sheetItem);
+                  decideFromSheet(sheetItem, sheetMode, action);
                 }}
                 onSwitchManual={() => commands.switchManual(workspaceId)}
                 onRefreshQuota={() => void cloud.refreshQuota()}
@@ -1795,7 +1922,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                         setFreeNowConfirm(false);
                         void finishSweep({ trashAsDeleteNow: true });
                       } else if (confirmRestart !== null) {
-                        discardAndRestart(confirmRestart);
+                        restartWithFilter(confirmRestart);
                       }
                     }}
                   >
