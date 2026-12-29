@@ -40,8 +40,10 @@ flags, so cleanup never strands files.
   deletes and already-issued ticket PUTs are not cut.
 - The purge query returns only jobs whose `user` row no longer exists and whose attempts are
   below `maxAttempts`, so exhausted jobs cannot crowd out later ones. It also waits a full ticket
-  window (upload ticket TTL plus reservation grace) after deletion before picking up a job, so a
-  ticket issued before deletion cannot still land an object after the purge marks it done. Each
+  window (upload ticket TTL plus reservation grace) after the job was enqueued before picking it
+  up, so a ticket issued before the enqueue cannot still land an object after the job is done. A
+  ticket issued between the enqueue and the user delete is not covered; whoever adds account
+  deletion must enqueue in the same transaction as the delete. Each
   prefix is re-listed until empty, and a job is marked done only after every prefix comes back
   empty; spending the per-run object budget returns `exhausted: true` without counting an attempt.
 - On each orphan page the sweep lists storage first and looks revisions up second, because a

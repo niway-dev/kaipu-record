@@ -9,6 +9,7 @@ import { RESERVATION_GRACE_SECONDS } from "@kaipu/domain/constants";
  *
  * Every caller — cancel, delete, the retry job, the sweep and the orphan sweep — derives its
  * boundary from these functions so that no two of them can disagree about the same revision.
+ * The account purge has no revision row left and uses `UPLOAD_TICKET_WINDOW_SECONDS` instead.
  */
 
 /** When the window of a ticket that expires at `ticketExpiresAt` closes. */

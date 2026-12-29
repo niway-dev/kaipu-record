@@ -28,8 +28,8 @@ export const UPLOAD_TICKET_TTL_SECONDS = 5 * 60; // Task 0: approved 2026-09-13
 export const RESERVATION_GRACE_SECONDS = 3 * 60 * 60; // PROPOSAL (Task 0) — not approved
 /**
  * Full window after a ticket is issued before its key is no longer writable: the ticket TTL plus
- * the reservation grace. Account purge waits this long after deletion so no pre-deletion ticket
- * can still land an object once the purge marks the job done.
+ * the reservation grace. Account purge waits this long after the job is enqueued; see
+ * features/cloud-server-cleanup.md.
  */
 export const UPLOAD_TICKET_WINDOW_SECONDS = UPLOAD_TICKET_TTL_SECONDS + RESERVATION_GRACE_SECONDS;
 /** Presigned GET lifetime; a download already running is not cut when it expires (Task 1b). */
