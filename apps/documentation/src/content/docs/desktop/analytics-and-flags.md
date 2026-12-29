@@ -50,7 +50,8 @@ The app reports crashes, errors and a few product events to PostHog when **Share
 - **Admin mode:** an account with the admin permission turns every release flag on. It is fixed at launch ("Restart to apply"), shown by a title-bar badge and tray line. See [Admin mode](/features/admin-mode/).
 - **Ops switches:** On and Off in the [ops panel](/features/ops-panel/) apply to everyone and win over
   PostHog. Targeted turns the flag on for the accounts in "Manage people"; for the rest it falls through
-  to PostHog. A change, a sign-in or a sign-out arrives at the next launch.
+  to PostHog. A change, a sign-in or a sign-out arrives at the next launch: until then, whoever uses
+  the app next keeps the flags of the account it opened with, including an "on" meant only for it.
 - **Dev pins:** unpackaged builds pin flags with `KAIPU_FLAG_OVERRIDES='{"image-canvas":true}'` or Settings → Developer. Pins never reach disk, win over everything, and packaged builds refuse them.
 
 ### Flags that main also reads
