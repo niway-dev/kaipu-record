@@ -71,6 +71,17 @@ const RETRYABLE_UNDO_REASONS = new Set([
   "evicted",
   "failed",
 ]);
+const sweepToastIds = new Set<string>();
+const suppressFinalizeToastIds = new Set<string>();
+
+const dismissPreviousSweepToasts = (): void => {
+  for (const id of sweepToastIds) {
+    suppressFinalizeToastIds.add(id);
+    dismissToast(id);
+    suppressFinalizeToastIds.delete(id);
+    sweepToastIds.delete(id);
+  }
+};
 
 type SheetState =
   | { mode: "local-only" | "signed-out" | "email-unverified"; item: SweepItem }
@@ -148,7 +159,6 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
   const closedDuringStartRef = useRef(false);
   const unmountedRef = useRef(false);
   const snapshotItemsRef = useRef<SweepItem[]>([]);
-  const sweepToastIdsRef = useRef<Set<string>>(new Set());
   const actionsRef = useRef<ActionsRef>({
     decide: () => {},
     triggerCloud: () => {},
@@ -524,17 +534,16 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     const snapshot = buildSweepQueue(candidates, { age: filter, now: openedAt });
     try {
       const result = await session.open(videos, { age: filter, now: openedAt });
-      if (closedDuringStartRef.current) {
-        if (result.ok) session.discard();
-        return;
-      }
       if (!result.ok) {
         showToast({ message: result.reason === "busy" ? t("busy") : t("unavailable") });
         setView("closed");
         return;
       }
-      for (const id of sweepToastIdsRef.current) dismissToast(id);
-      sweepToastIdsRef.current.clear();
+      dismissPreviousSweepToasts();
+      if (closedDuringStartRef.current) {
+        session.discard();
+        return;
+      }
       resetForNewSession();
       snapshotItemsRef.current = snapshot;
       setOpenedAge(filter);
@@ -591,7 +600,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
           }),
         )
         .join(" · ");
-    const id = showToast({
+    const toastId = showToast({
       message: t("undoFailed"),
       detail: detail || t("undoFailedDetail", { count: failed.length }),
       durationMs: UNDO_FAILED_TOAST_MS,
@@ -607,7 +616,22 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
           }
         : {}),
     });
-    sweepToastIdsRef.current.add(id);
+    sweepToastIds.add(toastId);
+  };
+
+  const showUndoRejectedToast = (batchId: string, titles: Map<string, string>): void => {
+    const toastId = showToast({
+      message: t("undoRequestFailed"),
+      detail: t("undoRequestFailedDetail"),
+      sticky: true,
+      action: {
+        label: t("undoAll"),
+        onClick: () => {
+          void runUndoAll(batchId, titles);
+        },
+      },
+    });
+    sweepToastIds.add(toastId);
   };
 
   const runUndoAll = async (batchId: string, titles: Map<string, string>): Promise<void> => {
@@ -615,7 +639,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     try {
       result = await session.undoBatch(batchId);
     } catch {
-      showToast({ message: t("undoRefused"), detail: t("undoRefusedNotFound") });
+      showUndoRejectedToast(batchId, titles);
       return;
     }
     if (result.ok) {
@@ -646,23 +670,30 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     showToast({ message: t("undoRefused"), detail, durationMs: 9000 });
   };
 
+  const showSkippedResult = (result: SweepApplyResult, titles: Map<string, string>): void => {
+    if (result.failed.length === 0) return;
+    const detail = result.failed
+      .map((failure) =>
+        t("skippedItem", {
+          title: titles.get(failure.assetId) ?? t("untitled"),
+          reason: skipReasonText(failure.reason),
+        }),
+      )
+      .join(" · ");
+    let skippedId = "";
+    skippedId = showToast({
+      message: t("skippedToast", { count: result.failed.length }),
+      detail,
+      durationMs: SWEEP_TOAST_MS,
+      onDismiss: () => {
+        sweepToastIds.delete(skippedId);
+      },
+    });
+    sweepToastIds.add(skippedId);
+  };
+
   const showSweepResult = (result: SweepApplyResult, titles: Map<string, string>): void => {
-    if (result.failed.length > 0) {
-      const detail = result.failed
-        .map((failure) =>
-          t("skippedItem", {
-            title: titles.get(failure.assetId) ?? t("untitled"),
-            reason: skipReasonText(failure.reason),
-          }),
-        )
-        .join(" · ");
-      const skippedId = showToast({
-        message: t("skippedToast", { count: result.failed.length }),
-        detail,
-        durationMs: SWEEP_TOAST_MS,
-      });
-      sweepToastIdsRef.current.add(skippedId);
-    }
+    showSkippedResult(result, titles);
     if (result.applied.length > 0) {
       const toastCounts = sweepToastCounts(result.applied);
       const detail = t("finishedDetail", {
@@ -696,11 +727,13 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
             }
           : {}),
         onDismiss: () => {
-          sweepToastIdsRef.current.delete(toastId);
-          if (!undoRequested) void finalizeBatch(result.batchId);
+          sweepToastIds.delete(toastId);
+          if (!undoRequested && !suppressFinalizeToastIds.has(toastId)) {
+            void finalizeBatch(result.batchId);
+          }
         },
       });
-      sweepToastIdsRef.current.add(toastId);
+      sweepToastIds.add(toastId);
     }
   };
 
@@ -747,12 +780,15 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
   };
 
   autoAppliedRef.current = (result, cause) => {
-    if (cause !== "unmount") return;
     captureEvent("sweep_finished", {
       ...appliedActionCounts(result),
       failed: result.failed.length,
     });
-    showSweepResult(result, titlesRef.current);
+    if (cause === "unmount") {
+      showSweepResult(result, titlesRef.current);
+      return;
+    }
+    showSkippedResult(result, titlesRef.current);
   };
 
   useEffect(() => {
@@ -895,6 +931,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
       if (!state) return;
 
       if (inspect) {
+        if (key === " " && target?.closest?.("button, a, [role='button']")) return;
         if (key === " " || key === "Escape") {
           event.preventDefault();
           setInspect(false);
@@ -1029,10 +1066,10 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     setConfirmRestart(null);
     session.discard();
     resetForNewSession();
+    setOpenedAge(next);
+    setAge(next);
+    setView("intro");
     if (countFor(next) === 0) {
-      setOpenedAge(next);
-      setAge(next);
-      setView("intro");
       return;
     }
     void startSweep(next);
@@ -1106,7 +1143,33 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
   const keepZoneActive = dragDirection === "right" || leaving?.action === "keep";
 
   const sheetItem = sheet?.item ?? null;
-  const sheetMode: SweepSheetMode | null = sheet?.mode ?? null;
+  let sheetMode: SweepSheetMode | null = sheet?.mode ?? null;
+  let sheetMissingBytes = sheet?.mode === "over-quota" ? sheet.missingBytes : undefined;
+  if (
+    sheet &&
+    sheetMode !== null &&
+    (sheetMode === "signed-out" || sheetMode === "email-unverified")
+  ) {
+    if (
+      cloud.readiness === "local-only" ||
+      cloud.readiness === "signed-out" ||
+      cloud.readiness === "email-unverified"
+    ) {
+      sheetMode = cloud.readiness;
+    } else if (cloud.readiness === "uploads-paused") {
+      sheetMode = "paused";
+    } else if (cloud.readiness === "not-available" || cloud.readiness === "flag-off") {
+      sheetMode = "not-available";
+    } else if (cloud.readiness === "ready") {
+      const offer = sweepCloudOffer(sheet.item, "ready", cloud.usage, plannedUploads);
+      if (offer.kind === "refused") {
+        sheetMode = offer.fit.kind === "too-big" ? "too-big" : "over-quota";
+        sheetMissingBytes = offer.fit.kind === "over-quota" ? offer.fit.missingBytes : undefined;
+      } else if (offer.kind === "favourite-only") {
+        sheetMode = "not-available";
+      }
+    }
+  }
 
   return (
     <>
@@ -1685,143 +1748,13 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                   </div>
                 </>
               )}
-
-              {inspect && current && (
-                <div
-                  {...uiArea("library.sweepInspect")}
-                  className={styles.inspectLayer}
-                  onClick={() => setInspect(false)}
-                >
-                  <div className={styles.inspectPreview}>
-                    <SweepMedia
-                      key={`${current.assetId}-inspect`}
-                      item={current}
-                      video={currentVideo}
-                      live
-                      variant="inspect"
-                      onDimensions={(width, height) =>
-                        setDims((previous) => ({
-                          ...previous,
-                          [current.assetId]: { width, height },
-                        }))
-                      }
-                    />
-                  </div>
-                  <div
-                    className={styles.inspectDetails}
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <div
-                      className={`${styles.inspectAge} ${sweepAgeDays(current.createdAt, now) >= 90 ? styles.inspectAgeOld : ""}`}
-                    >
-                      {ageText(current.createdAt).toUpperCase()}
-                    </div>
-                    <h2 className={styles.inspectTitle}>{current.title || t("untitled")}</h2>
-                    {currentHints.length > 0 && (
-                      <div className={styles.inspectHint}>
-                        <Sparkles size={13} strokeWidth={2} aria-hidden />
-                        <span>{currentHints.map((hint) => hintText(hint)).join(" · ")}</span>
-                      </div>
-                    )}
-                    <div className={styles.inspectRows}>
-                      <div className={styles.inspectRow}>
-                        <span className={styles.inspectKey}>{t("inspectType")}</span>
-                        <span className={styles.inspectValue}>{kindText(current.kind)}</span>
-                      </div>
-                      <div className={styles.inspectRow}>
-                        <span className={styles.inspectKey}>{t("inspectCaptured")}</span>
-                        <span className={styles.inspectValue}>
-                          {calendarDate(current.createdAt, locale)}
-                        </span>
-                      </div>
-                      <div className={styles.inspectRow}>
-                        <span className={styles.inspectKey}>{t("inspectSize")}</span>
-                        <span className={styles.inspectValue}>{formatSize(current.sizeBytes)}</span>
-                      </div>
-                      {dimensionsOf(current) && (
-                        <div className={styles.inspectRow}>
-                          <span className={styles.inspectKey}>{t("inspectDimensions")}</span>
-                          <span className={styles.inspectValue}>{dimensionsOf(current)}</span>
-                        </div>
-                      )}
-                      {currentVideo && currentVideo.durationSeconds > 0 && (
-                        <div className={styles.inspectRow}>
-                          <span className={styles.inspectKey}>{t("inspectDuration")}</span>
-                          <span className={styles.inspectValue}>
-                            {formatDuration(currentVideo.durationSeconds)}
-                          </span>
-                        </div>
-                      )}
-                      <div className={styles.inspectRow}>
-                        <span className={styles.inspectKey}>{t("inspectWorkspace")}</span>
-                        <span className={styles.inspectValue}>
-                          {workspaceName || t("workspaceUnknown")}
-                        </span>
-                      </div>
-                      <div className={styles.inspectRow}>
-                        <span className={styles.inspectKey}>{t("inspectFrom")}</span>
-                        <span className={styles.inspectValue}>{fromOf(current)}</span>
-                      </div>
-                    </div>
-                    <div className={styles.inspectActions}>
-                      <button
-                        type="button"
-                        className={`${styles.roundButton} ${styles.roundTrash}`}
-                        style={{ width: 56, height: 56 }}
-                        aria-label={t("actionTrash")}
-                        title={t("actionTrashHint")}
-                        disabled={busy}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          triggerDecision("trash", current);
-                        }}
-                      >
-                        <Trash2 size={22} strokeWidth={2} aria-hidden />
-                      </button>
-                      <button
-                        type="button"
-                        className={`${styles.roundButton} ${styles.roundCloud}`}
-                        style={{ width: 46, height: 46 }}
-                        aria-label={favouriteStamp ? t("actionFavourite") : t("actionCloud")}
-                        title={favouriteStamp ? t("actionFavouriteHint") : t("actionCloudHint")}
-                        disabled={busy}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          triggerCloud(current);
-                        }}
-                      >
-                        <CloudUpload size={19} strokeWidth={2} aria-hidden />
-                      </button>
-                      <button
-                        type="button"
-                        className={`${styles.roundButton} ${styles.roundKeep}`}
-                        style={{ width: 56, height: 56 }}
-                        aria-label={t("actionKeep")}
-                        title={t("actionKeepHint")}
-                        disabled={busy}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          triggerDecision("keep", current);
-                        }}
-                      >
-                        <Check size={23} strokeWidth={2} aria-hidden />
-                      </button>
-                    </div>
-                    <div className={styles.inspectKeys}>
-                      {t("inspectBack")}
-                      <br />
-                      {t("inspectArrows")}
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
 
             {sheet && sheetItem && sheetMode && (
               <SweepCloudSheet
                 mode={sheetMode}
                 kind={sheetItem.kind}
-                missingBytes={sheet.mode === "over-quota" ? sheet.missingBytes : undefined}
+                missingBytes={sheetMissingBytes}
                 readiness={cloud.readiness}
                 onClose={() => {
                   setSheet(null);
@@ -1893,6 +1826,133 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
               )}
             </div>
           </div>
+
+          {inspect && current && (
+            <div
+              {...uiArea("library.sweepInspect")}
+              className={styles.inspectLayer}
+              onClick={() => setInspect(false)}
+            >
+              <div className={styles.inspectPreview}>
+                <SweepMedia
+                  key={`${current.assetId}-inspect`}
+                  item={current}
+                  video={currentVideo}
+                  live
+                  variant="inspect"
+                  onDimensions={(width, height) =>
+                    setDims((previous) => ({
+                      ...previous,
+                      [current.assetId]: { width, height },
+                    }))
+                  }
+                />
+              </div>
+              <div className={styles.inspectDetails} onClick={(event) => event.stopPropagation()}>
+                <div
+                  className={`${styles.inspectAge} ${sweepAgeDays(current.createdAt, now) >= 90 ? styles.inspectAgeOld : ""}`}
+                >
+                  {ageText(current.createdAt).toUpperCase()}
+                </div>
+                <h2 className={styles.inspectTitle}>{current.title || t("untitled")}</h2>
+                {currentHints.length > 0 && (
+                  <div className={styles.inspectHint}>
+                    <Sparkles size={13} strokeWidth={2} aria-hidden />
+                    <span>{currentHints.map((hint) => hintText(hint)).join(" · ")}</span>
+                  </div>
+                )}
+                <div className={styles.inspectRows}>
+                  <div className={styles.inspectRow}>
+                    <span className={styles.inspectKey}>{t("inspectType")}</span>
+                    <span className={styles.inspectValue}>{kindText(current.kind)}</span>
+                  </div>
+                  <div className={styles.inspectRow}>
+                    <span className={styles.inspectKey}>{t("inspectCaptured")}</span>
+                    <span className={styles.inspectValue}>
+                      {calendarDate(current.createdAt, locale)}
+                    </span>
+                  </div>
+                  <div className={styles.inspectRow}>
+                    <span className={styles.inspectKey}>{t("inspectSize")}</span>
+                    <span className={styles.inspectValue}>{formatSize(current.sizeBytes)}</span>
+                  </div>
+                  {dimensionsOf(current) && (
+                    <div className={styles.inspectRow}>
+                      <span className={styles.inspectKey}>{t("inspectDimensions")}</span>
+                      <span className={styles.inspectValue}>{dimensionsOf(current)}</span>
+                    </div>
+                  )}
+                  {currentVideo && currentVideo.durationSeconds > 0 && (
+                    <div className={styles.inspectRow}>
+                      <span className={styles.inspectKey}>{t("inspectDuration")}</span>
+                      <span className={styles.inspectValue}>
+                        {formatDuration(currentVideo.durationSeconds)}
+                      </span>
+                    </div>
+                  )}
+                  <div className={styles.inspectRow}>
+                    <span className={styles.inspectKey}>{t("inspectWorkspace")}</span>
+                    <span className={styles.inspectValue}>
+                      {workspaceName || t("workspaceUnknown")}
+                    </span>
+                  </div>
+                  <div className={styles.inspectRow}>
+                    <span className={styles.inspectKey}>{t("inspectFrom")}</span>
+                    <span className={styles.inspectValue}>{fromOf(current)}</span>
+                  </div>
+                </div>
+                <div className={styles.inspectActions}>
+                  <button
+                    type="button"
+                    className={`${styles.roundButton} ${styles.roundTrash}`}
+                    style={{ width: 56, height: 56 }}
+                    aria-label={t("actionTrash")}
+                    title={t("actionTrashHint")}
+                    disabled={busy}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      triggerDecision("trash", current);
+                    }}
+                  >
+                    <Trash2 size={22} strokeWidth={2} aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.roundButton} ${styles.roundCloud}`}
+                    style={{ width: 46, height: 46 }}
+                    aria-label={favouriteStamp ? t("actionFavourite") : t("actionCloud")}
+                    title={favouriteStamp ? t("actionFavouriteHint") : t("actionCloudHint")}
+                    disabled={busy}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      triggerCloud(current);
+                    }}
+                  >
+                    <CloudUpload size={19} strokeWidth={2} aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.roundButton} ${styles.roundKeep}`}
+                    style={{ width: 56, height: 56 }}
+                    aria-label={t("actionKeep")}
+                    title={t("actionKeepHint")}
+                    disabled={busy}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      triggerDecision("keep", current);
+                    }}
+                  >
+                    <Check size={23} strokeWidth={2} aria-hidden />
+                  </button>
+                </div>
+                <div className={styles.inspectKeys}>
+                  {t("inspectBack")}
+                  <br />
+                  {t("inspectArrows")}
+                </div>
+              </div>
+            </div>
+          )}
 
           {burst && !reducedMotion && <Burst action={burst.action} nonce={burst.nonce} floating />}
 

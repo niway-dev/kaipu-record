@@ -810,6 +810,10 @@
   animation: sweep-undo-delete 0.42s cubic-bezier(0.2, 1.2, 0.4, 1);
 }
 
+.cardTop[data-dragging="true"] {
+  animation: none;
+}
+
 .cardBase[data-leaving="true"] {
   transition:
     transform 0.34s cubic-bezier(0.45, 0, 0.75, 0.3),
@@ -1807,5 +1811,24 @@
   .overlay {
     gap: 8px;
     padding: 8px;
+  }
+}
+
+@media (max-width: 780px) {
+  .sideColumn {
+    width: 156px;
+  }
+  .overlay {
+    gap: 6px;
+    padding: 6px;
+  }
+  .strip,
+  .zone {
+    padding-inline: 10px;
+  }
+  .zonePile {
+    width: 100%;
+    transform: scale(0.82);
+    transform-origin: top center;
   }
 }

@@ -7,6 +7,7 @@ import type { AuthStatus } from "@shared/types/auth";
 import type { CapacityView } from "@kaipu/domain/capacity";
 import type { StorageUsage } from "@shared/types/cloud-storage";
 import type { SweepApplyDecision } from "@shared/types/library-sweep";
+import { switchFlushers } from "@renderer/features/workspaces/prepare-switch";
 import { ToastHost } from "@renderer/ui/toast";
 import { dismissToast, getToasts } from "@renderer/ui/toast-store";
 import { LibrarySweep } from "./library-sweep";
@@ -463,6 +464,9 @@ describe("LibrarySweep cloud sheet", () => {
     expect(
       await screen.findByRole("heading", { name: "Favourites live in Kaipu Cloud" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/captures you swipe up in this sweep upload when it closes/),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Turn on Cloud and upload" }));
     await waitFor(() => expect(setOverride).toHaveBeenCalledWith("w1", "uploadMode", "manual"));
     await wait(500);
@@ -841,7 +845,7 @@ describe("LibrarySweep review fixes", () => {
     expect(finalizeSweep).not.toHaveBeenCalled();
   });
 
-  it("re-checks the offer after local-only turns Cloud on: GIFs favourite only", async () => {
+  it("keeps GIFs favourite-only without opening the local-only sheet", async () => {
     const gif = [
       video({
         id: "gif",
@@ -857,12 +861,9 @@ describe("LibrarySweep review fixes", () => {
       cloudState({ readiness: "local-only", flagOn: true, usage: USAGE, capacity: USAGE_VIEW }),
     );
     await openDeck(gif);
-    fireEvent.click(screen.getByRole("button", { name: "Cloud" }));
-    expect(
-      await screen.findByRole("heading", { name: "Favourites live in Kaipu Cloud" }),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Turn on Cloud and upload" }));
-    await waitFor(() => expect(setOverride).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Favourite" }));
+    expect(screen.queryByRole("heading", { name: "Favourites live in Kaipu Cloud" })).toBeNull();
+    expect(setOverride).not.toHaveBeenCalled();
     await wait(500);
     expect(screen.getByText("All swept!")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
@@ -870,7 +871,7 @@ describe("LibrarySweep review fixes", () => {
     expect(applySweep).toHaveBeenCalledWith([{ assetId: "asset-gif", action: "favoriteOnly" }]);
   });
 
-  it("re-checks the offer after local-only turns Cloud on: too big opens its sheet", async () => {
+  it("opens the too-big sheet directly when local-only turns Cloud on", async () => {
     const huge = [
       video({
         id: "huge",
@@ -885,11 +886,11 @@ describe("LibrarySweep review fixes", () => {
     );
     await openDeck(huge);
     fireEvent.click(screen.getByRole("button", { name: "Cloud" }));
-    await screen.findByRole("heading", { name: "Favourites live in Kaipu Cloud" });
-    fireEvent.click(screen.getByRole("button", { name: "Turn on Cloud and upload" }));
     expect(
       await screen.findByRole("heading", { name: "Too big for Kaipu Cloud" }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Favourites live in Kaipu Cloud" })).toBeNull();
+    expect(setOverride).not.toHaveBeenCalled();
     expect(applySweep).not.toHaveBeenCalled();
   });
 
@@ -1109,5 +1110,206 @@ describe("LibrarySweep review fixes", () => {
     await wait(60);
     expect(screen.queryByRole("dialog", { name: "Sweep" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Old pricing table" })).toBeNull();
+  });
+
+  it("offers a sticky Undo retry when the undo call rejects", async () => {
+    undoSweep.mockRejectedValueOnce(new Error("ipc down"));
+    undoSweep.mockResolvedValueOnce({
+      ok: true as const,
+      batchId: BATCH,
+      restored: [{ assetId: "asset-pricing", action: "trash" }],
+      failed: [],
+    });
+    const only = [oldVideos()[0]!];
+    renderSweep(only);
+    await openDeck(only);
+    await decide("ArrowLeft");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await screen.findByText("Sweep finished");
+    fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
+    expect(await screen.findByText("Sweep couldn't be undone")).toBeInTheDocument();
+    expect(screen.queryByText(/no longer available/)).toBeNull();
+    const retryToast = getToasts().find((toast) => toast.message === "Sweep couldn't be undone");
+    expect(retryToast?.sticky).toBe(true);
+    expect(retryToast?.action?.label).toBe("Undo all");
+    fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
+    await waitFor(() => expect(undoSweep).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("Sweep undone")).toBeInTheDocument();
+    expect(finalizeSweep).not.toHaveBeenCalled();
+  });
+
+  it("dismisses the old result toast after a new open succeeds even when closed mid-open", async () => {
+    let resolveBegin!: (value: { ok: true; finalized: number }) => void;
+    const only = [oldVideos()[0]!];
+    renderSweep(only);
+    await openDeck(only);
+    await decide("ArrowRight");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await screen.findByText("Sweep finished");
+    beginSweep.mockImplementationOnce(
+      () =>
+        new Promise<{ ok: true; finalized: number }>((resolve) => {
+          resolveBegin = resolve;
+        }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Sweep, / }));
+    fireEvent.click(screen.getByRole("button", { name: "Start sweeping" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Sweep" })).toBeNull());
+    await act(async () => {
+      resolveBegin({ ok: true, finalized: 0 });
+      await Promise.resolve();
+    });
+    await wait(60);
+    expect(screen.queryByText("Sweep finished")).toBeNull();
+    expect(finalizeSweep).not.toHaveBeenCalled();
+  });
+
+  it("dismisses a previous Sweep toast after LibrarySweep remounts", async () => {
+    const only = [oldVideos()[0]!];
+    const { setShown } = renderHarness(only);
+    fireEvent.click(screen.getByRole("button", { name: /^Sweep, / }));
+    fireEvent.click(screen.getByRole("button", { name: "Start sweeping" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Old pricing table" })).toBeInTheDocument(),
+    );
+    await decide("ArrowRight");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await screen.findByText("Sweep finished");
+    setShown(false);
+    expect(screen.getByText("Sweep finished")).toBeInTheDocument();
+    setShown(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Sweep, / }));
+    fireEvent.click(screen.getByRole("button", { name: "Start sweeping" }));
+    await waitFor(() => expect(beginSweep).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText("Sweep finished")).toBeNull());
+    expect(finalizeSweep).not.toHaveBeenCalled();
+  });
+
+  it("reports skipped items when a workspace switch applies the Sweep", async () => {
+    applySweep.mockResolvedValueOnce({
+      batchId: BATCH,
+      applied: [{ assetId: "asset-pricing", action: "keep" }],
+      failed: [{ assetId: "asset-checkin", action: "trash", reason: "open-in-editor" }],
+    });
+    renderSweep(oldVideos());
+    await openDeck();
+    await decide("ArrowRight");
+    await act(async () => {
+      for (const flush of switchFlushers()) await flush();
+    });
+    expect(await screen.findByText("1 capture stayed in the Library")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Quarterly check-in: It's open in an editor. Close it there, then try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Sweep finished")).toBeNull();
+    expect(captureEventMock).toHaveBeenCalledWith(
+      "sweep_finished",
+      expect.objectContaining({ failed: 1 }),
+    );
+  });
+
+  it("lets Space activate a focused Inspect button without closing Inspect", async () => {
+    renderSweep(oldVideos());
+    await openDeck();
+    fireEvent.keyDown(window, { key: " " });
+    const inspect = await waitFor(() => {
+      const area = document.querySelector<HTMLElement>('[data-ui-area="library.sweepInspect"]');
+      if (!area) throw new Error("inspect not open");
+      return area;
+    });
+    const keep = within(inspect).getByRole("button", { name: "Keep" });
+    keep.focus();
+    expect(fireEvent.keyDown(keep, { key: " " })).toBe(true);
+    expect(document.querySelector('[data-ui-area="library.sweepInspect"]')).not.toBeNull();
+  });
+
+  it("keeps the overlay open on the intro while a filter restart is opening", async () => {
+    let resolveBegin!: (value: { ok: true; finalized: number }) => void;
+    renderSweep(oldVideos());
+    await openDeck();
+    beginSweep.mockImplementationOnce(
+      () =>
+        new Promise<{ ok: true; finalized: number }>((resolve) => {
+          resolveBegin = resolve;
+        }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Older than 30 days" }));
+    expect(screen.getByRole("dialog", { name: "Sweep" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "2 captures to look at" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start sweeping" })).toBeDisabled();
+    await act(async () => {
+      resolveBegin({ ok: true, finalized: 0 });
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Old pricing table" })).toBeInTheDocument(),
+    );
+  });
+
+  it("derives the open sheet mode from readiness after sign-in", async () => {
+    const only = [oldVideos()[0]!];
+    const { rerender } = renderSweep(only, cloudState({ readiness: "signed-out", flagOn: true }));
+    await openDeck(only);
+    fireEvent.keyDown(window, { key: "ArrowUp" });
+    expect(
+      await screen.findByRole("heading", { name: "Sign in to use Kaipu Cloud" }),
+    ).toBeInTheDocument();
+    rerender(
+      only,
+      cloudState({ readiness: "local-only", flagOn: true, usage: USAGE, capacity: USAGE_VIEW }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Favourites live in Kaipu Cloud" }),
+    ).toBeInTheDocument();
+    rerender(
+      only,
+      cloudState({
+        readiness: "uploads-paused",
+        flagOn: true,
+        usage: USAGE,
+        capacity: USAGE_VIEW,
+      }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Cloud uploads are paused" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Just mark as favourite" })).toBeInTheDocument();
+    rerender(only, cloudState({ readiness: "not-available", flagOn: true }));
+    expect(
+      await screen.findByRole("heading", { name: "Cloud isn't available" }),
+    ).toBeInTheDocument();
+    const tight: StorageUsage = {
+      ...USAGE,
+      capacityBytes: 10 * MB,
+      usedBytes: 9 * MB,
+      reservedBytes: 0,
+      availableBytes: 1 * MB,
+    };
+    rerender(
+      only,
+      readyCloud({
+        usage: tight,
+        capacity: { kind: "usage", usage: tight, staleSince: null, suspended: false },
+      }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Not enough space in Cloud" }),
+    ).toBeInTheDocument();
+  });
+
+  it("renders Inspect as a direct overlay child outside the 372px shell", async () => {
+    renderSweep(oldVideos());
+    await openDeck();
+    fireEvent.keyDown(window, { key: " " });
+    const inspect = await waitFor(() => {
+      const area = document.querySelector<HTMLElement>('[data-ui-area="library.sweepInspect"]');
+      if (!area) throw new Error("inspect not open");
+      return area;
+    });
+    expect(inspect.closest('[data-ui-area="library.sweep"]')).toBeNull();
+    expect(inspect.parentElement).toBe(screen.getByRole("dialog", { name: "Sweep" }));
   });
 });

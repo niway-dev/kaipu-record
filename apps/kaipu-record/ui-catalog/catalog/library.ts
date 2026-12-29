@@ -539,13 +539,13 @@ export const libraryCatalog = catalog(
     },
     "sweep-toast": {
       profile: "library-sweep-old",
-      how: "Keep all three captures and press Done: Sweep applies, closes, and the Library toast reports the counts with Undo all and Open Trash. Closing it finalizes the batch and the vault is restored.",
+      how: "Trash one capture and keep the other two, then press Done: Sweep applies, closes, and the Library toast reports the counts with Undo all and Open Trash. Closing it finalizes the batch and the vault is restored.",
       steps: [
         library,
         { click: { area: "library.sweepButton" } },
         { click: { area: "library.sweep", part: { role: "button", name: "Start sweeping" } } },
         { waitFor: { area: "library.sweep", part: { role: "button", name: "Keep", exact: true } } },
-        { press: "ArrowRight", on: "main" },
+        { press: "ArrowLeft", on: "main" },
         { waitFor: { area: "library.sweep", part: { text: "2 / 3" } } },
         { press: "ArrowRight", on: "main" },
         { waitFor: { area: "library.sweep", part: { text: "3 / 3" } } },

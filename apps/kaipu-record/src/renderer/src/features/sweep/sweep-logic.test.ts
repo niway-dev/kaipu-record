@@ -69,10 +69,23 @@ describe("sweepCloudOffer", () => {
       expect(offer).toEqual({ kind: "favourite-only" });
       expect(isFavouriteOnlyStamp(offer)).toBe(true);
     }
-    expect(sweepCloudOffer({ ...ITEM, kind: "gif" }, "ready", USAGE)).toEqual({
-      kind: "favourite-only",
-    });
+    for (const readiness of ["ready", "local-only", "signed-out", "email-unverified"] as const) {
+      expect(sweepCloudOffer({ ...ITEM, kind: "gif" }, readiness, USAGE)).toEqual({
+        kind: "favourite-only",
+      });
+    }
     expect(sweepCloudOffer(ITEM, "ready", null)).toEqual({ kind: "favourite-only" });
+  });
+
+  it("refuses too-big files before opening a readiness sheet", () => {
+    expect(sweepCloudOffer({ ...ITEM, sizeBytes: 2_000_000_000 }, "local-only", USAGE)).toEqual({
+      kind: "refused",
+      fit: { kind: "too-big" },
+    });
+    expect(sweepCloudOffer({ ...ITEM, sizeBytes: 2_000_000_000 }, "signed-out", null)).toEqual({
+      kind: "refused",
+      fit: { kind: "too-big" },
+    });
   });
 
   it("shows the readiness sheet for local-only, signed-out and unverified accounts", () => {

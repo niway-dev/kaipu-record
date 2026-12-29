@@ -204,6 +204,8 @@ describe("LibrarySweep decision binding", () => {
 
   it("ignores decisions when the rendered card differs from the session top card", async () => {
     await openDeck();
+    // Let the background duplicate check settle so no refresh rerenders the mutated session.
+    await wait(20);
     fake.state.items = [fake.state.items[1]!, fake.state.items[0]!];
     fake.calls.length = 0;
     fireEvent.keyDown(window, { key: "ArrowRight" });

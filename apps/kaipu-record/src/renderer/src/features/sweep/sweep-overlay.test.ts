@@ -13,4 +13,16 @@ describe("Sweep overlay CSS", () => {
     expect(css).toContain("0.34s");
     expect(css).not.toContain(".stampButton");
   });
+
+  it("disables the hint animation while dragging, after the animation rules", () => {
+    const hintRule = css.indexOf('.cardBase[data-hint="true"]');
+    const dragRule = css.lastIndexOf('.cardTop[data-dragging="true"]');
+    expect(dragRule).toBeGreaterThan(hintRule);
+    expect(css.slice(dragRule, dragRule + 120)).toMatch(/animation:\s*none/);
+  });
+
+  it("fits the side columns at the 720px minimum window width", () => {
+    expect(css).toMatch(/@media \(max-width: 780px\)/);
+    expect(css).toMatch(/@media \(max-width: 780px\)[\s\S]*?\.sideColumn\s*\{[^}]*width:\s*156px/);
+  });
 });

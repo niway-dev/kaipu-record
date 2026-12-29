@@ -15,7 +15,9 @@ export type SweepSheetMode =
   | "signed-out"
   | "email-unverified"
   | "too-big"
-  | "over-quota";
+  | "over-quota"
+  | "paused"
+  | "not-available";
 
 export interface SweepCloudSheetProps {
   mode: SweepSheetMode;
@@ -235,6 +237,25 @@ export function SweepCloudSheet({
       <span key="favourite" className={styles.sheetSlot}>
         {favourite}
       </span>,
+      <span key="cancel" className={styles.sheetSlot}>
+        {cancel}
+      </span>,
+    );
+  } else if (mode === "paused" || mode === "not-available") {
+    const paused = mode === "paused";
+    title = t(paused ? "sheetTitlePaused" : "sheetTitleUnavailable");
+    eyebrow = t(paused ? "sheetEyebrowPaused" : "sheetEyebrowUnavailable");
+    body = t(paused ? "sheetBodyPaused" : "sheetBodyUnavailable");
+    actions.push(
+      <button
+        key="favourite"
+        ref={primaryRef}
+        type="button"
+        className={styles.sheetPrimary}
+        onClick={() => onDecide("favoriteOnly")}
+      >
+        {t("sheetJustFavourite")}
+      </button>,
       <span key="cancel" className={styles.sheetSlot}>
         {cancel}
       </span>,

@@ -65,6 +65,15 @@ export function sweepCloudOffer(
     return { kind: "favourite-only" };
   }
   if (item.inCloud) return { kind: "cloud" };
+  if (item.kind === "gif") return { kind: "favourite-only" };
+  const fit = sweepUploadFit(
+    { kind: item.kind, fileSizeBytes: item.sizeBytes },
+    usage,
+    plannedUploads,
+  );
+  if (fit.kind === "too-big" || fit.kind === "over-quota") {
+    return { kind: "refused", fit };
+  }
   if (
     readiness === "local-only" ||
     readiness === "signed-out" ||
@@ -72,22 +81,8 @@ export function sweepCloudOffer(
   ) {
     return { kind: "sheet", mode: readiness };
   }
-  if (item.kind === "gif") return { kind: "favourite-only" };
-  const fit = sweepUploadFit(
-    { kind: item.kind, fileSizeBytes: item.sizeBytes },
-    usage,
-    plannedUploads,
-  );
-  switch (fit.kind) {
-    case "fits":
-      return { kind: "cloud" };
-    case "too-big":
-      return { kind: "refused", fit };
-    case "over-quota":
-      return { kind: "refused", fit };
-    case "unknown":
-      return { kind: "favourite-only" };
-  }
+  if (fit.kind === "fits") return { kind: "cloud" };
+  return { kind: "favourite-only" };
 }
 
 export function isFavouriteOnlyStamp(offer: SweepCloudOffer): boolean {
