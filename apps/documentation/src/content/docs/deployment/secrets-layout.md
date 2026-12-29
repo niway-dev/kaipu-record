@@ -26,7 +26,7 @@ questions, and using only one forces a compromise that neither needs to make.
 | **Folder** (path) | What does it cost if this leaks? | One home per secret |
 | **Tag**           | Who uses this?                   | Many-to-many        |
 
-A secret in `/database` tagged `server-hono` + `console` + `db-scripts` tells you
+A secret in `/database` tagged `server-hono` + `web-hono` + `db-scripts` tells you
 both: how much damage a leak does, and who breaks if you rotate it.
 
 Both are enforceable. Infisical permission conditions accept `environment`,
@@ -59,7 +59,6 @@ attacker gains and where the value is rotated.
 | `server-hono`  | The API Worker                               |
 | `web-hono`     | The web Worker                               |
 | `kaipu-record` | The Electron desktop app                     |
-| `console`      | The admin console                            |
 | `db-scripts`   | Repo-root `db:*`, `plan`, `test:integration` |
 | `ci-deploy`    | Release workflows                            |
 
@@ -69,38 +68,36 @@ libraries used _by_ the apps that are.
 
 ## Complete map — `dev`
 
-| Secret                     | Folder        | Tags                                            |
-| -------------------------- | ------------- | ----------------------------------------------- |
-| `CORS_ORIGIN`              | `/public`     | `server-hono`                                   |
-| `PUBLIC_WEB_URL`           | `/public`     | `server-hono`                                   |
-| `BETTER_AUTH_URL`          | `/public`     | `server-hono`                                   |
-| `GOOGLE_CLIENT_ID`         | `/public`     | `server-hono`                                   |
-| `R2_BUCKET`                | `/public`     | `server-hono`                                   |
-| `R2_ACCOUNT_ID`            | `/public`     | `server-hono`                                   |
-| `VITE_SERVER_URL`          | `/public`     | `web-hono`                                      |
-| `VITE_PUBLIC_DOWNLOAD_URL` | `/public`     | `web-hono`                                      |
-| `MAIN_VITE_SERVER_URL`     | `/public`     | `kaipu-record`                                  |
-| `MAIN_VITE_WEB_URL`        | `/public`     | `kaipu-record`                                  |
-| `MAIN_VITE_POSTHOG_HOST`   | `/public`     | `kaipu-record`                                  |
-| `MAIN_VITE_POSTHOG_KEY`    | `/public`     | `kaipu-record`                                  |
-| `VITE_POSTHOG_HOST`        | `/public`     | `kaipu-record`                                  |
-| `VITE_POSTHOG_KEY`         | `/public`     | `kaipu-record`                                  |
-| `VITE_POSTHOG_PRODUCT`     | `/public`     | `kaipu-record`                                  |
-| `VITE_POSTHOG_SURFACE`     | `/public`     | `kaipu-record`                                  |
-| `VITE_VERSION_GATE_URL`    | `/public`     | `kaipu-record`                                  |
-| `CONSOLE_API_URL`          | `/public`     | `console`                                       |
-| `CONSOLE_ENVIRONMENT`      | `/public`     | `console`                                       |
-| `CONSOLE_ADMIN_USER_IDS`   | `/public`     | `console` `server-hono`                         |
-| `ACCESS_TEAM_DOMAIN`       | `/public`     | `server-hono`                                   |
-| `ACCESS_AUD`               | `/public`     | `server-hono`                                   |
-| `OPERATOR_ACCESS_EMAIL`    | `/public`     | `server-hono`                                   |
-| `ADMIN_USER_IDS`           | `/public`     | `server-hono`                                   |
-| `DATABASE_URL`             | `/database`   | `server-hono` `console` `db-scripts` `web-hono` |
-| `R2_ACCESS_KEY_ID`         | `/cloudflare` | `server-hono`                                   |
-| `R2_SECRET_ACCESS_KEY`     | `/cloudflare` | `server-hono`                                   |
-| `BETTER_AUTH_SECRET`       | `/auth`       | `server-hono`                                   |
-| `GOOGLE_CLIENT_SECRET`     | `/auth`       | `server-hono`                                   |
-| `RESEND_API_KEY`           | `/email`      | `server-hono`                                   |
+| Secret                     | Folder        | Tags                                  |
+| -------------------------- | ------------- | ------------------------------------- |
+| `CORS_ORIGIN`              | `/public`     | `server-hono`                         |
+| `PUBLIC_WEB_URL`           | `/public`     | `server-hono`                         |
+| `BETTER_AUTH_URL`          | `/public`     | `server-hono`                         |
+| `GOOGLE_CLIENT_ID`         | `/public`     | `server-hono`                         |
+| `R2_BUCKET`                | `/public`     | `server-hono`                         |
+| `R2_ACCOUNT_ID`            | `/public`     | `server-hono`                         |
+| `VITE_SERVER_URL`          | `/public`     | `web-hono`                            |
+| `VITE_PUBLIC_DOWNLOAD_URL` | `/public`     | `web-hono`                            |
+| `MAIN_VITE_SERVER_URL`     | `/public`     | `kaipu-record`                        |
+| `MAIN_VITE_WEB_URL`        | `/public`     | `kaipu-record`                        |
+| `MAIN_VITE_POSTHOG_HOST`   | `/public`     | `kaipu-record`                        |
+| `MAIN_VITE_POSTHOG_KEY`    | `/public`     | `kaipu-record`                        |
+| `VITE_POSTHOG_HOST`        | `/public`     | `kaipu-record`                        |
+| `VITE_POSTHOG_KEY`         | `/public`     | `kaipu-record`                        |
+| `VITE_POSTHOG_PRODUCT`     | `/public`     | `kaipu-record`                        |
+| `VITE_POSTHOG_SURFACE`     | `/public`     | `kaipu-record`                        |
+| `VITE_VERSION_GATE_URL`    | `/public`     | `kaipu-record`                        |
+| `CONSOLE_ADMIN_USER_IDS`   | `/public`     | `server-hono`                         |
+| `ACCESS_TEAM_DOMAIN`       | `/public`     | `server-hono`                         |
+| `ACCESS_AUD`               | `/public`     | `server-hono`                         |
+| `OPERATOR_ACCESS_EMAIL`    | `/public`     | `server-hono`                         |
+| `ADMIN_USER_IDS`           | `/public`     | `server-hono`                         |
+| `DATABASE_URL`             | `/database`   | `server-hono` `db-scripts` `web-hono` |
+| `R2_ACCESS_KEY_ID`         | `/cloudflare` | `server-hono`                         |
+| `R2_SECRET_ACCESS_KEY`     | `/cloudflare` | `server-hono`                         |
+| `BETTER_AUTH_SECRET`       | `/auth`       | `server-hono`                         |
+| `GOOGLE_CLIENT_SECRET`     | `/auth`       | `server-hono`                         |
+| `RESEND_API_KEY`           | `/email`      | `server-hono`                         |
 
 `MAIN_VITE_WEB_URL` is listed under `/public` because it is an origin, not a
 credential; its folder has not been confirmed in Infisical.
@@ -149,7 +146,7 @@ splitting a credential set across two homes; tags remove that reason, because
 the tag keeps the group legible even when folders separate it. What remains in
 `/cloudflare` is only what actually opens something.
 
-**`CONSOLE_ADMIN_USER_IDS` sits in `/public`, not `/auth`.** It is the console's
+**`CONSOLE_ADMIN_USER_IDS` sits in `/public`, not `/auth`.** It is the ops panel's
 authorisation allow-list, which makes `/auth` tempting — but that folder means
 "forge sessions and impersonate any user", and a list of user ids does none of
 that. Reading it reveals which accounts are admins; it grants nothing, because
@@ -222,7 +219,7 @@ Found in the 2026-10-20 reconciliation; none blocks `bun run dev`.
 Never print values: an agent transcript or CI log is a leak. Key names are enough.
 
 1. `bun env:pull`, then list the names per consumer:
-   `cut -d= -f1 apps/server-hono/.env` (and the other four files). Each file is
+   `cut -d= -f1 apps/server-hono/.env` (and the other three files). Each file is
    exactly one tag's view, so this verifies the **Tags** column.
 2. Compare against the Zod schemas in `packages/infra-env/src/` and against
    `import.meta.env` / `process.env` reads in apps without a schema.

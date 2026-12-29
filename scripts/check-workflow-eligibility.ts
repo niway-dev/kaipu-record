@@ -321,6 +321,7 @@ function jobSuccessFor(
 const RELEASE_BRANCH = "release-please--branches--main--components--desktop";
 /** A release candidate with no desktop build: no shards, no macOS (deployment/release-pipeline). */
 const WEB_RELEASE_BRANCH = "release-please--branches--main--components--web";
+const OPS_RELEASE_BRANCH = "release-please--branches--main--components--ops";
 const REPOSITORY = "niway-dev/kaipu-record";
 const FORK_REPO = "outsider/kaipu-record";
 
@@ -564,6 +565,14 @@ const scenarios: Array<{
       action: "ready_for_review",
       headRef: "release-please--branches--main--components--api",
     }),
+    eventType: "ready_for_review",
+    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
+    parts: { tests_desktop: false, bundles: true },
+  },
+  {
+    n: 51,
+    title: "Ready OPS release candidate (no desktop parts)",
+    ctx: pullRequestEvent({ action: "ready_for_review", headRef: OPS_RELEASE_BRANCH }),
     eventType: "ready_for_review",
     expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
     parts: { tests_desktop: false, bundles: true },
@@ -1403,6 +1412,8 @@ const decideCases: DecideCase[] = [
   ["false", "failure", "skipped", "success", "false", "true", "false", 1, "web/api, verify failed"],
   ["false", "cancelled", "skipped", "success", "false", "true", "false", 1, "web/api, superseded"],
   ["false", "skipped", "skipped", "success", "false", "true", "false", 1, "web/api, nothing ran"],
+  ["false", "success", "skipped", "success", "false", "true", "false", 0, "ops candidate"],
+  ["false", "failure", "skipped", "success", "false", "true", "false", 1, "ops, verify failed"],
 ];
 for (const [
   isDraft,
@@ -1415,9 +1426,16 @@ for (const [
   wantCode,
   label,
 ] of decideCases) {
-  // Every candidate row is a desktop candidate except the ones labelled web/api; the
+  // Every candidate row is a desktop candidate except the ones labelled web/api/ops; the
   // docs-only rows are desktop candidates whose E2E was skipped for being docs-only.
-  const scope = release !== "true" ? "none" : label.startsWith("web/api") ? "web" : "desktop";
+  const scope =
+    release !== "true"
+      ? "none"
+      : label.startsWith("web/api")
+        ? "web"
+        : label.startsWith("ops")
+          ? "ops"
+          : "desktop";
   const { code, out } = runScript(decide, {
     IS_DRAFT: isDraft,
     VERIFY: verify,
@@ -1516,6 +1534,7 @@ const e2eCases: Array<[string, string, string[] | null, boolean, string]> = [
   ["pull_request", DESKTOP_BRANCH, ["apps/kaipu-record/src/a.ts"], true, "desktop release, code"],
   ["pull_request", WEB_RELEASE_BRANCH, ["apps/web-hono/src/a.ts"], false, "web release, code"],
   ["pull_request", API_BRANCH, ["apps/server-hono/src/a.ts"], false, "api release, code"],
+  ["pull_request", OPS_RELEASE_BRANCH, ["apps/ops/src/a.ts"], false, "ops release, code"],
   ["pull_request", DESKTOP_BRANCH, ["CHANGELOG.md"], false, "desktop release, docs only"],
   ["pull_request", "feat/ordinary", ["apps/kaipu-record/src/a.ts"], false, "ordinary PR, code"],
   [
@@ -1571,6 +1590,22 @@ const scopeCases: Array<[string, string, string[] | null, Record<string, string>
       test_filter: "server-hono...",
     },
     "api candidate",
+  ],
+  [
+    "pull_request",
+    OPS_RELEASE_BRANCH,
+    ["apps/ops/src/a.ts"],
+    {
+      release: "true",
+      scope: "ops",
+      desktop: "false",
+      workers: "true",
+      e2e: "false",
+      build_filter: "ops^...",
+      types_filter: "ops...",
+      test_filter: "ops...",
+    },
+    "ops candidate (apps/ops only)",
   ],
   [
     "pull_request",
@@ -2004,6 +2039,33 @@ const chains: Chain[] = [
       e2e: "skipped",
       verify: "success",
       gate: 0,
+    },
+  },
+  {
+    label: "ops candidate",
+    event: "pull_request",
+    headRef: OPS_RELEASE_BRANCH,
+    want: {
+      scope: "ops",
+      testsDesktop: "skipped",
+      bundles: "success",
+      e2e: "skipped",
+      verify: "success",
+      gate: 0,
+    },
+  },
+  {
+    label: "ops candidate whose bundle fails",
+    event: "pull_request",
+    headRef: OPS_RELEASE_BRANCH,
+    failing: { bundles: "failure" },
+    want: {
+      scope: "ops",
+      testsDesktop: "skipped",
+      bundles: "failure",
+      e2e: "skipped",
+      verify: "failure",
+      gate: 1,
     },
   },
   {

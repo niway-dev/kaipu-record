@@ -7,6 +7,7 @@ paths:
   - .github/workflows/release-desktop.yml
   - .github/workflows/release-web.yml
   - .github/workflows/release-api.yml
+  - .github/workflows/release-ops.yml
   - .github/workflows/release-please.yml
   - release-please-config.json
   - scripts/verify-release.sh
@@ -45,7 +46,7 @@ the PR gate: [PR checks](/deployment/pr-checks/).
   the native dependencies first and uploads `playwright-report-pr` on failure. The gate fails if the
   E2E failed, was cancelled, or never ran; a skip is accepted only when `changes.e2e` is `false`. The
   suite itself is described in the [desktop E2E harness](/testing/desktop-e2e-harness/).
-- **Tag workflows.** `release-web.yml`, `release-api.yml` and `release-desktop.yml` each start with a
+- **Tag workflows.** `release-web.yml`, `release-api.yml`, `release-ops.yml` and `release-desktop.yml` each start with a
   `verify` job that runs `bun run verify:release <component>` (`scripts/verify-release.sh`): repo-wide
   workflow checks, lint and format, the component's package builds, then type-check and tests for the
   component plus its dependencies, on the exact tagged SHA. The desktop run is unsharded because the

@@ -93,9 +93,10 @@ If `bun run setup` reports that the native rebuild is pending, run
 `bun run rebuild:native` from the repo root before recording. Without it the app
 starts, but the global click hook can freeze it.
 
-`apps/console`, `apps/server-hono` and `apps/web-hono` also ship a `.env.example`
+`apps/server-hono` and `apps/web-hono` also ship a `.env.example`
 that lists the values each app reads. Unlike the desktop one, they do not work as
-copied: fill in your own database and secrets. `packages/infra-db/.env` has none, so
+copied: fill in your own database and secrets. `apps/ops` needs no `.env`.
+`packages/infra-db/.env` has none, so
 the database scripts and database-backed suites still need Infisical access.
 
 For any `.env`-bearing command, a missing file prints both routes: `bun env:pull`
@@ -121,9 +122,9 @@ blocks a refresh, never your work.
    bun env:pull
    ```
 
-   It writes `apps/server-hono/.env`, `apps/web-hono/.env`, `apps/console/.env`,
-   `apps/kaipu-record/.env` and `packages/infra-db/.env` (the `db:*` scripts),
-   each with only its own values and readable only by you. It is all or nothing:
+   It writes `apps/server-hono/.env`, `apps/web-hono/.env`, `apps/kaipu-record/.env`
+   and `packages/infra-db/.env` (the `db:*` scripts), each with only its own values
+   and readable only by you. It is all or nothing:
    if Infisical fails part-way, every existing `.env` is left as it was.
 
 4. For the desktop app, follow any native-rebuild instruction from `bun run setup`.
@@ -164,7 +165,7 @@ Every variable, which Infisical folder holds it, and which apps read it:
 
 The short version: **folders group by what a leak would cost** (`/public`,
 `/database`, `/cloudflare`, `/auth`, `/email`, `/signing`), and **tags name the
-consumer** (`server-hono`, `web-hono`, `kaipu-record`, `console`, `db-scripts`,
+consumer** (`server-hono`, `web-hono`, `kaipu-record`, `db-scripts`,
 `ci-deploy`). Scripts filter by tag, so each app receives only its own values —
 the desktop build never sees a database credential.
 
@@ -180,7 +181,7 @@ kaipu-record-monorepo/
 │   ├── kaipu-record/     # Electron desktop recorder and editors
 │   ├── web-hono/         # Website and web app (TanStack Start)
 │   ├── server-hono/      # Hono API on Cloudflare Workers
-│   ├── console/          # Operations console
+│   ├── ops/              # Operator panel (admin-kit feature flags)
 │   └── documentation/    # Astro Starlight documentation
 │
 ├── packages/
@@ -281,9 +282,9 @@ and [architecture docs](apps/documentation/src/content/docs/architecture/) for t
 
 ## Deployment
 
-The web app, API server and console deploy to Cloudflare Workers. Deploys are
+The web app, API server and ops panel deploy to Cloudflare Workers. Deploys are
 driven by release-please: merging its release PR tags a component (`api-v*`,
-`web-v*`, `desktop-v*`) and the matching workflow ships it.
+`web-v*`, `ops-v*`, `desktop-v*`) and the matching workflow ships it.
 
 For manual deployment commands and prerequisites, use the
 [deployment documentation](apps/documentation/src/content/docs/deployment/).

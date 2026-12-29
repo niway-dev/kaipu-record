@@ -5,9 +5,14 @@ description: The Console mounts @niway/admin-kit's panel and authorizes through 
 
 # Console on admin-kit and Labs — design
 
-**Status: 🔵 Proposed · 2026-11-05.** Decisions approved by Cristian in chat on 2026-11-05;
-implementation not started. The standalone decision records were folded into this spec; the
-alternatives they rejected and what would reopen each decision are under
+> **Shipped in part (2026-12-28):** the `features` add-on, its two proofs and the replacement panel
+> at `apps/ops` shipped; see the [ops panel](/features/ops-panel/). The desktop flag reader, the
+> release-flag migration and Labs are not built yet. Where the text below says Console or
+> `apps/console`, read it as history: that package is gone.
+
+**Status: 🟡 Partly shipped · 2026-11-05.** Decisions approved by Cristian in chat on 2026-11-05.
+The standalone decision records were folded into this spec; the alternatives they rejected and
+what would reopen each decision are under
 [Rejected alternatives](#rejected-alternatives-and-reopen-signals).
 Linear: [NIW2-657](https://linear.app/niway/issue/NIW2-657/console-on-admin-kit-and-labs-typed-flags-labs-opt-in-in-settings).
 Depends on admin-kit [NIW2-653](https://linear.app/niway/issue/NIW2-653) (access policies),
@@ -39,7 +44,7 @@ only when the Console is deployed, as an outer door; the kit's session stays the
 | 6   | Labs: a Settings child `/settings/labs`, visible only when signed in, listing registry keys with `labs: true` whose remote availability is on; a toggle per key writes `features/opt-in` | The user chooses; the owner controls availability; release flags never appear                           | this spec |
 | 7   | PostHog keeps analytics and exception capture; `useFlag` reads the new map; release flags (NIW2-603) migrate in a later amendment                                                        | "Después" (owner); one migration at a time                                                              | —         |
 | 8   | Cloudflare Access in front of console.kaipu.app at deploy time, policy "email is the owner's"; the Worker verifies the JWT `aud`                                                         | Outer door against bots and stolen credentials; not part of local development                           | —         |
-| 9   | Supersedes the Console spec's "no new admin REST API on server-hono"                                                                                                                     | The kit's endpoints are that API                                                                        | this spec |
+| 9   | Supersedes the earlier Console spec's "no new admin REST API on server-hono"                                                                                                             | The kit's endpoints are that API                                                                        | this spec |
 
 ## Open questions
 
@@ -107,10 +112,6 @@ Flags and Labs (decisions 4 to 6 above):
 
 ## Acceptance criteria
 
-- [ ] `bun run --filter console test` passes with the kit's panel mounted and the old auth proxy,
-      `auth-client.ts` and `access.ts` removed.
-- [ ] Signing in to the Console with the owner's account shows the kit's panel; a non-admin sees the
-      kit's 403 with the policy reason.
 - [ ] `GET /api/v1/me/flags` returns only registry keys; a unit test proves the desktop drops an
       unknown key and keeps its default.
 - [ ] `/settings/labs` is absent when signed out and lists only `labs` keys whose availability is on;
@@ -118,38 +119,39 @@ Flags and Labs (decisions 4 to 6 above):
 - [ ] `ui-map.ts` declares `settingsLabs` with `gatedBy: [{ account: "signed-in" }]`; the catalog
       coverage test passes.
 - [ ] A test in `src/shared/` pins the literal registry against `@kaipu/domain`'s export.
-- [ ] Docs: this spec, the Console spec's status line, and a `features/labs` page
-      once validated.
+- [ ] Docs: this spec, and a `features/labs` page once validated.
 
 ## Detail
 
 ### Console
 
-- `apps/console/src/routes/index.tsx` renders `<AdminPanel client={createAdminKitClient({ baseURL: window.location.origin })} branding={{ appName: "Kaipu Console" }} />`.
-- The existing `/api/auth/$` proxy stays as a generic proxy to the API (the kit's endpoints live
-  under `/api/auth/*`), with the allowlist of paths replaced by the kit's path prefixes
-  (`/waitlist`, `/early-access`, `/features`, `/admin-kit`) plus `sign-in/email`, `sign-out`,
-  `get-session`.
-- `requireConsoleAdmin` and `access.ts` are deleted; the users table calls the API instead of the
-  database once the kit has a users section (until then it stays as is, behind the kit's 403).
-- `infra-auth`: `plugins: [bearer(), adminKit({ access: { policies: [adminSince(), users(env.CONSOLE_ADMIN_USER_IDS)] } }), earlyAccess({ features }), features({ registry })]`.
-- `db:push` adds `user.admin_since`, `ak_feature_state`, `ak_feature_grant`, `early_access`.
+Shipped as `apps/ops`; see the [ops panel](/features/ops-panel/).
 
 ### Desktop
 
-- `packages/domain/src/flags.ts`: `FLAG_REGISTRY` typed; `apps/kaipu-record/src/shared/analytics.ts`
-  keeps `FLAG_NAMES`/`FLAG_DEFAULTS` as literals and a test asserts equality with the domain export.
-- `src/main/flags/`: fetch on launch and on sign-in with the bearer session, cache in `userData`,
-  IPC to the renderer; `useFlag` reads it; `KAIPU_FLAG_OVERRIDES` keeps working in dev.
-- `pages/settings/labs-settings.tsx`: list from the registry filtered by `labs` and by the remote
-  availability map; toggles call the opt-in endpoint; copy in `packages/i18n`.
+- `packages/domain/src/flags.ts`: `FLAG_REGISTRY` typed with `native-cursor-capture` (default
+  `false`, `labs: true`) and `bypass-login` (default `true`), plus `FlagKey` and derived
+  `FLAG_DEFAULTS`. `apps/kaipu-record/src/shared/analytics.ts` keeps `FLAG_NAMES`/`FLAG_DEFAULTS` as
+  literals and a test asserts equality with the domain export.
+- `src/main/flags/flag-store.ts`: fetch `GET /api/v1/me/flags` with the bearer session on launch
+  and on sign-in; cache in `userData/flags.json`; drop unknown keys; defaults offline; IPC
+  `flags:get`; `KAIPU_FLAG_OVERRIDES` still wins in unpackaged builds. Unit 1 can start against
+  the documented JSON contract of `GET /features/me` with a fake until the API route exists.
+  `useFlag` reads the IPC map instead of PostHog for registry keys (PostHog stays for analytics).
+  Tests: unknown key dropped, offline default, override precedence, sign-in triggers a re-read.
+- `pages/settings/labs-settings.tsx`, route `/settings/labs`: sidebar entry only when signed in
+  (`account: "signed-in"` gate), list from the registry filtered by `labs` and by the remote
+  availability map; toggles call the opt-in endpoint; copy in `packages/i18n` (`settings.labs.*`).
+  Before code: HTML mock of the page at the owner's window size, approved in chat.
 - `ui-map.ts`: `settingsLabs` route and areas (`page`, `experiment` with states `off`, `on`,
-  `unavailable`).
+  `unavailable`) plus a catalog state per area ([UI state catalog](/features/ui-state-catalog/)).
+  Tests: hidden when signed out; a non-labs key never renders; toggle calls the endpoint and
+  updates the map.
 
-### Local Console today
+### Local ops today
 
-Documented in the Console spec (2026-11-05): run the API first, add both `:3002` origins to the
-API's `CORS_ORIGIN`, set `CONSOLE_ADMIN_USER_IDS` to the owner's user id.
+See the [ops panel](/features/ops-panel/): run the API first, keep both `:3002` origins in the
+API's `CORS_ORIGIN`, and set `CONSOLE_ADMIN_USER_IDS` to the owner's user id.
 
 ## Sources and unverified claims
 

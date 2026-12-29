@@ -77,7 +77,7 @@ under the old 1 GB rule, or a Pro grant that lapsed. Then:
   `ISubscriptionRepository` port in the domain, and `deriveEntitlements` turns a row, or no row,
   into entitlements. Better Auth sees only `user`, `session`, `account` and `verification`;
   identity and billing meet in the handlers that need both (`GET /me/entitlements`, the cloud
-  upload intent, the console user list). A new login method then cannot break the plan schema, nor
+  upload intent). A new login method then cannot break the plan schema, nor
   a pricing change regress a session. _Rejected:_ a `plan` field in `user.additionalFields`
   (billing data on the identity table, and a column to remove later); the `admin` plugin's `role`
   (an authorization concept overloaded with a commercial one); `@better-auth/stripe` for now (it

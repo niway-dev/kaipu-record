@@ -21,7 +21,6 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGETS=(
   "apps/server-hono/.env:server-hono"
   "apps/web-hono/.env:web-hono"
-  "apps/console/.env:console"
   "apps/kaipu-record/.env:kaipu-record"
   "packages/infra-db/.env:db-scripts"
 )

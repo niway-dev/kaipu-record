@@ -144,10 +144,11 @@ Future request-state copy, to wire when those states exist:
 
 ## Remaining administration design
 
-Owner-only manual approval is accepted. The owner chose a separate TanStack Start
-app, **Kaipu Console**, following the existing monorepo template. See the
-[Console specification](./2026-09-15-kaipu-console). The initial implementation
-lists users and their current plan/storage state; request approval remains a
+Owner-only manual approval is accepted. The console prototype was replaced by the
+[ops panel](/features/ops-panel/), a separate TanStack Start app following the
+existing monorepo template. Ops only switches feature flags today: approvals,
+grants, quota overrides and capacity config have no operator screen yet, and
+`bun run plan` still exists for manual grants. Request approval remains a
 follow-up until request persistence and the trial capacity model exist.
 Do not implement public self-approval or manual email verification.
 
@@ -255,21 +256,21 @@ required to downgrade the plan.
 
 Migrate the existing `grantManualPlan`/`revokeManualPlan` use cases to this
 model: `currentPeriodEnd` and `reason` become required for `pro` grants, and the
-operations move behind Kaipu Console. The `bun run plan` CLI script is retired
-once Console covers granting and revoking; the owner explicitly prefers Console
-over command-line operator scripts.
+operations move behind the ops panel once it has a grants screen. `bun run plan`
+still exists; the CLI script is retired once the panel covers granting and
+revoking, because the owner prefers the panel over command-line operator scripts.
 
-The Kaipu Console may also set a per-user quota override for exceptional support
-cases. An override records the byte value, operator, reason and optional expiry;
-it changes effective capacity without inventing another plan name. It is an
-operator-only escape hatch, not a client-editable preference, and must be included
-in the audit trail.
+The ops panel may later set a per-user quota override for exceptional support
+cases (no operator screen yet). An override records the byte value, operator,
+reason and optional expiry; it changes effective capacity without inventing
+another plan name. It is an operator-only escape hatch, not a client-editable
+preference, and must be included in the audit trail.
 
 Global trial, beta and Pro capacities are runtime settings stored in a dedicated
-database configuration record, editable only from Kaipu Console. The record
-stores validated integer byte values plus `updatedBy` and `updatedAt`. Entitlement
-reads use this record rather than hardcoded plan capacities, so an operator can
-change quotas without a deployment.
+database configuration record, editable only from the ops panel (no operator
+screen yet). The record stores validated integer byte values plus `updatedBy` and
+`updatedAt`. Entitlement reads use this record rather than hardcoded plan
+capacities, so an operator can change quotas without a deployment.
 
 Fallback (accepted): the domain package defines default constants —
 `trialCapacityBytes = 250 MB`, `betaCapacityBytes = 1 GB`,

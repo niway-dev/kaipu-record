@@ -37,16 +37,16 @@ name: PR checks
 # SCOPE (deployment/release-pipeline): a candidate verifies the component it ships and that
 # component's workspace dependencies, nothing else. A flaky desktop perf test blocked the web 0.12.0
 # release PR (#429) although no desktop code was in it. The scope comes from the release-please
-# branch name (`...--components--<web|api|desktop>`); a manual dispatch, or a component this
+# branch name (`...--components--<web|api|ops|desktop>`); a manual dispatch, or a component this
 # workflow does not know, is `all`, so a wrong rule runs more, never less.
 #
-#   job                      web     api     desktop   all
-#   lint, docs               runs    runs    runs      runs
-#   types                    web...  api...  desktop...  whole workspace
-#   workspace unit tests     web...  api...  desktop^... workspace minus desktop
-#   desktop unit shards      -       -       runs      runs
-#   Workers bundles          web     api     -         both
-#   desktop E2E (macOS)      -       -       runs      runs
+#   job                      web     api     ops     desktop   all
+#   lint, docs               runs    runs    runs    runs      runs
+#   types                    web...  api...  ops...  desktop...  whole workspace
+#   workspace unit tests     web...  api...  ops...  desktop^... workspace minus desktop
+#   desktop unit shards      -       -       -       runs      runs
+#   Workers bundles          web     api     ops     -         all three
+#   desktop E2E (macOS)      -       -       -       runs      runs
 #
 # (`<app>...` is the app plus its workspace dependencies; `desktop^...` is the dependencies
 # only, because the app's own tests run in the shards. `-` is skipped, never failed.) The
@@ -464,8 +464,8 @@ jobs:
         timeout-minutes: 20
         run: bun run test -- e2e/helpers/av-sync.test.ts
 
-  # The two app bundles are otherwise built only inside release-web / release-api. Each
-  # candidate bundles the Worker it ships; a desktop candidate ships none, so the job is
+  # The three app bundles are otherwise built only inside release-web / release-api / release-ops.
+  # Each candidate bundles the Worker it ships; a desktop candidate ships none, so the job is
   # skipped (deployment/release-pipeline).
   bundles:
     name: Web and API - Workers bundle
@@ -560,9 +560,15 @@ jobs:
         timeout-minutes: 20
         run: bun run build
 
-      # The exact deploy command of release-api.yml / release-web.yml, with --dry-run:
-      # same script, same pinned wrangler, same --secrets-file. api-v0.5.0 failed on the
-      # tag with "Unknown arguments: secrets-file" because nothing ran it before.
+      - name: Build ops app
+        if: ${{ needs.changes.outputs.scope == 'ops' || needs.changes.outputs.scope == 'all' }}
+        working-directory: apps/ops
+        timeout-minutes: 20
+        run: bun run build
+
+      # The exact deploy command of release-api.yml / release-web.yml / release-ops.yml, with
+      # --dry-run: same script, same pinned wrangler, same --secrets-file. api-v0.5.0 failed on
+      # the tag with "Unknown arguments: secrets-file" because nothing ran it before.
       - name: Dry-run the API Worker deploy
         if: ${{ needs.changes.outputs.scope == 'api' || needs.changes.outputs.scope == 'all' }}
         timeout-minutes: 10
@@ -576,6 +582,13 @@ jobs:
         run: |
           echo '{}' > apps/web-hono/worker-secrets.json
           bash scripts/deploy-worker.sh apps/web-hono --dry-run
+
+      - name: Dry-run the ops Worker deploy
+        if: ${{ needs.changes.outputs.scope == 'ops' || needs.changes.outputs.scope == 'all' }}
+        timeout-minutes: 10
+        run: |
+          echo '{}' > apps/ops/worker-secrets.json
+          bash scripts/deploy-worker.sh apps/ops --dry-run
 
   # The docs site (`apps/documentation`, Astro Starlight) was built nowhere in CI: a broken
   # frontmatter or a page that fails to compile reached `main` unnoticed, and two of every
@@ -807,6 +820,7 @@ jobs:
                 case "$HEAD_REF" in
                   *--components--web) scope=web ;;
                   *--components--api) scope=api ;;
+                  *--components--ops) scope=ops ;;
                   *--components--desktop) scope=desktop ;;
                   *) scope=all ;;
                 esac
@@ -824,7 +838,7 @@ jobs:
             desktop | all) desktop=true ;;
           esac
           case "$scope" in
-            web | api | all) workers=true ;;
+            web | api | ops | all) workers=true ;;
           esac
           case "$scope" in
             web)
@@ -836,6 +850,11 @@ jobs:
               build_filter='server-hono^...'
               types_filter='server-hono...'
               test_filter='server-hono...'
+              ;;
+            ops)
+              build_filter='ops^...'
+              types_filter='ops...'
+              test_filter='ops...'
               ;;
             desktop)
               build_filter='kaipu-record^...'

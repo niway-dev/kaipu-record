@@ -68,8 +68,8 @@ owned by `stripe` or `autumn`, and has no API route. To try the lapsed cases, ed
 
 ## Decisions
 
-- **The grant rule lives only in `deriveEntitlements` (domain):** one place to audit; the API, the
-  console and the desktop forward or call it. _Rejected:_ a copy of the rule per consumer.
+- **The grant rule lives only in `deriveEntitlements` (domain):** one place to audit; the API and
+  the desktop forward or call it. _Rejected:_ a copy of the rule per consumer.
   _Reopen when:_ a client must decide a permission without an answer from the server.
 - **Permissions are a `features` map, separate from the plan name:** a future metered feature is an
   added key. _Rejected:_ an `isPro` boolean or checks on `plan === "pro"`. _Reopen when:_ the map
@@ -80,7 +80,7 @@ owned by `stripe` or `autumn`, and has no API route. To try the lapsed cases, ed
   paid feature, which would also need `currentPeriodEnd` checked on the device.
 - **Manual grants are an operator script:** `grantManualPlan` and `revokeManualPlan` sit behind
   `IManualPlanGrantRepository`, wired only by `apps/server-hono/scripts/plan.ts`. _Rejected:_ an API
-  route or hand-written SQL. _Reopen when:_ a payment provider is chosen or the console must grant.
+  route or hand-written SQL. _Reopen when:_ a payment provider is chosen or the ops panel must grant.
 
 Why billing is apart from auth is decided in [plans](/features/plans/#decisions).
 
