@@ -203,16 +203,27 @@ describe("LibrarySweep decision binding", () => {
   });
 
   it("ignores decisions when the rendered card differs from the session top card", async () => {
-    await openDeck();
-    // Let the background duplicate check settle so no refresh rerenders the mutated session.
-    await wait(20);
-    fake.state.items = [fake.state.items[1]!, fake.state.items[0]!];
-    fake.calls.length = 0;
-    fireEvent.keyDown(window, { key: "ArrowRight" });
-    await wait(500);
-    expect(fake.calls).toEqual([]);
-    fireEvent.click(screen.getByRole("button", { name: "Trash" }));
-    await wait(500);
-    expect(fake.calls).toEqual([]);
+    const hash = vi.spyOn(window.electronAPI, "hashSweepCandidates").mockResolvedValue({
+      ok: true,
+      hashes: [
+        { assetId: "asset-a", sha256: "same" },
+        { assetId: "asset-b", sha256: "same" },
+      ],
+      cancelled: false,
+    });
+    try {
+      await openDeck();
+      expect(await screen.findByText(/Possible duplicate/)).toBeInTheDocument();
+      fake.state.items = [fake.state.items[1]!, fake.state.items[0]!];
+      fake.calls.length = 0;
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      await wait(500);
+      expect(fake.calls).toEqual([]);
+      fireEvent.click(screen.getByRole("button", { name: "Trash" }));
+      await wait(500);
+      expect(fake.calls).toEqual([]);
+    } finally {
+      hash.mockRestore();
+    }
   });
 });

@@ -534,16 +534,19 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     const snapshot = buildSweepQueue(candidates, { age: filter, now: openedAt });
     try {
       const result = await session.open(videos, { age: filter, now: openedAt });
+      if (closedDuringStartRef.current) {
+        if (result.ok) {
+          dismissPreviousSweepToasts();
+          session.discard();
+        }
+        return;
+      }
       if (!result.ok) {
         showToast({ message: result.reason === "busy" ? t("busy") : t("unavailable") });
         setView("closed");
         return;
       }
       dismissPreviousSweepToasts();
-      if (closedDuringStartRef.current) {
-        session.discard();
-        return;
-      }
       resetForNewSession();
       snapshotItemsRef.current = snapshot;
       setOpenedAge(filter);
@@ -996,6 +999,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     confirmRestart,
     leaving,
     applying,
+    starting,
     state,
     current,
     age,

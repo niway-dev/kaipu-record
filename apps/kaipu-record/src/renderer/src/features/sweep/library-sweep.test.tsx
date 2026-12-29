@@ -6,7 +6,7 @@ import type { CloudTransfersState } from "@renderer/features/transfers/use-cloud
 import type { AuthStatus } from "@shared/types/auth";
 import type { CapacityView } from "@kaipu/domain/capacity";
 import type { StorageUsage } from "@shared/types/cloud-storage";
-import type { SweepApplyDecision } from "@shared/types/library-sweep";
+import type { SweepApplyDecision, SweepBeginResult } from "@shared/types/library-sweep";
 import { switchFlushers } from "@renderer/features/workspaces/prepare-switch";
 import { ToastHost } from "@renderer/ui/toast";
 import { dismissToast, getToasts } from "@renderer/ui/toast-store";
@@ -139,7 +139,7 @@ function readyCloud(overrides: Partial<CloudTransfersState> = {}): CloudTransfer
   });
 }
 
-const beginSweep = vi.fn(async () => ({ ok: true as const, finalized: 0 }));
+const beginSweep = vi.fn(async (): Promise<SweepBeginResult> => ({ ok: true, finalized: 0 }));
 const applySweep = vi.fn(async (decisions: readonly SweepApplyDecision[]) => ({
   batchId: BATCH,
   applied: decisions.map((decision) => ({ ...decision })),
@@ -1112,6 +1112,32 @@ describe("LibrarySweep review fixes", () => {
     expect(screen.queryByRole("heading", { name: "Old pricing table" })).toBeNull();
   });
 
+  it("shows no toast when a start fails after the user closed it", async () => {
+    let resolveBegin!: (value: { ok: false; reason: "busy" }) => void;
+    beginSweep.mockImplementationOnce(
+      () =>
+        new Promise<SweepBeginResult>((resolve) => {
+          resolveBegin = resolve;
+        }),
+    );
+    const only = [oldVideos()[0]!];
+    renderSweep(only);
+    fireEvent.click(screen.getByRole("button", { name: /^Sweep, / }));
+    fireEvent.click(screen.getByRole("button", { name: "Start sweeping" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Sweep" })).toBeNull());
+    await act(async () => {
+      resolveBegin({ ok: false, reason: "busy" });
+      await Promise.resolve();
+    });
+    await wait(60);
+    expect(screen.queryByRole("dialog", { name: "Sweep" })).toBeNull();
+    expect(
+      screen.queryByText("Another Sweep is still finishing. Try again in a moment."),
+    ).toBeNull();
+    expect(getToasts()).toEqual([]);
+  });
+
   it("offers a sticky Undo retry when the undo call rejects", async () => {
     undoSweep.mockRejectedValueOnce(new Error("ipc down"));
     undoSweep.mockResolvedValueOnce({
@@ -1132,6 +1158,7 @@ describe("LibrarySweep review fixes", () => {
     const retryToast = getToasts().find((toast) => toast.message === "Sweep couldn't be undone");
     expect(retryToast?.sticky).toBe(true);
     expect(retryToast?.action?.label).toBe("Undo all");
+    expect(retryToast?.onDismiss).toBeUndefined();
     fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
     await waitFor(() => expect(undoSweep).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("Sweep undone")).toBeInTheDocument();
