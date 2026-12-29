@@ -5,11 +5,11 @@ import type { TransferView } from "@shared/types/cloud-transfers";
 import { FREE_ENTITLEMENTS } from "@shared/entitlements";
 
 /**
- * DEV-ONLY simulator for Settings → Storage and cloud and the Library's cloud header.
- * Forces the account state, every capacity query state and every transfer state with fake
- * numbers/rows, so each design state can be checked without a server. Same guard as the
- * watermark override: every read checks `import.meta.env.DEV`, a build-time `false` in
- * production, so this is dead code there and a hand-edited localStorage key changes nothing.
+ * DEV-ONLY simulator for Settings → Storage and cloud. Forces the account state and every
+ * capacity query state with fake numbers, so each design state can be checked without a
+ * server (and keeps working once the server exists). Same guard as the watermark override:
+ * every read checks `import.meta.env.DEV`, a build-time `false` in production, so this is
+ * dead code there and a hand-edited localStorage key changes nothing.
  */
 
 export const SIM_ACCOUNTS = ["real", "signed-in", "signed-out"] as const;
@@ -127,7 +127,6 @@ export function simulatedAuthStatus(real: AuthStatus, sim: StorageSimulator): Au
       userId: "dev-simulated",
       email: "dev@kaipu.local",
       name: "Dev",
-      // The simulated account is verified; use capacity "beta-unavailable" for unverified.
       entitlements: {
         ...FREE_ENTITLEMENTS,
         features: { ...FREE_ENTITLEMENTS.features, cloudUploads: true },
@@ -190,10 +189,6 @@ export interface SimulatedTransferTarget {
   localId: string | null;
 }
 
-/**
- * Fake transfers for a simulated state on the first Library item. `null` means the real queue.
- * `empty` is an empty list so the panel's empty state can be checked.
- */
 export function simulatedTransfers(
   sim: StorageSimulator,
   targets: readonly SimulatedTransferTarget[],

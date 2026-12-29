@@ -2,40 +2,50 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { StorageUsageResult } from "@shared/types/cloud-storage";
 
 export interface StorageUsageStore {
-  /** `null` until the first answer arrives for the current account. */
   result: StorageUsageResult | null;
   refreshing: boolean;
   refresh(): Promise<void>;
 }
 
-/**
- * Queries the account's cloud capacity on mount and again whenever `accountKey` changes
- * (sign-in, sign-out, account switch). Pass `enabled: false` to skip the IPC entirely —
- * the dev simulator uses that. A late answer for a previous account is dropped.
- */
 export function useStorageUsage(accountKey: string | null, enabled = true): StorageUsageStore {
-  const [result, setResult] = useState<StorageUsageResult | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
+  const [result, setResult] = useState<{
+    key: string | null;
+    value: StorageUsageResult | null;
+  }>({ key: accountKey, value: null });
+  const [refreshingState, setRefreshingState] = useState<{
+    key: string | null;
+    value: boolean;
+  }>({ key: accountKey, value: false });
   const generation = useRef(0);
+  const keyRef = useRef(accountKey);
+  keyRef.current = accountKey;
 
   const load = useCallback(async (): Promise<void> => {
+    const key = keyRef.current;
+    if (key === null) return;
     const mine = ++generation.current;
-    setRefreshing(true);
+    setRefreshingState({ key, value: true });
     try {
       const next = await window.electronAPI.getStorageUsage();
-      if (mine === generation.current) setResult(next);
+      if (mine === generation.current) setResult({ key, value: next });
     } catch {
-      if (mine === generation.current) setResult({ kind: "error" });
+      if (mine === generation.current) setResult({ key, value: { kind: "error" } });
     } finally {
-      if (mine === generation.current) setRefreshing(false);
+      if (mine === generation.current) setRefreshingState({ key, value: false });
     }
   }, []);
 
   useEffect(() => {
-    if (!enabled) return;
-    setResult(null);
+    if (!enabled || accountKey === null) return;
+    generation.current += 1;
+    setResult({ key: accountKey, value: null });
+    setRefreshingState({ key: accountKey, value: false });
     void load();
   }, [accountKey, enabled, load]);
 
-  return { result, refreshing, refresh: load };
+  return {
+    result: result.key === accountKey ? result.value : null,
+    refreshing: refreshingState.key === accountKey ? refreshingState.value : false,
+    refresh: load,
+  };
 }

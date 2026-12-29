@@ -474,6 +474,7 @@ describe("CloudTransferService — flag and enqueue validation", () => {
     await started;
     expect(h.service.isUploading(WS, "Demo", ASSET_A)).toBe(true);
     expect(h.service.transferForAsset(ASSET_A)?.state).toBe("uploading");
+    expect(h.service.transferForAsset(ASSET_A)?.direction).toBe("upload");
 
     h.setFlag(false);
     h.service.onFlagChanged();
@@ -2201,6 +2202,33 @@ describe("CloudTransferService — restart, offline and auth", () => {
     expect(h.createIntent).toHaveBeenCalledTimes(1);
     expect(h.createIntent.mock.calls.every(([token]) => token === "tok-1")).toBe(true);
     expect(transferId).toBeTruthy();
+  });
+
+  it("broadcasts the new account's list when the active account switches", async () => {
+    const waiting: PersistedTransfer = {
+      transferId: "00000000-0000-4000-8000-000000000077",
+      direction: "upload",
+      assetId: ASSET_B,
+      localId: "Second",
+      workspaceId: WS,
+      state: "failed",
+      intentKey: null,
+      revisionId: null,
+      attempts: 3,
+      bytesTotal: null,
+      bytesDone: null,
+      error: "network",
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({ account: "u1", initial: { u2: [waiting] } });
+    h.onTransfersChanged.mockClear();
+
+    await h.setAccount("u2");
+
+    expect(h.onTransfersChanged).toHaveBeenCalled();
+    expect(h.service.snapshot().map((transfer) => transfer.assetId)).toEqual([ASSET_B]);
   });
 
   it("a 401 pauses every item of the account, and only that account resumes it", async () => {

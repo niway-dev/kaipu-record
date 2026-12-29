@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toCapacityView, type CapacityView } from "@kaipu/domain/capacity";
 import type { AuthStatus } from "@shared/types/auth";
 import type { StorageUsage } from "@shared/types/cloud-storage";
@@ -30,22 +30,15 @@ export interface CloudTransfersState {
   capacity: CapacityView;
   usage: StorageUsage | null;
   readiness: CloudReadiness;
-  /** Effective mode of this workspace; Automatic reads as Manual while transfers are on. */
   uploadMode: UploadMode | null;
   refreshing: boolean;
   refreshQuota(): Promise<void>;
 }
 
 export interface CloudTransfersOptions {
-  /** First Library item, used by the dev simulator to attach its fake transfer. */
   items?: readonly Pick<LibraryVideo, "assetId" | "id">[];
 }
 
-/**
- * The Library's one view of cloud readiness: the feature flag, auth, the account's capacity
- * and the transfer list (real IPC or the DEV simulator), reduced by `cloudReadiness`.
- * With the flag off no capacity or transfer IPC is sent and every new surface stays hidden.
- */
 export function useCloudTransfers(options: CloudTransfersOptions = {}): CloudTransfersState {
   const flagOn = useFlag("cloud-uploads");
   const sim = useStorageSimulator();
@@ -53,17 +46,15 @@ export function useCloudTransfers(options: CloudTransfersOptions = {}): CloudTra
   const { settings } = useAppSettings();
   const auth = simulatedAuthStatus(authStore.status, sim);
   const simulatedResult = simulatedStorageResult(sim, Date.now());
+  const simulated = simulatedResult !== undefined;
   const accountKey =
     auth.kind === "signed-in"
       ? auth.userId
       : auth.kind === "unknown"
         ? (auth.lastKnownUserId ?? "unknown")
         : null;
-  const storage = useStorageUsage(
-    accountKey,
-    flagOn && simulatedResult === undefined && accountKey !== null,
-  );
-  const result = simulatedResult === undefined ? storage.result : simulatedResult;
+  const storage = useStorageUsage(accountKey, flagOn && !simulated && accountKey !== null);
+  const result = simulated ? simulatedResult : storage.result;
   const capacity = useMemo(() => toCapacityView(result), [result]);
   const usage = result && (result.kind === "ok" || result.kind === "stale") ? result.usage : null;
   const uploadModeSetting = settings?.uploadMode ?? null;
@@ -86,36 +77,65 @@ export function useCloudTransfers(options: CloudTransfersOptions = {}): CloudTra
       return;
     }
     if (sim.transfers !== "real") return;
+    if (accountKey === null) {
+      setTransfers([]);
+      return;
+    }
+    setTransfers([]);
     let live = true;
+    let sawBroadcast = false;
     void window.electronAPI.subscribeTransfers().then(
       (list) => {
-        if (live && list.ok) setTransfers(list.transfers);
+        if (live && !sawBroadcast && list.ok) setTransfers(list.transfers);
       },
       () => undefined,
     );
     const off = window.electronAPI.onTransfersChanged((next) => {
-      if (live) setTransfers(next);
+      if (!live) return;
+      sawBroadcast = true;
+      setTransfers(next);
     });
     return () => {
       live = false;
       off();
     };
-  }, [flagOn, sim.transfers]);
+  }, [flagOn, sim.transfers, accountKey]);
 
   useEffect(() => {
     if (!flagOn || sim.transfers === "real") return;
+    if (auth.kind === "signed-out") {
+      setTransfers([]);
+      return;
+    }
     const fake = simulatedTransfers(
       sim,
       target ? [{ assetId: target.assetId, localId: target.id }] : [],
       Date.now(),
     );
     setTransfers(fake ?? []);
-  }, [flagOn, sim, target?.assetId, target?.id]);
+  }, [flagOn, sim, auth.kind, target?.assetId, target?.id]);
 
+  const refreshUsage = storage.refresh;
   const refreshQuota = useCallback(async (): Promise<void> => {
-    if (!flagOn || simulatedResult !== undefined || accountKey === null) return;
-    await storage.refresh();
-  }, [flagOn, simulatedResult, accountKey, storage]);
+    if (!flagOn || simulated || accountKey === null) return;
+    await refreshUsage();
+  }, [flagOn, simulated, accountKey, refreshUsage]);
+
+  const previousTransfers = useRef<{ accountKey: string | null; ids: Set<string> } | null>(null);
+  useEffect(() => {
+    const ids = new Set(transfers.map((transfer) => transfer.transferId));
+    const previous = previousTransfers.current;
+    previousTransfers.current = { accountKey, ids };
+    if (
+      flagOn &&
+      !simulated &&
+      previous !== null &&
+      previous.accountKey === accountKey &&
+      [...previous.ids].some((id) => !ids.has(id))
+    ) {
+      void refreshQuota();
+    }
+  }, [transfers, accountKey, flagOn, simulated, refreshQuota]);
 
   return {
     flagOn,

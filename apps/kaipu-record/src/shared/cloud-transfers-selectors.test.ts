@@ -81,6 +81,9 @@ describe("cloudReadiness", () => {
 
   it("is email-unverified when the capacity query reports no cloud access", () => {
     expect(readiness({ capacity: { kind: "beta-unavailable" } })).toBe("email-unverified");
+    expect(readiness({ capacity: usageView({ ...USAGE, cloudUploads: false }) })).toBe(
+      "email-unverified",
+    );
   });
 
   it("is local-only in Local only mode", () => {
@@ -147,10 +150,32 @@ describe("uploadFit", () => {
       uploadFit({ kind: "recording", fileSizeBytes: 1_000 }, { ...USAGE, capacityBytes: 0 }),
     ).toEqual({ kind: "unknown" });
   });
+
+  it("is unknown for NaN, Infinity or negative usage numbers", () => {
+    const invalid: Partial<StorageUsage>[] = [
+      { capacityBytes: Number.NaN },
+      { capacityBytes: Number.POSITIVE_INFINITY },
+      { capacityBytes: -1 },
+      { usedBytes: Number.NaN },
+      { usedBytes: Number.POSITIVE_INFINITY },
+      { usedBytes: -1 },
+      { reservedBytes: Number.NaN },
+      { reservedBytes: Number.NEGATIVE_INFINITY },
+      { reservedBytes: -1 },
+      { availableBytes: Number.NaN },
+      { availableBytes: Number.POSITIVE_INFINITY },
+      { availableBytes: -1 },
+    ];
+    for (const overrides of invalid) {
+      expect(
+        uploadFit({ kind: "recording", fileSizeBytes: 1_000 }, { ...USAGE, ...overrides }),
+      ).toEqual({ kind: "unknown" });
+    }
+  });
 });
 
 describe("transfer state controls", () => {
-  it("matches the states table for Cancel and Retry", () => {
+  it("matches the controls for Cancel and Retry", () => {
     expect(isTransferCancellable("queued")).toBe(true);
     expect(isTransferCancellable("uploading")).toBe(true);
     expect(isTransferCancellable("paused-offline")).toBe(true);

@@ -19,11 +19,6 @@ export interface UploadModePickerProps {
   /** Why cloud modes are blocked, or `null` when they can be chosen. Local-only never is. */
   cloudBlocker: CloudBlocker | null;
   onChange(mode: UploadMode): void;
-  /**
-   * With manual cloud transfers on (`cloud-uploads` flag), Automatic stays visible but is
-   * disabled as Coming soon, and a saved Automatic behaves as Manual. With the flag off the
-   * picker looks and behaves exactly as before.
-   */
   cloudTransfersEnabled?: boolean;
 }
 
@@ -51,8 +46,6 @@ export function UploadModePicker({
       : cloudModeWaiting
         ? t("modeSignedOutSaved")
         : t("modeSignInRequired");
-  // Automatic is unavailable while manual transfers ship; a saved Automatic reads as Manual
-  // without rewriting the stored preference.
   const legacyAutomatic = cloudTransfersEnabled && mode === "automatic";
   const effectiveMode = legacyAutomatic ? "manual" : mode;
 

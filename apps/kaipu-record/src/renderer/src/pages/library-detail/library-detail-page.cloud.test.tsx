@@ -123,7 +123,7 @@ const commands = vi.hoisted(() => ({
   retry: vi.fn(async () => ({ ok: true as const })),
   retryAllPending: vi.fn(async () => ({ ok: true as const })),
   clearFinished: vi.fn(async () => ({ ok: true as const })),
-  switchManual: vi.fn(async () => true),
+  switchManual: vi.fn(async (): Promise<boolean> => true),
 }));
 vi.mock("@renderer/features/transfers/use-transfer-commands", () => ({
   useTransferCommands: () => commands,
@@ -281,7 +281,6 @@ describe("LibraryDetailPage cloud actions", () => {
     renderDetail(localChangesItem);
     await loaded();
     expect(screen.getByText("Local changes not in cloud")).toBeInTheDocument();
-    // local-and-cloud is not uploaded again (first uploads only).
     expect(screen.queryByRole("button", { name: "Upload" })).toBeNull();
   });
 
@@ -307,6 +306,22 @@ describe("LibraryDetailPage cloud actions", () => {
     await waitFor(() =>
       expect(screen.queryByRole("heading", { name: "Switch to Manual upload?" })).toBeNull(),
     );
+  });
+
+  it("keeps the dialog open when switching to Manual fails", async () => {
+    commands.switchManual.mockResolvedValueOnce(false);
+    setCloud({ readiness: "local-only", uploadMode: "local-only" });
+    renderDetail(localItem);
+    await loaded();
+    fireEvent.click(screen.getByRole("button", { name: "Upload to cloud…" }));
+    const heading = await screen.findByRole("heading", { name: "Switch to Manual upload?" });
+    fireEvent.click(screen.getByRole("button", { name: "Switch to Manual" }));
+    await waitFor(() => expect(commands.switchManual).toHaveBeenCalledWith("ws-1"));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Switch to Manual" })).not.toBeDisabled(),
+    );
+    expect(heading).toBeInTheDocument();
+    expect(commands.upload).not.toHaveBeenCalled();
   });
 
   it("Download works in every mode for a cloud-only item", async () => {

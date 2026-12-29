@@ -204,7 +204,6 @@ describe("LibraryPage cloud transfers", () => {
     expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
     expect(screen.queryByText(/Uploading 50%/)).toBeNull();
     expect(screen.queryByText("Transfer failed")).toBeNull();
-    // Existing location labels stay visible.
     expect(within(card("Local clip")).getByText("Local")).toBeInTheDocument();
     expect(within(card("Cloud clip")).getByText("Cloud")).toBeInTheDocument();
   });
@@ -235,6 +234,23 @@ describe("LibraryPage cloud transfers", () => {
     fireEvent.click(download);
     expect(commands.upload).toHaveBeenCalledWith("local", "asset-local");
     expect(commands.download).toHaveBeenCalledWith("asset-cloud");
+  });
+
+  it("shows a queued download as a download on the card, not an upload", () => {
+    setCloud({
+      transfers: [
+        makeTransfer({
+          assetId: "asset-cloud",
+          localId: null,
+          direction: "download",
+          state: "queued",
+          progress: null,
+        }),
+      ],
+    });
+    renderLibrary();
+    expect(screen.getByText("Waiting to download")).toBeInTheDocument();
+    expect(screen.queryByText("Waiting to upload")).toBeNull();
   });
 
   it("local only: no row Upload, Download still offered, detail keeps the switch dialog", () => {

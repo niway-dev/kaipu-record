@@ -41,7 +41,6 @@ interface VideoCardProps {
   tags?: readonly TagSummary[];
   /** A copy made for a destination: its poster says where it is going ("For YouTube"). */
   destination?: DestinationId | null;
-  /** Cloud upload/download action, shown only while cloud transfers are on. */
   cloudAction?: CloudItemAction;
   /** The "⋯" menu (Move to ▸), shown with the other actions. */
   moveMenu?: React.ReactNode;

@@ -440,7 +440,11 @@ export function LibraryDetailPage(): React.JSX.Element {
     cloud.flagOn && (activeTransfer || video.transfer.state !== "idle")
       ? transferLine(
           tTransfers,
-          activeTransfer ?? { state: video.transfer.state, progress: video.transfer.progress },
+          activeTransfer ?? {
+            state: video.transfer.state,
+            direction: video.transfer.direction,
+            progress: video.transfer.progress,
+          },
         )
       : null;
   const canUploadNow = cloud.flagOn && canStartUpload(video, cloud.readiness);

@@ -21,11 +21,6 @@ export interface TransfersPanelProps {
   onSignIn(): void;
 }
 
-/**
- * Non-modal transfer list opened from the Library header. Each row carries its state copy,
- * indeterminate progress while preparing/verifying, determinate progress only when bytes are
- * known, and the controls the states table allows.
- */
 export function TransfersPanel({
   transfers,
   videos,

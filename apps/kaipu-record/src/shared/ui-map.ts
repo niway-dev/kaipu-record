@@ -207,8 +207,6 @@ export const UI_MAP = {
       transcribeModelDialog: { states: ["open"] },
       selectionBar: { states: ["selecting", "moving"] },
       tagPanel: { states: ["item", "all"] },
-      // Cloud transfers (features/cloud-transfers), behind `cloud-uploads`. With the flag off
-      // none of these exist and the Library looks exactly as before.
       quota: {
         states: [
           "loading",
@@ -241,7 +239,6 @@ export const UI_MAP = {
         ],
         gatedBy: [{ flag: "cloud-uploads" }],
       },
-      // The active transfer's second line under a card or row's location label.
       transferStatus: {
         states: [
           "queued",

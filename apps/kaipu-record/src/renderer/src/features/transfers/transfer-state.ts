@@ -2,7 +2,6 @@ import type { TransferView } from "@shared/types/cloud-transfers";
 import type { CloudReadiness } from "@shared/cloud-transfers-selectors";
 import type { LibraryVideo } from "@renderer/features/library/types";
 
-/** Latest transfer per asset, merged onto the Library view model for the card, row and panel. */
 export function attachTransfers(
   videos: readonly LibraryVideo[],
   transfers: readonly TransferView[],
@@ -18,8 +17,8 @@ export function attachTransfers(
     const transfer = byAsset.get(video.assetId);
     if (!transfer) return video;
     const next: LibraryVideo["transfer"] = transfer.progress
-      ? { state: transfer.state, progress: transfer.progress }
-      : { state: transfer.state };
+      ? { state: transfer.state, direction: transfer.direction, progress: transfer.progress }
+      : { state: transfer.state, direction: transfer.direction };
     return { ...video, transfer: next };
   });
 }
@@ -36,7 +35,6 @@ export function latestTransferFor(
   return found;
 }
 
-/** A first upload only: local file present and uploadable, not yet in cloud, no transfer running. */
 export function isUploadEligible(video: LibraryVideo): boolean {
   return (
     video.id !== null &&
@@ -58,7 +56,6 @@ export function canOfferLocalOnlySwitch(video: LibraryVideo, readiness: CloudRea
   return readiness === "local-only" && isUploadEligible(video);
 }
 
-/** Downloads work in every upload mode, but only for cloud-only items and a verified account. */
 export function canStartDownload(video: LibraryVideo, readiness: CloudReadiness): boolean {
   if (video.availability !== "cloud") return false;
   return readiness === "ready" || readiness === "local-only" || readiness === "uploads-paused";

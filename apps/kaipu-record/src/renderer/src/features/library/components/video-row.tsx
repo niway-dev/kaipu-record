@@ -33,7 +33,6 @@ interface VideoRowProps {
   selected?: boolean;
   /** The item's tags, resolved from the registry (name + color). */
   tags?: readonly TagSummary[];
-  /** Cloud upload/download action, shown only while cloud transfers are on. */
   cloudAction?: CloudItemAction;
   /** The "⋯" menu (Move to ▸), shown with the other actions. */
   moveMenu?: React.ReactNode;

@@ -1,11 +1,9 @@
-// Rationale and contracts: features/cloud-transfers.md
 import type { CapacityView } from "@kaipu/domain/capacity";
 import type { AuthStatus } from "./types/auth";
 import type { StorageUsage } from "./types/cloud-storage";
 import type { UploadMode } from "./types/ipc";
 import type { TransferState } from "./types/library-item";
 
-/** Mirrors @kaipu/domain/constants (preload cannot load workspace TS at runtime). */
 export const CLOUD_MAX_VIDEO_BYTES = 1_000_000_000;
 export const CLOUD_MAX_SCREENSHOT_BYTES = 25_000_000;
 
@@ -21,14 +19,11 @@ export type CloudReadiness =
 
 export interface CloudReadinessInput {
   flagOn: boolean;
-  /** `null` while the first auth status has not landed. */
   auth: AuthStatus | null;
-  /** Effective upload mode of the active workspace; `null` while settings load. */
   uploadMode: UploadMode | null;
   capacity: CapacityView;
 }
 
-/** One answer for the Library, the transfer panel and Sweep (step 8 consumes it as is). */
 export function cloudReadiness({
   flagOn,
   auth,
@@ -51,10 +46,10 @@ export function cloudReadiness({
     case "error":
       return "unknown";
     case "usage":
+      if (!capacity.usage.cloudUploads) return "email-unverified";
       if (!capacity.usage.uploadsEnabled) return "uploads-paused";
       if (uploadMode === null) return "unknown";
       if (uploadMode === "local-only") return "local-only";
-      // Automatic is not offered yet; a device that saved it behaves as Manual.
       return "ready";
   }
 }
@@ -70,16 +65,18 @@ export interface UploadFitItem {
   fileSizeBytes: number;
 }
 
-/** Per-file cap and account quota, with the same missing-bytes math as the server. */
 export function uploadFit(item: UploadFitItem, usage: StorageUsage | null): UploadFit {
   if (!Number.isFinite(item.fileSizeBytes) || item.fileSizeBytes <= 0) return { kind: "unknown" };
   const cap = item.kind === "screenshot" ? CLOUD_MAX_SCREENSHOT_BYTES : CLOUD_MAX_VIDEO_BYTES;
   if (item.fileSizeBytes > cap) return { kind: "too-big" };
+  if (usage === null) return { kind: "unknown" };
+  const numbers = [usage.capacityBytes, usage.usedBytes, usage.reservedBytes, usage.availableBytes];
   if (
-    usage === null ||
+    !numbers.every((value) => Number.isFinite(value)) ||
     usage.capacityBytes <= 0 ||
-    !Number.isFinite(usage.usedBytes) ||
-    !Number.isFinite(usage.reservedBytes)
+    usage.usedBytes < 0 ||
+    usage.reservedBytes < 0 ||
+    usage.availableBytes < 0
   ) {
     return { kind: "unknown" };
   }
@@ -101,7 +98,6 @@ const CANCELLABLE: ReadonlySet<TransferState> = new Set([
 
 const RETRYABLE: ReadonlySet<TransferState> = new Set(["interrupted", "failed"]);
 
-/** Controls per the states table (design/cloud-03-manual-transfers.md). */
 export function isTransferCancellable(state: TransferState): boolean {
   return CANCELLABLE.has(state);
 }
@@ -110,7 +106,6 @@ export function isTransferRetryable(state: TransferState): boolean {
   return RETRYABLE.has(state);
 }
 
-/** States counted on the Library header badge: everything still listed (active plus failed). */
 export function isTransferBadgeState(state: Exclude<TransferState, "idle">): boolean {
   return state !== "deleting";
 }

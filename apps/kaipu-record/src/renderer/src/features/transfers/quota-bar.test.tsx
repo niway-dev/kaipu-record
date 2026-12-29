@@ -34,6 +34,9 @@ describe("quotaLevel", () => {
     expect(quotaLevel({ ...USAGE, usedBytes: 225_000_000, reservedBytes: 0 }).level).toBe(
       "prominent",
     );
+    expect(quotaLevel({ ...USAGE, usedBytes: 300_000_000, reservedBytes: 0 }).level).toBe(
+      "prominent",
+    );
   });
 });
 
@@ -77,6 +80,21 @@ describe("QuotaBar", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Your cloud space is almost full. Free up room to keep uploading.",
     );
+  });
+
+  it("makes an over-100% quota prominent instead of the 75% notice", () => {
+    const { container } = render(
+      <QuotaBar
+        view={usageView({ usedBytes: 300_000_000, reservedBytes: 0, availableBytes: 0 })}
+        refreshing={false}
+        onRefresh={() => {}}
+        onSignIn={() => {}}
+      />,
+    );
+    expect(container.querySelector("[data-state]")).toHaveAttribute("data-state", "warning90");
+    expect(container.querySelector("[data-level]")).toHaveAttribute("data-level", "prominent");
+    expect(screen.getByRole("status")).toHaveTextContent(/almost full/i);
+    expect(screen.queryByText(/You've used/)).toBeNull();
   });
 
   it("never shows zeros or a bar for a failed query, and retries", () => {

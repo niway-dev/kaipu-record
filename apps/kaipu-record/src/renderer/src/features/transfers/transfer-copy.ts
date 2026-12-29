@@ -26,7 +26,6 @@ const STATE_KEYS: Record<TransferStateWithoutIdle, TransfersMessageKey> = {
   deleting: "stateDeleting",
 };
 
-/** State copy; queued and failed read by direction. */
 export function transferStateKey(
   state: TransferStateWithoutIdle,
   direction: TransferView["direction"],
@@ -66,7 +65,6 @@ export function transferErrorKey(error: TransferErrorKind | null): TransfersMess
   return error === null ? "errorUnknown" : ERROR_KEYS[error];
 }
 
-/** The copy for a failed transfer; other states read their state line. */
 export function transferFailedCopy(
   t: Translator<"transfers">,
   transfer: Pick<TransferView, "error" | "missingBytes">,
@@ -84,7 +82,6 @@ export function progressPercent(progress: TransferView["progress"]): number | nu
   return Math.min(100, Math.max(0, Math.round((progress.sentBytes / progress.totalBytes) * 100)));
 }
 
-/** A card/row only carries the state and (while running) progress. */
 export interface TransferLineInput {
   state: TransferState;
   direction?: TransferView["direction"];
@@ -93,7 +90,6 @@ export interface TransferLineInput {
   missingBytes?: TransferView["missingBytes"];
 }
 
-/** The short line under a card/row's location label, or null when nothing is active. */
 export function transferLine(
   t: Translator<"transfers">,
   transfer: TransferLineInput,

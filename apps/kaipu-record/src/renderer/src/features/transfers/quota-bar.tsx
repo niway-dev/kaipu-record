@@ -2,13 +2,12 @@ import React from "react";
 import { AlertTriangle, PauseCircle, RefreshCw } from "lucide-react";
 import { useTranslations } from "@kaipu/i18n";
 import type { CapacityView } from "@kaipu/domain/capacity";
-import { barSegments, committedPercent, isAlmostFull } from "@kaipu/domain/capacity";
+import { barSegments, committedPercent, isAlmostFull, isOverQuota } from "@kaipu/domain/capacity";
 import { formatBytesDecimal } from "@kaipu/domain/constants";
 import type { StorageUsage } from "@shared/types/cloud-storage";
 import { uiArea } from "@renderer/lib/ui-area";
 import styles from "./quota-bar.module.css";
 
-/** At this share the compact header adds a subtle notice; 90 % is the prominent one. */
 export const QUOTA_NOTICE_PERCENT = 75;
 
 export interface QuotaLevel {
@@ -18,7 +17,7 @@ export interface QuotaLevel {
 
 export function quotaLevel(usage: StorageUsage): QuotaLevel {
   const percent = committedPercent(usage);
-  if (isAlmostFull(usage)) return { level: "prominent", percent };
+  if (isAlmostFull(usage) || isOverQuota(usage)) return { level: "prominent", percent };
   if (percent >= QUOTA_NOTICE_PERCENT) return { level: "notice", percent };
   return { level: "normal", percent };
 }
@@ -63,7 +62,6 @@ export interface QuotaBarProps {
   onSignIn(): void;
 }
 
-/** Compact cloud usage in the Library header; never shows zeros for a failed query. */
 export function QuotaBar({
   view,
   refreshing,

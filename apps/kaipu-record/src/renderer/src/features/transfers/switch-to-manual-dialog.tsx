@@ -16,7 +16,6 @@ export interface SwitchToManualDialogProps {
   onConfirm(): void | Promise<void>;
 }
 
-/** Offered from a local item's detail page in Local only mode; never switches silently. */
 export function SwitchToManualDialog({
   onCancel,
   onConfirm,

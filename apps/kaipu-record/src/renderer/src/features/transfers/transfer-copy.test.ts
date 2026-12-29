@@ -14,7 +14,6 @@ import type { TransferView } from "@shared/types/cloud-transfers";
 
 const t = createTranslator({ locale: "en", messages: en, namespace: "transfers" });
 
-/** State-map compile check plus the language-specific quota copy in both catalogs. */
 describe("transfer copy", () => {
   it("gives every transfer state a line, direction-aware for queued and failed", () => {
     const states: TransferView["state"][] = [

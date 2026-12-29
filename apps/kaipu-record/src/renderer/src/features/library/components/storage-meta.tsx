@@ -17,18 +17,16 @@ const AVAILABILITY_LABEL_KEYS: Record<Availability, LibraryMessageKey> = {
   unverified: "availabilityUnverified",
 };
 
-/**
- * The single location status shared by the card, row and detail page: a dot +
- * label for where the asset lives, plus a second line for an active transfer or
- * local changes the cloud copy hasn't seen yet. The location label stays visible
- * while a transfer runs.
- */
 export function StorageMeta({ video }: { video: LibraryVideo }): React.JSX.Element {
   const t = useTranslations("library");
   const tt = useTranslations("transfers");
   const cloudTransfers = useFlag("cloud-uploads");
   const line = cloudTransfers
-    ? transferLine(tt, { state: video.transfer.state, progress: video.transfer.progress })
+    ? transferLine(tt, {
+        state: video.transfer.state,
+        direction: video.transfer.direction,
+        progress: video.transfer.progress,
+      })
     : null;
 
   return (

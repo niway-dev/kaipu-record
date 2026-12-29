@@ -111,8 +111,11 @@ export interface LibraryItem {
   /** The cloud copy as last seen in the catalog cache. */
   cloud: CloudCatalogEntry | null;
   availability: Availability;
-  /** Plan 03 fills this from the transfer queue; here it is always `{ state: "idle" }`. */
-  transfer: { state: TransferState; progress?: { sentBytes: number; totalBytes: number } };
+  transfer: {
+    state: TransferState;
+    direction?: "upload" | "download";
+    progress?: { sentBytes: number; totalBytes: number };
+  };
   comparison: Comparison;
   editing: EditingState;
   /** Plan 04 fills this; here it is always `"private"`. */

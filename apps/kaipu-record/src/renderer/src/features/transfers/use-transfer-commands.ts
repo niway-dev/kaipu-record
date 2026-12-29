@@ -22,7 +22,6 @@ export interface TransferCommands {
   switchManual(workspaceId: string | null): Promise<boolean>;
 }
 
-/** Turns command failures into one toast with the matching copy; never throws. */
 export function useTransferCommands(): TransferCommands {
   const t = useTranslations("transfers");
   return useMemo(() => {
@@ -64,18 +63,17 @@ export function useTransferCommands(): TransferCommands {
       retryAllPending: () => command(() => window.electronAPI.retryAllPendingTransfers()),
       clearFinished: () => command(() => window.electronAPI.clearFinishedTransfers()),
       async switchManual(workspaceId) {
+        if (!workspaceId) {
+          showToast({ message: t("switchManualFailed") });
+          return false;
+        }
         try {
-          if (workspaceId) {
-            const result = await window.electronAPI.settingsScope.setOverride(
-              workspaceId,
-              "uploadMode",
-              "manual",
-            );
-            if (result.ok) return true;
-          } else {
-            await window.electronAPI.updateSettings({ uploadMode: "manual" });
-            return true;
-          }
+          const result = await window.electronAPI.settingsScope.setOverride(
+            workspaceId,
+            "uploadMode",
+            "manual",
+          );
+          if (result.ok) return true;
           showToast({ message: t("switchManualFailed") });
           return false;
         } catch {
