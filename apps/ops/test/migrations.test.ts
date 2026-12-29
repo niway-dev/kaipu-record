@@ -22,4 +22,20 @@ describe("D1 migrations", () => {
       expect.objectContaining({ name: "featureGrant_userId_key_uidx", unique: 1 }),
     );
   });
+
+  it("let a grant name a Kaipu account that ops does not store", async () => {
+    const { results } = await testEnv.DB.prepare('pragma foreign_key_list("featureGrant")').all();
+    expect(results).toEqual([]);
+  });
+
+  it("keep the grants that existed before the featureGrant rebuild", async () => {
+    const rebuild = testEnv.TEST_MIGRATIONS.find(({ name }) => name.startsWith("0003_"))!;
+    const insert = `insert into "featureGrant" ("id", "userId", "key", "source", "decidedBy", "createdAt")
+      values ('kept', 'someone', 'synced-workspaces', 'granted', null, '2026-01-01T00:00:00.000Z')`;
+    await testEnv.DB.batch([insert, ...rebuild.queries].map((q) => testEnv.DB.prepare(q)));
+    const row = await testEnv.DB.prepare(
+      `select "userId", "source" from "featureGrant" where "id" = 'kept'`,
+    ).first();
+    expect(row).toEqual({ userId: "someone", source: "granted" });
+  });
 });

@@ -5,6 +5,7 @@ lastVerified: 2026-12-29
 paths:
   - apps/ops
   - apps/server-hono/src/modules/flags
+  - apps/server-hono/src/user-directory.ts
   - packages/domain/src/schemas/ops-flags.ts
   - scripts/migrate-ops-d1.sh
   - scripts/wrangler-pinned.sh
@@ -23,7 +24,7 @@ at `GET /api/v1/flags`; the desktop app reads them at launch, before PostHog
 ## How it works
 
 1. `apps/ops` is a Hono Worker on `ops.kaipu.app` (`workers_dev` and `preview_urls` off) with static
-   assets `dist/client` and its own D1 `kaipu-ops` (`DB`). It never calls the API; the API calls it.
+   assets `dist/client` and its own D1 `kaipu-ops` (`DB`). It asks the API only to look people up.
 2. Every non-public request — static assets and `/api/auth/*` included — passes the Worker guard's
    `verifyAccessJwt`: RS256 signature, `ACCESS_TEAM_DOMAIN` issuer, `ACCESS_AUD` audience, expiry and
    a non-blank `email`. Only `GET /healthz` is public; guarding static assets means a request that
@@ -35,33 +36,32 @@ at `GET /api/v1/flags`; the desktop app reads them at launch, before PostHog
    and sets an 8-hour cookie. Better Auth has no password, social or sign-up. Refused/unconfigured
    states are plain messages; 503s branch on code so `auth_unavailable` is not called unconfigured;
    StrictMode is off because its double effect would open two sessions on load.
-4. `features({ registry, access })` uses `mode: "all"`: the session user's email is an operator, and
-   the request carries a valid Access JWT for that same email.
-5. Migrations `0001_better_auth.sql` and `0002_features.sql` create the Better Auth and add-on tables
-   (`user`, `session`, `account`, `verification`, `rateLimit`, `featureState`, `featureGrant`);
-   `scripts/gen-auth-sql.ts` prints the full schema.
+4. The `features` add-on uses `mode: "all"`: the session user's email is an operator, and the request
+   carries a valid Access JWT for that same email. It finds people through the `KAIPU_USERS` binding to
+   the API's `UserDirectory` entrypoint (no `fetch`), never among ops' own users (`kaipu-people.ts`).
+5. Migrations `0001` and `0002` create the Better Auth and add-on tables; `0003` drops the foreign key
+   from `featureGrant` to `user`, because a grant holds the id of a Kaipu account.
 6. `release-ops.yml` guards config/secrets, writes the Worker secrets file, applies pinned-wrangler
    migrations and deploys; `migrate-ops-d1.sh` is CI-only and both share `scripts/wrangler-pinned.sh`.
 7. The API reads the switches over its `OPS_FLAGS` service binding: the named entrypoint
-   `FlagDecisions` has one read-only method, `read()`, and no `fetch`, so it adds no HTTP route.
+   `FlagDecisions` has one read-only method, `read(userId?)`, and no `fetch`, so it adds no HTTP route.
 
 ## Modes & flags
 
 - **`synced-workspaces`** and **`workspace-directory`**: the only entries, both `default: false`. Labs is
   [designed](/specs/2026-11-05-console-on-admin-kit-and-labs-design/), not built.
-- **Modes:** On and Off apply to everyone. Targeted, or never saved, means ops does not decide.
-  A change arrives at the app's next launch. "Manage people" reaches no Kaipu user, only the operator.
+- **Modes:** On and Off apply to everyone. Under Targeted, or never saved, the feature is on for the
+  Kaipu accounts added by email in "Manage people"; for anyone else ops does not decide.
 
 ## Contracts
 
-- **`GET /api/v1/flags` is public and works signed out:** `{ available, flags }`, where `flags` maps a
-  registry key to `on` or `off` and leaves undecided keys out. `available: false` means ops could not
-  be read, so a client keeps its last answer. A failure never answers `on`.
+- **`GET /api/v1/flags` works signed out; a session adds that person's grants:** `{ available, flags }`,
+  where `flags` maps a registry key to `on` or `off` and leaves undecided keys out. `available: false`
+  means ops or the session could not be read, so a client keeps its last answer, never `on`.
 - **Only `GET /healthz` skips the Access JWT check.** Every other request, including the panel's
   static files, must carry a valid `Cf-Access-Jwt-Assertion` header.
 - **`POST /api/auth/cf-access/session` is the only session creator.** No password, social, anonymous
-  or sign-up route creates one. Sign-out ends the panel session then goes to `/cdn-cgi/access/logout`:
-  without an Access JWT the Worker refuses every operator request, so a leftover cookie opens nothing.
+  or sign-up route creates one. Sign-out ends it, then goes to `/cdn-cgi/access/logout`.
 - **Admin routes of the `features` add-on require both proofs:** an operator session and a valid
   Access JWT for that same email. `Cf-Access-Authenticated-User-Email` is never read.
 - **`OPERATOR_EMAILS` is a comma list; empty means nobody.** Missing `ACCESS_TEAM_DOMAIN`/`ACCESS_AUD`
@@ -86,24 +86,24 @@ at `GET /api/v1/flags`; the desktop app reads them at launch, before PostHog
 - **Only the `features` add-on, with registry `synced-workspaces` and `workspace-directory` (both
   `default: false`):** no waitlist, early access, users section or Labs. _Rejected:_ other add-ons or
   defaulting either flag on. _Reopen when:_ another add-on is planned, or either flag ships on.
-- **The API reads ops over a service binding, on or off for everyone:** ops keeps its state and no
+- **The API reads ops over a service binding, for the signed-in person:** ops keeps its state and no
   public route opens on `ops.kaipu.app`. _Rejected:_ a public ops route, which needs an Access bypass;
-  copying the state to Neon; the kit's `evaluate(userId)`, which cannot serve signed-out installs.
-  _Reopen when:_ a flag must target specific Kaipu users.
+  copying the state to Neon. _Reopen when:_ a signed-out install must be targeted.
+- **Ops asks the API who a person is and keeps only the account id:** _Rejected:_ copying Kaipu users
+  into ops or giving it Neon credentials, which spread personal data to a second database. _Reopen
+  when:_ the kit's features plugin accepts an identity port (it replaces the `host` in `auth.ts`).
 - **Ops has its own secret (`OPS_BETTER_AUTH_SECRET` in GitHub, `BETTER_AUTH_SECRET` on the Worker),
-  never the API's:** a leak or rotation on one surface must not forge sessions on the other.
-  _Rejected:_ reusing the API's `BETTER_AUTH_SECRET`. _Reopen when:_ the Workers share auth.
-- **Local sign-in uses a dev Access token and an injected JWKS only on loopback `BETTER_AUTH_URL`:**
-  Access cannot be passed locally and the guard stays unchanged. _Rejected:_ a bypass flag or weak
-  check. _Reopen when:_ Cloudflare ships a local Access emulator.
+  never the API's:** a leak on one must not forge sessions on the other. _Reopen when:_ they share auth.
+- **Local sign-in uses a dev Access token and an injected JWKS only on loopback `BETTER_AUTH_URL`.**
+  _Rejected:_ a bypass flag or weak check. _Reopen when:_ Cloudflare ships a local Access emulator.
 - **Ops keeps the `ops` component and `ops-v*` tag:** its release workflow is independent of the API
   and ships its own D1 migrations before the Worker. _Rejected:_ deploying ops with the API. _Reopen
   when:_ ops stops being a separate Worker.
 
 ## Gotchas
 
-- **Release ops, then the API, then the desktop.** Cloudflare refuses to deploy a Worker bound to one that does not
-  exist, and an API ahead of the `FlagDecisions` entrypoint has nothing to read.
+- **Ops and the API bind to each other, so a new entrypoint ships before its caller:** the switches went
+  ops, API, desktop; "Manage people" goes API (`UserDirectory`), ops, desktop.
 - **Never set `ACCESS_JWKS_JSON` in production.** It replaces Access's real keys; the Worker ignores
   it (with one warning) unless `BETTER_AUTH_URL` is a loopback http origin. It belongs only in `.env`.
 - **`BETTER_AUTH_SECRET` must be 32+ characters or every auth request returns 503.** Better Auth

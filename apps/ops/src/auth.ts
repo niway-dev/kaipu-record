@@ -1,18 +1,22 @@
 import { policies } from "niway-admin-kit";
 import type { AccessConfig } from "niway-admin-kit";
-import { features } from "niway-admin-kit/features";
+import { betterAuthHost, toBetterAuthPlugin } from "niway-admin-kit/adapters/better-auth";
+import { featuresDefinition } from "niway-admin-kit/features/definition";
 import { betterAuth } from "better-auth";
 import { isOperatorEmail, verifyAccessJwt } from "./access";
 import type { AccessEnv } from "./access";
 import { cfAccess } from "./cf-access-plugin";
 import { featureRegistry } from "./feature-registry";
+import { kaipuPeople } from "./kaipu-people";
+import type { KaipuUsersEnv } from "./kaipu-people";
 
-export type AuthEnv = AccessEnv & {
-  DB: D1Database;
-  BETTER_AUTH_SECRET: string;
-  BETTER_AUTH_URL: string;
-  OPERATOR_EMAILS: string;
-};
+export type AuthEnv = AccessEnv &
+  KaipuUsersEnv & {
+    DB: D1Database;
+    BETTER_AUTH_SECRET: string;
+    BETTER_AUTH_URL: string;
+    OPERATOR_EMAILS: string;
+  };
 
 const SESSION_SECONDS = 8 * 60 * 60;
 
@@ -49,6 +53,13 @@ export function makeAuth(env: AuthEnv) {
       // cf-connecting-ip only: see features/ops-panel.md.
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
     },
-    plugins: [cfAccess(env), features({ registry: featureRegistry, access: featuresAccess(env) })],
+    plugins: [
+      cfAccess(env),
+      // `features()` looks people up among ops' own users; its definition takes the host that does it.
+      toBetterAuthPlugin(
+        featuresDefinition({ registry: featureRegistry, host: kaipuPeople(env, betterAuthHost) }),
+        { admin: featuresAccess(env) },
+      ),
+    ],
   });
 }

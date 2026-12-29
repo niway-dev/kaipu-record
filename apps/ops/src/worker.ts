@@ -2,10 +2,11 @@ import { Hono } from "hono";
 import { isAccessConfigured, verifyAccessJwt } from "./access";
 import type { AccessClaims } from "./access";
 import { isAuthConfigured, makeAuth } from "./auth";
+import type { KaipuUsersEnv } from "./kaipu-people";
 
 export { FlagDecisions } from "./flag-decisions";
 
-export type Env = {
+export type Env = KaipuUsersEnv & {
   DB: D1Database;
   ASSETS: Fetcher;
   BETTER_AUTH_SECRET: string;

@@ -30,7 +30,7 @@ const ADMIN_ROUTES: AdminRoute[] = [
   {
     method: "POST",
     path: "/api/auth/features/grant",
-    body: () => ({ key: "synced-workspaces", email: OPERATOR }),
+    body: () => ({ key: "synced-workspaces", email: "ana@example.com" }),
   },
   {
     method: "POST",

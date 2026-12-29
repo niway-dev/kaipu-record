@@ -55,8 +55,9 @@ npx wrangler deploy --dry-run --outdir "$TMPDIR/ops-dryrun"
 | Everything else                    | The operator | Access JWT, then the panel's static files                                                                                       |
 
 The API Worker also reads the saved switches through a service binding to the `FlagDecisions`
-entrypoint (`src/flag-decisions.ts`), which answers no HTTP request. To try it locally, run this
-Worker and `apps/server-hono` at the same time and call `http://localhost:3000/api/v1/flags`.
+entrypoint (`src/flag-decisions.ts`), which answers no HTTP request. "Manage people" goes the other
+way: this Worker finds Kaipu accounts through the API's `UserDirectory` entrypoint. To try both
+locally, run this Worker and `apps/server-hono` at the same time.
 
 ## Owner runbook (agents do not run these)
 
@@ -71,6 +72,7 @@ Run from `apps/ops`, logged in to the Cloudflare account that owns `kaipu.app`.
    `OPS_BETTER_AUTH_SECRET` (a random 32+ character string; never the API's `BETTER_AUTH_SECRET`),
    `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `OPERATOR_EMAILS`.
 4. Release ops: merge the release pull request or push an `ops-v*` tag. `release-ops.yml` writes
-   the four Worker secrets and applies `migrations/` to the remote D1 before deploying.
+   the four Worker secrets and applies `migrations/` to the remote D1 before deploying. A release
+   that uses a new API entrypoint goes after the API's.
 5. Verify: `https://ops.kaipu.app` opens the panel with both flags; a private window is stopped by
    Access; the Worker refuses a request without the Access JWT header.
