@@ -4,7 +4,11 @@ import { importJWK, SignJWT } from "jose";
 import app from "../src/worker";
 import type { Env } from "../src/worker";
 
-type TestEnv = Env & { TEST_ACCESS_PRIVATE_JWK: string; TEST_ATTACKER_PRIVATE_JWK: string };
+type TestEnv = Env & {
+  TEST_ACCESS_PRIVATE_JWK: string;
+  TEST_ATTACKER_PRIVATE_JWK: string;
+  TEST_MIGRATIONS: { name: string; queries: string[] }[];
+};
 export const testEnv = env as unknown as TestEnv;
 
 export const ORIGIN = "http://localhost:8787";
