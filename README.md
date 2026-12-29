@@ -49,7 +49,7 @@ All maintained project documentation lives in the Astro Starlight site at
 
 ### Prerequisites
 
-- [Bun](https://bun.sh) v1.3.4 or higher
+- [Bun](https://bun.sh) v1.5.0 or higher
 
 Maintainers also need the [Infisical CLI](https://infisical.com/docs/cli/overview)
 and access to the `kaipu-recorder` Infisical project. Contributors do not.
@@ -228,8 +228,8 @@ The full reference — every command, per-app scripts, and how to make an accoun
 
 - `bun run check-types` -- Check TypeScript types across all packages
 - `bun run verify` -- Run workflow checks, lint, format checks, package builds, types, and tests
-- `bun run lint` -- Lint all files with oxlint
-- `bun run format` -- Format all files with oxfmt
+- `bun run lint` -- Lint all files with `bun lint`
+- `bun run format` -- Format all files with `bun fmt`
 - `bun run format:tracked` -- Format only git-tracked files
 - `bun run check` -- Run both lint and format
 
@@ -279,8 +279,8 @@ and [architecture docs](apps/documentation/src/content/docs/architecture/) for t
 | Database      | Neon PostgreSQL, Drizzle ORM           |
 | Auth          | Better Auth                            |
 | UI Components | shadcn/ui, Tailwind CSS                |
-| Linting       | oxlint                                 |
-| Formatting    | oxfmt                                  |
+| Linting       | bun lint                               |
+| Formatting    | bun fmt                                |
 | Deployment    | Cloudflare Workers                     |
 | Documentation | Astro Starlight                        |
 

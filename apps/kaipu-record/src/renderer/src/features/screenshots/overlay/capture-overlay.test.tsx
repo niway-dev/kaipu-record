@@ -3947,26 +3947,24 @@ describe("CaptureOverlay — expanded is always one row (NIW2-883)", () => {
   const WIDTH_BY_LEVEL = [1890, 1770, 1660, 1460, 1400, 900];
 
   function renderRecording(workWidth: number) {
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: Element) {
-        const level = Number(this.getAttribute("data-fit") ?? NaN);
-        const width =
-          this.getAttribute("data-testid") === "capture-widget"
-            ? (WIDTH_BY_LEVEL[level] ?? 900)
-            : 0;
-        return {
-          x: 0,
-          y: 0,
-          left: 0,
-          top: 0,
-          right: width,
-          bottom: 60,
-          width,
-          height: width ? 60 : 0,
-          toJSON: () => ({}),
-        };
-      },
-    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const level = Number(this.getAttribute("data-fit") ?? NaN);
+      const width =
+        this.getAttribute("data-testid") === "capture-widget" ? (WIDTH_BY_LEVEL[level] ?? 900) : 0;
+      return {
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: width,
+        bottom: 60,
+        width,
+        height: width ? 60 : 0,
+        toJSON: () => ({}),
+      };
+    });
     const { api } = fakeApi({ "42": area }, FRAME_ON_42, { "42": area }, EXPANDED);
     render(
       <CaptureOverlay

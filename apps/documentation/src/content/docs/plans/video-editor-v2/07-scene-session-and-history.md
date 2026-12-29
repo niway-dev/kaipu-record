@@ -1638,8 +1638,8 @@ In `src/renderer/src/pages/video-editor/video-editor-page.tsx`, `VideoEditorLoad
       `<VideoEditor source={source} resolvedScene={resolved.scene} cursorTrack={resolved.cursorTrack} assetStoreRef={assetStoreRef} />`.
 - [ ] `VideoEditor` props type: add
       `/** Parsed \`.cursor.json\`, or null (no track / window source / pre-v2 recording). \*/ cursorTrack: CursorTrack | null;`.
-**Do not destructure it yet** — `noUnusedParameters`fails the typecheck on an unused
-binding. PR 6 adds`cursorTrack,` to the destructuring when it starts using it.
+  **Do not destructure it yet** — `noUnusedParameters`fails the typecheck on an unused
+  binding. PR 6 adds`cursorTrack,` to the destructuring when it starts using it.
 
 ### Task 6 — selection migration in `VideoEditor`
 

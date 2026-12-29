@@ -91,7 +91,7 @@ None — all resolved by the owner on 2026-11-05.
 Verified on `main` at `c3d63a06`, 2026-11-05.
 
 - **Helper** `native/encoded-capture/main.swift`: argv `--encoded-capture-v1 DISPLAY W H FPS
-BITRATE` (line 179); `SCContentFilter(display:excludingApplications:exceptingWindows:)`
+  BITRATE` (line 179); `SCContentFilter(display:excludingApplications:exceptingWindows:)`
   excluding the parent pid's application (187–189); `showsCursor = false`,
   `capturesAudio = false` (194–196); the output must keep the display's aspect and not
   upscale (192); `--version` answers `kaipu-encoded-capture/2 prepared pause-clock` (178).
@@ -230,7 +230,7 @@ the `contentRect`/`contentScale` attachments of the last delivered frame.
   renderer pulls them) and updates the tracker; the frame still flows to the renderer, where
   `attachNativeEncodedVideo` ignores it.
 - The sidecar keeps `version: 1`; `display` = `{ id: "window:<id>", width/height: output in
-DIP, scaleFactor }`. No `region`.
+  DIP, scaleFactor }`. No `region`.
 
 ### 3.4 Engine
 

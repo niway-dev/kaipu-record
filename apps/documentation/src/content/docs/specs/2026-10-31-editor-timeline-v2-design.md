@@ -384,7 +384,7 @@ New and changed pure edits in `webcam-edits.ts`, all returning the same scene on
 today:
 
 - `startSectionAt(scene, t, sourceDuration)` — "Move from here": a section `[t, next start or
-end)` with the global layout as its starting target and `WEBCAM_TRANSITION_DEFAULT`; refused
+  end)` with the global layout as its starting target and `WEBCAM_TRANSITION_DEFAULT`; refused
   when `t` is inside a section or hidden segment or the window is under 1 s.
 - `setSectionTarget(scene, id, { position?, size? })` — dragging the bubble with the playhead in
   the section; the inspector's position and size.

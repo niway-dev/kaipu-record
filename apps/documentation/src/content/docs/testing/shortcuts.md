@@ -173,7 +173,7 @@ Notes:
   the old accelerator (the clash is rejected by `conflictingAction` before saving —
   `shortcuts-page.tsx:69-79`). Seed via `launchApp`'s settings if a pre-set state is needed.
 - **Optional status assertion (best-effort):** `await page.evaluate(() =>
-window.electronAPI.getShortcutStatus())` should report the actions; do not hard-assert
+  window.electronAPI.getShortcutStatus())` should report the actions; do not hard-assert
   `true` values (xvfb behavior of `globalShortcut.register` is unverified).
 - **No IPC stub required.** `suspendShortcuts`/`resumeShortcuts` and `updateSettings` all run
   for real against the isolated `userData`; nothing native (dialog/permission/capture) is on

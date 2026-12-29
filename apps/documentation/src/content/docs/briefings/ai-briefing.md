@@ -47,7 +47,7 @@ that wire it together.
   provisioned yet. The **desktop upload UI doesn't exist yet** — the backend has
   no caller. Do not assume a user can currently upload a recording to the cloud.
 - **The landing page still says "No account."** That copy (`packages/i18n/messages/
-en.json`, key `featureNoAccountTitle`) is accurate today and will go stale the
+  en.json`, key `featureNoAccountTitle`) is accurate today and will go stale the
   moment cloud recordings ships — don't treat it as a permanent product fact.
 - **Windows is not shipped.** The landing page says "coming soon"; there is no
   Windows build today.

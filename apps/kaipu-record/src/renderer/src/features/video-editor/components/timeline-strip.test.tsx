@@ -58,14 +58,14 @@ function stubLaneGeometry({
   labels = 0,
   laneWidth = 1000,
 }: { left?: number; labels?: number; laneWidth?: number } = {}): void {
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-    function (this: HTMLElement) {
-      const id = this.dataset.testid;
-      if (id === "timeline-scroller") return rectOf(left, labels + laneWidth);
-      if (id === "lane-corner") return rectOf(left, labels);
-      return rectOf(0, 0);
-    },
-  );
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const id = this.dataset.testid;
+    if (id === "timeline-scroller") return rectOf(left, labels + laneWidth);
+    if (id === "lane-corner") return rectOf(left, labels);
+    return rectOf(0, 0);
+  });
 }
 
 afterEach(() => {

@@ -22,7 +22,7 @@ export function decodePng(bytes: Uint8Array): Rgba {
   }
 
   const idat: Buffer[] = [];
-  for (let offset = 8; offset + 12 <= buf.length; ) {
+  for (let offset = 8; offset + 12 <= buf.length;) {
     const length = buf.readUInt32BE(offset);
     const type = buf.toString("latin1", offset + 4, offset + 8);
     if (type === "IDAT") idat.push(buf.subarray(offset + 8, offset + 8 + length));

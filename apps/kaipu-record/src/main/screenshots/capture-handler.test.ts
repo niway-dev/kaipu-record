@@ -93,14 +93,12 @@ describe("createCaptureHandler — choosing what to record", () => {
   });
 
   it("an instant capture is saved but never becomes the current mode", async () => {
-    const capture = vi.fn(
-      async (): Promise<ProviderResult> => ({
-        kind: "captured",
-        png: Buffer.from([1]),
-        mode: "screen",
-        action: "capture",
-      }),
-    );
+    const capture = vi.fn(async (): Promise<ProviderResult> => ({
+      kind: "captured",
+      png: Buffer.from([1]),
+      mode: "screen",
+      action: "capture",
+    }));
     const { handler, rememberMode, saveToVault } = setup(capture);
     const result = await handler({ mode: "screen", intent: "instant" });
     expect(result.kind).toBe("captured");

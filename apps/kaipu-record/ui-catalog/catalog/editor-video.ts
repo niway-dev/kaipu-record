@@ -347,12 +347,10 @@ export const editorVideo = catalog(
             ["Corners", "16"],
             ["Shadow", "24"],
           ] as const
-        ).map(
-          ([name, value]): Step => ({
-            fill: { area: "editorVideo.background", part: { role: "slider", name, exact: true } },
-            value,
-          }),
-        ),
+        ).map(([name, value]): Step => ({
+          fill: { area: "editorVideo.background", part: { role: "slider", name, exact: true } },
+          value,
+        })),
         saved,
       ],
       demonstrates: ["editorVideo.background:set"],

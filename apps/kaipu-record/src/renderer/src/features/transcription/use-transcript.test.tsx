@@ -142,12 +142,10 @@ describe("useTranscript", () => {
     });
 
     it("does not check a warm, fresh read", async () => {
-      const check = vi.fn(
-        async (): Promise<TranscriptFreshnessResult> => ({
-          verdict: "fresh",
-          autoRetranscribe: false,
-        }),
-      );
+      const check = vi.fn(async (): Promise<TranscriptFreshnessResult> => ({
+        verdict: "fresh",
+        autoRetranscribe: false,
+      }));
       stubApi({ readTranscript: async () => READY, checkTranscriptFreshness: check });
       const { result } = renderHook(() => useTranscript("a"));
 
@@ -157,12 +155,10 @@ describe("useTranscript", () => {
     });
 
     it("checks a warm stale read too, because only the check says if a retry is allowed", async () => {
-      const check = vi.fn(
-        async (): Promise<TranscriptFreshnessResult> => ({
-          verdict: "stale",
-          autoRetranscribe: true,
-        }),
-      );
+      const check = vi.fn(async (): Promise<TranscriptFreshnessResult> => ({
+        verdict: "stale",
+        autoRetranscribe: true,
+      }));
       stubApi({
         readTranscript: async () => ({
           status: "ready",

@@ -49,7 +49,7 @@ ready" pill and a pink border that is easy to miss.
   hook next to the badge logic, not from the page's unmount: React StrictMode unmounts every page
   once on mount in development, which would retire the cards before they were seen.
 - **The runner hands the card what it knows** (`noteFinishedCopy(assetId, { destination, width,
-height })`): `LibraryVideo` has no pixel size for MP4s.
+  height })`): `LibraryVideo` has no pixel size for MP4s.
 - **Destination of an older copy**: `copyDestinationOf` reads the sidecar's preset when the
   fingerprint is a whole-recording copy. The sidecar stores the fingerprint with the preset's encode
   revision (`whole#2560x1440-v1`), so only the part before `#` is compared. The "Copies from this

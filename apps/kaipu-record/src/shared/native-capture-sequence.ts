@@ -106,7 +106,7 @@ export class NativeSequence {
       )
         throw new Error("Invalid native packet timing/keyframe");
       const bytes = frame.payload;
-      for (let offset = 0; offset < bytes.length; ) {
+      for (let offset = 0; offset < bytes.length;) {
         if (offset + 4 > bytes.length) throw new Error("Truncated AVC NAL prefix");
         const size = new DataView(bytes.buffer, bytes.byteOffset + offset, 4).getUint32(0);
         offset += 4;

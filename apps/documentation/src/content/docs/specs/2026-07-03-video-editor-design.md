@@ -185,7 +185,7 @@ worker-safe). The renderer pre-bakes anything that needs the DOM:
    available in workers); decode slide images to `ImageBitmap`s. Transfer everything to
    the worker with the `ExportPlan`.
 2. Worker: mediabunny `Input(BlobSource)`; per clip segment `CanvasSink.canvases(start,
-end)` → draw frame → draw visible overlay bitmaps → `CanvasSource.add(outTs)`, with
+   end)` → draw frame → draw visible overlay bitmaps → `CanvasSource.add(outTs)`, with
    output timestamps rebased to the collapsed timeline. Slides render at a fixed fps.
    Audio: per-clip `AudioBufferSink` buffers appended to an `AudioBufferSource`;
    silent buffers fill slide ranges; recordings without audio export video-only.

@@ -20,8 +20,8 @@
     "clean": "rm -rf dist",
     "check-types": "bun ../../scripts/tsc7.ts --noEmit",
     "test": "vitest run",
-    "lint": "oxlint src",
-    "lint:fix": "oxlint --fix src"
+    "lint": "bash ../../scripts/require-bun.sh lint --no-script src",
+    "lint:fix": "bash ../../scripts/require-bun.sh lint --no-script --fix src"
   },
   "dependencies": {
     "@kaipu/domain": "workspace:*",

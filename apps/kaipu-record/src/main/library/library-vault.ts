@@ -1637,7 +1637,12 @@ export class LibraryVault {
     const entries = await readdir(this.directory);
     const listingStartedAt = this.copyState.beginListing();
     const media = entries.filter((f) => ALL_EXTS.some((ext) => f.endsWith(ext)));
-    const ids = media.map((f) => basename(f, ALL_EXTS.find((ext) => f.endsWith(ext))!));
+    const ids = media.map((f) =>
+      basename(
+        f,
+        ALL_EXTS.find((ext) => f.endsWith(ext))!,
+      ),
+    );
     // A synced workspace also lists what other apps and Macs put at the root, read-only. An
     // exact item (lowercase extension) wins over a same-stem outside file.
     const outside: { name: string; id: string }[] = [];
@@ -1697,7 +1702,14 @@ export class LibraryVault {
     if (!includeOutside) return own.length;
     // The same discovery as `list()`: an exact item wins over a same-stem outside file, and
     // case variants of one stem count once.
-    const taken = new Set(own.map((f) => basename(f, ALL_EXTS.find((ext) => f.endsWith(ext))!)));
+    const taken = new Set(
+      own.map((f) =>
+        basename(
+          f,
+          ALL_EXTS.find((ext) => f.endsWith(ext))!,
+        ),
+      ),
+    );
     const candidates: { name: string; stem: string }[] = [];
     for (const name of entries) {
       const stem = outsideStem(name);

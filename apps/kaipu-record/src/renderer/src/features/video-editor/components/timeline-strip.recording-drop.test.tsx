@@ -46,13 +46,13 @@ function rectOf(left: number, width: number): DOMRect {
 
 /** jsdom lays nothing out: the strip's scroller sits at x = 0 and its lane is 1000 px wide. */
 function stubLaneGeometry(): void {
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-    function (this: HTMLElement) {
-      const id = this.dataset.testid;
-      if (id === "timeline-scroller") return rectOf(0, 1000);
-      return rectOf(0, 0);
-    },
-  );
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const id = this.dataset.testid;
+    if (id === "timeline-scroller") return rectOf(0, 1000);
+    return rectOf(0, 0);
+  });
 }
 
 afterEach(() => {

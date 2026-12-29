@@ -139,9 +139,8 @@ async function requestPermission(kind: PermissionKind): Promise<boolean> {
 }
 
 export function registerPermissionHandlers(): void {
-  ipcMain.handle(
-    IPC_CHANNELS.accessibilityStatus,
-    (): AccessibilityStatus => accessibilityStatus(),
+  ipcMain.handle(IPC_CHANNELS.accessibilityStatus, (): AccessibilityStatus =>
+    accessibilityStatus(),
   );
   ipcMain.handle(IPC_CHANNELS.accessibilityRequest, async (): Promise<AccessibilityStatus> => {
     if (!isMac()) return "not-required";

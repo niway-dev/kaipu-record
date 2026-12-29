@@ -80,23 +80,21 @@ beforeEach(() => {
   window.electronAPI.recordingWrite = vi.fn();
   window.electronAPI.recordingAbort = vi.fn(async () => {});
   window.electronAPI.recordingStat = vi.fn(async () => 1_000);
-  window.electronAPI.recordingFinalize = vi.fn(
-    async (): Promise<LocalRecording> => ({
-      id: "new-rec",
-      assetId: "00000000-0000-0000-0000-000000000001",
-      kind: "recording",
-      title: "My recording (edited)",
-      filePath: "/vault/new-rec.mp4",
-      createdAt: 1_700_000_000_000,
-      sizeBytes: 100,
-      durationSeconds: 10,
-      thumbnailUrl: null,
-      derivedFromAssetId: null,
-      sourceVideoAssetId: null,
-      sourceTimeSeconds: null,
-      contentSha256: null,
-    }),
-  );
+  window.electronAPI.recordingFinalize = vi.fn(async (): Promise<LocalRecording> => ({
+    id: "new-rec",
+    assetId: "00000000-0000-0000-0000-000000000001",
+    kind: "recording",
+    title: "My recording (edited)",
+    filePath: "/vault/new-rec.mp4",
+    createdAt: 1_700_000_000_000,
+    sizeBytes: 100,
+    durationSeconds: 10,
+    thumbnailUrl: null,
+    derivedFromAssetId: null,
+    sourceVideoAssetId: null,
+    sourceTimeSeconds: null,
+    contentSha256: null,
+  }));
 });
 
 afterEach(() => {

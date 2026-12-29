@@ -1124,19 +1124,22 @@ function VideoEditor({
   // Selecting an item on a hidden lane shows that lane first, so a selection is never
   // invisible (a zoom clicked on the preview, a mute added from the rail). Every kind of
   // selection goes through here, so no caller has to remember.
-  const selectKind = useCallback((...args: Parameters<typeof selectSelection>) => {
-    const [kind, id] = args;
-    const lane = id === null ? null : trackForSelection(kind);
-    if (lane) showTrack(lane);
-    if (kind === "zoom" && id !== null) setVideoTool("select");
-    // Selecting something opens its inspector, which replaces any side panel (the cursor
-    // settings, the captures, the transcript); a deselect (null id) opens nothing, so the
-    // captures and the transcript stay and only the cursor settings close. Add from Library
-    // is a modal: adding a screenshot from it selects the new image behind it and the modal
-    // stays open.
-    setSidePanel((open) => (id !== null || open === "cursor" ? null : open));
-    selectSelection(...args);
-  }, [selectSelection, showTrack, setVideoTool]);
+  const selectKind = useCallback(
+    (...args: Parameters<typeof selectSelection>) => {
+      const [kind, id] = args;
+      const lane = id === null ? null : trackForSelection(kind);
+      if (lane) showTrack(lane);
+      if (kind === "zoom" && id !== null) setVideoTool("select");
+      // Selecting something opens its inspector, which replaces any side panel (the cursor
+      // settings, the captures, the transcript); a deselect (null id) opens nothing, so the
+      // captures and the transcript stay and only the cursor settings close. Add from Library
+      // is a modal: adding a screenshot from it selects the new image behind it and the modal
+      // stays open.
+      setSidePanel((open) => (id !== null || open === "cursor" ? null : open));
+      selectSelection(...args);
+    },
+    [selectSelection, showTrack, setVideoTool],
+  );
   // Hiding a lane clears a selection that lives on it: the item would stay selected on a
   // lane nobody can see, and Delete (the page's key handler) would remove it unseen. The
   // other direction (selecting on a hidden lane shows the lane) is `selectKind` above.

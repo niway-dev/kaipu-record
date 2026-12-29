@@ -1098,8 +1098,8 @@ also holds the inventory of every `AppSettings` key with its class and reason. I
   workspace's.
 - New channels: `settings:get-scoped(scope)` → `{ all, overrides, effective, pending }`
   (`pending` holds the folder overrides awaiting confirmation), `settings:set-override(
-workspaceId, key, value | null)` (null = Reset) and `settings:resolve-pending(workspaceId,
-"use" | "ignore")`. `settings:update` keeps writing the All level, and returns effective settings.
+  workspaceId, key, value | null)` (null = Reset) and `settings:resolve-pending(workspaceId,
+  "use" | "ignore")`. `settings:update` keeps writing the All level, and returns effective settings.
 - Overridable: `showBrandBadge`, `recordingQuality`, `exportQuality`, `screenshotCopy` (folder
   file) and `uploadMode` (userData file). Shortcuts never.
 - Bound at capture start with the capture's `workspaceId`, together with its folder. For a

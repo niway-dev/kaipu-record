@@ -286,13 +286,14 @@ describe("RecordingWriter", () => {
     await writer.write("s1", new TextEncoder().encode("new take").buffer, 0);
     // Something lands on the stem between the reservation and the move.
     const reserve = LibraryVault.prototype.reserve;
-    vi.spyOn(LibraryVault.prototype, "reserve").mockImplementationOnce(
-      async function (this: LibraryVault, input) {
-        const reservation = await reserve.call(this, input);
-        await writeFile(join(vaultDir, `${reservation.id}.mp4`), "other recording");
-        return reservation;
-      },
-    );
+    vi.spyOn(LibraryVault.prototype, "reserve").mockImplementationOnce(async function (
+      this: LibraryVault,
+      input,
+    ) {
+      const reservation = await reserve.call(this, input);
+      await writeFile(join(vaultDir, `${reservation.id}.mp4`), "other recording");
+      return reservation;
+    });
     await expect(
       writer.finalize("s1", { title: "T", durationSeconds: 1, durationMs: 1000 }),
     ).rejects.toBeInstanceOf(FinalizeMoveError);

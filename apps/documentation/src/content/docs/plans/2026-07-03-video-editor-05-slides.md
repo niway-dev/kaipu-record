@@ -71,7 +71,7 @@ already), and slide blocks on the timeline with a duration handle.
       `compositor.test.ts` in the screenshots feature for the established pattern).
 
 - [ ] **Step 2: Implement** — `put` stores bytes, creates `URL.createObjectURL(new
-Blob([bytes], { type: mimeType }))`, measures natural size, returns the asset with
+  Blob([bytes], { type: mimeType }))`, measures natural size, returns the asset with
       `assetId = crypto.randomUUID()`.
 
 - [ ] **Step 3: Run tests, format, commit**
@@ -161,7 +161,7 @@ cd apps/kaipu-record && bun run typecheck && cd ../.. && bunx oxfmt . \
   slide's `timelineStart`, set `activeSlideId`.
 - The rAF loop, when a slide is active, computes
   `t = slideTimelineStart + (performance.now() - slideStartedAt) / 1000`; when `t >=
-entry.timelineEnd`, advance to the next entry (reuse `advanceFrom` — seek+play the
+  entry.timelineEnd`, advance to the next entry (reuse `advanceFrom` — seek+play the
   video for clips, chain slides, or stop at the end).
 - Pausing during a slide freezes the offset (store consumed seconds, resume re-anchors
   `slideStartedAt`).

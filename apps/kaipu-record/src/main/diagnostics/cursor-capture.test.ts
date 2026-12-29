@@ -124,7 +124,7 @@ describe("diagnostic capture lifecycle", () => {
         state = "recording";
         mimeType = "video/webm";
         onstop = () => {};
-        ondataavailable = (_: unknown) => {};
+        ondataavailable = (_event: unknown) => {};
         constructor() {
           if (failRecorder) throw new Error("encoder unavailable");
         }

@@ -15,7 +15,7 @@ set -uo pipefail
 # One entry per tool:  name | min version | why it is needed | install command
 # Leave the version empty to check presence only.
 REQUIRED=(
-  "bun|1.3.4|runs every script and the workspace install|https://bun.sh"
+  "bun|1.5.0|runs every script and the workspace install|https://bun.sh"
 )
 
 # Optional: absence is reported but does not fail the check.

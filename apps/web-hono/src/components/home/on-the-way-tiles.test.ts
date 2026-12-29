@@ -7,7 +7,10 @@ import { ON_THE_WAY_TILES } from "./on-the-way-tiles";
 
 const stateOfTile = (id: string) => {
   const tile = ON_THE_WAY_TILES.find((t) => t.id === id)!;
-  return stateOf(ROADMAP_ITEMS.find((item) => item.id === tile.roadmapId)!, "mac");
+  return stateOf(
+    ROADMAP_ITEMS.find((item) => item.id === tile.roadmapId)!,
+    "mac",
+  );
 };
 
 describe("On the way tiles", () => {

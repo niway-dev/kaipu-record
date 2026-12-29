@@ -13,12 +13,12 @@ pre-commit:
     - name: format
       glob: "*.{js,jsx,cjs,mjs,ts,tsx,cts,mts,json,jsonc,css,md,mdx}"
       # A commit whose staged files are all in .oxfmtrc.json ignorePatterns (a CHANGELOG)
-      # leaves oxfmt no target; without the flag that exits 2.
-      run: ./node_modules/.bin/oxfmt --write --no-error-on-unmatched-pattern {staged_files}
+      # leaves the formatter no target; without the flag that exits 2.
+      run: bash scripts/require-bun.sh fmt --no-script --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
     - name: lint
       glob: "*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}"
-      run: ./node_modules/.bin/oxlint {staged_files}
+      run: bash scripts/require-bun.sh lint --no-script --no-error-on-unmatched-pattern {staged_files}
 
 commit-msg:
   skip:

@@ -121,7 +121,7 @@ Each click is tracked as `linux-appimage`, `linux-deb` or `linux-rpm`.
 - **Merge the website's Linux links only after R2 serves them.** `release-web.yml` deploys on any
   `web-v*` tag, so a Linux link merged before the first `desktop-v*` tag that carries `build-linux` would
   ship three 404 buttons with the next unrelated web release. The gate is `curl -fsI
-https://updates.kaipu.app/download/latest/<file>` returning 200 for all three downloads. Rejected: one
+  https://updates.kaipu.app/download/latest/<file>` returning 200 for all three downloads. Rejected: one
   combined PR for the packaging and the links, and gating only the deploy (the links would still sit on
   `main`). Reopen when an automated R2 asset check gates `release-web.yml`.
 - **Keep the macOS E2E as the release gate; check Linux through the CI build, a `workflow_dispatch` run
