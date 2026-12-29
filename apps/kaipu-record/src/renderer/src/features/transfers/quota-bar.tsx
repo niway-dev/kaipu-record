@@ -177,7 +177,11 @@ function UsageQuota({
           </button>
         )}
       </div>
-      {view.staleSince !== null && <span className={styles.stale}>{t("quotaStale")}</span>}
+      {view.staleSince !== null && (
+        <span className={styles.stale} role="status">
+          {t("quotaStale")}
+        </span>
+      )}
       {view.suspended && (
         <span className={styles.paused} role="status">
           <PauseCircle size={12} aria-hidden />
@@ -185,7 +189,7 @@ function UsageQuota({
         </span>
       )}
       {!view.suspended && level === "notice" && (
-        <span className={styles.notice}>
+        <span className={styles.notice} role="status">
           {t("quotaWarning75", { percent: Math.round(percent) })}
         </span>
       )}

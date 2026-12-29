@@ -65,6 +65,7 @@ import {
 import { useTransferCommands } from "@renderer/features/transfers/use-transfer-commands";
 import { QuotaBar } from "@renderer/features/transfers/quota-bar";
 import { TransfersPanel } from "@renderer/features/transfers/transfers-panel";
+import { TransferAnnouncer } from "@renderer/features/transfers/transfer-announcer";
 import { isTransferBadgeState } from "@shared/cloud-transfers-selectors";
 import styles from "./library-page.module.css";
 import { uiArea } from "@renderer/lib/ui-area";
@@ -226,7 +227,7 @@ export function LibraryPage(): React.JSX.Element {
 
   const cloudActionFor = (video: LibraryVideo): CloudItemAction | undefined => {
     if (!cloud.flagOn || video.transfer.state !== "idle") return undefined;
-    if (canStartDownload(video, cloud.readiness)) {
+    if (canStartDownload(video, cloud.readiness, cloud.downloadReady)) {
       return {
         kind: "download",
         label: tTransfers("download"),
@@ -746,6 +747,8 @@ export function LibraryPage(): React.JSX.Element {
           onClose={closeTagPanel}
         />
       )}
+
+      {cloud.flagOn && <TransferAnnouncer transfers={cloud.transfers} />}
 
       {cloud.flagOn && showCloudHeader && transfersOpen && (
         <TransfersPanel

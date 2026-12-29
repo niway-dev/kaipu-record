@@ -65,7 +65,7 @@ describe("TransfersPanel", () => {
     renderPanel();
     expect(screen.getByRole("dialog", { name: "Transfers" })).toBeInTheDocument();
     expect(screen.getByText("No transfers right now.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Retry pending uploads" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry pending transfers" })).toBeNull();
   });
 
   const states = [
@@ -167,10 +167,10 @@ describe("TransfersPanel", () => {
         }),
       ],
     });
-    expect(screen.getByRole("alert")).toHaveTextContent("Free up 50 MB to continue");
+    expect(screen.getByRole("status")).toHaveTextContent("Free up 50 MB to continue");
   });
 
-  it("wires Cancel, Retry, Sign in, Retry pending uploads and Clear finished", () => {
+  it("wires Cancel, Retry, Sign in, Retry pending transfers and Clear finished", () => {
     const props = renderPanel({
       transfers: [
         makeTransfer({ transferId: "failed-1", state: "failed", error: "network" }),
@@ -181,7 +181,7 @@ describe("TransfersPanel", () => {
     fireEvent.click(within(items[0] as HTMLElement).getByRole("button", { name: "Cancel" }));
     fireEvent.click(within(items[0] as HTMLElement).getByRole("button", { name: "Retry" }));
     fireEvent.click(within(items[1] as HTMLElement).getByRole("button", { name: "Sign in" }));
-    fireEvent.click(screen.getByRole("button", { name: "Retry pending uploads" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry pending transfers" }));
     fireEvent.click(screen.getByRole("button", { name: "Clear finished" }));
     expect(props.onCancel).toHaveBeenCalledWith("failed-1");
     expect(props.onRetry).toHaveBeenCalledWith("failed-1");
@@ -192,7 +192,7 @@ describe("TransfersPanel", () => {
 
   it("disables the footer actions when nothing is pending or finished", () => {
     renderPanel({ transfers: [makeTransfer({ state: "uploading" })] });
-    expect(screen.getByRole("button", { name: "Retry pending uploads" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Retry pending transfers" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Clear finished" })).toBeDisabled();
   });
 
@@ -200,5 +200,35 @@ describe("TransfersPanel", () => {
     const props = renderPanel();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(props.onClose).toHaveBeenCalledOnce();
+  });
+
+  it("moves focus into the panel and restores the opener on close", () => {
+    const onClose = vi.fn();
+    function Harness({ open }: { open: boolean }): React.JSX.Element {
+      return (
+        <>
+          <button type="button">Open transfers</button>
+          {open && (
+            <TransfersPanel
+              transfers={[]}
+              videos={[VIDEO]}
+              onClose={onClose}
+              onCancel={() => {}}
+              onRetry={() => {}}
+              onRetryAll={() => {}}
+              onClearFinished={() => {}}
+              onSignIn={() => {}}
+            />
+          )}
+        </>
+      );
+    }
+    const { rerender } = render(<Harness open={false} />);
+    const opener = screen.getByRole("button", { name: "Open transfers" });
+    opener.focus();
+    rerender(<Harness open />);
+    expect(screen.getByRole("button", { name: "Close transfers" })).toHaveFocus();
+    rerender(<Harness open={false} />);
+    expect(opener).toHaveFocus();
   });
 });

@@ -105,6 +105,7 @@ const cloudState = vi.hoisted(() => ({
     capacity: { kind: "loading" } as CapacityView,
     usage: null as StorageUsage | null,
     readiness: "flag-off" as CloudReadiness,
+    downloadReady: true,
     uploadMode: "manual" as "manual" | "local-only" | "automatic" | null,
     refreshing: false,
     refreshQuota: vi.fn(async () => {}),
@@ -232,6 +233,7 @@ function setCloud(overrides: Partial<typeof cloudState.current> = {}) {
     capacity: USAGE_VIEW,
     usage: USAGE,
     readiness: flagOn ? "ready" : "flag-off",
+    downloadReady: flagOn,
     uploadMode: "manual",
     refreshing: false,
     refreshQuota: vi.fn(async () => {}),
@@ -313,7 +315,10 @@ describe("LibraryDetailPage cloud actions", () => {
     setCloud({ readiness: "local-only", uploadMode: "local-only" });
     renderDetail(localItem);
     await loaded();
-    fireEvent.click(screen.getByRole("button", { name: "Upload to cloud…" }));
+    const switchButton = screen.getByRole("button", { name: "Upload to cloud…" });
+    expect(switchButton).toHaveAttribute("aria-label", "Upload to cloud…");
+    expect(switchButton).toHaveAttribute("title", "Upload to cloud…");
+    fireEvent.click(switchButton);
     const heading = await screen.findByRole("heading", { name: "Switch to Manual upload?" });
     fireEvent.click(screen.getByRole("button", { name: "Switch to Manual" }));
     await waitFor(() => expect(commands.switchManual).toHaveBeenCalledWith("ws-1"));
@@ -328,11 +333,26 @@ describe("LibraryDetailPage cloud actions", () => {
     setCloud({ readiness: "local-only", uploadMode: "local-only" });
     renderDetail(cloudOnlyItem);
     await loaded();
-    fireEvent.click(await screen.findByRole("button", { name: "Download" }));
+    const download = await screen.findByRole("button", { name: "Download" });
+    expect(download).toHaveAttribute("aria-label", "Download");
+    expect(download).toHaveAttribute("title", "Download");
+    fireEvent.click(download);
     expect(commands.download).toHaveBeenCalledWith("asset-cloud");
   });
 
-  it("shows Cancel and the state line during a running upload, and Retry after a failure", async () => {
+  it("keeps Download when the capacity query is unknown for a verified account", async () => {
+    setCloud({
+      readiness: "unknown",
+      downloadReady: true,
+      capacity: { kind: "error" },
+      usage: null,
+    });
+    renderDetail(cloudOnlyItem);
+    await loaded();
+    expect(await screen.findByRole("button", { name: "Download" })).toBeInTheDocument();
+  });
+
+  it("shows Cancel and the state line during a running upload", async () => {
     setCloud({ transfers: [transfer({ state: "uploading" })] });
     renderDetail(localItem);
     await loaded();

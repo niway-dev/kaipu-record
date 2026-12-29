@@ -30,6 +30,7 @@ export interface CloudTransfersState {
   capacity: CapacityView;
   usage: StorageUsage | null;
   readiness: CloudReadiness;
+  downloadReady: boolean;
   uploadMode: UploadMode | null;
   refreshing: boolean;
   refreshQuota(): Promise<void>;
@@ -67,33 +68,46 @@ export function useCloudTransfers(options: CloudTransfersOptions = {}): CloudTra
     uploadMode,
     capacity,
   });
+  const authEntitlements =
+    auth.kind === "signed-in"
+      ? auth.entitlements
+      : auth.kind === "unknown"
+        ? (auth.entitlements ?? null)
+        : null;
+  const downloadReady = flagOn && authResolved && authEntitlements?.features.cloudUploads === true;
 
   const target = options.items?.[0];
-  const [transfers, setTransfers] = useState<TransferView[]>([]);
+  const [transferState, setTransferState] = useState<{
+    key: string | null;
+    list: TransferView[];
+  }>({ key: null, list: [] });
+  const transfers = transferState.key === accountKey ? transferState.list : [];
 
   useEffect(() => {
     if (!flagOn) {
-      setTransfers([]);
+      setTransferState({ key: accountKey, list: [] });
       return;
     }
     if (sim.transfers !== "real") return;
     if (accountKey === null) {
-      setTransfers([]);
+      setTransferState({ key: null, list: [] });
       return;
     }
-    setTransfers([]);
+    setTransferState({ key: accountKey, list: [] });
     let live = true;
     let sawBroadcast = false;
     void window.electronAPI.subscribeTransfers().then(
       (list) => {
-        if (live && !sawBroadcast && list.ok) setTransfers(list.transfers);
+        if (live && !sawBroadcast && list.ok) {
+          setTransferState({ key: accountKey, list: list.transfers });
+        }
       },
       () => undefined,
     );
     const off = window.electronAPI.onTransfersChanged((next) => {
       if (!live) return;
       sawBroadcast = true;
-      setTransfers(next);
+      setTransferState({ key: accountKey, list: next });
     });
     return () => {
       live = false;
@@ -104,7 +118,7 @@ export function useCloudTransfers(options: CloudTransfersOptions = {}): CloudTra
   useEffect(() => {
     if (!flagOn || sim.transfers === "real") return;
     if (auth.kind === "signed-out") {
-      setTransfers([]);
+      setTransferState({ key: accountKey, list: [] });
       return;
     }
     const fake = simulatedTransfers(
@@ -112,8 +126,8 @@ export function useCloudTransfers(options: CloudTransfersOptions = {}): CloudTra
       target ? [{ assetId: target.assetId, localId: target.id }] : [],
       Date.now(),
     );
-    setTransfers(fake ?? []);
-  }, [flagOn, sim, auth.kind, target?.assetId, target?.id]);
+    setTransferState({ key: accountKey, list: fake ?? [] });
+  }, [flagOn, sim, auth.kind, accountKey, target?.assetId, target?.id]);
 
   const refreshUsage = storage.refresh;
   const refreshQuota = useCallback(async (): Promise<void> => {
@@ -145,6 +159,7 @@ export function useCloudTransfers(options: CloudTransfersOptions = {}): CloudTra
     capacity,
     usage,
     readiness,
+    downloadReady,
     uploadMode,
     refreshing: storage.refreshing,
     refreshQuota,

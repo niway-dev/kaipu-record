@@ -62,6 +62,7 @@ const cloudState = vi.hoisted(() => ({
     capacity: { kind: "loading" } as CapacityView,
     usage: null as StorageUsage | null,
     readiness: "flag-off" as CloudReadiness,
+    downloadReady: true,
     uploadMode: "manual" as "manual" | "local-only" | "automatic" | null,
     refreshing: false,
     refreshQuota: vi.fn(async () => {}),
@@ -161,6 +162,7 @@ function setCloud(overrides: Partial<typeof cloudState.current> = {}) {
     capacity: USAGE_VIEW,
     usage: USAGE,
     readiness: "ready",
+    downloadReady: true,
     uploadMode: "manual",
     refreshing: false,
     refreshQuota: vi.fn(async () => {}),
@@ -253,10 +255,21 @@ describe("LibraryPage cloud transfers", () => {
     expect(screen.queryByText("Waiting to upload")).toBeNull();
   });
 
-  it("local only: no row Upload, Download still offered, detail keeps the switch dialog", () => {
+  it("local only: no row Upload, Download still offered", () => {
     setCloud({ readiness: "local-only", uploadMode: "local-only" });
     renderLibrary();
     expect(screen.queryByRole("button", { name: "Upload" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Download" })).toBeInTheDocument();
+  });
+
+  it("keeps Download when the capacity query is unknown for a verified account", () => {
+    setCloud({
+      readiness: "unknown",
+      downloadReady: true,
+      capacity: { kind: "error" },
+      usage: null,
+    });
+    renderLibrary();
     expect(screen.getByRole("button", { name: "Download" })).toBeInTheDocument();
   });
 
@@ -304,10 +317,10 @@ describe("LibraryPage cloud transfers", () => {
     const panel = await screen.findByRole("dialog", { name: "Transfers" });
     expect(panel).toHaveAttribute("aria-modal", "false");
     expect(within(panel).getByText("Local clip")).toBeInTheDocument();
-    expect(within(panel).getByRole("alert")).toHaveTextContent("Free up 50 MB to continue");
+    expect(within(panel).getByRole("status")).toHaveTextContent("Free up 50 MB to continue");
     fireEvent.click(within(panel).getByRole("button", { name: "Retry" }));
     fireEvent.click(within(panel).getByRole("button", { name: "Cancel" }));
-    fireEvent.click(within(panel).getByRole("button", { name: "Retry pending uploads" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Retry pending transfers" }));
     fireEvent.click(within(panel).getByRole("button", { name: "Clear finished" }));
     expect(commands.retry).toHaveBeenCalledWith("00000000-0000-4000-8000-000000000001");
     expect(commands.cancel).toHaveBeenCalledWith("00000000-0000-4000-8000-000000000001");

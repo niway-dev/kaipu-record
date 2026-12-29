@@ -62,7 +62,7 @@ describe("QuotaBar", () => {
     );
     expect(container.querySelector("[data-state]")).toHaveAttribute("data-state", "warning75");
     expect(container.querySelector("[data-level]")).toHaveAttribute("data-level", "notice");
-    expect(screen.getByText("You've used 75% of your cloud space.")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("You've used 75% of your cloud space.");
     expect(screen.queryByText(/almost full/i)).toBeNull();
   });
 
@@ -120,7 +120,7 @@ describe("QuotaBar", () => {
       staleSince: 123,
       suspended: false,
     });
-    expect(screen.getByText("Not up to date")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Not up to date");
     fireEvent.click(screen.getByRole("button", { name: "Refresh cloud space" }));
     expect(onRefresh).toHaveBeenCalledOnce();
   });

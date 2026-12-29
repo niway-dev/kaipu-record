@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { StorageUsageResult } from "@shared/types/cloud-storage";
 import { useStorageUsage } from "./use-storage-usage";
@@ -37,15 +37,28 @@ describe("useStorageUsage", () => {
       initialProps: { account: "account-a" },
     });
 
-    first.resolve(OK);
-    await waitFor(() => expect(result.current.result).toEqual(OK));
-
     rerender({ account: "account-b" });
+    expect(result.current.result).toBeNull();
+    await waitFor(() => expect(window.electronAPI.getStorageUsage).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      first.resolve(OK);
+      await Promise.resolve();
+    });
     expect(result.current.result).toBeNull();
 
     second.resolve({ kind: "error" });
     await waitFor(() => expect(result.current.result).toEqual({ kind: "error" }));
-    expect(result.current.result).toEqual({ kind: "error" });
+  });
+
+  it("shows the answer for the first account before any switch", async () => {
+    const first = deferred<StorageUsageResult>();
+    window.electronAPI.getStorageUsage = vi
+      .fn<() => Promise<StorageUsageResult>>()
+      .mockImplementationOnce(() => first.promise);
+    const { result } = renderHook(() => useStorageUsage("account-a"));
+    first.resolve(OK);
+    await waitFor(() => expect(result.current.result).toEqual(OK));
   });
 
   it("clears the previous account's result on sign-out", async () => {

@@ -971,6 +971,9 @@ export class CloudTransferService {
     if (this.store.isBlocked(account.userId)) return { ok: false, reason: "store-unavailable" };
     if (state.queue.hasDownloadFor(assetId)) return { ok: false, reason: "already-downloading" };
     return this.withAdmission(state, async () => {
+      if (state.queue.hasDownloadFor(assetId)) {
+        return { ok: false, reason: "already-downloading" };
+      }
       const transferId = this.nextId();
       state.admitting.add(transferId);
       state.admissionMuted = true;

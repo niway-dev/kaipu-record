@@ -93,4 +93,18 @@ describe("UploadModePicker", () => {
     expect(screen.getByRole("note")).toHaveTextContent(/uses Manual/i);
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it("flag on: clicking Manual while saved Automatic persists Manual", () => {
+    const onChange = vi.fn();
+    render(
+      <UploadModePicker
+        mode="automatic"
+        cloudBlocker={null}
+        onChange={onChange}
+        cloudTransfersEnabled
+      />,
+    );
+    fireEvent.click(screen.getByRole("radio", { name: /manual upload/i }));
+    expect(onChange).toHaveBeenCalledWith("manual");
+  });
 });

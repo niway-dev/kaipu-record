@@ -34,6 +34,7 @@ import {
 } from "@renderer/features/transfers/transfer-state";
 import { useTransferCommands } from "@renderer/features/transfers/use-transfer-commands";
 import { transferLine } from "@renderer/features/transfers/transfer-copy";
+import { TransferAnnouncer } from "@renderer/features/transfers/transfer-announcer";
 import { SwitchToManualDialog } from "@renderer/features/transfers/switch-to-manual-dialog";
 import { EvictedDownload } from "@renderer/features/library/components/evicted-download";
 import { isReadOnlyItem } from "@renderer/features/library/read-only-item";
@@ -449,7 +450,8 @@ export function LibraryDetailPage(): React.JSX.Element {
       : null;
   const canUploadNow = cloud.flagOn && canStartUpload(video, cloud.readiness);
   const canSwitchToManualNow = cloud.flagOn && canOfferLocalOnlySwitch(video, cloud.readiness);
-  const canDownloadNow = cloud.flagOn && canStartDownload(video, cloud.readiness);
+  const canDownloadNow =
+    cloud.flagOn && canStartDownload(video, cloud.readiness, cloud.downloadReady);
 
   const confirmSwitchToManual = async (): Promise<void> => {
     const ok = await commands.switchManual(workspaceId);
@@ -709,7 +711,13 @@ export function LibraryDetailPage(): React.JSX.Element {
               </>
             )}
             {!activeTransfer && canSwitchToManualNow && (
-              <Button variant="secondary" size="sm" onClick={() => setSwitchManualOpen(true)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label={tTransfers("uploadToCloud")}
+                title={tTransfers("uploadToCloud")}
+                onClick={() => setSwitchManualOpen(true)}
+              >
                 <CloudUpload size={15} strokeWidth={1.8} />
                 <span className={styles.btnLabel}>{tTransfers("uploadToCloud")}</span>
               </Button>
@@ -718,8 +726,9 @@ export function LibraryDetailPage(): React.JSX.Element {
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={uploadBlocked !== null}
+                aria-label={tTransfers("upload")}
                 title={uploadBlocked ?? tTransfers("upload")}
+                disabled={uploadBlocked !== null}
                 onClick={() => void commands.upload(video.id!, video.assetId)}
               >
                 <CloudUpload size={15} strokeWidth={1.8} />
@@ -730,6 +739,8 @@ export function LibraryDetailPage(): React.JSX.Element {
               <Button
                 variant="secondary"
                 size="sm"
+                aria-label={tTransfers("download")}
+                title={tTransfers("download")}
                 onClick={() => void commands.download(video.assetId)}
               >
                 <CloudDownload size={15} strokeWidth={1.8} />
@@ -1084,6 +1095,7 @@ export function LibraryDetailPage(): React.JSX.Element {
           onConfirm={confirmSwitchToManual}
         />
       )}
+      {cloud.flagOn && <TransferAnnouncer transfers={activeTransfer ? [activeTransfer] : []} />}
     </div>
   );
 }

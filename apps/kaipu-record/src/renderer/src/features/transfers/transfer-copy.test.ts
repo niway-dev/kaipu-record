@@ -81,6 +81,9 @@ describe("transfer copy", () => {
     );
     const esT = createTranslator({ locale: "es", messages: es, namespace: "transfers" });
     expect(transferFailedCopy(esT, { error: "quota-exceeded", missingBytes: 250_000_000 })).toBe(
+      "Capacidad insuficiente. Libera 250 MB para continuar. Borra archivos o cambia de plan.",
+    );
+    expect(transferFailedCopy(esT, { error: "quota-exceeded", missingBytes: null })).toBe(
       "Capacidad insuficiente. Borra archivos o cambia de plan",
     );
   });

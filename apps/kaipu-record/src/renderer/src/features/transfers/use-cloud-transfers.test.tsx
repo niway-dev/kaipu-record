@@ -141,6 +141,15 @@ describe("useCloudTransfers", () => {
     expect(result.current.transfers).toEqual([]);
     await waitFor(() => expect(result.current.transfers).toEqual([TRANSFER_B]));
     expect(window.electronAPI.subscribeTransfers).toHaveBeenCalledTimes(2);
+    expect(window.electronAPI.getStorageUsage).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps download eligibility when the capacity query fails", async () => {
+    flagState.on = true;
+    window.electronAPI.getStorageUsage = vi.fn(async () => ({ kind: "error" as const }));
+    const { result } = renderHook(() => useCloudTransfers());
+    await waitFor(() => expect(result.current.readiness).toBe("unknown"));
+    expect(result.current.downloadReady).toBe(true);
   });
 
   it("a late subscribe answer does not overwrite a newer broadcast", async () => {

@@ -56,9 +56,18 @@ export function canOfferLocalOnlySwitch(video: LibraryVideo, readiness: CloudRea
   return readiness === "local-only" && isUploadEligible(video);
 }
 
-export function canStartDownload(video: LibraryVideo, readiness: CloudReadiness): boolean {
-  if (video.availability !== "cloud") return false;
-  return readiness === "ready" || readiness === "local-only" || readiness === "uploads-paused";
+export function canStartDownload(
+  video: LibraryVideo,
+  readiness: CloudReadiness,
+  accountReady = false,
+): boolean {
+  if (video.availability !== "cloud" || !accountReady) return false;
+  return (
+    readiness === "ready" ||
+    readiness === "local-only" ||
+    readiness === "uploads-paused" ||
+    readiness === "unknown"
+  );
 }
 
 export function isCloudAccountReadiness(readiness: CloudReadiness): boolean {

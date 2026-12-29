@@ -2676,7 +2676,7 @@
     "unknownItem": "Unknown item",
     "cancel": "Cancel",
     "retry": "Retry",
-    "retryPendingUploads": "Retry pending uploads",
+    "retryPendingUploads": "Retry pending transfers",
     "clearFinished": "Clear finished",
     "signIn": "Sign in",
     "badgeLabel": "{count} active transfers",

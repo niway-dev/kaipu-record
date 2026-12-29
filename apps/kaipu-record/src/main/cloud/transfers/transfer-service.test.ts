@@ -2567,6 +2567,40 @@ describe("CloudTransferService — download", () => {
     expect(offline.fetchCalls).toHaveLength(0);
   });
 
+  it("rejects a second download that races admission for the same asset", async () => {
+    const bytes = Buffer.from("download bytes");
+    const entry = cloudEntry(bytes);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let catalogCalls = 0;
+    const h = await createHarness({
+      online: false,
+      downloads: {
+        catalogEntry: async () => {
+          catalogCalls += 1;
+          await gate;
+          return entry;
+        },
+        location: async () => ({ kind: "cloud" }),
+        resolve: async () => ({ kind: "ok", asset: entry, vault: fakeVault() }),
+        cleanupPart: async () => {},
+      },
+    });
+    const first = h.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D });
+    const second = h.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D });
+    await waitUntil(() => catalogCalls === 2);
+    release();
+    const results = await Promise.all([first, second]);
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(
+      results.filter((result) => !result.ok && result.reason === "already-downloading"),
+    ).toHaveLength(1);
+    const listed = await h.service.subscribe();
+    expect(listed.ok && listed.transfers.filter((t) => t.assetId === ASSET_D)).toHaveLength(1);
+  });
+
   function fakeVault() {
     return {
       directory: "/tmp/none",

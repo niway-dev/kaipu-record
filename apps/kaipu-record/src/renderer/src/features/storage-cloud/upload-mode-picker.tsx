@@ -71,6 +71,9 @@ export function UploadModePicker({
                 onChange={() => {
                   if (!disabled) onChange(option);
                 }}
+                onClick={() => {
+                  if (legacyAutomatic && option === "manual" && !disabled) onChange("manual");
+                }}
                 className={styles.modeRadio}
               />
               <span className={styles.modeText}>

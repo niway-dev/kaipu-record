@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { CloudDownload, CloudUpload, X } from "lucide-react";
 import { useTranslations } from "@kaipu/i18n";
 import { formatBytesDecimal } from "@kaipu/domain/constants";
@@ -32,7 +32,15 @@ export function TransfersPanel({
   onSignIn,
 }: TransfersPanelProps): React.JSX.Element {
   const t = useTranslations("transfers");
+  const closeRef = useRef<HTMLButtonElement>(null);
   const byAsset = new Map(videos.map((video) => [video.assetId, video]));
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeRef.current?.focus();
+    return () => {
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === "Escape") onClose();
@@ -60,6 +68,7 @@ export function TransfersPanel({
       <header className={styles.header}>
         <h2 className={styles.title}>{t("panelTitle")}</h2>
         <button
+          ref={closeRef}
           type="button"
           className={styles.iconButton}
           onClick={onClose}
@@ -129,10 +138,7 @@ export function TransfersPanel({
                     </span>
                   </div>
                 </div>
-                <p
-                  className={styles.stateCopy}
-                  role={transfer.state === "failed" ? "alert" : "status"}
-                >
+                <p className={styles.stateCopy} role="status">
                   {stateCopy}
                   {showProgress && percent !== null && ` ${percent}%`}
                 </p>
