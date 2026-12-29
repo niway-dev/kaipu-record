@@ -558,6 +558,22 @@ export const IPC_CHANNELS = {
   directoryRemoveFromAccount: "workspace-directory:remove-from-account",
   // The signed-in account's cloud capacity (used / reserved / available).
   getStorageUsage: "cloud:get-storage-usage",
+  // Renderer → main: the resolved `cloud-uploads` release flag; main starts no queue while off.
+  cloudUploadsFlag: "cloud:uploads-flag",
+  // Cloud transfers (features/cloud-transfers). One persistent queue per account in main.
+  transfersSubscribe: "transfers:subscribe",
+  // Main → every renderer window: the transfer list/progress changed (`TransferView[]`).
+  transfersChanged: "transfers:changed",
+  // Renderer → main (invoke, workspace-stamped): queue an upload of a local item.
+  transfersEnqueueUpload: "transfers:enqueue-upload",
+  // Renderer → main (invoke): cancel a queued or running transfer by its UUID.
+  transfersCancel: "transfers:cancel",
+  // Renderer → main (invoke): retry one failed/interrupted transfer by UUID.
+  transfersRetry: "transfers:retry",
+  // Renderer → main (invoke): retry every failed/interrupted transfer.
+  transfersRetryAllPending: "transfers:retry-all-pending",
+  // Renderer → main (invoke): drop failed transfers from the panel.
+  transfersClearFinished: "transfers:clear-finished",
   // Main → every window: the vault folder changed, so open pages should re-list.
   libraryChanged: "library:changed",
   // Combined library: local vault + the signed-in account's cloud catalog cache.

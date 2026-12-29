@@ -3,6 +3,7 @@ import type {
   CatalogRefreshResult,
   CloudCatalogEntry,
   EditingState,
+  LibraryItem,
   LibraryListResult,
   RemoveLocalCopyResult,
 } from "@shared/types/library-item";
@@ -58,6 +59,8 @@ export interface LibraryServiceDeps {
   now?: () => number;
   /** Maintenance mode; the process' instance unless a test injects one. */
   activity?: VaultActivity;
+  /** The active upload transfer of an asset, when the cloud-transfer queue is running. */
+  transferFor?: (assetId: string) => LibraryItem["transfer"] | null;
 }
 
 export interface ReconcileFixOptions {
@@ -233,6 +236,7 @@ export class LibraryService {
       editing,
       editSession,
       transcribed,
+      ...(this.deps.transferFor ? { transferFor: this.deps.transferFor } : {}),
     });
     if (
       owns &&

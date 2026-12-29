@@ -66,6 +66,7 @@ export type ReconcileKeptReason =
   | "locked"
   | "busy"
   | "editing"
+  | "uploading"
   | "taken"
   | "evicted"
   | "io"

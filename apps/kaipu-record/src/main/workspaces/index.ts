@@ -20,6 +20,7 @@ import type {
   WorkspaceSwitchResult,
   WorkspaceView,
 } from "@shared/types/workspaces";
+import type { UploadMode } from "@shared/types";
 import {
   getAllLevelSettings,
   getAppSettings,
@@ -29,6 +30,7 @@ import {
 } from "../infrastructure/settings-store";
 import { isOverridableKey, type OverridableKey } from "@shared/settings-scope";
 import { dragLedger } from "../library/drag-ledger";
+import { isItemUploading } from "../cloud/transfers/holds";
 import { LibraryVault } from "../library/library-vault";
 import { loadDeviceId } from "../library/tag-repository";
 import { vaultActivity } from "../library/vault-activity";
@@ -386,7 +388,13 @@ async function moveItems(
                 id: item.id,
                 expectedAssetId: item.assetId,
               },
-              { journalDir: movesJournalDir(), deviceId: () => device, dragLedger },
+              {
+                journalDir: movesJournalDir(),
+                deviceId: () => device,
+                dragLedger,
+                isUploading: (workspaceId, itemId, assetId) =>
+                  isItemUploading(workspaceId, itemId, assetId),
+              },
             );
             return outcome.ok
               ? {
@@ -421,6 +429,33 @@ async function moveItems(
 
 export function activeWorkspace(): WorkspaceEntry {
   return requireRegistry().active();
+}
+
+/** A registered workspace by id, for background work not bound to the active one. */
+export function workspaceById(id: string): WorkspaceEntry | undefined {
+  return registry?.get(id);
+}
+
+/**
+ * A vault bound to any registered workspace, for background work (upload attempts) that reads
+ * an item in a workspace other than the active one. Null when the workspace is not registered.
+ */
+export function vaultForWorkspace(id: string): LibraryVault | null {
+  const entry = registry?.get(id);
+  if (!entry) return null;
+  const synced = syncStates.of(entry) !== null;
+  return new LibraryVault(
+    entry.path,
+    entry.id,
+    undefined,
+    synced ? probeDataless : null,
+    synced ? scratchTmp(app.getPath("userData"), entry.id) : null,
+  );
+}
+
+/** The effective cloud upload mode of a workspace (All level + machine and folder overrides). */
+export function effectiveUploadModeFor(id: string): UploadMode {
+  return workspaceSettings?.effectiveUploadMode(id) ?? getAllLevelSettings().uploadMode;
 }
 
 /** Owns the cloud entries without a workspace id (spec decision 3): only it lists them. */

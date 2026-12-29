@@ -21,6 +21,7 @@ import { IMPORTABLE_VIDEO_EXTENSIONS, type ImportVideoResult } from "@shared/imp
 import { createMainTranslator } from "@kaipu/i18n/main";
 import { getAppSettings } from "../infrastructure/settings-store";
 import type { AuthHandle } from "../infrastructure/auth-store";
+import type { CatalogRefreshResult, LibraryItem } from "@shared/types/library-item";
 import { CatalogCache } from "../cloud/catalog-cache";
 import { fetchCloudCatalog } from "../cloud/catalog-client";
 import { EditorSessions } from "./editor-sessions";
@@ -54,6 +55,7 @@ import { evictions } from "./eviction-gate";
 import { appShutdown } from "../app-shutdown";
 import { isTrashEntryId, type TrashItemRef, type TrashKind } from "@shared/types/library-trash";
 import { VaultTrash, trashDirectoryExists, trashThumbnailPath } from "./vault-trash";
+import { isItemUploading } from "../cloud/transfers/holds";
 
 const TRASH_PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const deviceIdPromises = new Map<string, Promise<string>>();
@@ -245,7 +247,9 @@ export function registerLibraryVaultHandlers(deps: {
   isExportActive: () => boolean;
   /** True while a take is recording: the Trash skips moving items meanwhile. */
   isRecordingActive?: () => boolean;
-}): void {
+  /** The active upload transfer of an asset, from the cloud transfer queue. */
+  transferFor?: (assetId: string) => LibraryItem["transfer"] | null;
+}): { refreshCatalog: (force?: boolean) => Promise<CatalogRefreshResult> } {
   const service = new LibraryService({
     vault: currentVault,
     vaultDir: vaultPath,
@@ -254,6 +258,7 @@ export function registerLibraryVaultHandlers(deps: {
     account: deps.auth.getCurrentAccount,
     fetchCatalog: (token) => fetchCloudCatalog({ serverUrl: deps.serverUrl }, token),
     reveal: (path) => shell.showItemInFolder(path),
+    ...(deps.transferFor ? { transferFor: deps.transferFor } : {}),
   });
 
   ipcMain.handle(
@@ -381,6 +386,8 @@ export function registerLibraryVaultHandlers(deps: {
             currentVault().renameItem({ id, assetId }, title.trim(), {
               isBusy: deps.isExportActive,
               isEditing: (itemId, itemAssetId) => editorSessions.isOpen(itemId, itemAssetId, owner),
+              isUploading: (itemId, itemAssetId) =>
+                isItemUploading(activeWorkspace().id, itemId, itemAssetId),
             }),
           );
           if (result.file === "renamed") broadcastLibraryChanged();
@@ -406,6 +413,7 @@ export function registerLibraryVaultHandlers(deps: {
       isRecording: deps.isRecordingActive ?? (() => false),
       isOpenInEditor: (id, assetId) => editorSessions.isOpen(id, assetId),
       draggedJustNow: (id) => dragLedger.draggedJustNow(activeWorkspace().id, id),
+      isUploading: (id, assetId) => isItemUploading(activeWorkspace().id, id, assetId),
     });
   };
   handleVault(IPC_CHANNELS.trashList, async () => (await trashForActive()).list());
@@ -684,6 +692,9 @@ export function registerLibraryVaultHandlers(deps: {
 
   // Video-editor session persistence (save on export, load on editor mount).
   registerVideoEditSessionHandlers(currentVault);
+  return {
+    refreshCatalog: (force?: boolean) => service.refreshCatalog(force ? { force: true } : {}),
+  };
 }
 
 export function initializeVaultTrash(): Promise<void> {

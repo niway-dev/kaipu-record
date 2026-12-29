@@ -145,6 +145,8 @@ export interface MoverDeps {
   journalDir: string;
   deviceId(): string;
   dragLedger?: DragLedger;
+  /** A cloud upload holds the item (features/cloud-transfers): move refused as `uploading`. */
+  isUploading?: (workspaceId: string, id: string, assetId: string) => boolean;
   fs?: Partial<MoverFs>;
   hooks?: { after?(step: MoveStep): void | Promise<void> };
   now?(): number;
@@ -666,6 +668,7 @@ async function moveLocked(request: MoveRequest, deps: MoverDeps): Promise<MoveOu
   const record = read.sidecar;
   const assetId = record.assetId!;
   if (deps.dragLedger?.draggedJustNow(source.workspaceId, id)) return refuse("dragged-just-now");
+  if (deps.isUploading?.(source.workspaceId, id, assetId)) return refuse("uploading");
 
   let targetItems;
   try {

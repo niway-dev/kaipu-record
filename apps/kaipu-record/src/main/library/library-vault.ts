@@ -313,6 +313,8 @@ export interface RenameOptions {
    * (features/library-file-names): the file then keeps its name ("editing").
    */
   isEditing?: (id: string, assetId: string) => boolean;
+  /** A cloud upload holds this item (features/cloud-transfers): keep the name ("uploading"). */
+  isUploading?: (id: string, assetId: string) => boolean;
   retry?: RetryPolicy;
   /**
    * Reconcile passes false (NIW2-561): a stem with this identity's sidecar and no media may
@@ -1137,6 +1139,9 @@ export class LibraryVault {
         // An export may be streaming the file: moving it would fail the export.
         if (options.isBusy?.()) {
           return { recording: await describeOld(), file: "kept-old-name", reason: "busy" };
+        }
+        if (options.isUploading?.(id, meta.assetId!)) {
+          return { recording: await describeOld(), file: "kept-old-name", reason: "uploading" };
         }
 
         const newId = target.id;

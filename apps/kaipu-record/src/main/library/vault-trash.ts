@@ -70,6 +70,8 @@ export interface TrashDeps {
   isRecording?: () => boolean;
   isOpenInEditor?: (id: string, assetId: string) => boolean;
   draggedJustNow?: (id: string) => boolean;
+  /** A cloud upload holds this item (features/cloud-transfers): skip with `uploading`. */
+  isUploading?: (id: string, assetId: string) => boolean;
   /** Test seam for a failing or locked rename while moving files. */
   renameFile?: (from: string, to: string) => Promise<void>;
 }
@@ -657,6 +659,7 @@ export class VaultTrash {
     if (this.deps.isExporting?.()) return skip(id, assetId, "exporting");
     if (this.deps.isRecording?.()) return skip(id, assetId, "recording");
     if (this.deps.draggedJustNow?.(id)) return skip(id, assetId, "dragging");
+    if (this.deps.isUploading?.(id, assetId)) return skip(id, assetId, "uploading");
     if ((await this.vault.sharesCompanionsWith(id)) !== null) {
       return skip(id, assetId, "shared-companions");
     }

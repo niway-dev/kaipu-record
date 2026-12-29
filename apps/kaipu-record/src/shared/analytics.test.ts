@@ -312,7 +312,11 @@ const PLATFORMS = ["darwin", "win32", "linux", "freebsd", undefined] as const;
 describe("flagDefault", () => {
   it("resolves per-platform overrides and falls back to default", () => {
     // Today every release flag is off, except the shipped flag and the darwin-on flags.
-    const offEverywhere = new Set<string>(["synced-workspaces", "workspace-directory"]);
+    const offEverywhere = new Set<string>([
+      "synced-workspaces",
+      "workspace-directory",
+      "cloud-uploads",
+    ]);
     for (const name of FLAG_NAMES) {
       for (const platform of PLATFORMS) {
         const onByDefault =
@@ -374,6 +378,7 @@ describe("isReleaseFlag and releaseFlagsFor", () => {
   it("pins today's release list on every platform, and leaves a shipped flag out", () => {
     const offElsewhere = [
       "capture-while-recording",
+      "cloud-uploads",
       "image-canvas",
       "image-inspect",
       "image-text",
@@ -384,7 +389,9 @@ describe("isReleaseFlag and releaseFlagsFor", () => {
     ].sort();
     for (const platform of PLATFORMS) {
       expect([...releaseFlagsFor(platform)].sort()).toEqual(
-        platform === "darwin" ? ["synced-workspaces", "workspace-directory"] : offElsewhere,
+        platform === "darwin"
+          ? ["cloud-uploads", "synced-workspaces", "workspace-directory"]
+          : offElsewhere,
       );
       expect(isReleaseFlag("native-cursor-capture", platform)).toBe(false);
     }
@@ -392,15 +399,17 @@ describe("isReleaseFlag and releaseFlagsFor", () => {
 });
 
 describe("FLAG_PLATFORM_DEFAULTS", () => {
-  it("keeps the shipped flag at true, synced-workspaces and workspace-directory off, and macOS rollout flags on only on macOS", () => {
+  it("keeps the shipped flag at true, synced-workspaces, workspace-directory and cloud-uploads off, and macOS rollout flags on only on macOS", () => {
     expect(FLAG_PLATFORM_DEFAULTS["native-cursor-capture"]).toBe(true);
     expect(FLAG_PLATFORM_DEFAULTS["synced-workspaces"]).toBe(false);
     expect(FLAG_PLATFORM_DEFAULTS["workspace-directory"]).toBe(false);
+    expect(FLAG_PLATFORM_DEFAULTS["cloud-uploads"]).toBe(false);
     for (const name of FLAG_NAMES) {
       if (
         name !== "native-cursor-capture" &&
         name !== "synced-workspaces" &&
-        name !== "workspace-directory"
+        name !== "workspace-directory" &&
+        name !== "cloud-uploads"
       ) {
         expect(FLAG_PLATFORM_DEFAULTS[name]).toEqual({ default: false, darwin: true });
       }

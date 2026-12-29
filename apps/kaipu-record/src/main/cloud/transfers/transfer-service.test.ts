@@ -1,0 +1,1045 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { CreateUploadIntent } from "@kaipu/domain/schemas";
+import type { StorageUsage } from "@shared/types/cloud-storage";
+import type { UploadIntentResult, UploadTicket } from "./cloud-assets-client";
+import { TransferStore } from "./transfer-store";
+import type { PersistedTransfer } from "./transfer-queue";
+import {
+  CloudTransferService,
+  type CloudAssetsPort,
+  type CloudTransferServiceDeps,
+  type EnqueueInspection,
+  type TransferSourcePort,
+} from "./transfer-service";
+import type { UploadRunnerFs, UploadSource, UploadSourceResolution } from "./upload-runner";
+
+const WS = "ws1";
+const ASSET_A = "11111111-1111-4111-8111-111111111111";
+const ASSET_B = "22222222-2222-4222-8222-222222222222";
+const ASSET_C = "33333333-3333-4333-8333-333333333333";
+const REVISION = "rev-1";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+async function waitUntil(condition: () => boolean | Promise<boolean>, timeoutMs = 2_000) {
+  const start = Date.now();
+  for (;;) {
+    if (await condition()) return;
+    if (Date.now() - start > timeoutMs) throw new Error("waitUntil timed out");
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+}
+
+const usage = (overrides: Partial<StorageUsage> = {}): StorageUsage => ({
+  capacityBytes: 1_000_000_000,
+  usedBytes: 0,
+  reservedBytes: 0,
+  availableBytes: 1_000_000_000,
+  pendingUploads: 0,
+  uploadsEnabled: true,
+  cloudUploads: true,
+  ...overrides,
+});
+
+function ticketFor(input: CreateUploadIntent, n = 1): UploadTicket {
+  return {
+    url: `https://upload.test/main-${n}`,
+    headers: {
+      "content-type": input.contentType,
+      "content-length": String(input.sizeBytes),
+      "if-none-match": "*",
+      "x-amz-checksum-sha256": input.contentSha256,
+    },
+    expiresAt: 1,
+    thumbnail: null,
+  };
+}
+
+function intentFor(input: CreateUploadIntent, n = 1): UploadIntentResult {
+  return {
+    asset: {
+      assetId: input.assetId,
+      kind: input.kind,
+      title: input.title,
+      currentRevisionId: REVISION,
+      contentType: input.contentType,
+      sizeBytes: input.sizeBytes,
+      contentSha256: input.contentSha256,
+      durationSeconds: input.durationSeconds,
+      hasThumbnail: false,
+      derivedFromAssetId: null,
+      autoUploadExcluded: false,
+      createdAt: 1,
+      updatedAt: 1,
+    },
+    revisionId: REVISION,
+    status: "reserved",
+    ticket: ticketFor(input, n),
+  };
+}
+
+const shaOf = (bytes: Buffer) => createHash("sha256").update(bytes).digest("base64");
+
+interface FetchCall {
+  url: string;
+  init: RequestInit;
+  body: Buffer | null;
+}
+
+type FetchHandler = (call: FetchCall, index: number) => Response | Promise<Response>;
+
+interface HarnessOptions {
+  flag?: boolean;
+  online?: boolean;
+  account?: string | null;
+  initial?: Record<string, PersistedTransfer[]>;
+  isInCloud?: boolean;
+  inspections?: Record<string, EnqueueInspection>;
+  resolutions?: Record<string, UploadSourceResolution>;
+  createIntent?: (token: string, input: CreateUploadIntent) => Promise<UploadIntentResult>;
+  confirm?: (token: string, assetId: string, revisionId: string) => Promise<unknown>;
+  cancelUpload?: (
+    token: string,
+    assetId: string,
+    revisionId: string,
+  ) => Promise<{ released: boolean }>;
+  fetchHandler?: FetchHandler;
+  fetchUsage?: () => Promise<StorageUsage>;
+  sha256?: (path: string) => Promise<string>;
+  fs?: Partial<UploadRunnerFs>;
+  onUploadFinished?: () => Promise<void> | void;
+}
+
+const harnesses: Array<{ dispose(): Promise<void> }> = [];
+
+afterEach(async () => {
+  for (const harness of harnesses.splice(0)) await harness.dispose();
+});
+
+async function createHarness(options: HarnessOptions = {}) {
+  const dir = await mkdtemp(join(tmpdir(), "kaipu-transfer-service-"));
+  const vault = join(dir, "vault");
+  await mkdir(join(vault, ".kaipu"), { recursive: true });
+  const bytesByAsset: Record<string, Buffer> = {
+    [ASSET_A]: Buffer.from("demo bytes"),
+    [ASSET_B]: Buffer.from("second bytes"),
+    [ASSET_C]: Buffer.from("third bytes"),
+  };
+  const fileByAsset: Record<string, string> = {};
+  const localByAsset: Record<string, string> = {
+    [ASSET_A]: "Demo",
+    [ASSET_B]: "Second",
+    [ASSET_C]: "Third",
+  };
+  for (const assetId of [ASSET_A, ASSET_B, ASSET_C]) {
+    fileByAsset[assetId] = join(vault, `${localByAsset[assetId]}.mp4`);
+    await writeFile(fileByAsset[assetId]!, bytesByAsset[assetId]!);
+  }
+  const store = new TransferStore(dir);
+  for (const [userId, transfers] of Object.entries(options.initial ?? {})) {
+    await store.save(userId, transfers);
+  }
+
+  let flag = options.flag ?? true;
+  let online = options.online ?? true;
+  let account: { userId: string; token: string } | null =
+    options.account === null ? null : { userId: options.account ?? "u1", token: "tok-1" };
+  let fetchHandler: FetchHandler =
+    options.fetchHandler ?? (async () => new Response(null, { status: 200 }));
+  const fetchCalls: FetchCall[] = [];
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const body =
+      init?.body instanceof Uint8Array
+        ? Buffer.from(init.body)
+        : init?.body
+          ? Buffer.from(
+              await new Response(init.body as BodyInit)
+                .arrayBuffer()
+                .catch(() => new ArrayBuffer(0)),
+            )
+          : null;
+    const call: FetchCall = { url: String(input), init: init ?? {}, body };
+    fetchCalls.push(call);
+    return fetchHandler(call, fetchCalls.length);
+  });
+
+  const sourceFor = (assetId: string): UploadSource => ({
+    workspaceId: WS,
+    assetId,
+    localId: localByAsset[assetId] ?? "Demo",
+    kind: "recording",
+    title: `Title ${assetId.slice(0, 4)}`,
+    durationSeconds: 2,
+    derivedFromAssetId: null,
+    filePath: fileByAsset[assetId] ?? fileByAsset[ASSET_A]!,
+    thumbnailPath: null,
+  });
+  const inspections: Record<string, EnqueueInspection> = options.inspections ?? {};
+  const resolutions: Record<string, UploadSourceResolution> = options.resolutions ?? {};
+  const sources: TransferSourcePort = {
+    inspect: vi.fn(async (_workspaceId, localId) => {
+      if (localId in inspections) return inspections[localId]!;
+      const assetId = Object.keys(localByAsset).find((id) => localByAsset[id] === localId);
+      return assetId ? { kind: "ok" as const, assetId } : { kind: "not-found" as const };
+    }),
+    resolve: vi.fn(async (_workspaceId, assetId) => {
+      if (assetId in resolutions) return resolutions[assetId]!;
+      const source = sourceFor(assetId);
+      return { kind: "ok" as const, source };
+    }),
+  };
+
+  let intentCount = 0;
+  const createIntentMock = vi.fn(
+    options.createIntent ??
+      (async (_token: string, input: CreateUploadIntent) => {
+        intentCount += 1;
+        return intentFor(input, intentCount);
+      }),
+  );
+  const confirmMock = vi.fn(options.confirm ?? (async () => ({})));
+  const cancelMock = vi.fn(options.cancelUpload ?? (async () => ({ released: true })));
+  const assets: CloudAssetsPort = {
+    createUploadIntent: createIntentMock,
+    confirmUpload: confirmMock,
+    cancelUpload: cancelMock,
+  };
+
+  let idCount = 0;
+  const onUploadFinished = vi.fn(options.onUploadFinished ?? (async () => {}));
+  const onTransfersChanged = vi.fn();
+  const onLibraryChanged = vi.fn();
+  const deps: CloudTransferServiceDeps = {
+    account: () => account,
+    onAccountChanged: () => () => {},
+    flagOn: () => flag,
+    userDataDir: dir,
+    sources,
+    fetchUsage: options.fetchUsage ?? (async () => usage()),
+    assets,
+    isInCloud: async () => options.isInCloud ?? false,
+    isOnline: () => online,
+    offlinePollMs: 20,
+    now: () => 10_000,
+    newId: () => {
+      idCount += 1;
+      return `00000000-0000-4000-8000-${String(idCount).padStart(12, "0")}`;
+    },
+    fetch: fetchMock as unknown as typeof fetch,
+    ...(options.sha256 ? { sha256: options.sha256 } : {}),
+    ...(options.fs ? { fs: options.fs } : {}),
+    onTransfersChanged,
+    onLibraryChanged,
+    onUploadFinished,
+    log: () => {},
+  };
+  const service = new CloudTransferService(deps);
+  await service.ready();
+
+  const rawFile = readFile;
+  const harness = {
+    dir,
+    vault,
+    store,
+    service,
+    sources,
+    assets,
+    createIntent: createIntentMock,
+    confirm: confirmMock,
+    cancelUpload: cancelMock,
+    fetchCalls,
+    fetchMock,
+    onUploadFinished,
+    onTransfersChanged,
+    onLibraryChanged,
+    bytesByAsset,
+    fileByAsset,
+    localByAsset,
+    shaOfAsset: async (assetId: string) => shaOf(await rawFile(fileByAsset[assetId]!)),
+    setFlag: (on: boolean) => {
+      flag = on;
+    },
+    setOnline: (on: boolean) => {
+      online = on;
+      service.setOnline(on);
+    },
+    setFetchHandler: (handler: FetchHandler) => {
+      fetchHandler = handler;
+    },
+    setAccount: async (userId: string | null) => {
+      account = userId === null ? null : { userId, token: `tok-${userId}` };
+      await service.handleAccountChanged(userId);
+    },
+    dispose: async () => {
+      service.dispose();
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
+    },
+  };
+  harnesses.push(harness);
+  return harness;
+}
+
+describe("CloudTransferService — flag and enqueue validation", () => {
+  it("refuses every command while the flag is off and starts no queue", async () => {
+    const queued: PersistedTransfer = {
+      transferId: "00000000-0000-4000-8000-000000000099",
+      direction: "upload",
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "queued",
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: null,
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({ flag: false, initial: { u1: [queued] } });
+    expect(await h.service.subscribe()).toEqual({ ok: false, reason: "flag-off" });
+    expect(
+      await h.service.enqueueUpload({ workspaceId: WS, localId: "Demo", assetId: ASSET_A }),
+    ).toEqual({
+      ok: false,
+      reason: "flag-off",
+    });
+    expect(await h.service.cancel(queued.transferId)).toEqual({ ok: false, reason: "flag-off" });
+    expect(await h.service.retry(queued.transferId)).toEqual({ ok: false, reason: "flag-off" });
+    expect(await h.service.retryAllPending()).toEqual({ ok: false, reason: "flag-off" });
+    expect(await h.service.clearFinished()).toEqual({ ok: false, reason: "flag-off" });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(h.sources.resolve).not.toHaveBeenCalled();
+    expect(h.createIntent).not.toHaveBeenCalled();
+    expect(h.fetchCalls).toHaveLength(0);
+
+    // Turning the flag on starts the waiting queued item.
+    h.setFlag(true);
+    h.service.onFlagChanged();
+    await waitUntil(
+      async () =>
+        (await h.service.subscribe()).ok &&
+        (await h.service.subscribe()).ok &&
+        ((await h.service.subscribe()) as { ok: true; transfers: unknown[] }).transfers.length ===
+          0,
+    );
+    expect(h.createIntent).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns typed refusals for every enqueue precondition", async () => {
+    const h = await createHarness({ account: null });
+    expect(
+      await h.service.enqueueUpload({ workspaceId: WS, localId: "Demo", assetId: ASSET_A }),
+    ).toEqual({
+      ok: false,
+      reason: "signed-out",
+    });
+    await h.setAccount("u1");
+    expect(
+      await h.service.enqueueUpload({ workspaceId: WS, localId: "../x", assetId: ASSET_A }),
+    ).toEqual({
+      ok: false,
+      reason: "invalid-id",
+    });
+    expect(
+      await h.service.enqueueUpload({ workspaceId: WS, localId: "Demo", assetId: "nope" }),
+    ).toEqual({
+      ok: false,
+      reason: "invalid-id",
+    });
+    expect(
+      await h.service.enqueueUpload({ workspaceId: "", localId: "Demo", assetId: ASSET_A }),
+    ).toEqual({
+      ok: false,
+      reason: "invalid-id",
+    });
+    expect(
+      await h.service.enqueueUpload({ workspaceId: WS, localId: "Missing", assetId: ASSET_A }),
+    ).toEqual({
+      ok: false,
+      reason: "not-found",
+    });
+
+    const cases: Array<[EnqueueInspection, string]> = [
+      [{ kind: "gif" }, "gif"],
+      [{ kind: "metadata-issue" }, "metadata-issue"],
+      [{ kind: "evicted" }, "evicted"],
+      [{ kind: "still-copying" }, "still-copying"],
+      [{ kind: "workspace-unavailable" }, "workspace-unavailable"],
+      [{ kind: "local-only" }, "local-only"],
+      [{ kind: "ok", assetId: ASSET_B }, "asset-mismatch"],
+    ];
+    for (const [inspection, reason] of cases) {
+      const scoped = await createHarness({ inspections: { Demo: inspection } });
+      expect(
+        await scoped.service.enqueueUpload({ workspaceId: WS, localId: "Demo", assetId: ASSET_A }),
+      ).toEqual({ ok: false, reason });
+    }
+
+    const inCloud = await createHarness({ isInCloud: true });
+    expect(
+      await inCloud.service.enqueueUpload({ workspaceId: WS, localId: "Demo", assetId: ASSET_A }),
+    ).toEqual({ ok: false, reason: "already-in-cloud" });
+  });
+
+  it("returns the transfer id and refuses a duplicate active upload", async () => {
+    const gate = deferred<void>();
+    let fetchStarted!: () => void;
+    const started = new Promise<void>((resolve) => (fetchStarted = resolve));
+    const h = await createHarness({
+      fetchHandler: async ({ init }) => {
+        fetchStarted();
+        await gate.promise;
+        init.signal?.throwIfAborted();
+        return new Response(null, { status: 200 });
+      },
+    });
+    const first = await h.service.enqueueUpload({
+      workspaceId: WS,
+      localId: "Demo",
+      assetId: ASSET_A,
+    });
+    expect(first).toEqual({
+      ok: true,
+      transferId: "00000000-0000-4000-8000-000000000001",
+    });
+    await started;
+    expect(
+      await h.service.enqueueUpload({ workspaceId: WS, localId: "Demo", assetId: ASSET_A }),
+    ).toEqual({ ok: false, reason: "already-uploading" });
+    gate.resolve();
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers.length === 0;
+    });
+  });
+});
+
+describe("CloudTransferService — upload lifecycle", () => {
+  it("uploads, holds the item while active, then releases it and refreshes the catalog", async () => {
+    const gate = deferred<Response>();
+    let fetchStarted!: () => void;
+    const started = new Promise<void>((resolve) => (fetchStarted = resolve));
+    const h = await createHarness({
+      fetchHandler: async () => {
+        fetchStarted();
+        return gate.promise;
+      },
+    });
+    const bytesBefore = await readFile(h.fileByAsset[ASSET_A]!);
+    const result = await h.service.enqueueUpload({
+      workspaceId: WS,
+      localId: "Demo",
+      assetId: ASSET_A,
+    });
+    expect(result.ok).toBe(true);
+    const transferId = result.ok ? result.transferId : "";
+    await started;
+    expect(h.service.isUploading(WS, "Demo", ASSET_A)).toBe(true);
+    expect(h.service.transferForAsset(ASSET_A)).toMatchObject({ state: "uploading" });
+    const during = await h.service.subscribe();
+    expect(during).toMatchObject({
+      ok: true,
+      transfers: [
+        {
+          transferId,
+          direction: "upload",
+          assetId: ASSET_A,
+          state: "uploading",
+          workspaceId: WS,
+        },
+      ],
+    });
+    if (during.ok) {
+      expect(during.transfers[0]!.progress).toEqual({
+        sentBytes: bytesBefore.length,
+        totalBytes: bytesBefore.length,
+      });
+      const json = JSON.stringify(during);
+      expect(json).not.toContain("upload.test");
+      expect(json).not.toContain("tok-1");
+      expect(json).not.toContain(REVISION);
+    }
+    gate.resolve(new Response(null, { status: 200 }));
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers.length === 0 && h.onUploadFinished.mock.calls.length === 1;
+    });
+    expect(h.confirm).toHaveBeenCalledWith("tok-1", ASSET_A, REVISION);
+    expect(h.onUploadFinished).toHaveBeenCalledTimes(1);
+    expect(h.service.isUploading(WS, "Demo", ASSET_A)).toBe(false);
+    expect(h.service.transferForAsset(ASSET_A)).toBeNull();
+    expect(await readFile(h.fileByAsset[ASSET_A]!)).toEqual(bytesBefore);
+  });
+
+  it("fails an evicted file with its own reason and never reads it or calls the server", async () => {
+    const h = await createHarness({
+      resolutions: { [ASSET_A]: { kind: "evicted" } },
+    });
+    const shaBefore = await h.shaOfAsset(ASSET_A);
+    await h.service.enqueueUpload({ workspaceId: WS, localId: "Demo", assetId: ASSET_A });
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers[0]?.state === "failed";
+    });
+    expect(await h.service.subscribe()).toMatchObject({
+      ok: true,
+      transfers: [{ state: "failed", error: "evicted", attempts: 0 }],
+    });
+    expect(h.createIntent).not.toHaveBeenCalled();
+    expect(h.fetchCalls).toHaveLength(0);
+    expect(h.confirm).not.toHaveBeenCalled();
+    expect(await h.shaOfAsset(ASSET_A)).toBe(shaBefore);
+  });
+
+  it("keeps the source byte-identical after a terminal failure", async () => {
+    const shaBefore = await (async () => {
+      const h = await createHarness({
+        confirm: async () => {
+          throw { kind: "conflict", reason: "checksum" };
+        },
+      });
+      return { h, sha: await h.shaOfAsset(ASSET_A) };
+    })();
+    const { h, sha } = shaBefore;
+    const result = await h.service.enqueueUpload({
+      workspaceId: WS,
+      localId: "Demo",
+      assetId: ASSET_A,
+    });
+    expect(result.ok).toBe(true);
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers[0]?.state === "failed";
+    });
+    const sub = await h.service.subscribe();
+    expect(sub).toMatchObject({
+      ok: true,
+      transfers: [{ state: "failed", error: "conflict", attempts: 0 }],
+    });
+    expect(await h.shaOfAsset(ASSET_A)).toBe(sha);
+  });
+
+  it("cancels an in-flight upload, shows cancelling until the server answers, and leaves the source untouched", async () => {
+    const cancelGate = deferred<{ released: boolean }>();
+    let cancelCalled!: () => void;
+    const cancelStarted = new Promise<void>((resolve) => (cancelCalled = resolve));
+    let fetchStarted!: () => void;
+    const started = new Promise<void>((resolve) => (fetchStarted = resolve));
+    const h = await createHarness({
+      fetchHandler: async ({ init }) => {
+        fetchStarted();
+        return await new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => {
+            reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+          });
+        });
+      },
+      cancelUpload: async () => {
+        cancelCalled();
+        return cancelGate.promise;
+      },
+    });
+    const shaBefore = await h.shaOfAsset(ASSET_A);
+    const result = await h.service.enqueueUpload({
+      workspaceId: WS,
+      localId: "Demo",
+      assetId: ASSET_A,
+    });
+    const transferId = result.ok ? result.transferId : "";
+    await started;
+
+    const cancelling = h.service.cancel(transferId);
+    await cancelStarted;
+    const during = await h.service.subscribe();
+    expect(during).toMatchObject({
+      ok: true,
+      transfers: [{ transferId, state: "cancelling" }],
+    });
+    expect(await h.shaOfAsset(ASSET_A)).toBe(shaBefore);
+    expect(h.cancelUpload).toHaveBeenCalledWith("tok-1", ASSET_A, REVISION);
+    cancelGate.resolve({ released: true });
+    await expect(cancelling).resolves.toEqual({ ok: true });
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers.length === 0;
+    });
+    expect(await h.shaOfAsset(ASSET_A)).toBe(shaBefore);
+  });
+
+  it("cancels before an intent without calling the server or an intent", async () => {
+    const shaGate = deferred<string>();
+    let shaStarted!: () => void;
+    const started = new Promise<void>((resolve) => (shaStarted = resolve));
+    const h = await createHarness({
+      sha256: async () => {
+        shaStarted();
+        return shaGate.promise;
+      },
+    });
+    const shaBefore = await h.shaOfAsset(ASSET_A);
+    const result = await h.service.enqueueUpload({
+      workspaceId: WS,
+      localId: "Demo",
+      assetId: ASSET_A,
+    });
+    const transferId = result.ok ? result.transferId : "";
+    await started;
+    const cancelling = h.service.cancel(transferId);
+    shaGate.resolve(shaBefore);
+    await expect(cancelling).resolves.toEqual({ ok: true });
+    expect(h.createIntent).not.toHaveBeenCalled();
+    expect(h.cancelUpload).not.toHaveBeenCalled();
+    const sub = await h.service.subscribe();
+    expect(sub).toMatchObject({ ok: true, transfers: [] });
+    expect(await h.shaOfAsset(ASSET_A)).toBe(shaBefore);
+  });
+
+  it("cancels a failed transfer with a revision through cancelUpload", async () => {
+    const failed: PersistedTransfer = {
+      transferId: "00000000-0000-4000-8000-000000000077",
+      direction: "upload",
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "failed",
+      intentKey: "key-old",
+      revisionId: "rev-old",
+      attempts: 3,
+      bytesTotal: 12,
+      bytesDone: null,
+      error: "network",
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const cancelGate = deferred<{ released: boolean }>();
+    const h = await createHarness({
+      initial: { u1: [failed] },
+      cancelUpload: async () => cancelGate.promise,
+    });
+    const cancelling = h.service.cancel(failed.transferId);
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers[0]?.state === "cancelling";
+    });
+    cancelGate.resolve({ released: false });
+    await expect(cancelling).resolves.toEqual({ ok: true });
+    expect(h.cancelUpload).toHaveBeenCalledWith("tok-1", ASSET_A, "rev-old");
+    expect(await h.service.subscribe()).toEqual({ ok: true, transfers: [] });
+  });
+
+  it("drops a queued transfer with no intent without calling cancelUpload", async () => {
+    const queued: PersistedTransfer = {
+      transferId: "00000000-0000-4000-8000-000000000078",
+      direction: "upload",
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "queued",
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: null,
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({ online: false, initial: { u1: [queued] } });
+    await expect(h.service.cancel(queued.transferId)).resolves.toEqual({ ok: true });
+    expect(h.cancelUpload).not.toHaveBeenCalled();
+    expect(await h.service.subscribe()).toEqual({ ok: true, transfers: [] });
+  });
+
+  it("reports a failed cancel without re-queueing an upload", async () => {
+    const failed: PersistedTransfer = {
+      transferId: "00000000-0000-4000-8000-000000000079",
+      direction: "upload",
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "failed",
+      intentKey: "key-old",
+      revisionId: "rev-old",
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: "network",
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({
+      initial: { u1: [failed] },
+      cancelUpload: async () => {
+        throw { kind: "network" };
+      },
+    });
+    await expect(h.service.cancel(failed.transferId)).resolves.toEqual({
+      ok: false,
+      reason: "unknown",
+    });
+    expect(await h.service.subscribe()).toMatchObject({
+      ok: true,
+      transfers: [{ transferId: failed.transferId, state: "failed", error: "network" }],
+    });
+    expect(h.createIntent).not.toHaveBeenCalled();
+  });
+});
+
+describe("CloudTransferService — restart, offline and auth", () => {
+  it("reloads in-flight work as interrupted, keeps queued work and lets it run when online", async () => {
+    const inFlight: PersistedTransfer = {
+      transferId: "00000000-0000-4000-8000-000000000051",
+      direction: "upload",
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "uploading",
+      intentKey: "key-a",
+      revisionId: REVISION,
+      attempts: 1,
+      bytesTotal: 12,
+      bytesDone: 6,
+      error: null,
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const queued: PersistedTransfer = {
+      transferId: "00000000-0000-4000-8000-000000000052",
+      direction: "upload",
+      assetId: ASSET_B,
+      localId: "Second",
+      workspaceId: WS,
+      state: "queued",
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: null,
+      missingBytes: null,
+      createdAt: 2,
+      updatedAt: 2,
+    };
+    const h = await createHarness({
+      online: false,
+      initial: { u1: [inFlight, queued] },
+    });
+    const shaA = await h.shaOfAsset(ASSET_A);
+    const shaB = await h.shaOfAsset(ASSET_B);
+    const loaded = await h.service.subscribe();
+    expect(loaded).toMatchObject({
+      ok: true,
+      transfers: [
+        { transferId: inFlight.transferId, state: "interrupted", progress: null },
+        { transferId: queued.transferId, state: "queued" },
+      ],
+    });
+    expect(h.createIntent).not.toHaveBeenCalled();
+    expect(await h.shaOfAsset(ASSET_A)).toBe(shaA);
+
+    h.setOnline(true);
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return (
+        sub.ok && sub.transfers.length === 1 && sub.transfers[0]!.transferId === inFlight.transferId
+      );
+    });
+    expect(h.confirm).toHaveBeenCalledWith("tok-1", ASSET_B, REVISION);
+    expect(await h.shaOfAsset(ASSET_B)).toBe(shaB);
+    expect(await h.shaOfAsset(ASSET_A)).toBe(shaA);
+  });
+
+  it("retry of an interrupted transfer confirms first without re-uploading", async () => {
+    const interrupted: PersistedTransfer = {
+      transferId: "00000000-0000-4000-8000-000000000061",
+      direction: "upload",
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "interrupted",
+      intentKey: "key-a",
+      revisionId: REVISION,
+      attempts: 1,
+      bytesTotal: 12,
+      bytesDone: null,
+      error: null,
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({ initial: { u1: [interrupted] } });
+    await expect(h.service.retry(interrupted.transferId)).resolves.toEqual({ ok: true });
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers.length === 0;
+    });
+    expect(h.confirm).toHaveBeenCalledWith("tok-1", ASSET_A, REVISION);
+    expect(h.createIntent).not.toHaveBeenCalled();
+    expect(h.fetchCalls).toHaveLength(0);
+  });
+
+  it("pauses the queue offline without spending an attempt and resumes where it was", async () => {
+    let fetchStarted!: () => void;
+    const started = new Promise<void>((resolve) => (fetchStarted = resolve));
+    let call = 0;
+    let confirmCalls = 0;
+    const h = await createHarness({
+      confirm: async () => {
+        confirmCalls += 1;
+        if (confirmCalls === 1) throw { kind: "conflict", reason: "missing" };
+        return {};
+      },
+      fetchHandler: async ({ init }) => {
+        call += 1;
+        if (call === 1) {
+          fetchStarted();
+          await new Promise<void>((_resolve, reject) => {
+            init.signal?.addEventListener("abort", () =>
+              reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+            );
+          });
+        }
+        return new Response(null, { status: 200 });
+      },
+    });
+    const shaBefore = await h.shaOfAsset(ASSET_A);
+    const result = await h.service.enqueueUpload({
+      workspaceId: WS,
+      localId: "Demo",
+      assetId: ASSET_A,
+    });
+    const transferId = result.ok ? result.transferId : "";
+    await started;
+    h.setOnline(false);
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers[0]?.state === "paused-offline";
+    });
+    const paused = await h.service.subscribe();
+    expect(paused).toMatchObject({
+      ok: true,
+      transfers: [{ transferId, state: "paused-offline", attempts: 0, error: null }],
+    });
+    expect(await h.shaOfAsset(ASSET_A)).toBe(shaBefore);
+    expect(h.fetchCalls).toHaveLength(1);
+
+    h.setOnline(true);
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers.length === 0;
+    });
+    expect(h.fetchCalls).toHaveLength(2);
+    // First confirm reports the missing verification; the second confirms the re-uploaded bytes.
+    expect(h.confirm).toHaveBeenCalledTimes(2);
+    expect(await h.shaOfAsset(ASSET_A)).toBe(shaBefore);
+  });
+
+  it("keeps account stores isolated and pauses the old account on switch", async () => {
+    const gate = deferred<void>();
+    let fetchStarted!: () => void;
+    const started = new Promise<void>((resolve) => (fetchStarted = resolve));
+    let failFirst = true;
+    const h = await createHarness({
+      fetchHandler: async ({ init }) => {
+        if (failFirst) {
+          failFirst = false;
+          fetchStarted();
+          await new Promise<void>((resolve, reject) => {
+            init.signal?.addEventListener("abort", () =>
+              reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+            );
+            gate.promise.then(() => resolve());
+          });
+        }
+        return new Response(null, { status: 200 });
+      },
+    });
+    const result = await h.service.enqueueUpload({
+      workspaceId: WS,
+      localId: "Demo",
+      assetId: ASSET_A,
+    });
+    const transferId = result.ok ? result.transferId : "";
+    await started;
+
+    await h.setAccount("u2");
+    await waitUntil(async () => (await h.store.load("u1"))[0]?.state === "paused-auth");
+    expect(await h.store.load("u2")).toEqual([]);
+    expect(await h.service.subscribe()).toEqual({ ok: true, transfers: [] });
+    expect(h.createIntent).toHaveBeenCalledTimes(1);
+
+    await h.setAccount("u1");
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers.length === 0;
+    });
+    expect(h.confirm).toHaveBeenCalledWith("tok-u1", ASSET_A, REVISION);
+    expect(h.createIntent).toHaveBeenCalledTimes(1);
+    expect(h.createIntent.mock.calls.every(([token]) => token === "tok-1")).toBe(true);
+    expect(transferId).toBeTruthy();
+  });
+
+  it("a 401 pauses every item of the account, and only that account resumes it", async () => {
+    let rejectAuth = true;
+    const h = await createHarness({
+      createIntent: async (_token, input) => {
+        if (rejectAuth) throw { kind: "unauthorized" };
+        return intentFor(input);
+      },
+    });
+    await h.service.enqueueUpload({ workspaceId: WS, localId: "Demo", assetId: ASSET_A });
+    // Wait until the first 401 happened; enqueue a second item so it is paused too.
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers[0]?.state === "paused-auth";
+    });
+    await h.service.enqueueUpload({ workspaceId: WS, localId: "Second", assetId: ASSET_B });
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return (
+        sub.ok &&
+        sub.transfers.length === 2 &&
+        sub.transfers.every((t) => t.state === "paused-auth")
+      );
+    });
+    expect(h.fetchCalls).toHaveLength(0);
+
+    await h.setAccount("u2");
+    expect(await h.service.subscribe()).toEqual({ ok: true, transfers: [] });
+    expect(h.createIntent.mock.calls.some(([token]) => token === "tok-u2")).toBe(false);
+
+    rejectAuth = false;
+    await h.setAccount("u1");
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers.length === 0;
+    });
+    expect(h.confirm).toHaveBeenCalledTimes(2);
+    expect(h.confirm.mock.calls.every(([token]) => token === "tok-u1")).toBe(true);
+  });
+
+  it("stops scheduling while the flag is off, and resumes when it turns back on", async () => {
+    const gate = deferred<void>();
+    let fetchStarted!: () => void;
+    const started = new Promise<void>((resolve) => (fetchStarted = resolve));
+    const h = await createHarness({
+      fetchHandler: async () => {
+        fetchStarted();
+        await gate.promise;
+        return new Response(null, { status: 200 });
+      },
+    });
+    await h.service.enqueueUpload({ workspaceId: WS, localId: "Demo", assetId: ASSET_A });
+    await started;
+    h.setFlag(false);
+    h.service.onFlagChanged();
+    expect(
+      await h.service.enqueueUpload({ workspaceId: WS, localId: "Second", assetId: ASSET_B }),
+    ).toEqual({ ok: false, reason: "flag-off" });
+    gate.resolve();
+    // The IPC/subscription refuses while the flag is off, so follow the queue from the store.
+    await waitUntil(async () => (await h.store.load("u1")).length === 0);
+    expect(h.confirm).toHaveBeenCalledTimes(1);
+    h.setFlag(true);
+    h.service.onFlagChanged();
+    const second = await h.service.enqueueUpload({
+      workspaceId: WS,
+      localId: "Second",
+      assetId: ASSET_B,
+    });
+    expect(second.ok).toBe(true);
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers.length === 0;
+    });
+  });
+});
+
+describe("CloudTransferService — retries and finished list", () => {
+  it("schedules automatic retries with backoff on a 502 PUT and keeps the source", async () => {
+    const h = await createHarness({
+      fetchHandler: async () => new Response(null, { status: 502 }),
+    });
+    const shaBefore = await h.shaOfAsset(ASSET_A);
+    const result = await h.service.enqueueUpload({
+      workspaceId: WS,
+      localId: "Demo",
+      assetId: ASSET_A,
+    });
+    expect(result.ok).toBe(true);
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers[0]?.state === "queued" && sub.transfers[0]?.attempts === 1;
+    });
+    const sub = await h.service.subscribe();
+    expect(sub).toMatchObject({
+      ok: true,
+      transfers: [{ state: "queued", attempts: 1, error: null }],
+    });
+    expect(await h.shaOfAsset(ASSET_A)).toBe(shaBefore);
+  });
+
+  it("retries all pending items and clears failed history", async () => {
+    const failedA: PersistedTransfer = {
+      transferId: "00000000-0000-4000-8000-000000000081",
+      direction: "upload",
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "failed",
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: "network",
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const failedB: PersistedTransfer = {
+      ...failedA,
+      transferId: "00000000-0000-4000-8000-000000000082",
+      assetId: ASSET_B,
+      localId: "Second",
+    };
+    const h = await createHarness({ initial: { u1: [failedA, failedB] } });
+    expect(await h.service.retryAllPending()).toEqual({ ok: true });
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers.length === 0;
+    });
+    expect(h.confirm).toHaveBeenCalledTimes(2);
+
+    const failedC: PersistedTransfer = {
+      ...failedA,
+      transferId: "00000000-0000-4000-8000-000000000083",
+      assetId: ASSET_C,
+      localId: "Third",
+    };
+    const other = await createHarness({ initial: { u1: [failedC] } });
+    await expect(other.service.clearFinished()).resolves.toEqual({ ok: true });
+    expect(await other.service.subscribe()).toEqual({ ok: true, transfers: [] });
+    expect(await other.store.load("u1")).toEqual([]);
+  });
+});

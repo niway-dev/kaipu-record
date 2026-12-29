@@ -11,7 +11,7 @@ import {
   type SetOverrideResult,
   type SettingsOverrides,
 } from "@shared/settings-scope";
-import type { AppSettings } from "@shared/types";
+import type { AppSettings, UploadMode } from "@shared/types";
 import {
   type FolderOverrides,
   type FolderRead,
@@ -209,6 +209,14 @@ export class WorkspaceSettings {
   /** The active workspace's overrides, answered from the cache. */
   activeOverrides(): SettingsOverrides {
     return this.overridesOf(this.deps.activeId());
+  }
+
+  /**
+   * The effective `uploadMode` of one workspace (the All level with that workspace's machine
+   * override and any accepted folder override). Synchronous: callers read it at each attempt.
+   */
+  effectiveUploadMode(id: string): UploadMode {
+    return resolveEffective(this.deps.getAll(), this.overridesOf(id)).uploadMode;
   }
 
   async getScoped(scope: string): Promise<ScopedSettings> {

@@ -25,6 +25,8 @@ export const TRANSFER_STATES = [
   "verifying",
   "downloading",
   "paused-offline",
+  "paused-auth",
+  "interrupted",
   "cancelling",
   "failed",
   "deleting",

@@ -29,6 +29,7 @@ const SKIP_KEY: Record<TrashSkipReason, string> = {
   exporting: "skipExporting",
   recording: "skipRecording",
   dragging: "skipDragging",
+  uploading: "skipUploading",
   "used-by-project": "skipUsedByProject",
   "not-found": "skipNotFound",
   "foreign-workspace": "skipForeignWorkspace",

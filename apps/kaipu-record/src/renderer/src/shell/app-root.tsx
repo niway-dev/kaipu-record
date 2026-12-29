@@ -42,6 +42,11 @@ export function AppRoot(): React.JSX.Element {
   useEffect(() => {
     window.electronAPI.reportImageText(imageText);
   }, [imageText]);
+  // Cloud transfers (features/cloud-transfers): main starts no queue while the flag is off.
+  const cloudUploads = useFlag("cloud-uploads");
+  useEffect(() => {
+    window.electronAPI.reportCloudUploads(cloudUploads);
+  }, [cloudUploads]);
   // Every switch remounts the pages (features/workspaces): no editor, list or filter of the old
   // workspace survives it. AppRoot itself stays, so the listeners below keep working.
   const epoch = useOptionalWorkspaces()?.epoch ?? 0;

@@ -22,6 +22,7 @@ export type TrashSkipReason =
   | "exporting"
   | "recording"
   | "dragging"
+  | "uploading"
   | "used-by-project"
   | "not-found"
   | "foreign-workspace"
