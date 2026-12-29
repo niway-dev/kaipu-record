@@ -1,9 +1,35 @@
 :root {
+  color-scheme: light dark;
+  --ops-page: #f6f7f3;
+  --ops-bar: #edf0e8;
+  --ops-note: #fff;
+  --ops-line: #dde3d8;
+  --ops-text: #24332d;
+  --ops-muted: #66766b;
+  --ops-quiet: #53664d;
+  --ops-link: #234d38;
+  --ops-refused-bg: #f8e5df;
+  --ops-refused-text: #983e28;
   font-family: "Helvetica Neue", Helvetica, sans-serif;
-  color: #24332d;
-  background: #f6f7f3;
+  color: var(--ops-text);
+  background: var(--ops-page);
   font-synthesis: none;
   font-size: 14px;
+}
+/* The kit's panel follows the system scheme, so the page around it does too. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ops-page: #0b0b0d;
+    --ops-bar: #151518;
+    --ops-note: #111114;
+    --ops-line: #ffffff24;
+    --ops-text: #f4f4f6;
+    --ops-muted: #a1a1aa;
+    --ops-quiet: #a1a1aa;
+    --ops-link: #8fc7a6;
+    --ops-refused-bg: #e5484d29;
+    --ops-refused-text: #ff8f93;
+  }
 }
 * {
   box-sizing: border-box;
@@ -35,13 +61,13 @@ a {
   margin-bottom: 32px;
 }
 .muted {
-  color: #66766b;
+  color: var(--ops-muted);
 }
 .refused {
   line-height: 1.6;
   padding: 14px 16px;
-  background: #f8e5df;
-  color: #983e28;
+  background: var(--ops-refused-bg);
+  color: var(--ops-refused-text);
   border-radius: 6px;
   margin: 0 0 20px;
 }
@@ -72,7 +98,7 @@ a {
   filter: brightness(0.94);
 }
 .state-actions a {
-  color: #234d38;
+  color: var(--ops-link);
   font-weight: 600;
 }
 .ops-bar {
@@ -81,8 +107,8 @@ a {
   align-items: center;
   gap: 16px;
   padding: 12px 24px;
-  background: #edf0e8;
-  border-bottom: 1px solid #dde3d8;
+  background: var(--ops-bar);
+  border-bottom: 1px solid var(--ops-line);
 }
 .ops-account {
   display: flex;
@@ -94,21 +120,21 @@ a {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #53664d;
+  color: var(--ops-quiet);
   font-size: 12px;
 }
 .ops-bar .quiet {
   background: none;
   border-color: transparent;
-  color: #53664d;
+  color: var(--ops-quiet);
   padding: 6px 8px;
 }
 .ops-note {
   margin: 0;
   padding: 10px 24px;
-  background: #fff;
-  border-bottom: 1px solid #dde3d8;
-  color: #53664d;
+  background: var(--ops-note);
+  border-bottom: 1px solid var(--ops-line);
+  color: var(--ops-quiet);
   font-size: 12px;
   line-height: 1.6;
 }

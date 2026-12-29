@@ -113,3 +113,13 @@ export {
   type SeenOnInput,
   type SeenOnLine,
 } from "./workspace-directory";
+
+// Ops switches as GET /flags answers them (features/ops-panel)
+export {
+  opsFlagDecisionSchema,
+  opsFlagDecisionsSchema,
+  opsFlagsSchema,
+  type OpsFlagDecision,
+  type OpsFlagDecisions,
+  type OpsFlags,
+} from "./ops-flags";

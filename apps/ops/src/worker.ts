@@ -3,6 +3,8 @@ import { isAccessConfigured, verifyAccessJwt } from "./access";
 import type { AccessClaims } from "./access";
 import { isAuthConfigured, makeAuth } from "./auth";
 
+export { FlagDecisions } from "./flag-decisions";
+
 export type Env = {
   DB: D1Database;
   ASSETS: Fetcher;
