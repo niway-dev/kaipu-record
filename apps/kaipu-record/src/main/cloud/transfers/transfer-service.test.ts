@@ -1442,6 +1442,7 @@ describe("CloudTransferService — upload lifecycle", () => {
       assetId: ASSET_A,
       workspaceId: WS,
       createdCloudAsset: false,
+      revisionId: REVISION,
     });
     unsubscribe();
     expect(h.service.isUploading(WS, "Demo", ASSET_A)).toBe(false);
@@ -1483,6 +1484,7 @@ describe("CloudTransferService — upload lifecycle", () => {
       assetId: ASSET_A,
       workspaceId: WS,
       createdCloudAsset: true,
+      revisionId: REVISION,
     });
     expect((await h.service.subscribe()).ok).toBe(true);
   });

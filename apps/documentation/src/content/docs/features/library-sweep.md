@@ -57,11 +57,12 @@ filter chip, and a toggle in the item menu. The Sweep screen and gestures arrive
    change, and the call never waits for an upload to finish.
 7. `sweep-undo(batchId)` is bound to its workspace and account. It restores trash entries and
    previous `favorite` and `sweepKeptUntil` values (absent stays absent), cancels the batch's
-   uploads, and deletes a cloud copy only when this batch finished the upload and the reserve
-   response proved no previous current revision (`currentRevisionId === null`). Unproven copies
-   are kept and reported. A Delete-now entry that cannot be restored becomes a normal Trash
-   entry with its cloud reference dropped; undo never deletes. Partial undo prunes what
-   succeeded and keeps the batch for retry while anything failed.
+   uploads, and deletes a cloud copy only when the upload was proven new at reserve
+   (`currentRevisionId === null`) and the server's current revision read just before delete
+   equals the revision this batch uploaded. Unreadable, different or missing keeps the copy and
+   reports `cloud-origin-unproven` (different terminal; unreadable retries). A Delete-now entry
+   that cannot be restored becomes normal Trash with its cloud reference dropped; undo never
+   deletes. Partial undo prunes successes and keeps the batch while anything failed.
 8. `sweep-finalize(batchId)` purges that batch's deferred Delete-now entries and nothing else.
    Closing the window, reloading the renderer, switching workspace, switching account or
    opening a new Sweep finalizes affected batches; turning the flag off does not. Quit waits
@@ -69,11 +70,9 @@ filter chip, and a toggle in the item menu. The Sweep screen and gestures arrive
    next start's purge covers it; main has no short timer.
 9. Closing the window, quitting or switching workspace with an open session applies it through
    `registerSwitchFlush` (`useSweepSession`); the transfer queue survives a restart.
-10. Library favourites: `library:set-favorite` writes by `id` and `assetId`, following renames;
-    the card shows a star badge, the detail item menu toggles it and the Library has a
-    Favourites chip with a count.
-11. UI catalog states cover the favourite card, filter chip and item menu; the `favorites`
-    profile stars "Release demo" and "Settings page". Captures on the Mac mini are pending.
+10. Favourites: `library:set-favorite` writes by `id` and `assetId`; the card has a star badge,
+    the detail menu toggles it and the Library has a Favourites chip with a count.
+11. Catalog states cover the favourite card, chip and menu; the `favorites` profile stars two items.
 
 ## Contracts
 
@@ -115,6 +114,7 @@ filter chip, and a toggle in the item menu. The Sweep screen and gestures arrive
   or uploading gets the Trash's own skip reason.
 - `sweep-apply` returns after queueing uploads; progress and failures live in the transfers panel,
   and a failed upload keeps the favourite.
-- `sweep-finalize` clears the deferred mark before removal; a failure there is picked up by the next
-  purge rather than staying deferred forever.
+- `sweep-finalize` clears the deferred mark before removal; a failure is picked up by the next
+  purge. The revision check reads before `deleteCloudCopy`; another device confirming in between
+  is the remaining check-then-delete race.
 - The Sweep screen and gestures are step 8; this layer is the session, main batch service and IPC.

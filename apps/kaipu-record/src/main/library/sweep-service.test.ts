@@ -45,6 +45,7 @@ interface Harness {
   deletes: Array<{ userId: string; assetId: string }>;
   trashDeletes: Array<{ userId: string; assetId: string }>;
   inCloud: Set<string>;
+  currentRevisions: Map<string, string | null>;
   setActive(ws: string, dir: string): void;
   setAccount(userId: string | null): void;
   trash(): VaultTrash;
@@ -61,7 +62,14 @@ async function setup(
   overrides: Partial<
     Pick<
       SweepServiceDeps,
-      "vaultFor" | "trashFor" | "hashFile" | "hashLimit" | "isInCloud" | "deleteCloudCopy"
+      | "vaultFor"
+      | "trashFor"
+      | "hashFile"
+      | "hashLimit"
+      | "isInCloud"
+      | "deleteCloudCopy"
+      | "transfers"
+      | "currentCloudRevision"
     >
   > = {},
 ): Promise<Harness> {
@@ -71,6 +79,7 @@ async function setup(
   let active = { id: WS, path: dir };
   let account: { userId: string; token: string } | null = { userId: USER, token: "tok" };
   const inCloud = new Set<string>();
+  const currentRevisions = new Map<string, string | null>();
   const transfers = new FakeTransfers();
   const deletes: Array<{ userId: string; assetId: string }> = [];
   const trashDeletes: Array<{ userId: string; assetId: string }> = [];
@@ -95,6 +104,7 @@ async function setup(
     account: () => account,
     transfers,
     isInCloud: async (userId, assetId) => userId === USER && inCloud.has(assetId),
+    currentCloudRevision: async (_userId, assetId) => currentRevisions.get(assetId) ?? null,
     deleteCloudCopy: async (userId, assetId) => {
       deletes.push({ userId, assetId });
       return "deleted";
@@ -111,6 +121,7 @@ async function setup(
     deletes,
     trashDeletes,
     inCloud,
+    currentRevisions,
     setActive(ws, nextDir) {
       active = { id: ws, path: nextDir };
     },
@@ -222,12 +233,14 @@ describe("SweepService — apply and undo", () => {
     const finished = result.applied[2]!.transferId!;
     h.transfers.states.set(running, "running");
     h.transfers.states.set(finished, "finished");
+    h.currentRevisions.set("asset-finished", "rev-finished");
     h.sweep.noteUploadCompleted({
       userId: USER,
       transferId: finished,
       assetId: "asset-finished",
       workspaceId: WS,
       createdCloudAsset: true,
+      revisionId: "rev-finished",
     });
 
     const undone = await h.sweep.undo(result.batchId);
@@ -295,6 +308,127 @@ describe("SweepService — apply and undo", () => {
     expect(await h.sidecar("Stale")).not.toHaveProperty("favorite");
   });
 
+  it("deletes only while the server current revision is still this batch's upload", async () => {
+    const different = await harness();
+    await different.seed("Changed", "asset-changed");
+    const changed = await different.sweep.apply([{ assetId: "asset-changed", action: "cloud" }]);
+    const changedTransfer = changed.applied[0]!.transferId!;
+    different.currentRevisions.set("asset-changed", "rev-other");
+    different.sweep.noteUploadCompleted({
+      userId: USER,
+      transferId: changedTransfer,
+      assetId: "asset-changed",
+      workspaceId: WS,
+      createdCloudAsset: true,
+      revisionId: "rev-ours",
+    });
+    const removed = await different.sweep.undo(changed.batchId);
+    expect(removed).toEqual({
+      ok: true,
+      batchId: changed.batchId,
+      restored: [{ assetId: "asset-changed", action: "cloud", id: "Changed" }],
+      failed: [{ assetId: "asset-changed", action: "cloud", reason: "cloud-origin-unproven" }],
+    });
+    expect(different.deletes).toEqual([]);
+    expect(await different.sweep.undo(changed.batchId)).toEqual({
+      ok: false,
+      batchId: changed.batchId,
+      reason: "not-found",
+    });
+
+    const missing = await harness();
+    await missing.seed("Missing", "asset-missing");
+    const missingResult = await missing.sweep.apply([
+      { assetId: "asset-missing", action: "cloud" },
+    ]);
+    missing.sweep.noteUploadCompleted({
+      userId: USER,
+      transferId: missingResult.applied[0]!.transferId!,
+      assetId: "asset-missing",
+      workspaceId: WS,
+      createdCloudAsset: true,
+      revisionId: "rev-ours",
+    });
+    expect(await missing.sweep.undo(missingResult.batchId)).toMatchObject({
+      ok: true,
+      failed: [{ assetId: "asset-missing", action: "cloud", reason: "cloud-origin-unproven" }],
+    });
+    expect(missing.deletes).toEqual([]);
+  });
+
+  it("keeps the batch for retry when the server revision check is unreadable", async () => {
+    let readable = false;
+    const h = await harness({
+      currentCloudRevision: async () => {
+        if (!readable) throw new Error("offline");
+        return "rev-ours";
+      },
+    });
+    await h.seed("Unreadable", "asset-unreadable");
+    const result = await h.sweep.apply([{ assetId: "asset-unreadable", action: "cloud" }]);
+    h.sweep.noteUploadCompleted({
+      userId: USER,
+      transferId: result.applied[0]!.transferId!,
+      assetId: "asset-unreadable",
+      workspaceId: WS,
+      createdCloudAsset: true,
+      revisionId: "rev-ours",
+    });
+    expect(await h.sweep.undo(result.batchId)).toMatchObject({
+      ok: true,
+      failed: [{ assetId: "asset-unreadable", action: "cloud", reason: "cloud-origin-unproven" }],
+    });
+    expect(h.deletes).toEqual([]);
+    readable = true;
+    expect(await h.sweep.undo(result.batchId)).toEqual({
+      ok: true,
+      batchId: result.batchId,
+      restored: [],
+      failed: [],
+    });
+    expect(h.deletes).toEqual([{ userId: USER, assetId: "asset-unreadable" }]);
+  });
+
+  it("keeps an upload that finishes while apply is still enqueueing the rest", async () => {
+    let h!: Harness;
+    const firstTransfer = "00000000-0000-4000-8000-000000000011";
+    const secondTransfer = "00000000-0000-4000-8000-000000000012";
+    const cancelled: string[] = [];
+    const transfers: SweepServiceDeps["transfers"] = {
+      async enqueueUpload({ assetId }) {
+        if (assetId === "asset-first") return { ok: true, transferId: firstTransfer };
+        h.sweep.noteUploadCompleted({
+          userId: USER,
+          transferId: firstTransfer,
+          assetId: "asset-first",
+          workspaceId: WS,
+          createdCloudAsset: true,
+          revisionId: "rev-first",
+        });
+        return { ok: true, transferId: secondTransfer };
+      },
+      async cancel(transferId) {
+        cancelled.push(transferId);
+        return { ok: true };
+      },
+    };
+    h = await harness({
+      transfers,
+      currentCloudRevision: async (_userId, assetId) =>
+        assetId === "asset-first" ? "rev-first" : null,
+    });
+    await h.seed("First", "asset-first", "first");
+    await h.seed("Second", "asset-second", "second");
+    const result = await h.sweep.apply([
+      { assetId: "asset-first", action: "cloud" },
+      { assetId: "asset-second", action: "cloud" },
+    ]);
+    const undone = await h.sweep.undo(result.batchId);
+    expect(undone).toMatchObject({ ok: true, failed: [] });
+    expect(h.deletes).toEqual([{ userId: USER, assetId: "asset-first" }]);
+    expect(cancelled).toEqual([secondTransfer]);
+  });
+
   it("prunes what succeeded and keeps the batch while anything failed for retry", async () => {
     const calls: string[] = [];
     const h = await harness({
@@ -313,12 +447,15 @@ describe("SweepService — apply and undo", () => {
       { assetId: "asset-second", action: "cloud" },
     ]);
     for (const applied of result.applied) {
+      const revisionId = `rev-${applied.assetId}`;
+      h.currentRevisions.set(applied.assetId, revisionId);
       h.sweep.noteUploadCompleted({
         userId: USER,
         transferId: applied.transferId!,
         assetId: applied.assetId,
         workspaceId: WS,
         createdCloudAsset: true,
+        revisionId,
       });
     }
     const first = await h.sweep.undo(result.batchId);

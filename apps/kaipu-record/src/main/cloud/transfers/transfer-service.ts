@@ -68,6 +68,7 @@ export interface UploadCompletionInfo {
   assetId: string;
   workspaceId: string;
   createdCloudAsset: boolean;
+  revisionId: string | null;
 }
 
 export interface CloudTransferServiceDeps {
@@ -704,6 +705,7 @@ export class CloudTransferService {
 
     switch (result.kind) {
       case "done": {
+        const uploadedRevisionId = state.queue.get(id)?.revisionId ?? null;
         state.queue.remove(id);
         const info: UploadCompletionInfo = {
           userId: state.userId,
@@ -711,6 +713,7 @@ export class CloudTransferService {
           assetId: transfer.assetId,
           workspaceId: transfer.workspaceId,
           createdCloudAsset: this.cloudAssetOrigins.get(id) === "new",
+          revisionId: uploadedRevisionId,
         };
         for (const listener of this.uploadCompletionListeners) {
           try {

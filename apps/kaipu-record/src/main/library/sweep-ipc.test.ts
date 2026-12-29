@@ -238,10 +238,41 @@ describe("Sweep IPC", () => {
     expect(await entryGone(entry5)).toBe(true);
   });
 
-  it("gates before-quit and update install on an in-flight sweep apply", async () => {
+  it("allows apply and undo after the same WebContents reloads", async () => {
+    state.on.get(IPC_CHANNELS.librarySweepFlag)?.({}, true);
+    const sender = fakeSender(21);
+    await handler(IPC_CHANNELS.sweepBegin, sender)();
+    sender.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+    await writeFile(join(vault, "Reloaded.mp4"), "reloaded bytes");
+    await writeFile(
+      join(vault, ".kaipu", "Reloaded.json"),
+      JSON.stringify({ sidecarVersion: 2, assetId: "asset-reloaded", title: "Reloaded" }),
+    );
+    const result = (await handler(
+      IPC_CHANNELS.sweepApply,
+      sender,
+    )([{ assetId: "asset-reloaded", action: "deleteNow" }])) as {
+      batchId: string;
+      applied: Array<{ entryId: string }>;
+    };
+    const entryId = result.applied[0]!.entryId!;
+    expect(await entryGone(entryId)).toBe(false);
+    await expect(handler(IPC_CHANNELS.sweepUndo)(result.batchId)).resolves.toMatchObject({
+      ok: true,
+    });
+    await expect(readFile(join(vault, "Reloaded.mp4"), "utf8")).resolves.toBe("reloaded bytes");
+  });
+
+  it("gates before-quit and update install on a bounded in-flight sweep apply wait", async () => {
     const { readFileSync } = await import("node:fs");
     const index = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
-    expect(index).toMatch(/if \(sweepApplyGate\?\.hasPending\(\)\) \{[\s\S]*?gate\.wait\(\)\.then/);
-    expect(index.match(/await sweepApplyGate\?\.wait\(\);/g)).toHaveLength(2);
+    expect(index).toMatch(
+      /if \(sweepApplyGate\?\.hasPending\(\) && !sweepApplyDeadlinePassed\) \{[\s\S]*?waitForApplyWithin\(gate\.wait, SWEEP_APPLY_QUIT_TIMEOUT_MS\)\.then/,
+    );
+    expect(
+      index.match(
+        /await waitForApplyWithin\(sweepApplyGate\?\.wait \?\? null, SWEEP_APPLY_QUIT_TIMEOUT_MS\);/g,
+      ),
+    ).toHaveLength(2);
   });
 });

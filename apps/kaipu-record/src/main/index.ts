@@ -53,6 +53,7 @@ import {
   initializeVaultTrash,
   registerLibraryVaultHandlers,
 } from "./library";
+import { SWEEP_APPLY_QUIT_TIMEOUT_MS, waitForApplyWithin } from "./library/sweep-apply-wait";
 import { resolveTranscriptionOverride } from "./transcription/dev-override";
 import { registerTranscriptionIpc } from "./transcription/transcription-ipc";
 import { registerSaveTextFileIpc } from "./save-text-file-ipc";
@@ -196,6 +197,7 @@ let quittingWithRecording = false;
 let exportActive = false;
 let sweepApplyGate: { hasPending(): boolean; wait(): Promise<void> } | null = null;
 let sweepApplyWait: Promise<void> | null = null;
+let sweepApplyDeadlinePassed = false;
 /**
  * The running export's vault lease (maintenance mode, NIW2-561), taken by the
  * acknowledged `export:begin` before the source is read; released on completion,
@@ -1487,7 +1489,7 @@ app.whenReady().then(async () => {
   ipcMain.on(IPC_CHANNELS.updateInstall, () => {
     // Save first, then let `quitAndInstall`'s own quit pass `before-quit` (features/image-editor-canvas).
     void (async () => {
-      await sweepApplyGate?.wait();
+      await waitForApplyWithin(sweepApplyGate?.wait ?? null, SWEEP_APPLY_QUIT_TIMEOUT_MS);
       const window = mainWindow;
       if (
         window &&
@@ -1497,7 +1499,7 @@ app.whenReady().then(async () => {
         await closeFlush.settle(window);
         closeFlushed = true;
       }
-      await sweepApplyGate?.wait();
+      await waitForApplyWithin(sweepApplyGate?.wait ?? null, SWEEP_APPLY_QUIT_TIMEOUT_MS);
       // No update was ready: nothing quit, so the flag must not outlive this (features/image-editor-canvas).
       if (!installDownloadedUpdate()) closeFlushed = false;
     })();
@@ -1606,14 +1608,18 @@ app.on("before-quit", (event) => {
   // A second copy quitting at start-up owns nothing: it must not clean up the drag
   // copies, shortcuts or analytics of the copy that is running.
   if (!hasSingleInstanceLock) return;
-  if (sweepApplyGate?.hasPending()) {
+  if (!sweepApplyGate?.hasPending()) sweepApplyDeadlinePassed = false;
+  if (sweepApplyGate?.hasPending() && !sweepApplyDeadlinePassed) {
     event.preventDefault();
     if (!sweepApplyWait) {
       const gate = sweepApplyGate;
-      sweepApplyWait = gate.wait().then(() => {
-        sweepApplyWait = null;
-        if (hasSingleInstanceLock) app.quit();
-      });
+      sweepApplyWait = waitForApplyWithin(gate.wait, SWEEP_APPLY_QUIT_TIMEOUT_MS).then(
+        (completed) => {
+          sweepApplyWait = null;
+          if (!completed) sweepApplyDeadlinePassed = true;
+          if (hasSingleInstanceLock) app.quit();
+        },
+      );
     }
     return;
   }

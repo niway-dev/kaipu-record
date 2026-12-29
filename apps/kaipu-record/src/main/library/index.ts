@@ -66,7 +66,7 @@ import {
   type TrashDeps,
 } from "./vault-trash";
 import { cancelItemUpload, isItemUploading } from "../cloud/transfers/holds";
-import { deleteCloudCopy } from "../cloud/transfers/cloud-assets-client";
+import { deleteCloudCopy, getCloudAsset } from "../cloud/transfers/cloud-assets-client";
 import type { CloudTransferService } from "../cloud/transfers/transfer-service";
 import { TrashCloudDeleter } from "../cloud/trash-cloud-delete";
 import { SweepService } from "./sweep-service";
@@ -713,6 +713,12 @@ export function registerLibraryVaultHandlers(deps: {
       if (entries === null) return null;
       return entries.some((entry) => entry.assetId === assetId);
     },
+    currentCloudRevision: async (userId, assetId) => {
+      const account = deps.auth.getCurrentAccount();
+      if (!account || account.userId !== userId) throw new Error("sweep: account changed");
+      const asset = await getCloudAsset({ serverUrl: deps.serverUrl }, account.token, assetId);
+      return asset?.currentRevisionId ?? null;
+    },
     deleteCloudCopy: async (userId, assetId) =>
       trashCloudDelete ? trashCloudDelete(userId, assetId) : "wait",
   });
@@ -735,24 +741,29 @@ export function registerLibraryVaultHandlers(deps: {
     reportLibrarySweepFlag(enabled === true);
   });
   const trackedSweepSenders = new WeakSet<object>();
-  const goneSweepSenders = new WeakSet<object>();
+  const sweepSenderGenerations = new WeakMap<object, number>();
+  const senderGeneration = (sender: object): number => sweepSenderGenerations.get(sender) ?? 0;
   const trackSweepSender = (sender: IpcMainInvokeEvent["sender"] | undefined): void => {
     if (!sender || trackedSweepSenders.has(sender)) return;
     trackedSweepSenders.add(sender);
     if (typeof sender.on !== "function" || typeof sender.once !== "function") return;
     onPageGone(sender, () => {
-      goneSweepSenders.add(sender);
+      sweepSenderGenerations.set(sender, senderGeneration(sender) + 1);
       void sweep
         .abandonWindow(sender.id)
         .catch((error) => console.error("[sweep] abandon window failed", error));
     });
   };
-  const sweepSenderAlive = (sender: IpcMainInvokeEvent["sender"] | undefined): boolean =>
+  const sweepSenderAlive = (
+    sender: IpcMainInvokeEvent["sender"] | undefined,
+    generation: number,
+  ): boolean =>
     Boolean(
       sender &&
-      !goneSweepSenders.has(sender) &&
+      senderGeneration(sender) === generation &&
       (typeof sender.isDestroyed !== "function" || !sender.isDestroyed()),
     );
+  const sweepArrivalGenerations = new WeakMap<object, number>();
   const handleSweep = <A extends unknown[], R>(
     channel: string,
     fn: (event: IpcMainInvokeEvent, ...args: A) => R | Promise<R>,
@@ -760,6 +771,9 @@ export function registerLibraryVaultHandlers(deps: {
   ): void => {
     ipcMain.handle(channel, (event, stamp: unknown, ...args: A) => {
       if (trackSender) trackSweepSender(event.sender);
+      if (event && typeof event === "object") {
+        sweepArrivalGenerations.set(event, event.sender ? senderGeneration(event.sender) : 0);
+      }
       return workspaceGate().run(stamp, () =>
         vaultActivity.run("library", () => fn(event, ...args)),
       );
@@ -778,9 +792,10 @@ export function registerLibraryVaultHandlers(deps: {
     async (event, decisions: unknown): Promise<unknown> => {
       if (!librarySweepEnabled()) throw new Error("sweep: disabled");
       const sender = event.sender;
+      const generation = sweepArrivalGenerations.get(event) ?? 0;
       const result = await sweep.apply(decisions, {
         windowId: sender?.id ?? null,
-        isSenderAlive: () => sweepSenderAlive(sender),
+        isSenderAlive: () => sweepSenderAlive(sender, generation),
       });
       if (result.applied.length > 0 || result.failed.length > 0) broadcastLibraryChanged();
       return result;

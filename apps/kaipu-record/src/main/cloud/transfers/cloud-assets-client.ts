@@ -258,6 +258,23 @@ export async function downloadUrl(
   return { asset, downloadUrl: url, expiresAt: Number.isNaN(expiresAt) ? 0 : expiresAt };
 }
 
+export async function getCloudAsset(
+  config: CloudClientConfig,
+  token: string,
+  assetId: string,
+): Promise<WireAssetSummary | null> {
+  let data: unknown;
+  try {
+    data = await requestJson(config, token, "GET", `/assets/${encodeURIComponent(assetId)}`);
+  } catch (error) {
+    if (isCloudAssetsError(error) && error.kind === "not-available") return null;
+    throw error;
+  }
+  const asset = parseAsset(data);
+  if (!asset) throw new Error("get asset returned an invalid body");
+  return asset;
+}
+
 export async function deleteCloudCopy(
   config: CloudClientConfig,
   token: string,

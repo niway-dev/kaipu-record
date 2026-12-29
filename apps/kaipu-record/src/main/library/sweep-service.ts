@@ -42,6 +42,7 @@ export interface SweepServiceDeps {
   account(): { userId: string; token: string } | null;
   transfers?: SweepTransferBridge;
   isInCloud(userId: string, assetId: string): Promise<boolean | null> | boolean | null;
+  currentCloudRevision?(userId: string, assetId: string): Promise<string | null>;
   deleteCloudCopy(userId: string, assetId: string): Promise<"deleted" | "wait" | "retry">;
   hashLimit?: number;
   now?(): number;
@@ -67,6 +68,7 @@ interface BatchUpload {
   transferId: string;
   completed: boolean;
   createdCloudAsset: boolean;
+  revisionId: string | null;
 }
 
 interface PendingBatch {
@@ -86,6 +88,7 @@ export interface UploadCompletion {
   assetId: string;
   workspaceId: string;
   createdCloudAsset?: boolean;
+  revisionId?: string | null;
 }
 
 const SWEEP_LOCK = "sweep-session:service";
@@ -115,6 +118,7 @@ export class SweepService {
   private readonly batches = new Map<string, PendingBatch>();
   private readonly hashSessions = new Map<string, AbortController>();
   private readonly applyOperations = new Set<Promise<void>>();
+  private readonly completedBeforeRegistration = new Map<string, UploadCompletion>();
   private readonly now: () => number;
   private readonly newId: () => string;
   private readonly hashFile: (path: string, signal?: AbortSignal) => Promise<string>;
@@ -128,14 +132,20 @@ export class SweepService {
   }
 
   noteUploadCompleted(info: UploadCompletion): void {
+    let matched = false;
     for (const batch of this.batches.values()) {
       if (batch.workspaceId !== info.workspaceId || batch.userId !== info.userId) continue;
       for (const upload of batch.uploads) {
         if (upload.transferId === info.transferId && upload.assetId === info.assetId) {
           upload.completed = true;
           upload.createdCloudAsset = info.createdCloudAsset === true;
+          upload.revisionId = info.revisionId ?? null;
+          matched = true;
         }
       }
+    }
+    if (!matched && this.applyOperations.size > 0) {
+      this.completedBeforeRegistration.set(info.transferId, info);
     }
   }
 
@@ -279,6 +289,7 @@ export class SweepService {
         }
       }
 
+      if (batch.items.length > 0) this.batches.set(batchId, batch);
       for (const item of uploadsToQueue) {
         if (!this.deps.transfers) {
           item.applied.favoriteOnly = true;
@@ -298,13 +309,22 @@ export class SweepService {
           });
           if (result.ok) {
             item.applied.transferId = result.transferId;
-            batch.uploads.push({
+            const upload: BatchUpload = {
               assetId: item.assetId,
               localId: item.localId,
               transferId: result.transferId,
               completed: false,
               createdCloudAsset: false,
-            });
+              revisionId: null,
+            };
+            const early = this.completedBeforeRegistration.get(result.transferId);
+            if (early) {
+              this.completedBeforeRegistration.delete(result.transferId);
+              upload.completed = true;
+              upload.createdCloudAsset = early.createdCloudAsset === true;
+              upload.revisionId = early.revisionId ?? null;
+            }
+            batch.uploads.push(upload);
           } else {
             item.applied.favoriteOnly = true;
             item.applied.uploadError = result.reason;
@@ -316,13 +336,11 @@ export class SweepService {
         }
       }
 
-      if (batch.items.length > 0) {
-        if (options.isSenderAlive && !options.isSenderAlive()) {
-          await this.finalizeBatch(batch);
-        } else {
-          this.batches.set(batchId, batch);
-        }
+      if (batch.items.length > 0 && options.isSenderAlive && !options.isSenderAlive()) {
+        await this.finalizeBatch(batch);
+        this.batches.delete(batchId);
       }
+      this.completedBeforeRegistration.clear();
       return { batchId, applied, failed };
     });
     const tracked = run.then(
@@ -373,23 +391,45 @@ export class SweepService {
           }
         }
         if (!keep && upload.completed) {
-          if (!upload.createdCloudAsset || !batch.userId) {
+          if (!upload.createdCloudAsset || !upload.revisionId || !batch.userId) {
             failed.push({
               assetId: upload.assetId,
               action: "cloud",
               reason: "cloud-origin-unproven",
             });
           } else {
-            const outcome = await this.deps
-              .deleteCloudCopy(batch.userId, upload.assetId)
-              .catch(() => "retry" as const);
-            if (outcome !== "deleted") {
+            let current: string | null | undefined;
+            try {
+              if (!this.deps.currentCloudRevision) throw new Error("unavailable");
+              current = await this.deps.currentCloudRevision(batch.userId, upload.assetId);
+            } catch {
               failed.push({
                 assetId: upload.assetId,
                 action: "cloud",
-                reason: "cloud-delete-failed",
+                reason: "cloud-origin-unproven",
               });
               keep = true;
+            }
+            if (current !== undefined) {
+              if (current !== upload.revisionId) {
+                failed.push({
+                  assetId: upload.assetId,
+                  action: "cloud",
+                  reason: "cloud-origin-unproven",
+                });
+              } else {
+                const outcome = await this.deps
+                  .deleteCloudCopy(batch.userId, upload.assetId)
+                  .catch(() => "retry" as const);
+                if (outcome !== "deleted") {
+                  failed.push({
+                    assetId: upload.assetId,
+                    action: "cloud",
+                    reason: "cloud-delete-failed",
+                  });
+                  keep = true;
+                }
+              }
             }
           }
         }
