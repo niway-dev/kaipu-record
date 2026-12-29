@@ -1,0 +1,132 @@
+:root {
+  font-family: "Helvetica Neue", Helvetica, sans-serif;
+  color: #24332d;
+  background: #f6f7f3;
+  font-synthesis: none;
+  font-size: 14px;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+a {
+  outline-offset: 4px;
+}
+.state {
+  max-width: 520px;
+  margin: 12vh auto;
+  padding: 28px;
+}
+.wordmark {
+  font-size: 29px;
+  font-weight: 800;
+  letter-spacing: -2px;
+}
+.wordmark span {
+  font-size: 11px;
+  letter-spacing: 2px;
+  margin-left: 9px;
+  font-weight: 600;
+}
+.state .wordmark {
+  margin-bottom: 32px;
+}
+.muted {
+  color: #66766b;
+}
+.refused {
+  line-height: 1.6;
+  padding: 14px 16px;
+  background: #f8e5df;
+  color: #983e28;
+  border-radius: 6px;
+  margin: 0 0 20px;
+}
+.state-actions {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.state-actions button,
+.ops-bar button {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid #234d38;
+  background: #234d38;
+  color: #fff;
+  border-radius: 6px;
+  padding: 11px 18px;
+  font-weight: 600;
+}
+.state-actions button:disabled,
+.ops-bar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.state-actions button:hover:not(:disabled),
+.ops-bar button:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+.state-actions a {
+  color: #234d38;
+  font-weight: 600;
+}
+.ops-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 24px;
+  background: #edf0e8;
+  border-bottom: 1px solid #dde3d8;
+}
+.ops-account {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.ops-user {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #53664d;
+  font-size: 12px;
+}
+.ops-bar .quiet {
+  background: none;
+  border-color: transparent;
+  color: #53664d;
+  padding: 6px 8px;
+}
+.ops-note {
+  margin: 0;
+  padding: 10px 24px;
+  background: #fff;
+  border-bottom: 1px solid #dde3d8;
+  color: #53664d;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.ops-loading {
+  padding: 24px;
+}
+@media (max-width: 640px) {
+  .state {
+    margin: 4vh auto;
+    padding: 20px;
+  }
+  .ops-bar {
+    padding: 12px 16px;
+  }
+  .ops-note {
+    padding: 10px 16px;
+  }
+  .ops-user {
+    display: none;
+  }
+}

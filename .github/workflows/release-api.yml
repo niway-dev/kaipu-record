@@ -120,14 +120,6 @@ jobs:
           # back on the next release. To revoke every admin, set THIS secret to a placeholder id
           # that matches no user (then release, or `wrangler secret put` it for effect now).
           ADMIN_USER_IDS: ${{ secrets.ADMIN_USER_IDS }}
-          # Ops panel admin: the user-id allowlist and the Cloudflare Access proof. Empty values
-          # are dropped below, so merging before they exist is safe; afterwards emptying a GitHub
-          # secret does NOT revoke it on the Worker (--secrets-file is additive). To revoke, delete
-          # it on the Worker with `wrangler secret delete NAME`.
-          CONSOLE_ADMIN_USER_IDS: ${{ secrets.CONSOLE_ADMIN_USER_IDS }}
-          ACCESS_TEAM_DOMAIN: ${{ secrets.ACCESS_TEAM_DOMAIN }}
-          ACCESS_AUD: ${{ secrets.ACCESS_AUD }}
-          OPERATOR_ACCESS_EMAIL: ${{ secrets.OPERATOR_ACCESS_EMAIL }}
         run: |
           umask 077
           jq -n \
@@ -143,13 +135,9 @@ jobs:
             --arg R2_BUCKET "$R2_BUCKET" \
             --arg RESEND_API_KEY "$RESEND_API_KEY" \
             --arg ADMIN_USER_IDS "$ADMIN_USER_IDS" \
-            --arg CONSOLE_ADMIN_USER_IDS "$CONSOLE_ADMIN_USER_IDS" \
-            --arg ACCESS_TEAM_DOMAIN "$ACCESS_TEAM_DOMAIN" \
-            --arg ACCESS_AUD "$ACCESS_AUD" \
-            --arg OPERATOR_ACCESS_EMAIL "$OPERATOR_ACCESS_EMAIL" \
             '$ARGS.named | with_entries(select(.value != ""))' > worker-secrets.json
 
-      # scripts/deploy-worker.sh pins wrangler and calls it by absolute path. Not
+      # scripts/deploy-worker.sh uses the pinned wrangler and calls it by absolute path. Not
       # wrangler-action: it resolves wrangler with npx inside apps/server-hono, where the
       # workspace's 4.63.0 shadows the pinned one and rejects --secrets-file (api-v0.5.0).
       # The release-candidate PR check runs the same script with --dry-run.

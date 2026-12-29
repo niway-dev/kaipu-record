@@ -64,10 +64,11 @@ The allowlist variable's place in Infisical is in [secrets layout](/deployment/s
 ## Decisions
 
 - **Permission is decided on the server from an allowlist, `ADMIN_USER_IDS`:** it sits in Infisical
-  `/public` beside `CONSOLE_ADMIN_USER_IDS`, and the API returns it as `admin`. _Rejected:_ a role
-  column with Better Auth's admin plugin (a schema change and a production `db:push` for one admin),
-  and reusing `CONSOLE_ADMIN_USER_IDS` (it would couple ops panel access to desktop release testing).
-  _Reopen when:_ there are more than a handful of admins; a database role then replaces the allowlist.
+  `/public`, and the API returns it as `admin`. _Rejected:_ a role column with Better Auth's admin
+  plugin (a schema change and a production `db:push` for one admin), and coupling it to the ops
+  panel's Access-only operator check (the two grant different powers and the ops panel has no
+  user-id allowlist). _Reopen when:_ there are more than a handful of admins; a database role then
+  replaces the allowlist.
 - **The permission is bound to the session's user id:** an answer naming another user is discarded, it
   is cleared on sign-out, and it is kept offline until the next good check. This stops a slow answer
   for account A from granting admin to account B.

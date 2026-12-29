@@ -87,10 +87,6 @@ libraries used _by_ the apps that are.
 | `VITE_POSTHOG_PRODUCT`     | `/public`     | `kaipu-record`                        |
 | `VITE_POSTHOG_SURFACE`     | `/public`     | `kaipu-record`                        |
 | `VITE_VERSION_GATE_URL`    | `/public`     | `kaipu-record`                        |
-| `CONSOLE_ADMIN_USER_IDS`   | `/public`     | `server-hono`                         |
-| `ACCESS_TEAM_DOMAIN`       | `/public`     | `server-hono`                         |
-| `ACCESS_AUD`               | `/public`     | `server-hono`                         |
-| `OPERATOR_ACCESS_EMAIL`    | `/public`     | `server-hono`                         |
 | `ADMIN_USER_IDS`           | `/public`     | `server-hono`                         |
 | `DATABASE_URL`             | `/database`   | `server-hono` `db-scripts` `web-hono` |
 | `R2_ACCESS_KEY_ID`         | `/cloudflare` | `server-hono`                         |
@@ -123,6 +119,22 @@ Everything above, plus:
 | `APPLE_API_ISSUER`     | `/signing`    | `kaipu-record` |
 | `CLOUDFLARE_API_TOKEN` | `/cloudflare` | `ci-deploy`    |
 
+### Ops secrets (GitHub `production` environment only)
+
+`apps/ops` has its own Better Auth secret and its own Access settings, held as GitHub `production`
+secrets and written to the `kaipu-ops` Worker by `release-ops.yml`; none is shared with the API:
+
+| Name                     | Written as on the Worker | Why                                               |
+| ------------------------ | ------------------------ | ------------------------------------------------- |
+| `OPS_BETTER_AUTH_SECRET` | `BETTER_AUTH_SECRET`     | Signs operator sessions; never the API's secret   |
+| `ACCESS_TEAM_DOMAIN`     | `ACCESS_TEAM_DOMAIN`     | Cloudflare Access issuer                          |
+| `ACCESS_AUD`             | `ACCESS_AUD`             | Cloudflare Access application AUD tag             |
+| `OPERATOR_EMAILS`        | `OPERATOR_EMAILS`        | Comma list of operator emails; empty means nobody |
+
+Locally, `apps/ops` does not read Infisical: its `.env` is copied from `apps/ops/.env.example` with
+placeholder Access values and a dev key from `cd apps/ops && bun scripts/dev-access-token.ts owner@example.com`
+(see the [ops panel](/features/ops-panel/) doc). `bun env:pull` writes no `apps/ops/.env`.
+
 `/signing` also carries a `dev` copy of the five signing secrets, so
 `bun run build:mac` works on a laptop without granting it `prod` access.
 
@@ -146,29 +158,24 @@ splitting a credential set across two homes; tags remove that reason, because
 the tag keeps the group legible even when folders separate it. What remains in
 `/cloudflare` is only what actually opens something.
 
-**`CONSOLE_ADMIN_USER_IDS` sits in `/public`, not `/auth`.** It is the ops panel's
-authorisation allow-list, which makes `/auth` tempting — but that folder means
-"forge sessions and impersonate any user", and a list of user ids does none of
-that. Reading it reveals which accounts are admins; it grants nothing, because
-you would still have to authenticate as one of them. It is the least public
-thing in `/public`, which is why that folder's description says "reading these
-grants nothing" rather than "these are already published".
+**`ADMIN_USER_IDS` sits in `/public`, not `/auth`.** It is the API's authorisation allow-list for
+the desktop's Admin mode ([Admin mode](/features/admin-mode/)), which makes `/auth` tempting — but
+that folder means "forge sessions and impersonate any user", and a list of user ids does none of
+that. Reading it reveals which accounts are admins; it grants nothing, because you would still
+have to authenticate as one of them. Infisical holds it for local development; the production
+Worker gets it from the GitHub `production` secret `ADMIN_USER_IDS`, which `release-api.yml`
+writes into `worker-secrets.json`, so a change goes to both. That workflow drops empty values and
+the Worker keeps a secret it is not sent, so emptying the GitHub secret revokes nothing. Deleting
+the Worker secret alone does not last either: the next release sends the GitHub secret again. To
+remove every admin, set the GitHub secret to a placeholder id that matches no user, then either
+release the API or put the same placeholder on the Worker with `wrangler secret put ADMIN_USER_IDS`
+for an immediate effect.
 
-`ADMIN_USER_IDS`, the API's allow-list for the desktop's Admin mode ([Admin mode](/features/admin-mode/)),
-sits in `/public` for the same reasons: a list of user ids that grants nothing
-without authenticating as one of them. Infisical holds it for local development; the production
-Worker gets it from the GitHub `production` secret `ADMIN_USER_IDS`, which
-`release-api.yml` writes into `worker-secrets.json`, so a change goes to both.
-That workflow drops empty values and the Worker keeps a secret it is not sent, so
-emptying the GitHub secret revokes nothing. Deleting the Worker secret alone does not last
-either: the next release sends the GitHub secret again. To remove every admin, set the GitHub
-secret to a placeholder id that matches no user, then either release the API or put the same
-placeholder on the Worker with `wrangler secret put ADMIN_USER_IDS` for an immediate effect.
-
-Note the asymmetry the blast-radius test does not capture: _writing_ either allow-list
-(`CONSOLE_ADMIN_USER_IDS` or `ADMIN_USER_IDS`) would grant admin to anyone you add. Write access is governed by the identity's
-permissions, not by the folder, so the folder still answers the question it is
-meant to.
+The old `CONSOLE_ADMIN_USER_IDS`, `OPERATOR_ACCESS_EMAIL` and API-side Access values were removed
+on 2026-12-28: ops owns its Access-only sign-in and feature flags in its own D1 (see the
+[ops panel](/features/ops-panel/) doc). Note the asymmetry the blast-radius test does not capture:
+_writing_ `ADMIN_USER_IDS` would grant admin to anyone you add. Write access is governed by the
+identity's permissions, not by the folder, so the folder still answers the question it is meant to.
 
 **`/auth` and `/email` hold one secret each.** That looks over-filed, but they
 are different systems with different rotation procedures: `BETTER_AUTH_SECRET`
@@ -191,7 +198,9 @@ holding a database credential.
 filter reaches every folder. **`infisical export` does not** — it reads one
 `--path` at a time, so `env-pull.sh` lists the folders explicitly and
 concatenates. `scripts/with-env.sh` (live `infisical run --recursive`) remains
-only for the signed production desktop build.
+only for the signed production desktop build. `apps/ops` is the one app with a
+committed `.env.example` but no `env:pull` target: its local values are
+placeholders and a locally generated dev Access key, not Infisical secrets.
 
 ## Open items
 

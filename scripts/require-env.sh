@@ -46,7 +46,7 @@ if [ "$missing" -eq 1 ]; then
 
          cp .env.example .env
 
-       apps/kaipu-record, apps/server-hono and apps/web-hono have one;
+       apps/kaipu-record, apps/server-hono, apps/web-hono and apps/ops have one;
        packages/infra-db/.env has none. The apps/kaipu-record example
        works as copied; in the others, fill in your own values first.
 MSG

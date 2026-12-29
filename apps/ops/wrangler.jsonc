@@ -1,12 +1,28 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "kaipu-ops",
-  "compatibility_date": "2025-10-04",
+  "compatibility_date": "2026-07-15",
   "compatibility_flags": ["nodejs_compat"],
-  "main": "src/server.ts",
+  "main": "src/worker.ts",
   "workers_dev": false,
   "preview_urls": false,
-  "assets": { "directory": "dist/client", "binding": "ASSETS" },
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "single-page-application",
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kaipu-ops",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
   "routes": [{ "pattern": "ops.kaipu.app", "custom_domain": true }],
-  "services": [{ "binding": "API_SERVICE", "service": "kaipu-api" }],
+  // Config rules: see features/ops-panel.md.
+  "vars": {
+    "BETTER_AUTH_URL": "https://ops.kaipu.app",
+  },
 }
