@@ -52,23 +52,27 @@ const UPLOAD_LANE_ACTIVE: ReadonlySet<TransferStateWithoutIdle> = new Set([
   "preparing",
   "uploading",
   "verifying",
-  "cancelling",
 ]);
 const DOWNLOAD_LANE_ACTIVE: ReadonlySet<TransferStateWithoutIdle> = new Set([
   "downloading",
-  "cancelling",
   "verifying",
 ]);
 
 export class TransferQueue {
   private readonly transfers: PersistedTransfer[];
   private readonly retryAt = new Map<string, number>();
+  private readonly held = new Set<string>();
 
   constructor(
     initial: readonly PersistedTransfer[],
     private readonly deps: TransferQueueDeps,
   ) {
     this.transfers = initial.map((transfer) => ({ ...transfer }));
+    for (const transfer of this.transfers) {
+      if (transfer.direction === "upload" && transfer.state !== "cancelling") {
+        this.held.add(transfer.transferId);
+      }
+    }
   }
 
   private now(): number {
@@ -114,8 +118,13 @@ export class TransferQueue {
         transfer.direction === "upload" &&
         transfer.workspaceId === workspaceId &&
         transfer.assetId === assetId &&
-        transfer.state !== "failed",
+        transfer.state !== "failed" &&
+        this.held.has(transfer.transferId),
     );
+  }
+
+  releaseHold(transferId: string): void {
+    this.held.delete(transferId);
   }
 
   requeue(transferId: string): boolean {
@@ -152,6 +161,7 @@ export class TransferQueue {
       updatedAt: at,
     };
     this.transfers.push(transfer);
+    this.held.add(input.transferId);
     this.changed();
     return transfer;
   }
@@ -161,6 +171,7 @@ export class TransferQueue {
     if (index < 0) return null;
     const [removed] = this.transfers.splice(index, 1);
     this.retryAt.delete(transferId);
+    this.held.delete(transferId);
     this.changed();
     return removed ?? null;
   }

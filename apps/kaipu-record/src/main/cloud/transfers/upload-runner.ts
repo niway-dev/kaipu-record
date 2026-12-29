@@ -341,6 +341,7 @@ export async function runUploadAttempt(
       if (stop) return { kind: "result", result: stop };
       if (!intentKey) {
         intentKey = randomUUID();
+        mediaAlreadyReady = false;
         await hooks.setIntentKey(intentKey);
       }
       const key = intentKey;
@@ -352,6 +353,7 @@ export async function runUploadAttempt(
           expiredRetried = true;
           intentKey = randomUUID();
           revisionId = null;
+          mediaAlreadyReady = false;
           await hooks.setIntentKey(intentKey);
           await hooks.setRevisionId(null);
           continue;

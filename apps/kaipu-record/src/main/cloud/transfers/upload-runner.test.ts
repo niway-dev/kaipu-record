@@ -529,6 +529,30 @@ describe("runUploadAttempt", () => {
     expect(confirm).toHaveBeenCalledTimes(2);
   });
 
+  it("resets mediaAlreadyReady when ensureTicket mints a new key", async () => {
+    const keys: string[] = [];
+    let createCalls = 0;
+    const createIntent = vi.fn(async (input: CreateUploadIntent) => {
+      keys.push(input.intentKey);
+      createCalls += 1;
+      if (createCalls === 1) throw { kind: "intent-expired" };
+      return { ...intentFor(input, 2), revisionId: "rev-new" };
+    });
+    const confirm = vi
+      .fn()
+      .mockRejectedValueOnce({ kind: "conflict", reason: "thumbnail" })
+      .mockResolvedValue({});
+    const { hooks, deps, fetchState } = setup({ confirm, createIntent });
+    const result = await run(deps, hooks, { intentKey: "key-old", revisionId: "rev-old" });
+    expect(result).toEqual({ kind: "done" });
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).not.toBe(keys[1]);
+    expect(fetchState.calls.map((c) => c.url)).toEqual([
+      "https://upload.test/main-2",
+      "https://upload.test/thumb-2",
+    ]);
+  });
+
   it("renews the ticket and re-uploads the thumbnail when the final confirm reports thumbnail", async () => {
     const keys: string[] = [];
     let intents = 0;

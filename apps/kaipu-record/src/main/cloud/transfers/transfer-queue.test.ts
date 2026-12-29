@@ -252,6 +252,20 @@ describe("TransferQueue", () => {
     expect(queue.isUploading("ws1", "local-t1", "asset-2")).toBe(true);
   });
 
+  it("frees the lane and releases the hold once a cancelling attempt has stopped", () => {
+    const { queue } = makeQueue();
+    upload(queue, "t1", "asset-1");
+    queue.setUploading("t1", 10);
+    queue.markCancelling("t1");
+    expect(queue.laneBusy("upload")).toBe(false);
+    expect(queue.isUploading("ws1", "local-t1", "asset-1")).toBe(true);
+    queue.releaseHold("t1");
+    expect(queue.isUploading("ws1", "local-t1", "asset-1")).toBe(false);
+    expect(queue.get("t1")?.state).toBe("cancelling");
+    upload(queue, "t2", "asset-2");
+    expect(queue.nextRunnable("upload")?.transferId).toBe("t2");
+  });
+
   it("moves every non-failed item to paused-auth on a 401 but leaves cancelling alone", () => {
     const { queue } = makeQueue();
     upload(queue, "t1", "asset-1");
