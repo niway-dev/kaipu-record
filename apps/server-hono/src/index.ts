@@ -6,6 +6,9 @@ import { env } from "./env";
 import { isRequestAllowed } from "./middleware/csrf";
 import { appRouter } from "./router";
 
+/** Named entrypoint for the ops Worker; not an HTTP route. */
+export { UserDirectory } from "./user-directory";
+
 const app = new Hono();
 
 // CORS only needed for mobile apps — web requests come through
