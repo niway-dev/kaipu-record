@@ -7,7 +7,8 @@ description: The Console mounts @niway/admin-kit's panel and authorizes through 
 
 > **Shipped in part (2026-12-28):** the `features` add-on, its two proofs and the replacement panel
 > at `apps/ops` shipped; see the [ops panel](/features/ops-panel/). The desktop flag reader, the
-> release-flag migration and Labs are not built yet.
+> release-flag migration and Labs are not built yet. Where the text below says Console or
+> `apps/console`, read it as history: that package is gone.
 
 **Status: 🟡 Partly shipped · 2026-11-05.** Decisions approved by Cristian in chat on 2026-11-05.
 The standalone decision records were folded into this spec; the alternatives they rejected and
@@ -43,7 +44,7 @@ only when the Console is deployed, as an outer door; the kit's session stays the
 | 6   | Labs: a Settings child `/settings/labs`, visible only when signed in, listing registry keys with `labs: true` whose remote availability is on; a toggle per key writes `features/opt-in` | The user chooses; the owner controls availability; release flags never appear                           | this spec |
 | 7   | PostHog keeps analytics and exception capture; `useFlag` reads the new map; release flags (NIW2-603) migrate in a later amendment                                                        | "Después" (owner); one migration at a time                                                              | —         |
 | 8   | Cloudflare Access in front of console.kaipu.app at deploy time, policy "email is the owner's"; the Worker verifies the JWT `aud`                                                         | Outer door against bots and stolen credentials; not part of local development                           | —         |
-| 9   | Supersedes the Console spec's "no new admin REST API on server-hono"                                                                                                                     | The kit's endpoints are that API                                                                        | this spec |
+| 9   | Supersedes the earlier Console spec's "no new admin REST API on server-hono"                                                                                                             | The kit's endpoints are that API                                                                        | this spec |
 
 ## Open questions
 
@@ -111,10 +112,6 @@ Flags and Labs (decisions 4 to 6 above):
 
 ## Acceptance criteria
 
-- [ ] `bun run --filter console test` passes with the kit's panel mounted and the old auth proxy,
-      `auth-client.ts` and `access.ts` removed.
-- [ ] Signing in to the Console with the owner's account shows the kit's panel; a non-admin sees the
-      kit's 403 with the policy reason.
 - [ ] `GET /api/v1/me/flags` returns only registry keys; a unit test proves the desktop drops an
       unknown key and keeps its default.
 - [ ] `/settings/labs` is absent when signed out and lists only `labs` keys whose availability is on;
@@ -122,22 +119,13 @@ Flags and Labs (decisions 4 to 6 above):
 - [ ] `ui-map.ts` declares `settingsLabs` with `gatedBy: [{ account: "signed-in" }]`; the catalog
       coverage test passes.
 - [ ] A test in `src/shared/` pins the literal registry against `@kaipu/domain`'s export.
-- [ ] Docs: this spec, the Console spec's status line, and a `features/labs` page
-      once validated.
+- [ ] Docs: this spec, and a `features/labs` page once validated.
 
 ## Detail
 
 ### Console
 
-- `apps/console/src/routes/index.tsx` renders `<AdminPanel client={createAdminKitClient({ baseURL: window.location.origin })} branding={{ appName: "Kaipu Console" }} />`.
-- The existing `/api/auth/$` proxy stays as a generic proxy to the API (the kit's endpoints live
-  under `/api/auth/*`), with the allowlist of paths replaced by the kit's path prefixes
-  (`/waitlist`, `/early-access`, `/features`, `/admin-kit`) plus `sign-in/email`, `sign-out`,
-  `get-session`.
-- `requireConsoleAdmin` and `access.ts` are deleted; the users table calls the API instead of the
-  database once the kit has a users section (until then it stays as is, behind the kit's 403).
-- `infra-auth`: `plugins: [bearer(), adminKit({ access: { policies: [adminSince(), users(env.CONSOLE_ADMIN_USER_IDS)] } }), earlyAccess({ features }), features({ registry })]`.
-- `db:push` adds `user.admin_since`, `ak_feature_state`, `ak_feature_grant`, `early_access`.
+Shipped as `apps/ops`; see the [ops panel](/features/ops-panel/).
 
 ### Desktop
 

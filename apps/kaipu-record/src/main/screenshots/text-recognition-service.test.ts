@@ -141,9 +141,16 @@ describe("image-text warm-up state", () => {
     service.applyImageTextOverride(true);
     expect(setEnabled).toHaveBeenLastCalledWith(true);
 
-    overrides.setActiveFlagOverrides({});
-    service.applyImageTextOverride(undefined);
-    expect(setEnabled).toHaveBeenLastCalledWith(process.platform === "darwin");
+    // The service reads the platform at call time: pin it so the default is a literal.
+    const platform = process.platform;
+    Object.defineProperty(process, "platform", { value: "darwin" });
+    try {
+      overrides.setActiveFlagOverrides({});
+      service.applyImageTextOverride(undefined);
+      expect(setEnabled).toHaveBeenLastCalledWith(true);
+    } finally {
+      Object.defineProperty(process, "platform", { value: platform });
+    }
   });
 
   it("honors Admin mode at startup before the renderer reports", async () => {
