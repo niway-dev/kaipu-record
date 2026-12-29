@@ -132,8 +132,8 @@ secrets and written to the `kaipu-ops` Worker by `release-ops.yml`; none is shar
 | `OPERATOR_EMAILS`        | `OPERATOR_EMAILS`        | Comma list of operator emails; empty means nobody |
 
 Locally, `apps/ops` does not read Infisical: its `.env` is copied from `apps/ops/.env.example` with
-placeholder Access values and a dev key from `bun scripts/dev-access-token.ts` (see the
-[ops panel](/features/ops-panel/) doc). `bun env:pull` writes no `apps/ops/.env`.
+placeholder Access values and a dev key from `cd apps/ops && bun scripts/dev-access-token.ts owner@example.com`
+(see the [ops panel](/features/ops-panel/) doc). `bun env:pull` writes no `apps/ops/.env`.
 
 `/signing` also carries a `dev` copy of the five signing secrets, so
 `bun run build:mac` works on a laptop without granting it `prod` access.

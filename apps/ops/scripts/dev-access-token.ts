@@ -1,13 +1,4 @@
-// DEV ONLY. Prints a locally signed stand-in for a Cloudflare Access JWT and the ACCESS_JWKS_JSON
-// line that makes the local Worker accept it, so the panel can be opened with `wrangler dev`.
-// The Worker's guard is unchanged: it still verifies signature, issuer, audience and expiry. Never
-// put the printed ACCESS_JWKS_JSON anywhere but a local env file; it replaces Access's real signing keys.
-//
-//   bun scripts/dev-access-token.ts owner@example.com
-//
-// Reads ACCESS_TEAM_DOMAIN and ACCESS_AUD from the local env file (bun loads it). The private key
-// is kept in `.env.dev-access-key` (ignored by git through `.env.*`) so the token and the JWKS line
-// stay valid between runs.
+// Local dev Access token and JWKS: see features/ops-panel.md.
 import { exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import type { JWK } from "jose";
 import { normalizeTeamDomain } from "../src/access";
@@ -36,7 +27,7 @@ export async function signDevToken(
   if (!issuer)
     throw new Error("ACCESS_TEAM_DOMAIN is not set to a usable https URL (see .env.example).");
   const audience = o.ACCESS_AUD.trim();
-  if (!audience || audience.includes("PLACEHOLDER"))
+  if (!audience || audience.includes("REPLACE_ME"))
     throw new Error("ACCESS_AUD is not set (any local value works, e.g. dev-aud).");
   const now = Math.floor(Date.now() / 1000);
   return new SignJWT({ email: o.email })

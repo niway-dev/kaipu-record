@@ -93,12 +93,13 @@ If `bun run setup` reports that the native rebuild is pending, run
 `bun run rebuild:native` from the repo root before recording. Without it the app
 starts, but the global click hook can freeze it.
 
-`apps/server-hono`, `apps/web-hono` and `apps/ops` also ship a `.env.example`
-that lists the values each app reads. Unlike the desktop one, they do not work as
-copied: fill in your own database and secrets. `apps/ops` uses only local
-placeholders plus a dev Access token (`apps/ops/README.md`), so it needs no
-Infisical values. `packages/infra-db/.env` has none, so
-the database scripts and database-backed suites still need Infisical access.
+`apps/server-hono` and `apps/web-hono` also ship a `.env.example` that lists the
+values each app reads. Unlike the desktop one, they do not work as copied: fill in
+your own database and secrets. `apps/ops/.env.example` works as copied except
+for one generated line: `cd apps/ops && bun scripts/dev-access-token.ts owner@example.com`
+prints the `ACCESS_JWKS_JSON` line to paste into `.env`. `apps/ops` needs no
+Infisical values. `packages/infra-db/.env` has none, so the database scripts and
+database-backed suites still need Infisical access.
 
 For any `.env`-bearing command, a missing file prints both routes: `bun env:pull`
 for maintainers, or the copy command where the app has an example file.

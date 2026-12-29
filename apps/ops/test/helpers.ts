@@ -15,15 +15,11 @@ export const STRANGER = "stranger@example.com";
 type JwtOptions = {
   aud?: string;
   iss?: string;
-  /** Sign with the attacker's key instead of the Access team's key. */
   forged?: boolean;
-  /** Seconds from now; negative means already expired. */
   expiresIn?: number;
-  /** Leave `exp` out entirely. */
   noExp?: boolean;
 };
 
-/** A signed Access JWT. `email: null` leaves the claim out (like a service token). */
 export async function accessJwt(email: string | null, o: JwtOptions = {}): Promise<string> {
   const jwk = JSON.parse(
     o.forged ? testEnv.TEST_ATTACKER_PRIVATE_JWK : testEnv.TEST_ACCESS_PRIVATE_JWK,
@@ -48,7 +44,6 @@ type CallOptions = Omit<RequestInit, "body"> & {
   env?: Partial<Env>;
 };
 
-/** Calls the Worker in-process, the same way the runtime would. */
 export async function call(path: string, o: CallOptions = {}): Promise<Response> {
   const { body, jwt, cookie, ip, headers = {}, env: envOverride, ...init } = o;
   const h = new Headers(headers);
@@ -65,7 +60,6 @@ export async function call(path: string, o: CallOptions = {}): Promise<Response>
   return app.fetch(request, Object.assign({}, testEnv, envOverride) as Env, ctx);
 }
 
-/** "name=value" pairs of every Set-Cookie of a response, ready for a Cookie header. */
 export function cookiesOf(res: Response): string {
   return res.headers
     .getSetCookie()

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { accessJwt, call, expectSecurityHeaders, OPERATOR } from "./helpers";
 
-// Routes that need an Access JWT. `/` is a static asset served by the Worker (run_worker_first).
 const GUARDED: [string, "GET" | "POST"][] = [
   ["/api/auth/cf-access/session", "POST"],
   ["/api/auth/features/config", "GET"],
@@ -25,6 +24,7 @@ describe("Access JWT guard", () => {
     ],
     ["a JWT signed with another key", () => accessJwt(OPERATOR, { forged: true })],
     ["a JWT with no email claim", () => accessJwt(null)],
+    ["a JWT with a whitespace-only email claim", () => accessJwt("   ")],
     ["a JWT with no expiry", () => accessJwt(OPERATOR, { noExp: true })],
     ["garbage instead of a JWT", async () => "not.a.jwt"],
   ];
@@ -45,7 +45,6 @@ describe("Access JWT guard", () => {
   const PANEL = { fetch: async () => new Response("<html>panel</html>") } as unknown as Fetcher;
 
   it("ignores the injected JWKS when BETTER_AUTH_URL is not a loopback http origin", async () => {
-    // The guard then fetches the team's real JWKS; answer it here so the test never reaches the network.
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async () => Response.json({ keys: [] }));

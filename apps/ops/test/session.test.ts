@@ -92,6 +92,34 @@ describe("cf-access session", () => {
     expect(await users()).toHaveLength(1);
   });
 
+  it("handles two overlapping first sign-ins without a 500", async () => {
+    const jwt = await accessJwt(OPERATOR);
+    const results = await Promise.all([
+      call("/api/auth/cf-access/session", { method: "POST", jwt, headers: { origin: ORIGIN } }),
+      call("/api/auth/cf-access/session", { method: "POST", jwt, headers: { origin: ORIGIN } }),
+    ]);
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    expect(await users()).toEqual([{ email: OPERATOR, emailVerified: 1 }]);
+  });
+
+  it("reuses the current session on later page loads instead of creating a new row", async () => {
+    const jwt = await accessJwt(OPERATOR);
+    const first = await login();
+    expect(first.res.status).toBe(200);
+    const before = await testEnv.DB.prepare("select token from session").all<{ token: string }>();
+    expect(before.results).toHaveLength(1);
+
+    const second = await call("/api/auth/cf-access/session", {
+      method: "POST",
+      jwt,
+      cookie: first.cookie,
+      headers: { origin: ORIGIN },
+    });
+    expect(second.status).toBe(200);
+    const after = await testEnv.DB.prepare("select token from session").all<{ token: string }>();
+    expect(after.results).toEqual(before.results);
+  });
+
   it("matches the operator list and the JWT email case-insensitively", async () => {
     const res = await call("/api/auth/cf-access/session", {
       method: "POST",

@@ -16,15 +16,12 @@
     {
       "binding": "DB",
       "database_name": "kaipu-ops",
-      // Placeholder: the owner creates the D1 database and replaces this id (features/ops-panel.md).
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations",
     },
   ],
   "routes": [{ "pattern": "ops.kaipu.app", "custom_domain": true }],
-  // ACCESS_JWKS_JSON (a local key set, see scripts/dev-access-token.ts) belongs in a local .env only.
-  // Never add it here or as a secret; the Worker ignores it unless BETTER_AUTH_URL is a loopback http origin.
-  // Secrets (BETTER_AUTH_SECRET, ACCESS_TEAM_DOMAIN, ACCESS_AUD, OPERATOR_EMAILS) are set by release-ops.yml.
+  // Config rules: see features/ops-panel.md.
   "vars": {
     "BETTER_AUTH_URL": "https://ops.kaipu.app",
   },

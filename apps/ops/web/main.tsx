@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { openSession, SessionError, signOut } from "./api";
+import { describeSessionFailure, openSession, signOut } from "./api";
 import type { Operator } from "./api";
 import "./styles.css";
 
@@ -10,32 +10,6 @@ type Boot =
   | { status: "loading" }
   | { status: "ready"; user: Operator }
   | { status: "refused"; message: string; canSignOut: boolean };
-
-function refusedMessage(error: unknown): { message: string; canSignOut: boolean } {
-  if (error instanceof SessionError) {
-    if (error.status === 403) {
-      return {
-        message: error.email
-          ? `${error.email} is signed in through Access, but is not an operator of Kaipu ops.`
-          : "This account is not an operator of Kaipu ops.",
-        canSignOut: true,
-      };
-    }
-    if (error.status === 401) {
-      return {
-        message: "Access did not identify you. Reload the page to try again.",
-        canSignOut: false,
-      };
-    }
-    if (error.status === 503) {
-      return {
-        message: `Kaipu ops is not configured: ${error.detail || "the Worker settings are incomplete"}.`,
-        canSignOut: false,
-      };
-    }
-  }
-  return { message: "Could not open a session. Reload the page to try again.", canSignOut: false };
-}
 
 function Wordmark() {
   return (
@@ -52,7 +26,7 @@ function App() {
   useEffect(() => {
     openSession().then(
       (user) => setBoot({ status: "ready", user }),
-      (error) => setBoot({ status: "refused", ...refusedMessage(error) }),
+      (error) => setBoot({ status: "refused", ...describeSessionFailure(error) }),
     );
   }, []);
 
@@ -117,5 +91,5 @@ function App() {
   );
 }
 
-// No StrictMode: its double effect would open two sessions on load.
+// StrictMode off: see features/ops-panel.md.
 createRoot(document.getElementById("root")!).render(<App />);

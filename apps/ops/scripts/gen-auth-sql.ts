@@ -1,12 +1,4 @@
-/**
- * Regenerates the SQL migration for the auth and features tables.
- *
- *   bun run gen:auth-sql
- *
- * Builds the same auth options as src/auth.ts against an empty in-memory SQLite database
- * (bun:sqlite wrapped as the minimal D1 surface Better Auth's D1 dialect needs) and prints
- * compileMigrations(). Review the diff before committing.
- */
+// Prints the full auth + features schema SQL: see features/ops-panel.md.
 import { Database } from "bun:sqlite";
 import { getMigrations } from "better-auth/db/migration";
 import { makeAuth } from "../src/auth";

@@ -16,24 +16,14 @@
 # bundles and validates every argument without credentials and without deploying.
 set -euo pipefail
 
-# One place for the version. `deploy --secrets-file` needs it; the workspace's 4.63.0
-# does not have the flag.
-WRANGLER_VERSION="4.148.0"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/wrangler-pinned.sh
+source "$SCRIPT_DIR/wrangler-pinned.sh"
 
 APP_DIR="${1:?usage: deploy-worker.sh <app-dir> [--dry-run]}"
 shift
 
-# Install first, look up second: `bun pm bin -g` errors on a runner where nothing has
-# been installed globally yet. Re-adding the same exact version is a no-op.
-bun add -g "wrangler@$WRANGLER_VERSION" >/dev/null
-WRANGLER="$(bun pm bin -g)/wrangler"
-
-installed="$("$WRANGLER" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
-if [ "$installed" != "$WRANGLER_VERSION" ]; then
-  echo "::error::expected wrangler $WRANGLER_VERSION at $WRANGLER, found '${installed:-none}'" >&2
-  exit 1
-fi
-echo "Using wrangler $installed from $WRANGLER"
+install_pinned_wrangler
 
 APP_DIR="$(cd "$APP_DIR" && pwd)"
 if [ ! -f "$APP_DIR/worker-secrets.json" ]; then

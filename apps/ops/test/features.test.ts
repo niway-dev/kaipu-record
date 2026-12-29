@@ -17,7 +17,6 @@ type AdminRoute = {
   body?: (userId: string) => unknown;
 };
 
-// Every admin route of the features add-on (niway-admin-kit 1.1.1).
 const ADMIN_ROUTES: AdminRoute[] = [
   { method: "GET", path: "/api/auth/features/config" },
   { method: "GET", path: "/api/auth/features/list" },
@@ -82,6 +81,7 @@ describe("features admin routes", () => {
         ],
         ["a JWT signed with another key", () => accessJwt(OPERATOR, { forged: true })],
         ["a JWT with no email claim", () => accessJwt(null)],
+        ["a JWT with a whitespace-only email claim", () => accessJwt("   ")],
         ["a JWT with no expiry", () => accessJwt(OPERATOR, { noExp: true })],
       ];
 
@@ -144,6 +144,17 @@ describe("features admin routes", () => {
       });
     });
   }
+
+  it("refuses an operator removed from OPERATOR_EMAILS after signing in with a valid JWT", async () => {
+    const { cookie, jwt } = await operatorLogin();
+    const res = await call("/api/auth/features/config", {
+      jwt,
+      cookie,
+      env: { OPERATOR_EMAILS: "someone-else@example.com" },
+      headers: { origin: ORIGIN },
+    });
+    expect(res.status).toBe(403);
+  });
 
   it("declares the two flags, both off by default", async () => {
     const { cookie, jwt } = await operatorLogin();

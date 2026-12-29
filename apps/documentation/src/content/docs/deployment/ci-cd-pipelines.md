@@ -163,20 +163,20 @@ first deploy of each, they ship independently in any order.
 
 Deploys read from the repo's **`production`** Environment:
 
-| Name                                                                                    | Kind     | Used by                           |
-| --------------------------------------------------------------------------------------- | -------- | --------------------------------- |
-| `CLOUDFLARE_API_TOKEN`                                                                  | secret   | web + api deploy (wrangler auth)  |
-| `CLOUDFLARE_ACCOUNT_ID`                                                                 | secret   | web + api deploy                  |
-| `DATABASE_URL`                                                                          | secret   | api + web Worker                  |
-| `BETTER_AUTH_SECRET`                                                                    | secret   | api Worker                        |
-| `OPS_BETTER_AUTH_SECRET`                                                                | secret   | ops Worker (`BETTER_AUTH_SECRET`) |
-| `ACCESS_TEAM_DOMAIN`                                                                    | secret   | ops Worker                        |
-| `ACCESS_AUD`                                                                            | secret   | ops Worker                        |
-| `OPERATOR_EMAILS`                                                                       | secret   | ops Worker                        |
-| `CORS_ORIGIN`                                                                           | variable | api Worker                        |
-| `VITE_SERVER_URL`                                                                       | variable | web build + Worker                |
-| `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | secrets  | desktop sign/notarize             |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`                                              | secrets  | desktop → R2 upload (S3 token)    |
+| Name                                                                                    | Kind     | Used by                                                 |
+| --------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`                                                                  | secret   | web + api + ops deploy (wrangler auth; D1 edit for ops) |
+| `CLOUDFLARE_ACCOUNT_ID`                                                                 | secret   | web + api + ops deploy                                  |
+| `DATABASE_URL`                                                                          | secret   | api + web Worker                                        |
+| `BETTER_AUTH_SECRET`                                                                    | secret   | api Worker                                              |
+| `OPS_BETTER_AUTH_SECRET`                                                                | secret   | ops Worker (`BETTER_AUTH_SECRET`)                       |
+| `ACCESS_TEAM_DOMAIN`                                                                    | secret   | ops Worker                                              |
+| `ACCESS_AUD`                                                                            | secret   | ops Worker                                              |
+| `OPERATOR_EMAILS`                                                                       | secret   | ops Worker                                              |
+| `CORS_ORIGIN`                                                                           | variable | api Worker                                              |
+| `VITE_SERVER_URL`                                                                       | variable | web build + Worker                                      |
+| `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | secrets  | desktop sign/notarize                                   |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`                                              | secrets  | desktop → R2 upload (S3 token)                          |
 
 > The web app proxies auth/CORS to the backend and never runs Better Auth or queries the database.
 > Its env schema (`packages/infra-env/src/web-server.ts`) still **requires** `DATABASE_URL` when the

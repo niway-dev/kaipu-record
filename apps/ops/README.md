@@ -41,7 +41,7 @@ ignores it (and logs one warning) unless `BETTER_AUTH_URL` is a loopback http or
 ```sh
 bun run check-types
 bun run test          # builds the panel first (wrangler's assets directory), then Vitest on the Workers runtime with a local D1
-bun run gen:auth-sql  # prints the auth + features tables SQL; review before updating migrations/
+bun run gen:auth-sql  # prints the full schema; after a model change, diff it by hand into a new numbered migration
 npx wrangler deploy --dry-run --outdir "$TMPDIR/ops-dryrun"
 ```
 
@@ -63,8 +63,8 @@ Run from `apps/ops`, logged in to the Cloudflare account that owns `kaipu.app`.
 2. D1: `npx wrangler d1 create kaipu-ops`, then copy the `database_id` it prints into
    `d1_databases[0].database_id` in `wrangler.jsonc` (it holds a placeholder now). A release with
    the placeholder fails in `release-ops.yml` before deploying.
-3. GitHub `production` environment: allow tag `ops-v*` in the deployment policy; add the secrets
-   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (already there), plus
+3. GitHub `production` environment: allow tag `ops-v*` in the deployment policy; `CLOUDFLARE_API_TOKEN`
+   needs Workers deploy and D1 edit permissions, and `CLOUDFLARE_ACCOUNT_ID` is required too. Add
    `OPS_BETTER_AUTH_SECRET` (a random 32+ character string; never the API's `BETTER_AUTH_SECRET`),
    `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `OPERATOR_EMAILS`.
 4. Release ops: merge the release pull request or push an `ops-v*` tag. `release-ops.yml` writes

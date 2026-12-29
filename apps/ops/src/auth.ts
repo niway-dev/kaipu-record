@@ -14,15 +14,12 @@ export type AuthEnv = AccessEnv & {
   OPERATOR_EMAILS: string;
 };
 
-/** Operator sessions last 8 hours. */
 const SESSION_SECONDS = 8 * 60 * 60;
 
-/** False when the session signer is missing or too short to start Better Auth safely. */
 export function isAuthConfigured(env: Pick<AuthEnv, "BETTER_AUTH_SECRET">): boolean {
   return (env.BETTER_AUTH_SECRET?.trim().length ?? 0) >= 32;
 }
 
-/** Both policies must pass: the session user is an operator, and the request's Access JWT is theirs. */
 export function featuresAccess(env: AuthEnv): AccessConfig {
   return {
     mode: "all",
@@ -37,8 +34,7 @@ export function featuresAccess(env: AuthEnv): AccessConfig {
 }
 
 export function makeAuth(env: AuthEnv) {
-  // Better Auth falls back to a public default secret when this is empty and NODE_ENV is not
-  // production (Workers do not set it), so refuse to start instead.
+  // Secret required: see features/ops-panel.md.
   if (!isAuthConfigured(env)) {
     throw new Error("BETTER_AUTH_SECRET is missing or shorter than 32 characters");
   }
@@ -46,12 +42,11 @@ export function makeAuth(env: AuthEnv) {
     database: env.DB,
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
-    // The only sign-in is the cf-access plugin: no password, no social providers, no sign-up.
     emailAndPassword: { enabled: false },
     session: { expiresIn: SESSION_SECONDS },
     rateLimit: { enabled: true, storage: "database" },
     advanced: {
-      // Better Auth trusts x-forwarded-for by default; Cloudflare overwrites cf-connecting-ip only.
+      // cf-connecting-ip only: see features/ops-panel.md.
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
     },
     plugins: [cfAccess(env), features({ registry: featureRegistry, access: featuresAccess(env) })],

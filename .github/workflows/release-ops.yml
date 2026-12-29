@@ -5,7 +5,7 @@ name: Release Ops
 # independently from desktop, web and api.
 #
 # Secrets in the `production` environment:
-#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID  Cloudflare auth for wrangler
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID  Cloudflare auth for wrangler (D1 edit too)
 #   OPS_BETTER_AUTH_SECRET                        ops' own Better Auth secret (never the API's)
 #   ACCESS_TEAM_DOMAIN, ACCESS_AUD, OPERATOR_EMAILS  Cloudflare Access proof for ops.kaipu.app
 #
@@ -14,9 +14,6 @@ name: Release Ops
 #   2. D1 database `kaipu-ops` created (`wrangler d1 create kaipu-ops`) and its `database_id` copied
 #      into `apps/ops/wrangler.jsonc`. A release with the placeholder fails in the guard step below.
 #   3. GitHub `production` environment allows tag `ops-v*` and holds the four ops secrets above.
-#
-# This workflow applies `apps/ops/migrations` to the remote D1 before deploying, so every schema
-# change reaches production first.
 
 on:
   push:
@@ -26,7 +23,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 # Least privilege: every job here only reads the repository.
 permissions:
@@ -87,8 +84,6 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Fail before building or deploying when the owner setup is incomplete: a placeholder
-      # database id, a local-only ACCESS_JWKS_JSON value, a missing route, or an empty secret.
       - name: Guard deployment configuration
         working-directory: apps/ops
         env:
@@ -103,7 +98,6 @@ jobs:
 
           const raw = fs.readFileSync("wrangler.jsonc", "utf8");
 
-          // Strip JSONC comments outside strings so commented placeholders and routes cannot hide.
           let stripped = "";
           let inString = false;
           let escaped = false;
@@ -162,11 +156,22 @@ jobs:
             );
           }
 
-          const database = Array.isArray(config.d1_databases)
-            ? config.d1_databases.find((db) => db && db.binding === "DB")
-            : undefined;
-          if (!database || database.database_name !== "kaipu-ops") {
-            failures.push('wrangler.jsonc needs a d1_databases entry with binding "DB" and database_name "kaipu-ops"');
+          const database = Array.isArray(config.d1_databases) ? config.d1_databases[0] : undefined;
+          if (!database || database.binding !== "DB" || database.database_name !== "kaipu-ops") {
+            failures.push('wrangler.jsonc needs d1_databases[0] with binding "DB" and database_name "kaipu-ops"');
+          }
+          const databaseId = database?.database_id;
+          if (typeof databaseId !== "string" || !databaseId.trim()) {
+            failures.push("d1_databases[0].database_id is missing or empty");
+          }
+          if (config.workers_dev !== false) {
+            failures.push("workers_dev must be exactly false");
+          }
+          if (config.preview_urls !== false) {
+            failures.push("preview_urls must be exactly false");
+          }
+          if (!config.vars || config.vars.BETTER_AUTH_URL !== "https://ops.kaipu.app") {
+            failures.push('vars.BETTER_AUTH_URL must be "https://ops.kaipu.app"');
           }
 
           const hasRoute =
@@ -214,9 +219,6 @@ jobs:
         working-directory: apps/ops
         run: bun run build
 
-      # Secrets ship inside the deployed version, in one `wrangler deploy`: see
-      # deployment/ci-cd-pipelines.md. OPS_BETTER_AUTH_SECRET maps to the Worker's
-      # BETTER_AUTH_SECRET and is separate from the API's secret.
       - name: Write Worker secrets file
         working-directory: apps/ops
         env:
@@ -239,7 +241,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bash scripts/migrate-ops-d1.sh
 
-      # Same pinned deploy script as the other Workers; see deployment/ci-cd-pipelines.md.
       - name: Deploy to Cloudflare Workers
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

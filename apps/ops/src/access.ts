@@ -4,9 +4,7 @@ import type { JWTPayload } from "jose";
 export type AccessEnv = {
   ACCESS_TEAM_DOMAIN: string;
   ACCESS_AUD: string;
-  /** Where the Worker is served. `ACCESS_JWKS_JSON` is honoured only when this is a loopback http origin. */
   BETTER_AUTH_URL?: string;
-  /** Local and test use only: a JWKS document that replaces the team's remote key set. */
   ACCESS_JWKS_JSON?: string;
 };
 
@@ -16,17 +14,14 @@ export const ACCESS_JWT_HEADER = "cf-access-jwt-assertion";
 
 type KeySet = ReturnType<typeof createRemoteJWKSet>;
 
-// Key sets are cached per URL (remote) or per document (injected) for the life of the isolate.
 const remoteKeySets = new Map<string, KeySet>();
 const localKeySets = new Map<string, KeySet>();
 
-/** Unset or still the placeholder from wrangler.jsonc: nothing can be verified against it. */
 function configured(value: string | undefined): value is string {
   const v = value?.trim();
   return !!v && !v.includes("REPLACE_ME");
 }
 
-/** `https://<team>.cloudflareaccess.com` with no trailing slash, or null when unusable. */
 export function normalizeTeamDomain(raw: string | undefined): string | null {
   if (!configured(raw)) return null;
   const trimmed = raw.trim().replace(/\/+$/, "");
@@ -40,12 +35,10 @@ export function normalizeTeamDomain(raw: string | undefined): string | null {
   }
 }
 
-/** True when both Access settings are usable; false means every sign-in is refused as unconfigured. */
 export function isAccessConfigured(env: AccessEnv): boolean {
   return normalizeTeamDomain(env.ACCESS_TEAM_DOMAIN) !== null && configured(env.ACCESS_AUD);
 }
 
-/** `http://localhost` or `http://127.0.0.1`, any port, nothing else. */
 export function isLoopbackHttpOrigin(raw: string | undefined): boolean {
   try {
     const url = new URL(raw ?? "");
@@ -61,8 +54,8 @@ let warnedInjectedIgnored = false;
 
 function keySetFor(env: AccessEnv, issuer: string): KeySet | null {
   let injected = env.ACCESS_JWKS_JSON?.trim();
+  // Loopback-only override: see features/ops-panel.md.
   if (injected && !isLoopbackHttpOrigin(env.BETTER_AUTH_URL)) {
-    // Never log the value: it is a key set, and its presence here is the problem.
     if (!warnedInjectedIgnored) {
       warnedInjectedIgnored = true;
       console.warn(
@@ -92,11 +85,6 @@ function keySetFor(env: AccessEnv, issuer: string): KeySet | null {
   return keySet;
 }
 
-/**
- * Verifies the Cloudflare Access JWT on a request: RS256 signature against the team's keys, the
- * team issuer, this app's audience, an expiry, and a string `email` claim. Anything else, and any
- * missing setting, answers null (never "skip the check").
- */
 export async function verifyAccessJwt(
   env: AccessEnv,
   request: Request | null | undefined,
@@ -113,17 +101,15 @@ export async function verifyAccessJwt(
       issuer,
       audience,
       algorithms: ["RS256"],
-      // A token with no `exp` would never expire.
       requiredClaims: ["exp"],
     });
-    if (typeof payload.email !== "string" || payload.email.length === 0) return null;
+    if (typeof payload.email !== "string" || payload.email.trim().length === 0) return null;
     return payload as AccessClaims;
   } catch {
     return null;
   }
 }
 
-/** Operator emails: comma list, trimmed and lowercased. An empty list means nobody. */
 export function parseOperatorEmails(raw: string | undefined): string[] {
   return (raw ?? "")
     .split(",")
