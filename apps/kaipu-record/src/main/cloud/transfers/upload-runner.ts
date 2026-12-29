@@ -1,3 +1,4 @@
+// Rationale and contracts: features/cloud-transfers.md
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream as nodeCreateReadStream } from "node:fs";
 import { Readable, Transform } from "node:stream";
@@ -23,7 +24,6 @@ export interface UploadSource {
   durationSeconds: number;
   derivedFromAssetId: string | null;
   filePath: string;
-  /** Null for screenshots, or a recording whose thumbnail is missing or offloaded. */
   thumbnailPath: string | null;
 }
 
@@ -115,11 +115,6 @@ interface PreparedThumbnail {
 
 const MAX_TICKET_RENEWALS = 3;
 
-/**
- * One upload attempt: stat → cap check → sha256 → thumbnail → storage pre-check → intent →
- * streaming PUT (+ thumbnail) → 403 renewal with the same intent key → confirm. Never writes,
- * moves or deletes the source, and keeps tickets, tokens and URLs in memory only.
- */
 export async function runUploadAttempt(
   input: UploadAttemptInput,
   hooks: UploadAttemptHooks,
@@ -136,7 +131,8 @@ export async function runUploadAttempt(
 
   let intentKey = input.intentKey;
   let revisionId = input.revisionId;
-  const hadRevision = revisionId !== null;
+  let hasReservation = revisionId !== null;
+  let mediaAlreadyReady = false;
 
   const cancelled = (): UploadAttemptResult | null =>
     hooks.isCancelRequested() ? { kind: "cancelled" } : null;
@@ -147,8 +143,6 @@ export async function runUploadAttempt(
 
   await hooks.setPreparing();
 
-  // Q4/retry: with a persisted revision, confirm first. Only a "missing" verification needs a
-  // fresh ticket, and that ticket reuses the same intent key.
   if (revisionId !== null) {
     const stop = cancelled();
     if (stop) return stop;
@@ -160,11 +154,16 @@ export async function runUploadAttempt(
       if (isCloudAssetsError(error)) {
         if (error.kind === "unauthorized") return { kind: "unauthorized" };
         if (error.kind === "conflict" && error.reason === "missing") {
-          // Fall through: prepare the source and request a fresh ticket with the same key.
+        } else if (error.kind === "conflict" && error.reason === "thumbnail") {
+          mediaAlreadyReady = true;
         } else if (error.kind === "conflict") {
           return { kind: "failed", error: "conflict", retryable: false };
         } else if (error.kind === "not-available") {
-          return { kind: "failed", error: "not-available", retryable: false };
+          revisionId = null;
+          intentKey = randomUUID();
+          hasReservation = false;
+          await hooks.setRevisionId(null);
+          await hooks.setIntentKey(intentKey);
         } else if (error.kind === "network") {
           return networkFailure();
         } else {
@@ -176,7 +175,6 @@ export async function runUploadAttempt(
     }
   }
 
-  // ── preparing: resolve the file from the asset id at the start of every attempt.
   const stopBeforePrepare = cancelled();
   if (stopBeforePrepare) return stopBeforePrepare;
   await hooks.setPreparing();
@@ -249,14 +247,11 @@ export async function runUploadAttempt(
         }
       }
     } catch {
-      // A missing thumbnail is allowed; the upload still carries the media.
       thumbnail = null;
     }
   }
 
-  // Pre-check against /me/storage before reserving anything. Skipped when a reservation already
-  // exists (a retry confirming an earlier intent), so our own held bytes are not counted twice.
-  if (!hadRevision) {
+  if (!hasReservation) {
     let usage: StorageUsage;
     try {
       usage = await deps.fetchUsage();
@@ -375,17 +370,10 @@ export async function runUploadAttempt(
     }
   };
 
-  let ticketResult = await ensureTicket();
-  if (ticketResult.kind === "ready") return { kind: "done" };
-  if (ticketResult.kind === "result") return ticketResult.result;
-  let ticket = ticketResult.ticket;
-
-  const stopBeforeUpload = cancelled();
-  if (stopBeforeUpload) return stopBeforeUpload;
   const totalBytes = sizeBytes + (thumbnail?.sizeBytes ?? 0);
-  await hooks.setUploading(totalBytes);
   let sent = 0;
   let lastReported = 0;
+  let renewals = 0;
 
   const putMedia = async (ticketToUse: UploadTicket): Promise<PutOutcome> => {
     sent = 0;
@@ -447,90 +435,134 @@ export async function runUploadAttempt(
     return "ok";
   };
 
-  let mediaDone = false;
-  let thumbnailDone = thumbnail === null;
-  let renewals = 0;
+  for (let cycle = 0; ; cycle += 1) {
+    const ticketResult = await ensureTicket();
+    if (ticketResult.kind === "ready") return { kind: "done" };
+    if (ticketResult.kind === "result") return ticketResult.result;
+    let ticket = ticketResult.ticket;
 
-  const renew = async (
-    previousRevision: string | null,
-  ): Promise<{ ticket: UploadTicket } | { result: UploadAttemptResult } | { ready: true }> => {
-    if (renewals >= MAX_TICKET_RENEWALS) {
-      return { result: networkFailure() };
-    }
-    renewals += 1;
-    // Same intent key: the server resumes the reservation and hands out fresh tickets.
-    const next = await ensureTicket();
-    if (next.kind === "ready") return { ready: true };
-    if (next.kind === "result") return { result: next.result };
-    ticket = next.ticket;
-    if (revisionId !== previousRevision) {
-      // A new intent key/revision: nothing of the old PUT belongs to it.
-      mediaDone = false;
-      thumbnailDone = thumbnail === null;
-      sent = 0;
-    }
-    return { ticket };
-  };
+    const stopBeforeUpload = cancelled();
+    if (stopBeforeUpload) return stopBeforeUpload;
+    await hooks.setUploading(totalBytes);
+    sent = 0;
+    lastReported = 0;
+    let mediaDone = mediaAlreadyReady;
+    let thumbnailDone = thumbnail === null;
+    let restartNewIntent = false;
 
-  while (!mediaDone || !thumbnailDone) {
-    const stop = cancelled();
-    if (stop) return stop;
-    if (!mediaDone) {
-      const outcome = await putMedia(ticket);
-      if (outcome === "aborted") return cancelled() ?? networkFailure();
-      if (outcome === "forbidden") {
-        const renewed = await renew(revisionId);
-        if ("ready" in renewed) return { kind: "done" };
-        if ("result" in renewed) return renewed.result;
-        continue;
-      }
-      if (outcome === "not-ok") return networkFailure();
-      mediaDone = true;
-      sent = sizeBytes;
-      await hooks.setProgress(sent);
-      const stopAfterMedia = cancelled();
-      if (stopAfterMedia) return stopAfterMedia;
-    }
-    if (!thumbnailDone && thumbnail) {
-      const outcome = await putThumbnail(ticket, thumbnail);
-      if (outcome === "aborted") return cancelled() ?? networkFailure();
-      if (outcome === "forbidden") {
-        const previous = revisionId;
-        const renewed = await renew(previous);
-        if ("ready" in renewed) return { kind: "done" };
-        if ("result" in renewed) return renewed.result;
-        continue;
-      }
-      if (outcome === "not-ok") return networkFailure();
-      thumbnailDone = true;
-      sent = totalBytes;
-      await hooks.setProgress(sent);
-    }
-  }
+    const renewTicket = async (): Promise<
+      | { ticket: UploadTicket; revisionChanged: boolean }
+      | { ready: true }
+      | { result: UploadAttemptResult }
+    > => {
+      if (renewals >= MAX_TICKET_RENEWALS) return { result: networkFailure() };
+      renewals += 1;
+      const previous = revisionId;
+      const next = await ensureTicket();
+      if (next.kind === "ready") return { ready: true };
+      if (next.kind === "result") return { result: next.result };
+      return { ticket: next.ticket, revisionChanged: revisionId !== previous };
+    };
 
-  const stopBeforeConfirm = cancelled();
-  if (stopBeforeConfirm) return stopBeforeConfirm;
-  if (!revisionId) {
-    return { kind: "failed", error: "unknown", retryable: false };
-  }
-  await hooks.setVerifying();
-  try {
-    await deps.confirm(input.assetId, revisionId);
-    return { kind: "done" };
-  } catch (error) {
-    if (isCloudAssetsError(error)) {
-      if (error.kind === "unauthorized") return { kind: "unauthorized" };
-      if (error.kind === "conflict") {
-        return error.reason === "missing"
-          ? { kind: "failed", error: "conflict", retryable: true }
-          : { kind: "failed", error: "conflict", retryable: false };
+    while (true) {
+      while (!mediaDone || !thumbnailDone) {
+        const stop = cancelled();
+        if (stop) return stop;
+        if (!mediaDone) {
+          const outcome = await putMedia(ticket);
+          if (outcome === "aborted") return cancelled() ?? networkFailure();
+          if (outcome === "forbidden") {
+            const renewed = await renewTicket();
+            if ("ready" in renewed) return { kind: "done" };
+            if ("result" in renewed) return renewed.result;
+            ticket = renewed.ticket;
+            if (renewed.revisionChanged) {
+              mediaDone = false;
+              thumbnailDone = thumbnail === null;
+              sent = 0;
+            }
+            continue;
+          }
+          if (outcome === "not-ok") return networkFailure();
+          mediaDone = true;
+          sent = sizeBytes;
+          await hooks.setProgress(sent);
+          const stopAfterMedia = cancelled();
+          if (stopAfterMedia) return stopAfterMedia;
+        }
+        if (!thumbnailDone && thumbnail) {
+          const outcome = await putThumbnail(ticket, thumbnail);
+          if (outcome === "aborted") return cancelled() ?? networkFailure();
+          if (outcome === "forbidden") {
+            const renewed = await renewTicket();
+            if ("ready" in renewed) return { kind: "done" };
+            if ("result" in renewed) return renewed.result;
+            ticket = renewed.ticket;
+            if (renewed.revisionChanged) {
+              mediaDone = false;
+              thumbnailDone = false;
+              sent = 0;
+            }
+            continue;
+          }
+          if (outcome === "not-ok") return networkFailure();
+          thumbnailDone = true;
+          sent = totalBytes;
+          await hooks.setProgress(sent);
+        }
       }
-      if (error.kind === "not-available") {
-        return { kind: "failed", error: "not-available", retryable: false };
+
+      const stopBeforeConfirm = cancelled();
+      if (stopBeforeConfirm) return stopBeforeConfirm;
+      if (!revisionId) {
+        return { kind: "failed", error: "unknown", retryable: false };
       }
-      if (error.kind === "network") return networkFailure();
-      return { kind: "failed", error: "conflict", retryable: false };
+      await hooks.setVerifying();
+      try {
+        await deps.confirm(input.assetId, revisionId);
+        return { kind: "done" };
+      } catch (error) {
+        if (isCloudAssetsError(error)) {
+          if (error.kind === "unauthorized") return { kind: "unauthorized" };
+          if (error.kind === "conflict" && error.reason === "thumbnail" && thumbnail) {
+            const renewed = await renewTicket();
+            if ("ready" in renewed) return { kind: "done" };
+            if ("result" in renewed) return renewed.result;
+            ticket = renewed.ticket;
+            if (renewed.revisionChanged) {
+              mediaDone = false;
+              thumbnailDone = false;
+              sent = 0;
+            } else {
+              mediaDone = true;
+              thumbnailDone = false;
+            }
+            continue;
+          }
+          if (error.kind === "conflict") {
+            return error.reason === "missing"
+              ? { kind: "failed", error: "conflict", retryable: true }
+              : { kind: "failed", error: "conflict", retryable: false };
+          }
+          if (error.kind === "not-available") {
+            if (cycle === 0) {
+              revisionId = null;
+              intentKey = randomUUID();
+              hasReservation = false;
+              await hooks.setRevisionId(null);
+              await hooks.setIntentKey(intentKey);
+              mediaAlreadyReady = false;
+              restartNewIntent = true;
+              break;
+            }
+            return { kind: "failed", error: "not-available", retryable: false };
+          }
+          if (error.kind === "network") return networkFailure();
+          return { kind: "failed", error: "conflict", retryable: false };
+        }
+        return networkFailure();
+      }
     }
-    return networkFailure();
+    if (restartNewIntent) continue;
   }
 }

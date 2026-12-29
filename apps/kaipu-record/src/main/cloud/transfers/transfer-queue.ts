@@ -1,8 +1,4 @@
-/**
- * Pure transfer state machine: one upload lane and one download lane, the automatic retry
- * policy, offline/auth pauses and the item hold. No timers, files or network here: the service
- * injects the clock and drives the runner; tests drive it directly.
- */
+// Rationale and contracts: features/cloud-transfers.md
 import type {
   TransferView,
   TransferDirection,
@@ -16,18 +12,13 @@ export interface PersistedTransfer {
   transferId: string;
   direction: TransferDirection;
   assetId: string;
-  /** Vault id for uploads; final id for finished downloads. */
   localId: string | null;
   workspaceId: string;
   state: TransferStateWithoutIdle;
-  /** Upload only; persisted before createUploadIntent. */
   intentKey: string | null;
-  /** Once the intent answered. */
   revisionId: string | null;
-  /** Automatic retries already scheduled. */
   attempts: number;
   bytesTotal: number | null;
-  /** Memory-only while in flight; null after a reload. */
   bytesDone: number | null;
   error: TransferErrorKind | null;
   missingBytes: number | null;
@@ -38,7 +29,6 @@ export interface PersistedTransfer {
 export const MAX_AUTOMATIC_RETRIES = 3;
 export const RETRY_BACKOFF_MS = [2_000, 8_000, 30_000] as const;
 
-/** ±20 % jitter on a fixed backoff; `random` is a uniform roll in [0, 1). */
 export function retryBackoffMs(index: number, random: number): number {
   const base = RETRY_BACKOFF_MS[Math.min(index, RETRY_BACKOFF_MS.length - 1)]!;
   return Math.round(base * (1 + (random * 2 - 1) * 0.2));
@@ -54,7 +44,6 @@ export interface NewUploadTransfer {
 
 export interface TransferQueueDeps {
   now(): number;
-  /** Uniform roll in [0, 1); pinned to 0.5 (no jitter) by default. */
   random?: () => number;
   onChange?: () => void;
 }
@@ -73,7 +62,6 @@ const DOWNLOAD_LANE_ACTIVE: ReadonlySet<TransferStateWithoutIdle> = new Set([
 
 export class TransferQueue {
   private readonly transfers: PersistedTransfer[];
-  /** Not persisted: a restart retries immediately instead of serving the old backoff. */
   private readonly retryAt = new Map<string, number>();
 
   constructor(
@@ -103,7 +91,6 @@ export class TransferQueue {
     return this.transfers.find((transfer) => transfer.transferId === transferId) ?? null;
   }
 
-  /** The newest upload transfer for an asset (compose-library and the panel). */
   transferForAsset(assetId: string): PersistedTransfer | null {
     let found: PersistedTransfer | null = null;
     for (const transfer of this.transfers) {
@@ -121,13 +108,27 @@ export class TransferQueue {
     );
   }
 
-  /** The hold Trash, move and rename ask about: any upload of this item still in the queue. */
-  isUploading(workspaceId: string, id: string, assetId: string): boolean {
+  isUploading(workspaceId: string, _id: string, assetId: string): boolean {
     return this.transfers.some(
       (transfer) =>
         transfer.direction === "upload" &&
         transfer.workspaceId === workspaceId &&
-        (transfer.assetId === assetId || (transfer.localId !== null && transfer.localId === id)),
+        transfer.assetId === assetId &&
+        transfer.state !== "failed",
+    );
+  }
+
+  requeue(transferId: string): boolean {
+    const transfer = this.get(transferId);
+    if (!transfer) return false;
+    this.retryAt.delete(transferId);
+    return (
+      this.update(transferId, {
+        state: "queued",
+        bytesDone: null,
+        error: null,
+        missingBytes: null,
+      }) !== null
     );
   }
 
@@ -246,10 +247,6 @@ export class TransferQueue {
     );
   }
 
-  /**
-   * One failed attempt. Retryable errors wait 2 s → 8 s → 30 s (±20 % jitter) and go back to
-   * queued; after three automatic retries (or any terminal error) the transfer is failed.
-   */
   attemptFailed(
     transferId: string,
     error: TransferErrorKind,
@@ -277,7 +274,6 @@ export class TransferQueue {
     });
   }
 
-  /** When the next queued attempt may run, or null when it is queued with no backoff. */
   nextAttemptAt(transferId: string): number | null {
     return this.retryAt.get(transferId) ?? null;
   }
@@ -289,7 +285,6 @@ export class TransferQueue {
     );
   }
 
-  /** The first runnable item of a lane, respecting FIFO order and any pending backoff. */
   nextRunnable(direction: TransferDirection, now: number = this.now()): PersistedTransfer | null {
     if (this.laneBusy(direction)) return null;
     const ordered = [...this.transfers]
@@ -308,7 +303,6 @@ export class TransferQueue {
     return null;
   }
 
-  /** The soonest queued retry that is waiting on its backoff timer, for the service scheduler. */
   nextWakeAt(): number | null {
     let earliest: number | null = null;
     for (const transfer of this.transfers) {
@@ -320,7 +314,6 @@ export class TransferQueue {
     return earliest;
   }
 
-  /** Network lost: in-flight items pause without spending an automatic attempt. */
   markOffline(): boolean {
     let changed = false;
     for (const transfer of this.transfers) {
@@ -343,7 +336,6 @@ export class TransferQueue {
     return changed;
   }
 
-  /** Network back: every paused-offline item rejoins its lane where it left off. */
   markOnline(): boolean {
     const at = this.now();
     let changed = false;
@@ -357,12 +349,16 @@ export class TransferQueue {
     return changed;
   }
 
-  /** A 401 moves every non-failed item of this account to paused-auth. */
   markUnauthorized(): boolean {
     const at = this.now();
     let changed = false;
     for (const transfer of this.transfers) {
-      if (transfer.state === "failed" || transfer.state === "paused-auth") continue;
+      if (
+        transfer.state === "failed" ||
+        transfer.state === "paused-auth" ||
+        transfer.state === "cancelling"
+      )
+        continue;
       this.retryAt.delete(transfer.transferId);
       Object.assign(transfer, {
         state: "paused-auth",
@@ -377,7 +373,6 @@ export class TransferQueue {
     return changed;
   }
 
-  /** The same account signed in again (or a valid session arrived): auth-paused items retry. */
   resumeAfterAuth(): boolean {
     const at = this.now();
     let changed = false;
@@ -391,7 +386,6 @@ export class TransferQueue {
     return changed;
   }
 
-  /** A user Retry (manual): reset the automatic counter and keep the intent/revision. */
   retry(transferId: string): boolean {
     const transfer = this.get(transferId);
     if (!transfer) return false;

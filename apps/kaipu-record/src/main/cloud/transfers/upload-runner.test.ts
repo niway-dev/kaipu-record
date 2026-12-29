@@ -107,6 +107,7 @@ function makeHooks() {
   const controller = new AbortController();
   const log: string[] = [];
   const progress: number[] = [];
+  const revisionIds: Array<string | null> = [];
   const seen: { intentKey: string | null; revisionId: string | null; uploading: number | null } = {
     intentKey: null,
     revisionId: null,
@@ -124,6 +125,7 @@ function makeHooks() {
     setRevisionId: (revisionId) => {
       log.push("revision-id");
       seen.revisionId = revisionId;
+      revisionIds.push(revisionId);
     },
     setUploading: (total) => {
       log.push("uploading");
@@ -142,6 +144,7 @@ function makeHooks() {
     log,
     progress,
     seen,
+    revisionIds,
     controller,
     cancel: () => {
       cancelled = true;
@@ -485,6 +488,71 @@ describe("runUploadAttempt", () => {
     await expect(
       run(deps, hooks, { intentKey: "key-1", revisionId: REVISION_ID }),
     ).resolves.toEqual({ kind: "failed", error: "conflict", retryable: false });
+  });
+
+  it("clears an expired/unknown revision (confirm 404) and gets a new intent key", async () => {
+    const createIntentCalls: string[] = [];
+    const createIntent = vi.fn(async (input: CreateUploadIntent) => {
+      createIntentCalls.push(input.intentKey);
+      return { ...intentFor(input, 2), revisionId: "rev-new" };
+    });
+    const confirm = vi.fn().mockRejectedValueOnce({ kind: "not-available" }).mockResolvedValue({});
+    const { hooks, deps, fetchState } = setup({ confirm, createIntent });
+    const result = await run(deps, hooks, { intentKey: "key-old", revisionId: "rev-old" });
+    expect(result).toEqual({ kind: "done" });
+    expect(confirm).toHaveBeenCalledWith(ASSET_ID, "rev-old");
+    expect(confirm).toHaveBeenCalledWith(ASSET_ID, "rev-new");
+    expect(createIntentCalls).toHaveLength(1);
+    expect(createIntentCalls[0]).not.toBe("key-old");
+    expect(hooks.revisionIds).toContain(null);
+    expect(hooks.revisionIds.at(-1)).toBe("rev-new");
+    expect(fetchState.calls).toHaveLength(2);
+  });
+
+  it("renews the ticket and uploads only the thumbnail when confirm reports thumbnail", async () => {
+    const keys: string[] = [];
+    let intents = 0;
+    const createIntent = vi.fn(async (input: CreateUploadIntent) => {
+      keys.push(input.intentKey);
+      intents += 1;
+      return intentFor(input, intents);
+    });
+    const confirm = vi
+      .fn()
+      .mockRejectedValueOnce({ kind: "conflict", reason: "thumbnail" })
+      .mockResolvedValue({});
+    const { hooks, deps, fetchState } = setup({ confirm, createIntent });
+    const result = await run(deps, hooks, { intentKey: "key-thumb", revisionId: REVISION_ID });
+    expect(result).toEqual({ kind: "done" });
+    expect(keys).toEqual(["key-thumb"]);
+    expect(fetchState.calls.map((c) => c.url)).toEqual(["https://upload.test/thumb-1"]);
+    expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it("renews the ticket and re-uploads the thumbnail when the final confirm reports thumbnail", async () => {
+    const keys: string[] = [];
+    let intents = 0;
+    const createIntent = vi.fn(async (input: CreateUploadIntent) => {
+      keys.push(input.intentKey);
+      intents += 1;
+      return intentFor(input, intents);
+    });
+    let confirmCalls = 0;
+    const confirm = vi.fn(async () => {
+      confirmCalls += 1;
+      if (confirmCalls === 1) throw { kind: "conflict", reason: "thumbnail" };
+      return {};
+    });
+    const { hooks, deps, fetchState } = setup({ confirm, createIntent });
+    await expect(run(deps, hooks)).resolves.toEqual({ kind: "done" });
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBe(keys[1]);
+    expect(fetchState.calls.map((c) => c.url)).toEqual([
+      "https://upload.test/main-1",
+      "https://upload.test/thumb-1",
+      "https://upload.test/thumb-2",
+    ]);
+    expect(confirm).toHaveBeenCalledTimes(2);
   });
 
   it("cancels before an intent without creating one or touching the source", async () => {

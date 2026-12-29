@@ -356,6 +356,7 @@ export function registerLibraryVaultHandlers(deps: {
           signal: wait.signal,
           onProgress: (progress) => broadcast(IPC_CHANNELS.libraryReconcileProgress, progress),
           isEditing: (id, assetId) => editorSessions.isOpen(id, assetId),
+          isUploading: (id, assetId) => isItemUploading(activeWorkspace().id, id, assetId),
           skip: skipPaths(skip),
         });
         if (result.status === "done") broadcastLibraryChanged();

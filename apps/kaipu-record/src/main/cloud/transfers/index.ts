@@ -1,3 +1,4 @@
+// Rationale and contracts: features/cloud-transfers.md
 import { app, ipcMain, net } from "electron";
 import { IPC_CHANNELS } from "@shared/types";
 import type { AuthHandle } from "../../infrastructure/auth-store";
@@ -12,15 +13,14 @@ import { setUploadHoldSource } from "./holds";
 import { CloudTransferService, type TransferSourcePort } from "./transfer-service";
 import type { UploadSourceResolution } from "./upload-runner";
 
-function workspaceUploadMode(workspaceId: string): "blocked" | "allowed" {
-  return effectiveUploadModeFor(workspaceId) === "local-only" ? "blocked" : "allowed";
+async function workspaceUploadMode(workspaceId: string): Promise<"blocked" | "allowed"> {
+  return (await effectiveUploadModeFor(workspaceId)) === "local-only" ? "blocked" : "allowed";
 }
 
-/** The main side of `TransferSourcePort`: resolves a local item in its workspace on every call. */
 function createSourcePort(): TransferSourcePort {
   return {
     async inspect(workspaceId, localId) {
-      if (workspaceUploadMode(workspaceId) === "blocked") return { kind: "local-only" };
+      if ((await workspaceUploadMode(workspaceId)) === "blocked") return { kind: "local-only" };
       const vault = vaultForWorkspace(workspaceId);
       if (!vault) return { kind: "workspace-unavailable" };
       try {
@@ -39,7 +39,7 @@ function createSourcePort(): TransferSourcePort {
     },
 
     async resolve(workspaceId, assetId): Promise<UploadSourceResolution> {
-      if (workspaceUploadMode(workspaceId) === "blocked") return { kind: "local-only" };
+      if ((await workspaceUploadMode(workspaceId)) === "blocked") return { kind: "local-only" };
       const vault = vaultForWorkspace(workspaceId);
       if (!vault) return { kind: "workspace-unavailable" };
       try {
@@ -68,7 +68,6 @@ function createSourcePort(): TransferSourcePort {
             durationSeconds: item.durationSeconds,
             derivedFromAssetId: item.derivedFromAssetId,
             filePath: item.filePath,
-            // An offloaded thumbnail is never read (that would download it): upload without it.
             thumbnailPath: thumbnailPath && !offloaded.has(thumbnailPath) ? thumbnailPath : null,
           },
         };
@@ -82,7 +81,6 @@ function createSourcePort(): TransferSourcePort {
 export interface CloudTransferRegistrationDeps {
   auth: AuthHandle;
   serverUrl: string;
-  /** Re-fetch the account catalog after a finished upload so the item reads local-and-cloud. */
   refreshCatalog?: () => Promise<unknown>;
 }
 
@@ -90,10 +88,6 @@ export interface CloudTransferRegistration {
   service: CloudTransferService;
 }
 
-/**
- * Wires the cloud transfer queue to Electron: validates renderer calls, broadcasts the safe list
- * and library changes, installs the item hold and disposes the scheduler on shutdown.
- */
 export function registerCloudTransferHandlers(
   deps: CloudTransferRegistrationDeps,
 ): CloudTransferRegistration {
@@ -125,9 +119,7 @@ export function registerCloudTransferHandlers(
     onUploadFinished: async () => {
       try {
         await deps.refreshCatalog?.();
-      } catch {
-        // The catalog refresh is best-effort; the upload itself succeeded.
-      }
+      } catch {}
       broadcastLibraryChanged();
     },
     log: (message, error) => console.error(message, error),

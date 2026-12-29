@@ -1,7 +1,4 @@
-/**
- * Cloud transfer contracts shared with the preload and the renderer (features/cloud-transfers).
- * Pure types only: no paths, tokens, signed URLs or object keys ever appear here.
- */
+// Rationale and contracts: features/cloud-transfers.md
 import type { TransferState } from "./library-item";
 
 export const TRANSFER_DIRECTIONS = ["upload", "download"] as const;
@@ -29,7 +26,6 @@ export const TRANSFER_ERRORS = [
 ] as const;
 export type TransferErrorKind = (typeof TRANSFER_ERRORS)[number];
 
-/** A transfer as the renderer and `LibraryItem.transfer` see it. */
 export interface TransferView {
   transferId: string;
   direction: TransferDirection;
@@ -45,7 +41,6 @@ export interface TransferView {
   updatedAt: number;
 }
 
-/** What `transfers:enqueue-upload` accepted or why it refused. */
 export type EnqueueUploadReason =
   | "flag-off"
   | "signed-out"
@@ -81,7 +76,6 @@ export type TransferListResult =
   | { ok: true; transfers: TransferView[] }
   | { ok: false; reason: "flag-off" };
 
-/** UUID shape used to validate renderer-supplied ids in main. */
 export function isUuid(value: unknown): value is string {
   return (
     typeof value === "string" &&

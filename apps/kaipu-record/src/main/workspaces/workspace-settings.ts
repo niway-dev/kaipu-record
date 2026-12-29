@@ -211,11 +211,9 @@ export class WorkspaceSettings {
     return this.overridesOf(this.deps.activeId());
   }
 
-  /**
-   * The effective `uploadMode` of one workspace (the All level with that workspace's machine
-   * override and any accepted folder override). Synchronous: callers read it at each attempt.
-   */
-  effectiveUploadMode(id: string): UploadMode {
+  /** The effective `uploadMode` of one workspace, after reading its folder file first. */
+  async effectiveUploadMode(id: string): Promise<UploadMode> {
+    await this.refresh(id);
     return resolveEffective(this.deps.getAll(), this.overridesOf(id)).uploadMode;
   }
 

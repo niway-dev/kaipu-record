@@ -1,3 +1,4 @@
+// Rationale and contracts: features/cloud-transfers.md
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { TRANSFER_ERRORS, type TransferErrorKind } from "@shared/types/cloud-transfers";
@@ -10,11 +11,6 @@ export interface TransferFileV1 {
   transfers: PersistedTransfer[];
 }
 
-/**
- * Per-account transfer queue on disk: `userData/cloud-transfers/<userId>.json`, written atomically
- * through a temp file and rename. An unreadable file or an unknown version is kept untouched (a
- * newer app version may own it) and the queue starts empty for that account.
- */
 export class TransferStore {
   private readonly writeChains = new Map<string, Promise<void>>();
   private readonly blocked = new Set<string>();
@@ -38,15 +34,15 @@ export class TransferStore {
       text = await readFile(path, "utf-8");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-      console.error("transfers.store.unreadable", error);
+      console.error("transfers.store.unreadable");
       this.blocked.add(userId);
       return [];
     }
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
-    } catch (error) {
-      console.error("transfers.store.unreadable", error);
+    } catch {
+      console.error("transfers.store.unreadable");
       this.blocked.add(userId);
       return [];
     }
@@ -57,7 +53,7 @@ export class TransferStore {
       (parsed as { userId?: unknown }).userId !== userId ||
       !Array.isArray((parsed as { transfers?: unknown }).transfers)
     ) {
-      console.error("transfers.store.unreadable", path);
+      console.error("transfers.store.unreadable");
       this.blocked.add(userId);
       return [];
     }
@@ -71,7 +67,6 @@ export class TransferStore {
 
   save(userId: string, transfers: readonly PersistedTransfer[]): Promise<void> {
     if (this.blocked.has(userId)) {
-      // Never overwrite a file this build could not understand.
       return Promise.resolve();
     }
     const previous = this.writeChains.get(userId) ?? Promise.resolve();
@@ -97,7 +92,6 @@ export class TransferStore {
       userId,
       transfers: transfers.map((transfer) => ({
         ...transfer,
-        // Progress is memory-only: never resume a byte count that a restart cannot trust.
         bytesDone: IN_FLIGHT.has(transfer.state) ? null : transfer.bytesDone,
       })),
     };
@@ -110,7 +104,6 @@ const IN_FLIGHT: ReadonlySet<string> = new Set([
   "uploading",
   "verifying",
   "downloading",
-  "cancelling",
 ]);
 
 function recoverOnLoad(raw: unknown): PersistedTransfer | null {
@@ -138,8 +131,12 @@ function recoverOnLoad(raw: unknown): PersistedTransfer | null {
     state,
     intentKey: typeof candidate.intentKey === "string" ? candidate.intentKey : null,
     revisionId: typeof candidate.revisionId === "string" ? candidate.revisionId : null,
-    // Progress is not persisted across a restart; the item starts from zero.
-    attempts: typeof candidate.attempts === "number" ? candidate.attempts : 0,
+    attempts:
+      typeof candidate.attempts === "number" &&
+      Number.isInteger(candidate.attempts) &&
+      candidate.attempts >= 0
+        ? candidate.attempts
+        : 0,
     bytesTotal: typeof candidate.bytesTotal === "number" ? candidate.bytesTotal : null,
     bytesDone: null,
     error: isTransferError(candidate.error) ? candidate.error : null,
@@ -153,9 +150,9 @@ function isTransferError(value: unknown): value is TransferErrorKind {
   return typeof value === "string" && (TRANSFER_ERRORS as readonly string[]).includes(value);
 }
 
-/** Q4: an upload caught mid-step becomes Interrupted with Retry; a queued item stays queued. */
 export function recoverState(state: string): PersistedTransfer["state"] | null {
   if (state === "queued") return "queued";
+  if (state === "cancelling") return "cancelling";
   if (IN_FLIGHT.has(state)) return "interrupted";
   if (
     state === "paused-offline" ||

@@ -173,10 +173,21 @@ describe("cloud-assets-client", () => {
         orpcError(409, { data: { kind: "verification-failed", reason: "missing" } }),
         { kind: "conflict", reason: "missing" },
       ],
-      [orpcError(400, { message: "Unsupported content type" }), { kind: "unsupported-type" }],
+      [
+        orpcError(409, { code: "CONFLICT", data: { kind: "intent-expired" } }),
+        { kind: "intent-expired" },
+      ],
+      [
+        orpcError(409, { code: "CONFLICT", data: { kind: "asset-conflict" } }),
+        { kind: "conflict", reason: "asset-conflict" },
+      ],
+      [
+        orpcError(400, { code: "BAD_REQUEST", data: { kind: "unsupported-type" } }),
+        { kind: "unsupported-type" },
+      ],
       [
         orpcError(500, { message: "The upload intent expired; start a new one" }),
-        { kind: "intent-expired" },
+        { kind: "network" },
       ],
       [orpcError(500, { message: "boom" }), { kind: "network" }],
     ];

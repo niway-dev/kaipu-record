@@ -500,6 +500,26 @@ describe("review fixes", () => {
     expect(machineStore.get("work").uploadMode).toBeUndefined();
   });
 
+  it("effectiveUploadMode reads an unread workspace folder before resolving", async () => {
+    await settings.setOverride("personal", "uploadMode", "manual");
+    const isAvailable = vi.fn(async () => true);
+    const fresh = new WorkspaceSettings({
+      machine: machineStore,
+      workspaces: () => [work, personal],
+      activeId: () => active,
+      isAvailable,
+      getAll: () => all,
+      writeAll: (patch) => {
+        all = { ...all, ...patch };
+      },
+      effective: () => resolveEffective(all, fresh.activeOverrides()),
+      changed: () => changed(),
+      now: () => ++clock,
+    });
+    await expect(fresh.effectiveUploadMode("personal")).resolves.toBe("manual");
+    expect(isAvailable).toHaveBeenCalledWith("personal");
+  });
+
   it("two edits of one workspace at once both land and the file stays confirmed", async () => {
     await Promise.all([
       settings.setOverride("work", "screenshotCopy", "manual"),

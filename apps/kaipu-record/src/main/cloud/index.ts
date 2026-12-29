@@ -14,15 +14,4 @@ export function registerCloudStorageHandlers(deps: { auth: AuthHandle; serverUrl
   ipcMain.handle(IPC_CHANNELS.getStorageUsage, (): Promise<StorageUsageResult> => usage.get());
 }
 
-export {
-  registerCloudTransferHandlers,
-  type CloudTransferRegistration,
-  type CloudTransferRegistrationDeps,
-} from "./transfers";
-export { CloudTransferService } from "./transfers/transfer-service";
-export {
-  cloudUploadsEnabled,
-  reportCloudUploadsFlag,
-  resolveCloudUploadsEnabled,
-  setReportedCloudUploads,
-} from "./transfers/flag";
+export { registerCloudTransferHandlers } from "./transfers";

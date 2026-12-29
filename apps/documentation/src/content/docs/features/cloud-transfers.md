@@ -1,6 +1,6 @@
 ---
 title: Cloud transfers
-description: The desktop's manual cloud upload queue in the main process — a persistent per-account store, one upload lane, retries and item holds, all behind the cloud-uploads flag.
+description: The desktop's manual cloud upload queue in main — a persistent per-account store, one upload lane, retries, cancellation and item holds behind the cloud-uploads flag.
 lastVerified: 2026-12-28
 paths:
   - apps/kaipu-record/src/main/cloud/transfers/transfer-store.ts
@@ -13,108 +13,107 @@ paths:
   - apps/kaipu-record/src/main/cloud/transfers/flag.ts
   - apps/kaipu-record/src/main/library/compose-library.ts
   - apps/kaipu-record/src/shared/types/cloud-transfers.ts
+  - apps/server-hono/src/modules/cloud/errors.ts
 ---
 
 ## What it does
 
-A verified signed-in user can queue a local recording or screenshot for upload without ever
-losing or changing the source file. Main owns the queue, the upload runner and the catalog
-refresh; the renderer only observes and sends commands. Download, the transfers panel and Sweep
-consume the same contract in later steps.
+A verified signed-in user queues a local recording or screenshot for upload without changing
+the source file. Main owns the queue, runner and catalog refresh; later steps add download,
+the transfers panel and Sweep on the same contract.
 
 ## How it works
 
 1. `transfer-store.ts` writes `userData/cloud-transfers/<userId>.json` atomically (temp +
-   rename, version 1). An unreadable file or unknown version is kept untouched and that account
-   starts empty (`transfers.store.unreadable`). Bytes done is never persisted mid-flight.
-2. Reload: `preparing`, `uploading`, `verifying`, `downloading` and `cancelling` become
-   `interrupted` (Retry/Cancel); `queued` stays queued; `failed`, `paused-offline` and
-   `paused-auth` survive as they are.
+   rename, version 1). An unreadable file or unknown version is kept untouched, never
+   overwritten, and that account starts empty (`transfers.store.unreadable`, no path or error in
+   the log). Bytes done is memory-only and never persisted. Persisted `attempts` is guarded to a
+   non-negative integer.
+2. Reload: `preparing`, `uploading`, `verifying` and `downloading` become `interrupted`
+   (Retry/Cancel); `queued` stays queued; `cancelling` stays `cancelling` and its server cancel
+   is retried on start; `failed`, `paused-offline` and `paused-auth` survive.
 3. `transfer-queue.ts` is pure: one upload lane and one download lane in parallel, FIFO inside a
-   lane, one item active per lane. Retryable failures go back to queued after 2 s, 8 s and 30 s
-   (±20 % jitter, three automatic retries); then failed. Offline pauses in-flight items with no
-   attempt spent and a 401 moves every non-failed item of the account to `paused-auth`.
-4. `upload-runner.ts` resolves the item from its `assetId` at the start of every attempt (never a
+   lane. Retryable failures wait 2 s, 8 s and 30 s (±20 % jitter, three automatic retries), then
+   fail. Offline pauses in-flight items without spending an attempt. A 401 moves waiting/running
+   items of the account to `paused-auth` but leaves `cancelling` alone.
+4. `upload-runner.ts` resolves the item from `assetId` at the start of every attempt (never a
    stored path): stat, per-kind cap (1 GB video / 25 MB screenshot), sha256, optional recording
-   thumbnail (`.kaipu/<id>.jpg`, ≤ 512 KB), pre-check against `/me/storage` (`size + thumb ≤
+   thumbnail (`.kaipu/<id>.jpg`, ≤ 512 KB), then the `/me/storage` pre-check (`size + thumb ≤
 availableBytes`, `cloudUploads`, `uploadsEnabled`) before any intent. `intentKey` is persisted
-   before `createUploadIntent`; `status: "ready"` is success (another Mac already uploaded it).
-5. The media streams to the ticket URL with a counting transform and Node `fetch` (`duplex:
-"half"`), ticket headers verbatim, then the thumbnail. A 403 renews the ticket with the same
-   `intentKey`; any other non-2xx PUT is a failed attempt (R2 answers 502 for an oversized body).
-   Confirm follows; a retry confirms first, and only a `missing` verification asks for a new
-   ticket with the same key. `intent-expired` mints a new key.
-6. Cancel before an intent drops the record; after a revision exists it aborts the PUT, shows
-   `cancelling`, calls `cancelUpload` and removes the record when the server answers. A 404 is
-   treated as already gone. The source is never written, moved or deleted.
-7. Uploads hold the item: Trash, move and rename refuse with `uploading` while an upload of the
-   item is in the queue; cancelling the upload releases the hold. The hold lives only in the
-   active account.
-8. A 401 pauses the whole account queue (`paused-auth`); signing out pauses and keeps the file,
-   and the same account signing back in resumes. Account B loads only its own file. In a synced
-   workspace an evicted media file fails with `evicted` and an evicted thumbnail is skipped, so
-   no hidden download starts.
+   before `createUploadIntent`; `status: "ready"` is success.
+5. Media streams to the ticket URL through a counting transform with Node `fetch` (`duplex:
+"half"`) and ticket headers verbatim, then the thumbnail. A 403 renews the ticket with the
+   same `intentKey`; any other non-2xx PUT fails the attempt (R2 answers 502 for an oversized
+   body). Confirm follows. A retry confirms first: `missing` re-requests a ticket with the same
+   key, `thumbnail` renews the ticket and uploads only the thumbnail, and confirm 404 clears
+   `revisionId` and mints a new key; `intent-expired` mints a new key too.
+6. Cancel before an intent drops the record; after a revision it aborts the PUT, shows
+   `cancelling`, calls `cancelUpload` and removes on the answer (404 counts as gone). A failed
+   cancel stays `cancelling` and retries; it never becomes `paused-auth`, `interrupted` or an
+   upload. `clearFinished` releases failed reservations and re-checks the active account.
+7. Uploads hold the item: Trash skips, move refuses and rename keeps its file name with
+   `uploading`; "Check and fix files" passes the same predicate. Failed records release the hold.
+   The hold matches the asset id (not a reused local id), active account only, empty while off.
+8. A 401 pauses the account queue; signing out keeps the file and the same account resumes.
+   Account B reads only its own file. In a synced workspace an evicted media file fails
+   `evicted` and an evicted thumbnail is skipped, so no hidden download starts.
 9. IPC: `transfers:subscribe`, `transfers:enqueue-upload` (workspace-stamped), `transfers:cancel`,
    `transfers:retry`, `transfers:retry-all-pending`, `transfers:clear-finished` and the
-   `transfers:changed` broadcast (`TransferView[]`). `enqueueUpload` returns the transfer id and
-   cancel/retry accept it. GIFs, unreadable sidecars, evicted items and a Local-only mode are
-   typed refusals. No token, signed URL, object key or file path crosses IPC or the persisted file.
-10. After a successful upload the catalog refreshes so the item reads Local and cloud;
+   `transfers:changed` safety broadcast. `enqueueUpload` returns the transfer id and re-checks
+   duplicate, account and flag synchronously before adding. GIFs, unreadable sidecars, evicted
+   items and Local-only mode are typed refusals. No token, signed URL, object key or path
+   crosses IPC or the persisted file.
+10. A successful upload refreshes the catalog so the item reads Local and cloud;
     `compose-library.ts` fills `LibraryItem.transfer` from the queue.
 
 ## Modes & flags
 
-- `cloud-uploads` is a release flag, off by default on every OS. The renderer resolves it and
-  reports it to main; while off the queue never starts and every transfer IPC refuses
-  (`flag-off`). A dev pin wins; Admin mode elevates it. See
-  [analytics and flags](/desktop/analytics-and-flags/).
-- Uploads are refused while the workspace's effective `uploadMode` is `local-only`. Automatic
-  upload, share links, new revisions and resumable uploads are not built.
+- `cloud-uploads` is a release flag, off by default on every OS; the renderer reports PostHog, a
+  dev pin wins, Admin mode elevates it. While off no state is loaded, mutated, persisted or
+  emitted for account/online changes; the queue does not start, a run is aborted and requeued,
+  and transfer IPC refuses (`flag-off`). See [analytics and flags](/desktop/analytics-and-flags/).
+- Uploads are refused while the workspace's effective `uploadMode` is `local-only` (resolved
+  after reading the workspace folder). Automatic upload, share links, new revisions and
+  resumable uploads are not built.
 
 ## Contracts
 
-- The source file's sha256 is unchanged after a cancel, a failure or a restart; a restart during
-  an upload reloads as `interrupted` with no silent resume.
-- At most one upload runs per account; further items queue. A retryable failure never reserves
-  twice (same `intentKey`), and two Macs uploading the same item treat `ready` as success.
-- Secrets (token, ticket URL/headers, storage keys, absolute paths) stay in main and are never
-  logged or sent to the renderer.
+- The source file's sha256 is unchanged after cancel, failure or restart; a restart reloads in
+  flight work as `interrupted` with no silent resume.
+- At most one upload runs per account; further items queue. A cancel never comes back as an
+  upload through 401, sign-out or a crash mid-cancel. A retryable failure never reserves twice
+  (same `intentKey`), and two Macs uploading the same item treat `ready` as success.
+- Server errors are typed: `errors.ts` maps `UploadIntentExpiredError` and `AssetConflictError`
+  to oRPC `CONFLICT` with `data.kind` (`intent-expired`, `asset-conflict`); the client reads that
+  structured payload, never a message regex.
+- Secrets (token, ticket URL/headers, storage keys, paths) stay in main; logs carry only fixed
+  messages and error names, never raw errors or paths.
 - The queue never writes, moves or deletes a source file, and never deletes an account's store
   file on sign-out or on an unknown version.
 
 ## Decisions
 
-- **The queue lives in main, per account, in plain versioned JSON:** survives a disconnected
-  drive and workspace switch, and keeps account B from ever reading A's file. _Rejected:_
-  renderer state or a single shared file. _Reopen when:_ the queue needs sync across devices.
-- **Cancel before an intent drops the item, after a revision it calls `cancelUpload` and waits:**
-  releasing the reservation is what returns quota. _Rejected:_ optimistic removal without the
-  server answer. _Reopen when:_ cancel can be deferred safely client-side.
-- **An upload holds its item and Trash, move and rename answer `uploading`:** moving or renaming
-  a file mid-upload would break the running PUT and the restart resolution. _Rejected:_ letting
-  the action cancel the upload silently. _Reopen when:_ users need one-step move and cancel.
-- **Ready from an intent is success:** two Macs uploading the same capture must not fail the
-  second one. _Rejected:_ treating it as a conflict. _Reopen when:_ per-asset ownership exists.
-
-## Gotchas
-
-- The 1 GB streaming PUT spike on the shipped Electron version was **not run** on the Linux
-  builder (Electron is not started there). Unit tests cover the runner with a fake `fetch`; no
-  real HTTP streaming or memory measurement was executed. Run the spike on macOS before opening
-  uploads.
-- A `cancelling` record reloads as `interrupted` because the server may still hold the
-  reservation.
-- A 403 on the thumbnail renews the ticket and retries only the thumbnail; re-PUTting the media
-  would hit `if-none-match: *` (412).
-- `transfer-store` refuses to save over a file it could not parse or whose version is newer.
+- **The queue lives in main, per account, in versioned JSON:** survives a disconnected drive and
+  switch; account B never reads A's file. _Rejected:_ renderer state or one shared file.
+  _Reopen when:_ the queue needs sync across devices.
+- **Cancel is durable and never resurrects an upload:** a cancel that reaches the server is
+  removed; a failed one stays `cancelling` and retries only cancelling. _Rejected:_ mapping a
+  failed cancel to `failed` or `paused-auth`. _Reopen when:_ the server exposes a cancel state
+  the client can reconcile.
+- **An upload holds its item; failed uploads do not:** moving or renaming mid-upload would break
+  the PUT; a failed upload is user-actionable history. _Rejected:_ Trash/move/rename silently
+  cancelling the upload. _Reopen when:_ users need one-step move-and-cancel.
+- **Ready from an intent is success:** two Macs uploading one capture must not fail the second.
+  _Rejected:_ treating it as a conflict. _Reopen when:_ per-asset ownership exists.
+- **The 1 GB streaming PUT spike on shipped Electron was not run** on this Linux builder; tests
+  use a fake `fetch`, so real HTTP streaming and memory are unmeasured. Run it on macOS before
+  opening uploads.
 
 ## Owner checklist before turning Cloud on
 
 1. Merge and deploy step 1 (server jobs); close uploads first with `bun run cloud:uploads off`
    against production (no row means on).
-2. Confirm the production database has the `cloud_*` tables and the release `R2_*` secrets point
-   to the private bucket (not verified by the desktop steps).
+2. Confirm production has the `cloud_*` tables and `R2_*` points to the private bucket.
 3. Receive a real verification email; Cloud needs a verified address.
 4. Add the Cloudflare rate limiting rules; see `cloud.sweep` in Workers logs.
-5. Turn on `cloud-uploads` for yourself, upload one recording and see used space grow, then turn
-   on `library-sweep`.
+5. Turn on `cloud-uploads`, upload one recording and see used space grow, then `library-sweep`.

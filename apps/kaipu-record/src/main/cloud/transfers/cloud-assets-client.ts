@@ -1,11 +1,7 @@
+// Rationale and contracts: features/cloud-transfers.md
 import type { CreateUploadIntent } from "@kaipu/domain/schemas";
 import type { CloudClientConfig } from "../catalog-client";
 
-/**
- * Client for the cloud asset upload endpoints (plan 01 client requirements): intent, confirm,
- * cancel and download URL. Failures reject with a typed `{ kind }` object, the same convention as
- * `catalog-client.ts` and `storage-client.ts`. Tokens, ticket URLs and headers never leave main.
- */
 export type CloudAssetsError =
   | { kind: "unauthorized" }
   | { kind: "not-available" }
@@ -87,11 +83,11 @@ async function errorFromResponse(res: Response): Promise<CloudAssetsError> {
   try {
     const parsed: unknown = await res.json();
     if (isRecord(parsed)) body = parsed;
-  } catch {
-    // A response without JSON still maps by status below.
-  }
+  } catch {}
   const data = isRecord(body["data"]) ? body["data"] : {};
-  const message = String(body["message"] ?? "");
+  const kind = typeof data["kind"] === "string" ? data["kind"] : "";
+  if (kind === "intent-expired") return { kind: "intent-expired" };
+  if (kind === "asset-conflict") return { kind: "conflict", reason: "asset-conflict" };
   if (res.status === 401) return { kind: "unauthorized" };
   if (res.status === 404) return { kind: "not-available" };
   if (res.status === 503) return { kind: "uploads-paused" };
@@ -114,14 +110,10 @@ async function errorFromResponse(res: Response): Promise<CloudAssetsError> {
   }
   if (res.status === 403) return { kind: "not-available" };
   if (res.status === 400) {
-    return /unsupported|content type/i.test(message)
+    return kind === "unsupported-type" || kind === "unsupported-content-type"
       ? { kind: "unsupported-type" }
       : { kind: "conflict", reason: "bad-request" };
   }
-  // The server maps UploadIntentExpiredError to the framework's generic error; recognise its
-  // message so an expired intent starts a new key instead of retrying forever.
-  if (/intent expired|upload intent expired/i.test(message)) return { kind: "intent-expired" };
-  if (/conflict/i.test(message)) return { kind: "conflict" };
   return { kind: "network" };
 }
 

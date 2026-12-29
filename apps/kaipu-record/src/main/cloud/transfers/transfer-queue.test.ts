@@ -67,6 +67,8 @@ describe("TransferQueue", () => {
     expect(queue.isUploading("ws1", "local-t1", "asset-1")).toBe(true);
     expect(queue.isUploading("ws2", "local-t1", "asset-1")).toBe(false);
     expect(queue.isUploading("ws1", "other", "other-asset")).toBe(false);
+    // A different asset that reused the local id is not held by this upload.
+    expect(queue.isUploading("ws1", "local-t1", "other-asset")).toBe(false);
     expect(queue.transferForAsset("asset-1")?.transferId).toBe("t1");
     expect(queue.hasUploadFor("asset-1")?.transferId).toBe("t1");
 
@@ -235,6 +237,32 @@ describe("TransferQueue", () => {
       error: null,
     });
     expect(queue.markOnline()).toBe(false);
+  });
+
+  it("never holds a failed upload and matches the asset, not a reused localId", () => {
+    const { queue } = makeQueue();
+    upload(queue, "t1", "asset-1");
+    upload(queue, "t2", "asset-2");
+    queue.attemptFailed("t1", "conflict", { retryable: false });
+    expect(queue.get("t1")?.state).toBe("failed");
+    expect(queue.isUploading("ws1", "local-t1", "asset-1")).toBe(false);
+    // t2 has the same local id pattern but another asset: it does not hold asset-1.
+    expect(queue.isUploading("ws1", "local-t1", "asset-1")).toBe(false);
+    expect(queue.isUploading("ws1", "local-t2", "asset-2")).toBe(true);
+    expect(queue.isUploading("ws1", "local-t1", "asset-2")).toBe(true);
+  });
+
+  it("moves every non-failed item to paused-auth on a 401 but leaves cancelling alone", () => {
+    const { queue } = makeQueue();
+    upload(queue, "t1", "asset-1");
+    upload(queue, "t2", "asset-2");
+    queue.markCancelling("t1");
+    expect(queue.markUnauthorized()).toBe(true);
+    expect(queue.get("t1")?.state).toBe("cancelling");
+    expect(queue.get("t2")?.state).toBe("paused-auth");
+    expect(queue.resumeAfterAuth()).toBe(true);
+    expect(queue.get("t1")?.state).toBe("cancelling");
+    expect(queue.get("t2")?.state).toBe("queued");
   });
 
   it("moves every non-failed item to paused-auth on a 401 and resumes on auth return", () => {

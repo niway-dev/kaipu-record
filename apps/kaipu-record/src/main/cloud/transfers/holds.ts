@@ -1,8 +1,4 @@
-/**
- * The item hold an upload places on its source: while an upload is queued or running, Trash,
- * move and rename refuse with `uploading`. The cloud transfer service installs the source; tests
- * of the vault, mover and rename inject their own predicate and never touch this module.
- */
+// Rationale and contracts: features/cloud-transfers.md
 export interface UploadHoldQuery {
   isUploading(workspaceId: string, id: string, assetId: string): boolean;
 }

@@ -431,11 +431,6 @@ export function activeWorkspace(): WorkspaceEntry {
   return requireRegistry().active();
 }
 
-/** A registered workspace by id, for background work not bound to the active one. */
-export function workspaceById(id: string): WorkspaceEntry | undefined {
-  return registry?.get(id);
-}
-
 /**
  * A vault bound to any registered workspace, for background work (upload attempts) that reads
  * an item in a workspace other than the active one. Null when the workspace is not registered.
@@ -454,8 +449,10 @@ export function vaultForWorkspace(id: string): LibraryVault | null {
 }
 
 /** The effective cloud upload mode of a workspace (All level + machine and folder overrides). */
-export function effectiveUploadModeFor(id: string): UploadMode {
-  return workspaceSettings?.effectiveUploadMode(id) ?? getAllLevelSettings().uploadMode;
+export function effectiveUploadModeFor(id: string): Promise<UploadMode> {
+  return workspaceSettings
+    ? workspaceSettings.effectiveUploadMode(id)
+    : Promise.resolve(getAllLevelSettings().uploadMode);
 }
 
 /** Owns the cloud entries without a workspace id (spec decision 3): only it lists them. */

@@ -68,6 +68,8 @@ export interface ReconcileFixOptions {
   onProgress?: (progress: ReconcileProgress) => void;
   /** The item is open in the video editor: its file keeps its name (C2). */
   isEditing?: (id: string, assetId: string) => boolean;
+  /** A cloud upload holds this item: its file keeps its name. */
+  isUploading?: (id: string, assetId: string) => boolean;
   /** Paths the user unticked: left as they are this run. */
   skip?: ReadonlySet<string>;
 }
@@ -168,6 +170,7 @@ export class LibraryService {
         vault: this.deps.vault(),
         cloud: await this.cloudIds(),
         isEditing: options.isEditing,
+        isUploading: options.isUploading,
         skip: options.skip,
         now: this.now,
         onProgress: (done, total) => options.onProgress?.({ phase: "fixing", done, total }),
