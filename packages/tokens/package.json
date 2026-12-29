@@ -36,7 +36,7 @@
     "generate": "bun src/generate.ts",
     "check-types": "bun ../../scripts/tsc7.ts --noEmit",
     "test": "vitest run",
-    "lint": "bun lint --no-script src"
+    "lint": "bash ../../scripts/require-bun.sh lint --no-script src"
   },
   "dependencies": {
     "@stylexjs/stylex": "^0.19.1"

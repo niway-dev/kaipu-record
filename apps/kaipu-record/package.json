@@ -6,8 +6,8 @@
   "author": "Niway",
   "main": "./out/main/index.js",
   "scripts": {
-    "format": "bun fmt --no-script",
-    "lint": "bun lint --no-script .",
+    "format": "bash ../../scripts/require-bun.sh fmt --no-script",
+    "lint": "bash ../../scripts/require-bun.sh lint --no-script .",
     "check-types:node": "bun ../../scripts/tsc7.ts --noEmit -p tsconfig.node.json --composite false",
     "check-types:web": "bun ../../scripts/tsc7.ts --noEmit -p tsconfig.web.json --composite false",
     "check-types:catalog": "bun ../../scripts/tsc7.ts --noEmit -p ui-catalog/tsconfig.json",

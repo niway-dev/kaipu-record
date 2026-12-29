@@ -41,8 +41,8 @@
     "clean": "rm -rf dist",
     "test": "vitest run",
     "check-types": "bun ../../scripts/tsc7.ts --noEmit",
-    "lint": "bun lint --no-script src",
-    "lint:fix": "bun lint --no-script --fix src"
+    "lint": "bash ../../scripts/require-bun.sh lint --no-script src",
+    "lint:fix": "bash ../../scripts/require-bun.sh lint --no-script --fix src"
   },
   "dependencies": {
     "zod": "catalog:"

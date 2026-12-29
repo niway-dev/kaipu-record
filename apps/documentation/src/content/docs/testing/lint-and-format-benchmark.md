@@ -8,6 +8,7 @@ paths:
   - .oxfmtrc.json
   - lefthook.yml
   - scripts/bench-toolchain.ts
+  - scripts/require-bun.sh
 ---
 
 ## What it does
@@ -27,22 +28,22 @@ repository had 2,395 hand-written JS/TS files (417k lines). `oxlint` and `bun li
 
 | Task         | Tool                           |  Median |     Min |     Max |
 | ------------ | ------------------------------ | ------: | ------: | ------: |
-| lint         | oxlint 1.43.0 (was installed)  |  108 ms |   98 ms |  126 ms |
-| lint         | oxlint 1.100.0 (newest)        |  146 ms |  121 ms |  165 ms |
-| lint         | bun lint 1.5.0                 |   60 ms |   59 ms |   64 ms |
-| format check | oxfmt 0.19.0 (was installed)   | 1599 ms | 1502 ms | 1909 ms |
-| format check | oxfmt 0.85.0 (newest)          |  267 ms |  245 ms |  306 ms |
-| format check | bun fmt 1.5.0                  |   64 ms |   61 ms |   69 ms |
-| CI check     | oxlint 1.43.0 and oxfmt 0.19.0 | 1722 ms | 1642 ms | 2093 ms |
-| CI check     | `lint` and `format:check`      |  142 ms |  138 ms |  157 ms |
+| lint         | oxlint 1.43.0 (was installed)  |  112 ms |   99 ms |  125 ms |
+| lint         | oxlint 1.100.0 (newest)        |  142 ms |  114 ms |  162 ms |
+| lint         | bun lint 1.5.0                 |   60 ms |   59 ms |   73 ms |
+| format check | oxfmt 0.19.0 (was installed)   | 1600 ms | 1504 ms | 1875 ms |
+| format check | oxfmt 0.85.0 (newest)          |  265 ms |  250 ms |  313 ms |
+| format check | bun fmt 1.5.0                  |   64 ms |   62 ms |   88 ms |
+| CI check     | oxlint 1.43.0 and oxfmt 0.19.0 | 1754 ms | 1645 ms | 1948 ms |
+| CI check     | `lint` and `format:check`      |  160 ms |  157 ms |  196 ms |
 
-- Lint: 1.8 times as fast as the oxlint that was installed (48 ms less).
-- Format check: 25 times as fast (1.5 s less), or 4.2 times against the newest oxfmt (203 ms less).
-- The whole check: 12 times as fast (1.6 s less). This is on the machine above, not a CI runner.
+- Lint: 1.9 times as fast as the oxlint that was installed (52 ms less).
+- Format check: 25 times as fast (1.5 s less), or 4.1 times against the newest oxfmt (201 ms less).
+- The whole check: 11 times as fast (1.6 s less). This is on the machine above, not a CI runner.
+  Its "after" time includes the Bun version guard in each script.
 
-A second pass gave medians within 6 ms, except the old CI check (28 ms apart). The
-load average was 6.5 when the pass started and 26 when it ended; most of that rise is the
-benchmark itself.
+Another pass gave medians within 10 ms, except oxfmt 0.19.0 and the old CI check (within 70 ms).
+The load average was 7 when the pass started and 17 when it ended, largely the benchmark itself.
 
 ## Decisions
 
@@ -61,6 +62,8 @@ benchmark itself.
 
 - With a `lint` script in `package.json`, `bun lint` runs the script. Scripts and hooks pass
   `--no-script`.
+- A Bun older than 1.5.0 ignores that flag and runs the script again, without end. Every script and
+  hook goes through `scripts/require-bun.sh`, which stops with "Run: bun upgrade" instead.
 - A run whose files are all ignored fails without `--no-error-on-unmatched-pattern`, which the
   hooks pass.
 - The newest releases agree with Bun on the files as they are now: oxlint 1.100.0 reports the same

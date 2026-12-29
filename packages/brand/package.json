@@ -15,7 +15,7 @@
   },
   "scripts": {
     "check-types": "bun ../../scripts/tsc7.ts --noEmit",
-    "lint": "bun lint --no-script src"
+    "lint": "bash ../../scripts/require-bun.sh lint --no-script src"
   },
   "devDependencies": {
     "@types/react": "^19",
