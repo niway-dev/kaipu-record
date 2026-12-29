@@ -119,9 +119,9 @@ from a Worker is a deliberate `wrangler secret delete`, never a side effect of a
 
 ### One deploy script, dry-run on the release candidate
 
-The Worker release jobs deploy through `scripts/deploy-worker.sh`. It pins wrangler
-(`WRANGLER_VERSION`, 4.148.0), installs it globally with bun if needed, and calls it by
-absolute path. The workspace still has 4.63.0 for local development, which lacks
+The Worker release jobs deploy through `scripts/deploy-worker.sh`. It uses the wrangler
+pinned in `scripts/wrangler-pinned.sh` (`WRANGLER_VERSION`, 4.148.0), installs it globally with
+bun if needed, and calls it by absolute path. The workspace still has 4.63.0 for local development, which lacks
 `--secrets-file`; bump both together when the workspace upgrades, and keep the
 `preview-web.yml` pin equal.
 

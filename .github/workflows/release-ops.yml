@@ -3,17 +3,7 @@ name: Release Ops
 # Deploys the ops panel (admin-kit features add-on on its own D1) to its Cloudflare Worker.
 # Trigger: push an `ops-v*` tag (e.g. `ops-v1.2.0`) so ops versions
 # independently from desktop, web and api.
-#
-# Secrets in the `production` environment:
-#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID  Cloudflare auth for wrangler (D1 edit too)
-#   OPS_BETTER_AUTH_SECRET                        ops' own Better Auth secret (never the API's)
-#   ACCESS_TEAM_DOMAIN, ACCESS_AUD, OPERATOR_EMAILS  Cloudflare Access proof for ops.kaipu.app
-#
-# Pre-requisites (owner setup, not run by this workflow; exact commands in apps/ops/README.md):
-#   1. Cloudflare Access self-hosted app for `ops.kaipu.app` only, policy allowing the owner's email.
-#   2. D1 database `kaipu-ops` created (`wrangler d1 create kaipu-ops`) and its `database_id` copied
-#      into `apps/ops/wrangler.jsonc`. A release with the placeholder fails in the guard step below.
-#   3. GitHub `production` environment allows tag `ops-v*` and holds the four ops secrets above.
+# Secrets and owner pre-requisites: apps/ops/README.md.
 
 on:
   push:

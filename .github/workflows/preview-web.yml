@@ -105,7 +105,7 @@ jobs:
       # no wrangler dependency, and npm cannot parse bun's `catalog:` protocol in
       # this workspace's package.json. Installing it with bun first makes the
       # action find a binary instead of reaching for npm. Keep this version equal to
-      # WRANGLER_VERSION in scripts/deploy-worker.sh, which release-web.yml deploys
+      # WRANGLER_VERSION in scripts/wrangler-pinned.sh, which release-web.yml deploys
       # with: the preview is uploaded with the tool the release deploys with.
       - name: Install Wrangler
         run: bun add -g wrangler@4.148.0

@@ -27,7 +27,7 @@ It is a looking glass, not a gate: nothing forces a run before a tag.
 3. It builds the packages and the app the same way the release job does, then runs
    `wrangler versions upload`. The workflow never runs `deploy`; that stays in the release workflow
    (see [Release pipeline](/deployment/release-pipeline/) and [CI/CD pipelines](/deployment/ci-cd-pipelines/)).
-4. Wrangler is pinned to the same version as `scripts/deploy-worker.sh` (4.148.0), so the preview is
+4. Wrangler is pinned to the same version as `scripts/wrangler-pinned.sh` (4.148.0), so the preview is
    uploaded with the tool the release deploys with. Keep the two equal.
 5. The step summary prints the ref, commit, version id and Version URL, plus the Lighthouse commands
    (desktop and mobile) to measure it. With no URL it explains that the preview-URL flag is off in
