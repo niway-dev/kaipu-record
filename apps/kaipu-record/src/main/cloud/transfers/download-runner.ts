@@ -262,7 +262,11 @@ export async function runDownloadAttempt(
         } catch (error) {
           const disk = diskFullResult(error);
           if (disk) return disk;
-          return { kind: "failed", error: "disk-full", retryable: false };
+          const code = (error as NodeJS.ErrnoException | null)?.code;
+          if (code === "ENOENT" || code === "ENOTDIR") {
+            return { kind: "failed", error: "vault-unavailable", retryable: false };
+          }
+          return { kind: "failed", error: "unknown", retryable: false };
         }
         await hooks.setDownloading(expected.sizeBytes);
       }

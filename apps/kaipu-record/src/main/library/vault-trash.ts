@@ -865,6 +865,13 @@ export class VaultTrash {
     return deferredImmediateEntries.has(entryKey(this.directory, entryId));
   }
 
+  private isRestorableEntry(entryId: string, manifest: TrashManifest): boolean {
+    return (
+      manifest.kind === "trash" ||
+      (manifest.kind === "immediate-delete" && this.isDeferred(entryId))
+    );
+  }
+
   private clearDeferred(entryId: string): void {
     deferredImmediateEntries.delete(entryKey(this.directory, entryId));
   }
@@ -1346,6 +1353,9 @@ export class VaultTrash {
       if (manifest.cloud?.deletePending === true) {
         return { entryId, ok: false, reason: "not-found" };
       }
+      if (!this.isRestorableEntry(entryId, manifest)) {
+        return { entryId, ok: false, reason: "not-found" };
+      }
 
       if (manifest.state !== "trashed") {
         if (manifest.deviceId !== this.deps.deviceId) {
@@ -1363,6 +1373,9 @@ export class VaultTrash {
               }
               if (fresh.manifest.cloud?.deletePending === true) {
                 throw new Error("entry deletion is already committed");
+              }
+              if (!this.isRestorableEntry(entryId, fresh.manifest)) {
+                throw new Error("entry kind is not restorable");
               }
               if (fresh.manifest.deviceId !== this.deps.deviceId) {
                 throw new Error("entry belongs to another device");
@@ -1390,6 +1403,7 @@ export class VaultTrash {
         if (
           read.status !== "ok" ||
           read.manifest.cloud?.deletePending === true ||
+          !this.isRestorableEntry(entryId, read.manifest) ||
           read.manifest.state !== "trashed"
         ) {
           return { entryId, ok: false, reason: "not-found" };
@@ -1797,7 +1811,12 @@ export async function trashEntryForAsset(
 ): Promise<TrashAssetMatch | null> {
   for (const { entryId, manifest } of await listTrashManifests(vault)) {
     if (manifest.assetId !== assetId) continue;
-    let restorable = manifest.state === "trashed" && manifest.cloud?.deletePending !== true;
+    const kindRestorable =
+      manifest.kind === "trash" ||
+      (manifest.kind === "immediate-delete" &&
+        deferredImmediateEntries.has(entryKey(vault.directory, entryId)));
+    let restorable =
+      kindRestorable && manifest.state === "trashed" && manifest.cloud?.deletePending !== true;
     if (restorable) {
       const mediaRel = mediaPathOf(manifest);
       if (mediaRel === null) restorable = false;

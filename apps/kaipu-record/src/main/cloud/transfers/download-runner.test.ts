@@ -308,6 +308,50 @@ describe("runDownloadAttempt", () => {
     expect(await readFile(join(vaultDir, "My clip.mp4"))).toEqual(freshBytes);
   });
 
+  it("maps a size re-check statfs failure like the first check, never disk-full", async () => {
+    const catalogBytes = Buffer.alloc(10, 1);
+    const freshBytes = Buffer.alloc(12, 2);
+    const vault = new LibraryVault(vaultDir, "ws");
+    const fetchFn = vi.fn(async () => streamResponse(freshBytes));
+    const statfs = vi
+      .fn()
+      .mockResolvedValueOnce({ bavail: 10_000_000, bsize: 4096 })
+      .mockRejectedValueOnce(Object.assign(new Error("gone"), { code: "ENOENT" }));
+    const { hooks } = makeHooks();
+    const result = await runDownloadAttempt(
+      { transferId: TRANSFER_ID, workspaceId: "ws", assetId: ASSET_ID },
+      hooks,
+      baseDeps(vault, assetOf(catalogBytes), fetchFn as never, {
+        downloadUrl: async () => ({
+          asset: assetOf(freshBytes) as never,
+          downloadUrl: "https://dl.test/fresh",
+          expiresAt: 1,
+        }),
+        fs: { statfs },
+      }),
+    );
+    expect(result).toEqual({ kind: "failed", error: "vault-unavailable", retryable: false });
+    expect(fetchFn).not.toHaveBeenCalled();
+
+    const statfsOther = vi
+      .fn()
+      .mockResolvedValueOnce({ bavail: 10_000_000, bsize: 4096 })
+      .mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "EACCES" }));
+    const other = await runDownloadAttempt(
+      { transferId: TRANSFER_ID, workspaceId: "ws", assetId: ASSET_ID },
+      makeHooks().hooks,
+      baseDeps(vault, assetOf(catalogBytes), fetchFn as never, {
+        downloadUrl: async () => ({
+          asset: assetOf(freshBytes) as never,
+          downloadUrl: "https://dl.test/fresh",
+          expiresAt: 1,
+        }),
+        fs: { statfs: statfsOther },
+      }),
+    );
+    expect(other).toEqual({ kind: "failed", error: "unknown", retryable: false });
+  });
+
   it("aborts a stream whose bytes exceed the expected size", async () => {
     const expected = Buffer.alloc(10, 1);
     const oversized = Buffer.alloc(32, 2);

@@ -25,7 +25,7 @@ export class TrashCloudDeleter {
     } catch (error) {
       if (isCloudAssetsError(error)) {
         if (error.kind === "not-available") return "deleted";
-        if (error.kind === "unauthorized") return "wait";
+        if (error.kind === "unauthorized" || error.kind === "forbidden") return "wait";
       }
       return "retry";
     }

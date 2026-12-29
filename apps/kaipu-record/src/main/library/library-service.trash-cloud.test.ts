@@ -101,6 +101,29 @@ describe("LibraryService — cloud copies hidden in Trash", () => {
     ]);
   });
 
+  it("bounds the Trash scan and keeps the last known hidden ids on timeout", async () => {
+    const viewerDir = join(root, "bounded-viewer");
+    await mkdir(join(viewerDir, META_DIR), { recursive: true });
+    let hang = false;
+    const service = new LibraryService({
+      vault: () => new LibraryVault(viewerDir, "viewer"),
+      vaultDir: () => viewerDir,
+      cache,
+      account: () => ({ userId: USER, token: "tok" }),
+      fetchCatalog: async () => [entry],
+      trashedAssetIdsTimeoutMs: 20,
+      trashedAssetIds: async () => {
+        if (hang) return new Promise<ReadonlySet<string>>(() => {});
+        return new Set([ASSET]);
+      },
+    });
+    expect((await service.list()).items).toEqual([]);
+    hang = true;
+    const started = Date.now();
+    expect((await service.list()).items).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
   it("hides an item trashed in another workspace's Trash", async () => {
     const otherDir = join(root, "other-vault");
     await mkdir(join(otherDir, META_DIR), { recursive: true });

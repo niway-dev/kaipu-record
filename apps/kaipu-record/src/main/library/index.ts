@@ -1,4 +1,4 @@
-import { lstat } from "node:fs/promises";
+import { lstat, stat } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import {
   app,
@@ -57,7 +57,7 @@ import { appShutdown } from "../app-shutdown";
 import { isTrashEntryId, type TrashItemRef, type TrashKind } from "@shared/types/library-trash";
 import {
   VaultTrash,
-  hiddenTrashAssetIdsIn,
+  hiddenTrashAssetIds,
   pendingCloudRetryCountAcross,
   trashCloudRetryDelayMs,
   trashDirectoryExists,
@@ -86,6 +86,60 @@ let trashCloudRuntime: TrashCloudRuntime | null = null;
 let trashCloudDelete: NonNullable<TrashDeps["cloudDelete"]> | null = null;
 let cloudRetryTimer: NodeJS.Timeout | null = null;
 let cloudRetryAttempt = 0;
+const HIDDEN_TRASH_SCAN_TIMEOUT_MS = 1_500;
+const lastHiddenTrashByWorkspace = new Map<string, ReadonlySet<string>>();
+
+async function hiddenTrashIdsForFolder(folder: {
+  id: string;
+  path: string;
+}): Promise<ReadonlySet<string>> {
+  const cached = lastHiddenTrashByWorkspace.get(folder.id) ?? new Set<string>();
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const scan = (async (): Promise<ReadonlySet<string> | null> => {
+      try {
+        const info = await stat(folder.path);
+        if (!info.isDirectory()) return null;
+      } catch {
+        return null;
+      }
+      try {
+        const trashInfo = await lstat(join(folder.path, ".kaipu", "trash"));
+        if (!trashInfo.isDirectory() || trashInfo.isSymbolicLink()) return new Set<string>();
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException | null)?.code;
+        if (code === "ENOENT" || code === "ENOTDIR") return new Set<string>();
+        return null;
+      }
+      return hiddenTrashAssetIds(new LibraryVault(folder.path, folder.id));
+    })().catch(() => null);
+    const ids = await Promise.race<ReadonlySet<string> | null>([
+      scan,
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), HIDDEN_TRASH_SCAN_TIMEOUT_MS);
+        timer.unref?.();
+      }),
+    ]);
+    if (ids === null) return cached;
+    lastHiddenTrashByWorkspace.set(folder.id, ids);
+    return ids;
+  } catch {
+    return cached;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function hiddenTrashAssetIdsAcrossRegistered(): Promise<ReadonlySet<string>> {
+  const results = await Promise.all(
+    registeredFolders().map((folder) => hiddenTrashIdsForFolder(folder)),
+  );
+  const hidden = new Set<string>();
+  for (const ids of results) {
+    for (const id of ids) hidden.add(id);
+  }
+  return hidden;
+}
 
 function configureTrashCloud(auth: AuthHandle, serverUrl: string, cache: CatalogCache): void {
   trashCloudRuntime = { auth, serverUrl, cache };
@@ -244,6 +298,7 @@ async function runTrashSweep(
   let changed = false;
   let completed = true;
   let pendingCloudRetryable = 0;
+  let retryScanCompleted = false;
   try {
     await workspaceGate().runActive(active.id, () =>
       vaultActivity.run("library", async () => {
@@ -262,6 +317,7 @@ async function runTrashSweep(
           changed = (await trash.purgeExpired(Date.now())).length > 0;
         }
         pendingCloudRetryable = await pendingRetryableAcrossWorkspaces(trash, active.id);
+        retryScanCompleted = true;
       }),
     );
   } catch (error) {
@@ -287,12 +343,13 @@ async function runTrashSweep(
       pendingCloudRetryable = await workspaceGate().run(workspaceGate().stamp, () =>
         vaultActivity.run("library", async () => pendingRetryableAcrossWorkspaces()),
       );
+      retryScanCompleted = true;
     } catch {
       // A switch or maintenance holds the scan for the next sweep.
     }
   }
   if (changed) broadcastLibraryChanged();
-  scheduleTrashCloudRetry(pendingCloudRetryable);
+  if (retryScanCompleted) scheduleTrashCloudRetry(pendingCloudRetryable);
   return completed;
 }
 
@@ -448,10 +505,7 @@ export function registerLibraryVaultHandlers(deps: {
     account: deps.auth.getCurrentAccount,
     fetchCatalog: (token) => fetchCloudCatalog({ serverUrl: deps.serverUrl }, token),
     reveal: (path) => shell.showItemInFolder(path),
-    trashedAssetIds: () =>
-      hiddenTrashAssetIdsIn(
-        registeredFolders().map((folder) => new LibraryVault(folder.path, folder.id)),
-      ),
+    trashedAssetIds: () => hiddenTrashAssetIdsAcrossRegistered(),
     ...(deps.transferFor ? { transferFor: deps.transferFor } : {}),
   });
 

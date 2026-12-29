@@ -44,7 +44,7 @@ A deleted local item moves with its media, sidecar, thumbnail, edit project, ass
    removed before any server call; the tombstone stays hidden until confirmed. Delete now and Empty
    Trash still remove unlisted files such as `.DS_Store` as before; automatic purge checks unlisted
    files before deleting anything and leaves everything untouched. A failed local removal reverts
-   `deletePending` only while the media still exists. A not-found answer is success; 403 is not.
+   `deletePending` only while the media still exists. A not-found answer is success; 403 waits.
    Another account, sign-out or 401 waits with no request. Pending deletes retry with backoff, on
    the right account's sign-in and at next start; malformed manifests are never purged.
 7. `hiddenTrashAssetIdsIn` hides a trashed item's catalog entry from every registered workspace's

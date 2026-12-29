@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   sent: [] as string[],
   gateRuns: 0,
   activeRuns: 0,
+  gateClosed: false,
   accountChanged: null as ((userId: string | null) => void) | null,
 }));
 
@@ -59,10 +60,12 @@ vi.mock("../workspaces", () => ({
       return { workspaceId: state.active.id, generation: state.generation };
     },
     run: (_stamp: unknown, fn: () => unknown) => {
+      if (state.gateClosed) return Promise.reject(new Error("stale workspace"));
       state.gateRuns += 1;
       return Promise.resolve().then(fn);
     },
     runActive: (id: string, fn: () => unknown) => {
+      if (state.gateClosed) return Promise.reject(new Error("stale workspace"));
       state.activeRuns += 1;
       return id === state.active.id
         ? Promise.resolve().then(fn)
@@ -393,6 +396,48 @@ describe("VaultTrash — workspace changes and startup purge", () => {
       recover.mockRestore();
       purge.mockRestore();
       errorLog.mockRestore();
+    }
+  });
+
+  it("a failed sweep leaves a live cloud retry timer alone", async () => {
+    state.active = { id: "ws-a", path: dirA };
+    state.generation += 1;
+    state.folders = [{ id: "ws-a", path: dirA }];
+    const entryId = "55555555-5555-4555-8555-555555555555";
+    const entryDir = join(dirA, ".kaipu", "trash", entryId);
+    await mkdir(entryDir, { recursive: true });
+    await writeFile(
+      join(entryDir, "manifest.json"),
+      JSON.stringify({
+        version: 1,
+        state: "trashed",
+        kind: "trash",
+        deviceId: "test-device",
+        assetId: "asset-pending",
+        originalId: "Pending",
+        originalPaths: ["Pending.mp4"],
+        trashedAt: 1,
+        bytes: 1,
+        title: "Pending",
+        mediaKind: "recording",
+        cloud: { userId: "u1", deletePending: true },
+      }),
+    );
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const purge = vi.spyOn(VaultTrash.prototype, "purgeExpired").mockResolvedValue([]);
+    try {
+      await sweepAgedTrash();
+      expect(vi.getTimerCount()).toBeGreaterThan(0);
+      state.gateClosed = true;
+      await sweepAgedTrash();
+      expect(vi.getTimerCount()).toBeGreaterThan(0);
+    } finally {
+      state.gateClosed = false;
+      purge.mockRestore();
+      errorLog.mockRestore();
+      vi.clearAllTimers();
+      vi.useRealTimers();
     }
   });
 });

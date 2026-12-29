@@ -629,14 +629,50 @@ describe("VaultTrash — cloud copies", () => {
     }
   });
 
-  it("a 403 on DELETE is not success and keeps the pending delete", async () => {
+  it("a 403 on DELETE waits like unauthorized, stays pending and retries at next start", async () => {
     const deleter = new TrashCloudDeleter({
       account: () => ({ userId: USER_A, token: "tok-a" }),
       deleteCloudCopy: async () => {
         throw { kind: "forbidden" };
       },
     });
-    await expect(deleter.delete(USER_A, ASSET)).resolves.toBe("retry");
+    await expect(deleter.delete(USER_A, ASSET)).resolves.toBe("wait");
+
+    const dir = join(root, "forbidden-wait");
+    const { vault, id, assetId } = await seed(dir);
+    const trash = trashFor(vault, {
+      cloudDelete: (userId, deletedAsset) => deleter.delete(userId, deletedAsset),
+    });
+    const entryId = (await trash.trashItems([{ id, assetId }]))[0]!.entryId!;
+    expect(await trash.deleteEntry(entryId)).toEqual({ ok: true });
+    expect((await manifestOf(dir, entryId)).cloud?.deletePending).toBe(true);
+    expect(await trash.list()).toEqual([]);
+    expect(await trash.pendingCloudRetryCount()).toBe(0);
+
+    const restarted = trashFor(new LibraryVault(dir, WS), {
+      cloudDelete: async () => "deleted",
+    });
+    expect(await restarted.retryPendingCloudDeletes()).toEqual({
+      removed: [entryId],
+      pending: 0,
+      retryable: 0,
+    });
+  });
+
+  it("does not restore a non-deferred immediate-delete entry", async () => {
+    const dir = join(root, "restore-immediate-guard");
+    const { vault, id, assetId } = await seed(dir);
+    const trash = trashFor(vault);
+    const entryId = (
+      await trash.trashItems([{ id, assetId }], "immediate-delete", { deferFinalize: true })
+    )[0]!.entryId!;
+    expect(await trashEntryForAsset(vault, assetId)).toEqual({ entryId, restorable: true });
+    resetTrashCloudStateForTest();
+    expect(await trashEntryForAsset(vault, assetId)).toEqual({ entryId, restorable: false });
+    expect(await trashedEntryForAsset(vault, assetId)).toBeNull();
+    const [restored] = await trashFor(new LibraryVault(dir, WS)).restoreEntries([entryId]);
+    expect(restored).toEqual({ entryId, ok: false, reason: "not-found" });
+    expect(await exists(join(dir, META_DIR, "trash", entryId, "Demo.mp4"))).toBe(true);
   });
 
   it("cancels an upload only after every refusing check has passed", async () => {
