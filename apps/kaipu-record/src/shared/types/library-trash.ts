@@ -1,7 +1,4 @@
-/**
- * Kaipu's own Trash (features/library-trash). Pure types so the preload bundle can import them:
- * main owns the files and the manifest, the renderer reads this contract over IPC.
- */
+/** Kaipu's Trash contract, pure for the preload bundle. */
 
 /** Days a `trash` entry stays before `purgeExpired` deletes it. */
 export const TRASH_RETENTION_DAYS = 30;
@@ -27,7 +24,8 @@ export type TrashSkipReason =
   | "dragging"
   | "used-by-project"
   | "not-found"
-  | "foreign-workspace";
+  | "foreign-workspace"
+  | "failed";
 
 /** One item a caller asks to move to the Trash (or delete permanently). */
 export interface TrashItemRef {
@@ -65,7 +63,7 @@ export interface TrashEntry {
   expiresAt: number;
 }
 
-export type TrashRestoreReason = "not-found" | "already-live" | "evicted";
+export type TrashRestoreReason = "not-found" | "already-live" | "evicted" | "failed";
 
 export interface TrashRestoreOutcome {
   entryId: string;

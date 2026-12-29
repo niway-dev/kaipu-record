@@ -347,11 +347,7 @@ export function ScreenshotEditor(props: {
   return <ScreenshotEditorInner source={props.source} fresh={props.fresh} />;
 }
 
-/**
- * A saved screenshot holds an editor session while open (features/library-trash): main refuses
- * to move it to the Trash (`open-in-editor`) until the editor closes or the window goes away.
- * Resolves the item's current id before reading or writing anything, like the video editor.
- */
+/** Holds the editor session and resolves the current id before reading or writing the item. */
 function HeldLocalScreenshotEditor({
   source,
   fresh,
@@ -360,7 +356,7 @@ function HeldLocalScreenshotEditor({
   fresh?: boolean;
 }): React.JSX.Element {
   const tLibrary = useTranslations("library");
-  const [held, setHeld] = useState<{ source: ImageSource } | "gone" | null>(null);
+  const [held, setHeld] = useState<{ id: string } | "gone" | undefined>(undefined);
   useEffect(() => {
     let cancelled = false;
     let heldId: string | null = null;
@@ -374,26 +370,26 @@ function HeldLocalScreenshotEditor({
         if (heldId !== null) window.electronAPI.closeEditorSession(heldId);
         return;
       }
-      if (heldId === null) {
-        setHeld("gone");
-        return;
-      }
-      setHeld({ source: { ...source, id: heldId } });
+      setHeld(heldId === null ? "gone" : { id: heldId });
     })();
     return () => {
       cancelled = true;
       if (heldId !== null) window.electronAPI.closeEditorSession(heldId);
     };
-  }, [source]);
-  if (held === null) return <></>;
-  if (held === "gone") {
+  }, [source.assetId]);
+  const activeSource = useMemo<ImageSource | null>(
+    () => (held && held !== "gone" ? { ...source, id: held.id } : null),
+    [source, held],
+  );
+  if (held === undefined) return <></>;
+  if (held === "gone" || activeSource === null) {
     return (
       <div role="alert">
         <p>{tLibrary("imageUnavailable")}</p>
       </div>
     );
   }
-  return <ScreenshotEditorInner source={held.source} fresh={fresh} />;
+  return <ScreenshotEditorInner source={activeSource} fresh={fresh} />;
 }
 
 function ScreenshotEditorInner({

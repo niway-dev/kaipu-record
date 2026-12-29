@@ -36,8 +36,8 @@ and IPC. Existing Delete callers still use `remove` until the Trash screen wires
    delete uses the same move and removes the entry folder at the end.
 3. A skip is a typed result, never a thrown batch: `evicted`, `shared-companions`,
    `open-in-editor`, `exporting`, `recording`, `dragging`, `used-by-project`, `not-found`,
-   `foreign-workspace`. The screenshot editor now holds an editor session while open, like the
-   video editor, so `open-in-editor` covers both.
+   `foreign-workspace`, `failed`. One item's failure is caught per item and the rest continue.
+   The screenshot editor holds an editor session while open (its own rename ignores its own hold).
 4. In a synced workspace the media, every companion and every file under the assets folder are
    probed for eviction before trashing and before restoring. Moves are `rename` only: `EXDEV` is
    a failure, never a copy across devices (which would change mtime). Restored files use
@@ -45,24 +45,29 @@ and IPC. Existing Delete callers still use `remove` until the Trash screen wires
 5. Restore refuses `already-live` when the asset id is live again. Under the names lock it picks
    the original stem or the next free ` (2)`-style stem, records `restoring` + the new id in the
    manifest, moves companions back first and the media last (the commit point), then removes the
-   entry. A changed name is returned as the new id with `renamed: true`.
-6. Recovery at start handles only this device's entries left in `moving` or `restoring`: a
-   `moving` entry before its media moved rolls back to a live item; after it moved it finishes
-   into the Trash. A `restoring` entry rolls back to `trashed` while the media is still in the
-   entry, and finishes the restore once the media is back. Other devices' entries are untouched.
+   entry. A changed name is returned as the new id with `renamed: true`. A mid-move failure rolls
+   back into `trashed`; a failed rollback stays listed and retryable; a failed cleanup after commit
+   still reports success.
+6. Recovery handles only this device's entries left in `moving` or `restoring`, taking the
+   item lock then names lock (and before Trash use on a workspace switch): `moving` rolls back
+   before its media moved or finishes into Trash after; `restoring` rolls back to `trashed` while
+   the media is still in the entry and finishes once it is back. Other devices' entries are untouched.
 7. `purgeExpired(now)` deletes `trash` entries 30 days or older and leftover `immediate-delete`
-   entries of this device. It runs at start and daily inside the workspace gate and a vault lease,
-   exits immediately when no Trash folder exists, and the daily timer is released through
-   `appShutdown`. A manifest that does not parse is never purged, listed, emptied or deleted.
+   entries of this device. Recovery is awaited at start (and on workspace switch with the
+   immediate-delete purge); the 30-day purge runs in the background and daily inside the workspace
+   gate and vault lease, exiting immediately when no Trash folder exists. The timer is released by
+   `appShutdown`; a manifest that does not parse is never purged, listed, emptied or deleted.
 8. IPC `trash:list`, `trash:trash-many`, `trash:restore-many`, `trash:delete-one` and
    `trash:empty` validate every entry id as a UUID in main and broadcast `library:changed` after
-   a change. `kaipu-media://trash-thumb/<entryId>` serves a trashed poster, or a screenshot's PNG
-   when it has none, refusing bad UUIDs, foreign workspaces, symlinks and evicted files (409).
+   any change or failed move. `kaipu-media://trash-thumb/<entryId>` serves a trashed poster, or a
+   screenshot's PNG when it has none, refusing bad UUIDs, foreign workspaces, symlinks and evicted files (409).
 
 ## Contracts
 
 - **`.kaipu/trash/` is vault-private:** the reconciler ignores it (`META_ALLOWLIST`), and no
-  trunk or unknown entry name is touched.
+  trunk or unknown entry name is touched. A manifest may only name the exact media/companion
+  paths of its original stem; symlinks are rejected everywhere via `lstat` and a symlinked
+  `.kaipu` is refused before any move or `rm`.
 - **One place at every instant:** a crash or I/O failure leaves the item either live or in one
   entry; recovery decides from what is on disk, never by deleting an uncertain file.
 - **A corrupt manifest is immutable input:** it may be left on disk indefinitely; nothing in
@@ -107,3 +112,5 @@ and IPC. Existing Delete callers still use `remove` until the Trash screen wires
 - `used-by-project` scans other `.edit.json` files for `scene.sources[].assetId`; a project file
   that cannot be read (or is evicted) is treated conservatively as used/evicted.
 - `trash-thumb` rejects a symlink anywhere below the vault, including the manifest or poster.
+- A workspace switch runs recovery before any Trash call; a window's own editor hold never blocks
+  its own title rename, while another window's rename still sees it as open.

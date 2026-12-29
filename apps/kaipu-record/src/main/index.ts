@@ -65,7 +65,11 @@ import {
 } from "./library/drag-copies";
 import { registerCloudStorageHandlers } from "./cloud";
 import { registerMediaProtocol, registerMediaScheme } from "./media-protocol";
-import { registerRecordingHub, type RecordingHubHandle } from "./recording/recording-hub";
+import {
+  recordingBlocksTrash,
+  registerRecordingHub,
+  type RecordingHubHandle,
+} from "./recording/recording-hub";
 import { onPageGone } from "./renderer-lifetime";
 import { recoverStrandedRecordings } from "./recording/stranded-recordings";
 import { proceedWhenRecordingStops } from "./recording/stop-guard";
@@ -1261,9 +1265,9 @@ app.whenReady().then(async () => {
     auth,
     serverUrl: authServerUrl,
     isExportActive: () => exportActive,
-    isRecordingActive: () => (hub?.isActive() || hub?.isPending()) ?? false,
+    isRecordingActive: () => recordingBlocksTrash(hub),
   });
-  // Recover any interrupted Trash move and purge expired entries before the first list.
+  // Recover any interrupted Trash move before the first list; the 30-day purge runs in background.
   await initializeVaultTrash().catch((error) => console.error("vault trash startup failed", error));
   registerCloudStorageHandlers({ auth, serverUrl: authServerUrl });
   registerSaveTextFileIpc();

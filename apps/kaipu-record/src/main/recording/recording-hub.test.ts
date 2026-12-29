@@ -3052,3 +3052,19 @@ describe("recording hub — an export whose finalize fails is discarded (NIW2-56
     },
   );
 });
+
+describe("recordingBlocksTrash", () => {
+  it("treats an active, pending or open-writer hub as blocking", async () => {
+    const { recordingBlocksTrash } = await import("./recording-hub");
+    const hub = (active: boolean, pending: boolean, writes: boolean) => ({
+      isActive: () => active,
+      isPending: () => pending,
+      hasOpenWrites: () => writes,
+    });
+    expect(recordingBlocksTrash(null)).toBe(false);
+    expect(recordingBlocksTrash(hub(false, false, false))).toBe(false);
+    expect(recordingBlocksTrash(hub(false, false, true))).toBe(true);
+    expect(recordingBlocksTrash(hub(true, false, false))).toBe(true);
+    expect(recordingBlocksTrash(hub(false, true, false))).toBe(true);
+  });
+});

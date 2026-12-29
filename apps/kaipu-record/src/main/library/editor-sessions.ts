@@ -88,8 +88,10 @@ export class EditorSessions {
     this.generations.set(owner, this.generation(owner) + 1);
   }
 
-  isOpen(id: string, assetId: string): boolean {
-    for (const held of this.byOwner.values()) {
+  /** Open, ignoring `exceptOwner` when that window is the one asking. */
+  isOpen(id: string, assetId: string, exceptOwner?: number): boolean {
+    for (const [owner, held] of this.byOwner) {
+      if (owner === exceptOwner) continue;
       if (held.some((h) => h.id === id || h.assetId === assetId)) return true;
     }
     return false;

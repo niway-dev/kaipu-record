@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   access,
+  chmod,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
   readdir,
+  rename,
   rm,
   stat,
   symlink,
@@ -12,10 +15,12 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { TRASH_RETENTION_MS } from "@shared/types/library-trash";
+import { withLock } from "./atomic-write";
 import { EvictedFileError } from "./dataless";
-import { LibraryVault, META_DIR, type Sidecar } from "./library-vault";
+import { withItemLock } from "./item-lock";
+import { LibraryVault, META_DIR, NAMES_LOCK, type Sidecar } from "./library-vault";
 import { fixVault, scanVault } from "./vault-reconcile";
 import {
   SimulatedCrash,
@@ -31,6 +36,9 @@ const T0 = 1_700_000_000_000;
 const OLD = new Date("2020-01-02T03:04:05.006Z");
 const DEVICE = "device-test";
 const WS = "ws-test";
+const enforcesPermissions = process.platform !== "win32" && process.getuid?.() !== 0;
+const trashedAt = (directory: string, entryId: string) =>
+  join(directory, META_DIR, "trash", entryId);
 
 interface SeededFile {
   path: string;
@@ -180,6 +188,36 @@ async function readManifestOnDisk(directory: string, entryId: string): Promise<T
   return JSON.parse(
     await readFile(join(directory, META_DIR, "trash", entryId, "manifest.json"), "utf-8"),
   ) as TrashManifest;
+}
+
+async function writeRawEntry(
+  directory: string,
+  entryId: string,
+  manifest: unknown,
+  files: [string, string | Buffer][],
+): Promise<string> {
+  const entry = trashedAt(directory, entryId);
+  await mkdir(entry, { recursive: true });
+  await writeFile(join(entry, "manifest.json"), JSON.stringify(manifest));
+  for (const [rel, bytes] of files) await writeOld(join(entry, ...rel.split("/")), bytes);
+  return entry;
+}
+
+function validManifest(overrides: Partial<TrashManifest> = {}): TrashManifest {
+  return {
+    version: 1,
+    state: "trashed",
+    kind: "trash",
+    deviceId: DEVICE,
+    assetId: "asset-Demo",
+    originalId: "Demo",
+    originalPaths: ["Demo.mp4"],
+    trashedAt: T0,
+    bytes: 1,
+    title: "Demo",
+    mediaKind: "recording",
+    ...overrides,
+  };
 }
 
 describe("VaultTrash — round trip", () => {
@@ -827,5 +865,471 @@ describe("VaultTrash — reconcile and media", () => {
     await expect(trashThumbnailPath(evictedVault, entryId)).rejects.toBeInstanceOf(
       EvictedFileError,
     );
+  });
+});
+
+describe("VaultTrash — mid-move failures", () => {
+  it("restore failure rolls the moved files back into the entry and the retry succeeds", async () => {
+    const dir = join(root, "restore-fail-rollback");
+    const { vault, id, assetId, files } = await seedItem(dir);
+    const entryId = (await trashFor(vault).trashItems([{ id, assetId }]))[0]!.entryId!;
+    const failing = trashFor(vault, {
+      hooks: {
+        after(step) {
+          if (step === "restore-file-moved") {
+            throw Object.assign(new Error("locked"), { code: "EACCES" });
+          }
+        },
+      },
+    });
+
+    const [failed] = await failing.restoreEntries([entryId]);
+    expect(failed).toEqual({ entryId, ok: false, reason: "failed" });
+    expect(await failing.list()).toHaveLength(1);
+    expect(await readManifestOnDisk(dir, entryId)).toMatchObject({ state: "trashed" });
+    expect((await readManifestOnDisk(dir, entryId)).restoreId).toBeUndefined();
+    for (const file of files) {
+      expect(
+        await exists(join(dir, META_DIR, "trash", entryId, ...file.rel.split("/"))),
+        file.rel,
+      ).toBe(true);
+      expect(await exists(file.path), file.rel).toBe(false);
+    }
+    expect(await vault.list()).toEqual([]);
+
+    const [retried] = await trashFor(vault).restoreEntries([entryId]);
+    expect(retried).toMatchObject({ entryId, ok: true, id, assetId, renamed: false });
+    await expectFileSet(dir, files);
+  });
+
+  it("a failed rollback leaves a restoring entry listed and retryable", async () => {
+    const dir = join(root, "restore-rollback-fails");
+    const { vault, id, assetId, files } = await seedItem(dir);
+    const entryId = (await trashFor(vault).trashItems([{ id, assetId }]))[0]!.entryId!;
+    let failRollback = true;
+    const failing = trashFor(vault, {
+      hooks: {
+        after(step) {
+          if (step === "restore-file-moved") {
+            throw Object.assign(new Error("locked"), { code: "EACCES" });
+          }
+        },
+      },
+      renameFile: async (from, to) => {
+        if (failRollback && to.includes(`${sep}.kaipu${sep}trash${sep}`)) {
+          throw Object.assign(new Error("locked"), { code: "EBUSY" });
+        }
+        await rename(from, to);
+      },
+    });
+
+    const [failed] = await failing.restoreEntries([entryId]);
+    expect(failed).toEqual({ entryId, ok: false, reason: "failed" });
+    expect(await failing.list()).toHaveLength(1);
+    expect(await readManifestOnDisk(dir, entryId)).toMatchObject({
+      state: "restoring",
+      restoreId: id,
+    });
+    failRollback = false;
+
+    const [retried] = await trashFor(vault).restoreEntries([entryId]);
+    expect(retried).toMatchObject({ entryId, ok: true, id, assetId, renamed: false });
+    await expectFileSet(dir, files);
+    expect(await failing.list()).toEqual([]);
+  });
+
+  it.skipIf(!enforcesPermissions)(
+    "a failing rm of the entry folder after a completed restore still reports success",
+    async () => {
+      const dir = join(root, "restore-rm-fails");
+      const { vault, id, assetId, files } = await seedItem(dir);
+      const entryId = (await trashFor(vault).trashItems([{ id, assetId }]))[0]!.entryId!;
+      const trashRoot = join(dir, META_DIR, "trash");
+      const restore = trashFor(vault, {
+        hooks: {
+          async after(step) {
+            if (step === "restore-media-moved") await chmod(trashRoot, 0o555);
+          },
+        },
+      });
+      try {
+        const [outcome] = await restore.restoreEntries([entryId]);
+        expect(outcome).toMatchObject({ entryId, ok: true, id, assetId, renamed: false });
+      } finally {
+        await chmod(trashRoot, 0o755);
+      }
+      await expectFileSet(dir, files);
+      expect(await vault.list()).toHaveLength(1);
+    },
+  );
+
+  it("a trash failure after the media moved rolls back to a whole live item", async () => {
+    const dir = join(root, "trash-fail-rollback");
+    const { vault, id, assetId, files } = await seedItem(dir);
+    const trash = trashFor(vault, {
+      hooks: {
+        after(step) {
+          if (step === "media-moved") {
+            throw Object.assign(new Error("locked"), { code: "EBUSY" });
+          }
+        },
+      },
+    });
+
+    const [outcome] = await trash.trashItems([{ id, assetId }]);
+    expect(outcome).toMatchObject({ id, assetId, ok: false, reason: "failed" });
+    await expectFileSet(dir, files);
+    expect(await trash.list()).toEqual([]);
+    expect(await readdir(join(dir, META_DIR, "trash"))).toEqual([]);
+  });
+
+  it("a trash rollback failure falls back to finishing the move into Trash", async () => {
+    const dir = join(root, "trash-rollback-fails");
+    const { vault, id, assetId, files } = await seedItem(dir);
+    const mediaPath = join(dir, "Demo.mp4");
+    const trash = trashFor(vault, {
+      hooks: {
+        after(step) {
+          if (step === "media-moved") {
+            throw Object.assign(new Error("locked"), { code: "EACCES" });
+          }
+        },
+      },
+      renameFile: async (from, to) => {
+        if (from.includes(`${sep}trash${sep}`) && to === mediaPath) {
+          throw Object.assign(new Error("locked"), { code: "EBUSY" });
+        }
+        await rename(from, to);
+      },
+    });
+
+    const [outcome] = await trash.trashItems([{ id, assetId }]);
+    expect(outcome).toMatchObject({ id, assetId, ok: true, entryId: expect.any(String) });
+    const entryId = outcome!.entryId!;
+    expect(await trash.list()).toHaveLength(1);
+    await originalFilesGone(dir, files);
+    for (const file of files) {
+      expect(
+        await exists(join(dir, META_DIR, "trash", entryId, ...file.rel.split("/"))),
+        file.rel,
+      ).toBe(true);
+    }
+  });
+});
+
+describe("VaultTrash — manifest path validation and symlinks", () => {
+  it("rejects a manifest naming reserved or another item's companions", async () => {
+    const dir = join(root, "forged-manifest");
+    await mkdir(join(dir, META_DIR), { recursive: true });
+    await writeOld(join(dir, META_DIR, "tags.json"), "real tags registry");
+    await writeOld(join(dir, META_DIR, "Demo 2.json"), "real other sidecar");
+    const tagsEntry = "66666666-6666-4666-8666-666666666666";
+    const otherEntry = "77777777-7777-4777-8777-777777777777";
+    await writeRawEntry(
+      dir,
+      tagsEntry,
+      validManifest({
+        assetId: "asset-tags",
+        originalId: "tags",
+        originalPaths: ["tags.mp4", ".kaipu/tags.json"],
+        title: "tags",
+      }),
+      [
+        ["tags.mp4", "media"],
+        [".kaipu/tags.json", "stolen tags"],
+      ],
+    );
+    await writeRawEntry(
+      dir,
+      otherEntry,
+      validManifest({
+        originalPaths: ["Demo.mp4", ".kaipu/Demo 2.json"],
+      }),
+      [
+        ["Demo.mp4", "media"],
+        [".kaipu/Demo 2.json", "stolen sidecar"],
+      ],
+    );
+    const trash = trashFor(new LibraryVault(dir, WS));
+
+    expect(await trash.list()).toEqual([]);
+    expect(await trash.restoreEntries([tagsEntry, otherEntry])).toEqual([
+      { entryId: tagsEntry, ok: false, reason: "not-found" },
+      { entryId: otherEntry, ok: false, reason: "not-found" },
+    ]);
+    expect(await trash.purgeExpired(T0 + 100 * TRASH_RETENTION_MS)).toEqual([]);
+    expect(await trash.recover()).toEqual([]);
+    expect(await exists(trashedAt(dir, tagsEntry))).toBe(true);
+    expect(await exists(trashedAt(dir, otherEntry))).toBe(true);
+    expect(await readFile(join(dir, META_DIR, "tags.json"), "utf-8")).toBe("real tags registry");
+    expect(await readFile(join(dir, META_DIR, "Demo 2.json"), "utf-8")).toBe("real other sidecar");
+  });
+
+  it("refuses a symlinked companion source without touching its target", async () => {
+    const dir = join(root, "symlink-companion");
+    const outside = join(root, "outside.jpg");
+    await writeFile(outside, "outside bytes");
+    const { vault, id, assetId } = await seedItem(dir);
+    const thumb = vault.companionPaths(id).thumbnail;
+    await rm(thumb);
+    await symlink(outside, thumb);
+
+    const [outcome] = await trashFor(vault).trashItems([{ id, assetId }]);
+    expect(outcome).toMatchObject({ id, assetId, ok: false, reason: "failed" });
+    expect(await readFile(outside, "utf-8")).toBe("outside bytes");
+    expect(await exists(join(dir, `${id}.mp4`))).toBe(true);
+    expect((await lstat(thumb)).isSymbolicLink()).toBe(true);
+  });
+
+  it("refuses a symlinked .kaipu before any move or rm", async () => {
+    const dir = join(root, "symlink-kaipu", "vault");
+    const external = join(root, "symlink-kaipu", "outside");
+    await mkdir(dir, { recursive: true });
+    const entryId = "88888888-8888-4888-8888-888888888888";
+    await mkdir(join(external, "trash", entryId), { recursive: true });
+    await writeFile(
+      join(external, "trash", entryId, "manifest.json"),
+      JSON.stringify(validManifest()),
+    );
+    await writeFile(
+      join(external, "Demo.json"),
+      JSON.stringify({ sidecarVersion: 2, assetId: "asset-Demo", title: "Demo" }),
+    );
+    await writeFile(join(external, "tags.json"), "registry");
+    await symlink(external, join(dir, META_DIR));
+    await writeFile(join(dir, "Demo.mp4"), "media");
+
+    const vault = new LibraryVault(dir, WS);
+    const trash = trashFor(vault);
+    expect(await trashDirectoryExists(dir)).toBe(false);
+    const [outcome] = await trash.trashItems([{ id: "Demo", assetId: "asset-Demo" }]);
+    expect(outcome).toMatchObject({ id: "Demo", ok: false, reason: "failed" });
+    expect(await trash.list()).toEqual([]);
+    expect(await trash.purgeExpired(T0 + 100 * TRASH_RETENTION_MS)).toEqual([]);
+    expect(await trash.empty()).toEqual({ deleted: 0, skipped: 0 });
+    expect(await trash.deleteEntry(entryId)).toEqual({ ok: false, reason: "unreadable" });
+    expect(await trash.recover()).toEqual([]);
+    expect(await exists(join(external, "trash", entryId, "manifest.json"))).toBe(true);
+    expect(await readFile(join(external, "tags.json"), "utf-8")).toBe("registry");
+    expect(await exists(join(dir, "Demo.mp4"))).toBe(true);
+  });
+
+  it("restore refuses a symlinked companion and recovery refuses a symlinked original", async () => {
+    const dir = join(root, "symlink-restore-recover");
+    const outside = join(root, "outside-bytes");
+    await writeFile(outside, "outside");
+    const { vault, id, assetId, files } = await seedItem(dir);
+    const entryId = (await trashFor(vault).trashItems([{ id, assetId }]))[0]!.entryId!;
+    const entryThumb = join(dir, META_DIR, "trash", entryId, META_DIR, `${id}.jpg`);
+    await rm(entryThumb);
+    await symlink(outside, entryThumb);
+
+    const [failed] = await trashFor(vault).restoreEntries([entryId]);
+    expect(failed).toMatchObject({ entryId, ok: false, reason: "failed" });
+    expect(await readFile(outside, "utf-8")).toBe("outside");
+    expect(await trashFor(vault).list()).toEqual([expect.objectContaining({ entryId })]);
+
+    const dir2 = join(root, "symlink-recover");
+    const second = await seedItem(dir2, "Recover", "asset-Recover");
+    const crashing = trashFor(second.vault, {
+      hooks: {
+        after(step) {
+          if (step === "media-moved") throw new SimulatedCrash(step);
+        },
+      },
+    });
+    await expect(
+      crashing.trashItems([{ id: "Recover", assetId: "asset-Recover" }]),
+    ).rejects.toBeInstanceOf(SimulatedCrash);
+    const originalThumb = second.vault.companionPaths("Recover").thumbnail;
+    await rm(originalThumb);
+    await symlink(outside, originalThumb);
+    await trashFor(second.vault).recover();
+    expect(await readFile(outside, "utf-8")).toBe("outside");
+    expect((await lstat(originalThumb)).isSymbolicLink()).toBe(true);
+    expect(await trashFor(second.vault).list()).toHaveLength(1);
+    expect(files).toHaveLength(12);
+  });
+});
+
+describe("VaultTrash — batch failures and recovery locks", () => {
+  it("one failed item does not reject a trash batch and the rest still moves", async () => {
+    const dir = join(root, "batch-trash");
+    const outside = join(root, "batch-outside.jpg");
+    await writeFile(outside, "outside");
+    const { vault } = await seedItem(dir, "Good", "asset-Good");
+    const bad = await seedItem(dir, "Bad", "asset-Bad");
+    const thumb = bad.vault.companionPaths("Bad").thumbnail;
+    await rm(thumb);
+    await symlink(outside, thumb);
+
+    const outcomes = await trashFor(vault).trashItems([
+      { id: "Bad", assetId: "asset-Bad" },
+      { id: "Good", assetId: "asset-Good" },
+    ]);
+    expect(outcomes[0]).toMatchObject({
+      id: "Bad",
+      assetId: "asset-Bad",
+      ok: false,
+      reason: "failed",
+    });
+    expect(outcomes[1]).toMatchObject({ id: "Good", assetId: "asset-Good", ok: true });
+    expect(await trashFor(vault).list()).toHaveLength(1);
+    expect(await exists(join(dir, "Bad.mp4"))).toBe(true);
+    expect(await readFile(outside, "utf-8")).toBe("outside");
+  });
+
+  it("one failed restore does not reject the batch and the rest still restores", async () => {
+    const dir = join(root, "batch-restore");
+    const outside = join(root, "batch-restore-outside");
+    await writeFile(outside, "outside");
+    const good = await seedItem(dir, "GoodR", "asset-GoodR");
+    const bad = await seedItem(dir, "BadR", "asset-BadR");
+    const trash = trashFor(good.vault);
+    const goodEntry = (await trash.trashItems([{ id: "GoodR", assetId: "asset-GoodR" }]))[0]!
+      .entryId!;
+    const badEntry = (await trash.trashItems([{ id: "BadR", assetId: "asset-BadR" }]))[0]!.entryId!;
+    const badMedia = join(dir, META_DIR, "trash", badEntry, "BadR.mp4");
+    await rm(badMedia);
+    await symlink(outside, badMedia);
+
+    const outcomes = await trash.restoreEntries([badEntry, goodEntry]);
+    expect(outcomes[0]).toMatchObject({ entryId: badEntry, ok: false, reason: "failed" });
+    expect(outcomes[1]).toMatchObject({
+      entryId: goodEntry,
+      ok: true,
+      id: "GoodR",
+      renamed: false,
+    });
+    await expectFileSet(dir, good.files, "GoodR");
+    expect(await readFile(outside, "utf-8")).toBe("outside");
+    expect(await trash.list()).toHaveLength(1);
+    expect(bad.files).toHaveLength(12);
+  });
+
+  async function leftoverMoving(
+    dir: string,
+  ): Promise<{ vault: LibraryVault; id: string; assetId: string; entryId: string }> {
+    const seeded = await seedItem(dir);
+    const crashing = trashFor(seeded.vault, {
+      hooks: {
+        after(step) {
+          if (step === "media-moved") throw new SimulatedCrash(step);
+        },
+      },
+    });
+    await expect(
+      crashing.trashItems([{ id: seeded.id, assetId: seeded.assetId }]),
+    ).rejects.toBeInstanceOf(SimulatedCrash);
+    const entries = await readdir(join(dir, META_DIR, "trash"));
+    return { vault: seeded.vault, id: seeded.id, assetId: seeded.assetId, entryId: entries[0]! };
+  }
+
+  it("recovery waits for the item lock before finishing a moving entry", async () => {
+    const dir = join(root, "lock-item");
+    const { vault, id, entryId } = await leftoverMoving(dir);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let acquired!: () => void;
+    const held = new Promise<void>((resolve) => {
+      acquired = resolve;
+    });
+    const holder = withItemLock(WS, id, async () => {
+      acquired();
+      await gate;
+    });
+    await held;
+    let finished = false;
+    const recovering = trashFor(vault)
+      .recover()
+      .then((touched) => {
+        finished = true;
+        return touched;
+      });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(finished).toBe(false);
+    release();
+    await holder;
+    expect(await recovering).toEqual([entryId]);
+    expect(await trashFor(vault).list()).toHaveLength(1);
+  });
+
+  it("recovery waits for the names lock before finishing a moving entry", async () => {
+    const dir = join(root, "lock-names");
+    const { vault, entryId } = await leftoverMoving(dir);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let acquired!: () => void;
+    const held = new Promise<void>((resolve) => {
+      acquired = resolve;
+    });
+    const holder = withLock(NAMES_LOCK, async () => {
+      acquired();
+      await gate;
+    });
+    await held;
+    let finished = false;
+    const recovering = trashFor(vault)
+      .recover()
+      .then((touched) => {
+        finished = true;
+        return touched;
+      });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(finished).toBe(false);
+    release();
+    await holder;
+    expect(await recovering).toEqual([entryId]);
+    expect(await trashFor(vault).list()).toHaveLength(1);
+  });
+
+  it("recovery takes the item lock of the restore target id while restoring", async () => {
+    const dir = join(root, "lock-restore-id");
+    const { vault, id, assetId } = await seedItem(dir);
+    const entryId = (await trashFor(vault).trashItems([{ id, assetId }]))[0]!.entryId!;
+    await seedItem(dir, "Demo", "asset-other");
+    const crashing = trashFor(vault, {
+      hooks: {
+        after(step) {
+          if (step === "manifest-restoring") throw new SimulatedCrash(step);
+        },
+      },
+    });
+    await expect(crashing.restoreEntries([entryId])).rejects.toBeInstanceOf(SimulatedCrash);
+    expect(await readManifestOnDisk(dir, entryId)).toMatchObject({
+      state: "restoring",
+      restoreId: "Demo (2)",
+    });
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let acquired!: () => void;
+    const held = new Promise<void>((resolve) => {
+      acquired = resolve;
+    });
+    const holder = withItemLock(WS, "Demo (2)", async () => {
+      acquired();
+      await gate;
+    });
+    await held;
+    let finished = false;
+    const recovering = trashFor(vault)
+      .recover()
+      .then((touched) => {
+        finished = true;
+        return touched;
+      });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(finished).toBe(false);
+    release();
+    await holder;
+    expect(await recovering).toEqual([entryId]);
+    expect(await readManifestOnDisk(dir, entryId)).toMatchObject({ state: "trashed" });
   });
 });

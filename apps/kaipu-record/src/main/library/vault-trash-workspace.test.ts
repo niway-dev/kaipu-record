@@ -1,0 +1,208 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { IPC_CHANNELS } from "@shared/types/ipc";
+
+const state = vi.hoisted(() => ({
+  dir: "",
+  active: { id: "ws-a", path: "" },
+  generation: 1,
+  handle: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
+  committed: [] as Array<() => void>,
+  sent: [] as string[],
+}));
+
+vi.mock("electron", () => ({
+  app: { getPath: () => state.dir, on: () => {} },
+  ipcMain: {
+    handle: (channel: string, fn: (event: unknown, ...args: unknown[]) => unknown) =>
+      state.handle.set(channel, fn),
+    on: () => {},
+  },
+  BrowserWindow: {
+    getAllWindows: () => [
+      {
+        isDestroyed: () => false,
+        webContents: { send: (channel: string) => state.sent.push(channel) },
+      },
+    ],
+    fromWebContents: () => null,
+  },
+  dialog: { showOpenDialog: vi.fn(), showMessageBox: vi.fn() },
+  nativeImage: { createFromPath: () => ({ isEmpty: () => true }) },
+  shell: { openPath: vi.fn(async () => ""), showItemInFolder: vi.fn() },
+}));
+vi.mock("../infrastructure/settings-store", () => ({ getAppSettings: () => ({ locale: "en" }) }));
+vi.mock("../app-shutdown", () => ({
+  appShutdown: { isQuitting: () => false, register: () => () => {} },
+}));
+vi.mock("../workspaces", () => ({
+  activeWorkspace: () => state.active,
+  onActiveWorkspaceCommitted: (listener: () => void) => {
+    state.committed.push(listener);
+  },
+  activeEvictionProbe: () => null,
+  activeStagingDir: () => null,
+  activeScratch: () => null,
+  ownsLegacyCloud: () => true,
+  workspaceGate: () => ({
+    get switching() {
+      return false;
+    },
+    get stamp() {
+      return { workspaceId: state.active.id, generation: state.generation };
+    },
+    run: (_stamp: unknown, fn: () => unknown) => Promise.resolve().then(fn),
+    runActive: (id: string, fn: () => unknown) =>
+      id === state.active.id
+        ? Promise.resolve().then(fn)
+        : Promise.reject(new Error("stale workspace")),
+  }),
+}));
+vi.mock("./vault-location", () => ({
+  vaultDirectory: () => ({ path: state.active.path, isCustom: false }),
+  setVaultDirectory: vi.fn(),
+  resetVaultDirectory: vi.fn(),
+}));
+vi.mock("./tag-repository", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./tag-repository")>()),
+  loadDeviceId: async () => "test-device",
+}));
+
+import { LibraryVault } from "./library-vault";
+import { SimulatedCrash, VaultTrash } from "./vault-trash";
+import { initializeVaultTrash, registerLibraryVaultHandlers } from "./index";
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function seedItem(dir: string, id: string, assetId: string): Promise<void> {
+  await mkdir(join(dir, ".kaipu"), { recursive: true });
+  await writeFile(join(dir, `${id}.mp4`), `media ${id}`);
+  await writeFile(
+    join(dir, ".kaipu", `${id}.json`),
+    JSON.stringify({ sidecarVersion: 2, assetId, title: id }),
+  );
+}
+
+describe("VaultTrash — workspace changes and startup purge", () => {
+  let root: string;
+  let dirA: string;
+  let dirB: string;
+  let entryA: string;
+  let movingB: string;
+  let immediateB: string;
+
+  beforeAll(async () => {
+    root = await mkdtemp(join(tmpdir(), "kaipu-trash-workspace-"));
+    dirA = join(root, "a");
+    dirB = join(root, "b");
+    state.dir = root;
+    state.active = { id: "ws-a", path: dirA };
+    await mkdir(dirA, { recursive: true });
+    await mkdir(dirB, { recursive: true });
+
+    await seedItem(dirA, "Start", "asset-start");
+    const crashA = new VaultTrash(new LibraryVault(dirA, "ws-a"), {
+      deviceId: "test-device",
+      workspaceId: "ws-a",
+      hooks: {
+        after(step) {
+          if (step === "media-moved") throw new SimulatedCrash(step);
+        },
+      },
+    });
+    await expect(
+      crashA.trashItems([{ id: "Start", assetId: "asset-start" }]),
+    ).rejects.toBeInstanceOf(SimulatedCrash);
+    entryA = (await readdir(join(dirA, ".kaipu", "trash")))[0]!;
+
+    await seedItem(dirB, "Move", "asset-move");
+    const crashB = new VaultTrash(new LibraryVault(dirB, "ws-b"), {
+      deviceId: "test-device",
+      workspaceId: "ws-b",
+      hooks: {
+        after(step) {
+          if (step === "media-moved") throw new SimulatedCrash(step);
+        },
+      },
+    });
+    await expect(crashB.trashItems([{ id: "Move", assetId: "asset-move" }])).rejects.toBeInstanceOf(
+      SimulatedCrash,
+    );
+    movingB = (await readdir(join(dirB, ".kaipu", "trash")))[0]!;
+
+    await seedItem(dirB, "Gone", "asset-gone");
+    const crashImmediate = new VaultTrash(new LibraryVault(dirB, "ws-b"), {
+      deviceId: "test-device",
+      workspaceId: "ws-b",
+      hooks: {
+        after(step) {
+          if (step === "manifest-trashed") throw new SimulatedCrash(step);
+        },
+      },
+    });
+    await expect(
+      crashImmediate.trashItems([{ id: "Gone", assetId: "asset-gone" }], "immediate-delete"),
+    ).rejects.toBeInstanceOf(SimulatedCrash);
+    immediateB = (await readdir(join(dirB, ".kaipu", "trash"))).find((name) => name !== movingB)!;
+
+    registerLibraryVaultHandlers({
+      auth: { getCurrentAccount: () => null, onAccountChanged: () => () => {} } as never,
+      serverUrl: "http://localhost",
+      isExportActive: () => false,
+    });
+  });
+
+  afterAll(async () => {
+    vi.restoreAllMocks();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("recovers the active workspace without waiting for the 30-day purge, then recovers and cleans on switch", async () => {
+    const purge = vi
+      .spyOn(VaultTrash.prototype, "purgeExpired")
+      .mockImplementation(() => new Promise(() => {}));
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const outcome = await Promise.race([
+      initializeVaultTrash().then(() => "returned"),
+      new Promise<string>((resolve) => {
+        timeout = setTimeout(() => resolve("timeout"), 300);
+      }),
+    ]);
+    if (timeout) clearTimeout(timeout);
+    expect(outcome).toBe("returned");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(purge).toHaveBeenCalled();
+    const manifestA = JSON.parse(
+      await readFile(join(dirA, ".kaipu", "trash", entryA, "manifest.json"), "utf-8"),
+    ) as { state: string };
+    expect(manifestA.state).toBe("trashed");
+
+    state.active = { id: "ws-b", path: dirB };
+    state.generation += 1;
+    for (const listener of state.committed) listener();
+
+    const list = state.handle.get(IPC_CHANNELS.trashList)!;
+    const listed = (await list(
+      {},
+      { workspaceId: "ws-b", generation: state.generation },
+    )) as Array<{
+      entryId: string;
+    }>;
+    expect(listed.map((entry) => entry.entryId)).toEqual([movingB]);
+    expect(await exists(join(dirB, ".kaipu", "trash", immediateB))).toBe(false);
+    const manifestB = JSON.parse(
+      await readFile(join(dirB, ".kaipu", "trash", movingB, "manifest.json"), "utf-8"),
+    ) as { state: string };
+    expect(manifestB.state).toBe("trashed");
+    expect(state.sent).toContain(IPC_CHANNELS.libraryChanged);
+  });
+});

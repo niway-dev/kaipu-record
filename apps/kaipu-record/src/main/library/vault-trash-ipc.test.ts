@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IPC_CHANNELS } from "@shared/types/ipc";
@@ -157,5 +157,79 @@ describe("library IPC — Trash handlers and entry-id validation", () => {
       "trash: invalid kind",
     );
     expect(state.sent).toEqual([]);
+  });
+
+  it("broadcasts when one item fails in a batch and another moves", async () => {
+    const outside = join(state.dir, "outside-bad.jpg");
+    await writeFile(outside, "outside bytes");
+    await writeFile(join(vault, "Bad.mp4"), "bad media");
+    await writeFile(
+      join(vault, ".kaipu", "Bad.json"),
+      JSON.stringify({ sidecarVersion: 2, assetId: "asset-bad", title: "Bad" }),
+    );
+    await symlink(outside, join(vault, ".kaipu", "Bad.jpg"));
+    await writeFile(join(vault, "GoodBatch.mp4"), "good media");
+    await writeFile(
+      join(vault, ".kaipu", "GoodBatch.json"),
+      JSON.stringify({ sidecarVersion: 2, assetId: "asset-good-batch", title: "GoodBatch" }),
+    );
+    state.sent.length = 0;
+
+    const outcomes = (await handler(IPC_CHANNELS.trashItems)([
+      { id: "Bad", assetId: "asset-bad" },
+      { id: "GoodBatch", assetId: "asset-good-batch" },
+    ])) as Array<{ id: string; ok: boolean; reason?: string; entryId?: string }>;
+    expect(outcomes[0]).toMatchObject({ id: "Bad", ok: false, reason: "failed" });
+    expect(outcomes[1]).toMatchObject({ id: "GoodBatch", ok: true });
+    expect(state.sent.some((event) => event.channel === IPC_CHANNELS.libraryChanged)).toBe(true);
+    expect(await readFile(outside, "utf-8")).toBe("outside bytes");
+    const entryId = outcomes[1]!.entryId!;
+    await handler(IPC_CHANNELS.trashRestore)([entryId]);
+  });
+
+  it("lets a window rename the screenshot it holds, while another window sees it open", async () => {
+    await writeFile(join(vault, "ShotRename.png"), "png bytes");
+    await writeFile(
+      join(vault, ".kaipu", "ShotRename.json"),
+      JSON.stringify({
+        sidecarVersion: 2,
+        assetId: "asset-shot-rename",
+        title: "ShotRename",
+      }),
+    );
+    const fakeSender = (id: number) => ({
+      id,
+      isDestroyed: () => false,
+      once: () => {},
+      on: () => {},
+    });
+    const sender1 = fakeSender(7);
+    const sender2 = fakeSender(8);
+    const acquire = state.handle.get(IPC_CHANNELS.editorSessionAcquire)!;
+    const rename = state.handle.get(IPC_CHANNELS.renameLocalRecording)!;
+
+    expect(await acquire({ sender: sender1 }, STAMP, "asset-shot-rename")).toBe("ShotRename");
+
+    const own = await rename(
+      { sender: sender1 },
+      STAMP,
+      "ShotRename",
+      "asset-shot-rename",
+      "My Shot",
+    );
+    expect(own).toMatchObject({
+      file: "renamed",
+      recording: { id: "My Shot", assetId: "asset-shot-rename" },
+    });
+
+    const other = await rename(
+      { sender: sender2 },
+      STAMP,
+      "My Shot",
+      "asset-shot-rename",
+      "Other Title",
+    );
+    expect(other).toMatchObject({ file: "kept-old-name", reason: "editing" });
+    expect(await readFile(join(vault, "My Shot.png"), "utf-8")).toBe("png bytes");
   });
 });

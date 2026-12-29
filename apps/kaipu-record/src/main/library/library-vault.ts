@@ -833,11 +833,7 @@ export class LibraryVault {
     return (await this.reserve(input)).id;
   }
 
-  /**
-   * A free stem for a restored item: `stem`, `stem (2)` … (the same collision tails as every
-   * allocation), without writing a stub. The caller must hold {@link NAMES_LOCK} for the whole
-   * restore, so no rename or new item can take the name between this check and the move back.
-   */
+  /** Next free stem (caller holds {@link NAMES_LOCK}); writes no stub. */
   async freeStem(stem: string): Promise<string> {
     const { id } = await this.firstCandidate(stem, async (candidate) =>
       (await this.isStemFree(candidate)) ? { id: candidate, mode: "free" } : null,
@@ -1329,11 +1325,7 @@ export class LibraryVault {
     });
   }
 
-  /**
-   * The live id currently holding `assetId`, or null when no local item carries it. Uses the
-   * same identity rules as rename, editor holds and screenshot overwrites; the Trash resolves
-   * an asset this way before locking and re-verifies it under the item and names locks.
-   */
+  /** Live id holding `assetId`, or null; uses the identity rules of rename and overwrite. */
   async resolveAssetId(assetId: string, kind?: LocalRecording["kind"]): Promise<string | null> {
     return this.resolveIdentity(null, assetId, kind);
   }
