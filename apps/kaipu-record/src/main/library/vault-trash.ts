@@ -788,6 +788,7 @@ export class VaultTrash {
       const mediaRel = source.paths[0]!.rel;
       let mediaMoved = false;
       let manifestTrashed = false;
+      const deferredEntry = kind === "immediate-delete" && options.deferFinalize === true;
       const trashed: TrashManifest = { ...manifest, state: "trashed" };
       try {
         await this.writeManifest(entryId, manifest);
@@ -799,16 +800,15 @@ export class VaultTrash {
           await this.renameMove(entry.abs, this.entryPath(entryId, entry.rel));
           await this.after("companion-moved", { path: entry.rel });
         }
+        if (deferredEntry) deferredImmediateEntries.add(entryKey(this.directory, entryId));
         await this.writeManifest(entryId, trashed);
         manifestTrashed = true;
-        if (kind === "immediate-delete" && options.deferFinalize) {
-          deferredImmediateEntries.add(entryKey(this.directory, entryId));
-        }
         await this.after("manifest-trashed");
       } catch (error) {
         if (error instanceof SimulatedCrash) throw error;
         if (manifestTrashed) throw error;
         if (!mediaMoved) {
+          if (deferredEntry) this.clearDeferred(entryId);
           try {
             await this.lstat(entryDir);
             await rm(entryDir, { recursive: true, force: true });
@@ -824,18 +824,19 @@ export class VaultTrash {
         } catch (rollbackError) {
           console.error(`[trash] rollback of "${id}" failed`, rollbackError);
         }
-        if (rolledBack) throw error;
+        if (rolledBack) {
+          if (deferredEntry) this.clearDeferred(entryId);
+          throw error;
+        }
         const mediaInEntry = await this.entryMediaExists(entryId, mediaRel);
         const mediaLive = (await this.lstat(vaultPath(this.directory, mediaRel))) !== null;
         if (mediaInEntry && !mediaLive) {
           try {
             await this.finishMoving(entryId, manifest);
           } catch (finishError) {
+            if (deferredEntry) this.clearDeferred(entryId);
             console.error(`[trash] could not finish trashing "${id}"`, finishError);
             throw error;
-          }
-          if (kind === "immediate-delete" && options.deferFinalize) {
-            deferredImmediateEntries.add(entryKey(this.directory, entryId));
           }
           if (kind === "immediate-delete" && !options.deferFinalize) {
             const removed = await this.removeTrashedEntry(entryId, trashed);
@@ -846,6 +847,7 @@ export class VaultTrash {
           }
           return { id, assetId, ok: true, entryId };
         }
+        if (deferredEntry) this.clearDeferred(entryId);
         throw error;
       }
       if (kind === "immediate-delete" && !options.deferFinalize) {
@@ -1596,7 +1598,6 @@ export class VaultTrash {
     return { removed, pending, retryable };
   }
 
-  /** Explicit Sweep finalize: purge only these deferred immediate-delete entries. */
   async finalizeImmediateDeletes(entryIds: readonly string[]): Promise<string[]> {
     const purged: string[] = [];
     for (const entryId of entryIds) {
@@ -1607,7 +1608,10 @@ export class VaultTrash {
         if (read.manifest.state !== "trashed" || read.manifest.kind !== "immediate-delete") {
           return;
         }
-        const result = await this.removeTrashedEntry(entryId, read.manifest, read.raw);
+        this.clearDeferred(entryId);
+        const result = await this.removeTrashedEntry(entryId, read.manifest, read.raw, {
+          allowUnlisted: true,
+        });
         if (result === "removed") purged.push(entryId);
       });
     }

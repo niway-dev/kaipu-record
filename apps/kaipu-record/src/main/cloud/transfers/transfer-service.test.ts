@@ -2703,6 +2703,33 @@ describe("CloudTransferService — download", () => {
     ).toEqual({ ok: false, reason: "in-trash" });
   });
 
+  it("persists cancellation of a stored upload while the flag is off", async () => {
+    const upload = {
+      transferId: "00000000-0000-4000-8000-0000000000d5",
+      direction: "upload" as const,
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "queued" as const,
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: null,
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({ flag: false, initial: { u1: [upload] } });
+    expect(await h.service.cancelUploadForAsset(WS, "Demo", ASSET_A)).toBe(true);
+    expect(await h.store.load("u1")).toEqual([]);
+    h.setFlag(true);
+    h.service.onFlagChanged();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(h.createIntent).not.toHaveBeenCalled();
+  });
+
   it("clears a held queued upload while the flag is off", async () => {
     const upload = {
       transferId: "00000000-0000-4000-8000-0000000000d4",

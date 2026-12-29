@@ -1336,7 +1336,18 @@ export class CloudTransferService {
   /** Cancel every active upload of one item before moving it to Trash. */
   async cancelUploadForAsset(workspaceId: string, id: string, assetId: string): Promise<boolean> {
     if (!this.deps.flagOn()) {
-      for (const state of this.states.values()) {
+      const states = new Map<string, AccountState>();
+      for (const state of this.states.values()) states.set(state.userId, state);
+      const account = this.deps.account();
+      if (account && !states.has(account.userId)) {
+        try {
+          states.set(account.userId, await this.getState(account.userId));
+        } catch {
+          // An unreadable store cannot be cleaned; the in-memory queue still is.
+        }
+      }
+      for (const state of states.values()) {
+        let changed = false;
         state.admissionMuted = true;
         try {
           for (const transfer of state.queue.list().slice()) {
@@ -1347,11 +1358,13 @@ export class CloudTransferService {
               transfer.state !== "failed"
             ) {
               state.queue.remove(transfer.transferId);
+              changed = true;
             }
           }
         } finally {
           state.admissionMuted = false;
         }
+        if (changed) await this.persistNow(state);
       }
       return true;
     }

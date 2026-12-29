@@ -59,7 +59,6 @@ import {
   VaultTrash,
   hiddenTrashAssetIdsIn,
   pendingCloudRetryCountAcross,
-  retryPendingCloudDeletesAcross,
   trashCloudRetryDelayMs,
   trashDirectoryExists,
   trashThumbnailPath,
@@ -202,19 +201,22 @@ async function runTrashCloudRetry(): Promise<void> {
     console.error("[trash] cloud delete retry failed", error);
     retryable += 1;
   }
-  const inactive: VaultTrash[] = [];
   for (const folder of registeredFolders()) {
-    if (folder.id === active.id) continue;
+    if (folder.id === active.id || folder.path === active.path) continue;
     try {
-      if (!(await trashDirectoryExists(folder.path))) continue;
-      inactive.push(await trashForFolder(folder));
+      await workspaceGate().run(workspaceGate().stamp, () =>
+        vaultActivity.run("library", async () => {
+          if (!(await trashDirectoryExists(folder.path))) return;
+          const trash = await trashForFolder(folder);
+          const result = await trash.retryPendingCloudDeletes();
+          removed += result.removed.length;
+          retryable += result.retryable;
+        }),
+      );
     } catch {
-      // A disconnected workspace waits for its next availability check.
+      retryable += 1;
     }
   }
-  const other = await retryPendingCloudDeletesAcross(inactive);
-  removed += other.removed.length;
-  retryable += other.retryable;
   if (removed > 0) broadcastLibraryChanged();
   if (retryable === 0) cloudRetryAttempt = 0;
   scheduleTrashCloudRetry(retryable);
@@ -266,9 +268,36 @@ async function runTrashSweep(
     completed = false;
     console.error(`[trash] ${mode} sweep failed`, error);
   }
+  if (mode === "aged") {
+    for (const folder of registeredFolders()) {
+      if (folder.id === active.id || folder.path === active.path) continue;
+      try {
+        await workspaceGate().run(workspaceGate().stamp, () =>
+          vaultActivity.run("library", async () => {
+            if (!(await trashDirectoryExists(folder.path))) return;
+            const trash = await trashForFolder(folder);
+            if ((await trash.purgeExpired(Date.now())).length > 0) changed = true;
+          }),
+        );
+      } catch (error) {
+        console.error(`[trash] aged sweep of "${folder.id}" failed`, error);
+      }
+    }
+    try {
+      pendingCloudRetryable = await workspaceGate().run(workspaceGate().stamp, () =>
+        vaultActivity.run("library", async () => pendingRetryableAcrossWorkspaces()),
+      );
+    } catch {
+      // A switch or maintenance holds the scan for the next sweep.
+    }
+  }
   if (changed) broadcastLibraryChanged();
   scheduleTrashCloudRetry(pendingCloudRetryable);
   return completed;
+}
+
+export function sweepAgedTrash(): Promise<boolean> {
+  return runTrashSweep(activeWorkspace(), "aged");
 }
 
 function beginTrashRecovery(): Promise<void> {
@@ -892,10 +921,10 @@ export function initializeVaultTrash(): Promise<void> {
       }
       await beginTrashRecovery();
       // The 30-day purge runs in the background; startup waits only for recovery.
-      void runTrashSweep(activeWorkspace(), "aged");
+      void sweepAgedTrash();
       const timer = setInterval(() => {
         if (appShutdown.isQuitting()) return;
-        void runTrashSweep(activeWorkspace(), "aged");
+        void sweepAgedTrash();
       }, TRASH_PURGE_INTERVAL_MS);
       timer.unref?.();
       appShutdown.register({

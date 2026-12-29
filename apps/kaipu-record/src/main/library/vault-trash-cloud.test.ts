@@ -465,6 +465,70 @@ describe("VaultTrash — cloud copies", () => {
     expect(await exists(join(dir, META_DIR, "trash", entryId))).toBe(false);
   });
 
+  it("registers deferred entries before the trashed manifest is visible to an aged sweep", async () => {
+    const dir = join(root, "deferred-race");
+    const { vault, id, assetId } = await seed(dir);
+    let trash!: VaultTrash;
+    let purgedDuringWrite: string[] | null = null;
+    let interleaved = false;
+    const originalWrite = vault.writeAtomic.bind(vault);
+    vault.writeAtomic = async (target, data) => {
+      await originalWrite(target, data);
+      if (
+        !interleaved &&
+        typeof data === "string" &&
+        target.endsWith("manifest.json") &&
+        data.includes('"state": "trashed"')
+      ) {
+        interleaved = true;
+        purgedDuringWrite = await trash.purgeExpired(T0);
+      }
+    };
+    trash = trashFor(vault, { cloudOwnerFor: () => null });
+    const [outcome] = await trash.trashItems([{ id, assetId }], "immediate-delete", {
+      deferFinalize: true,
+    });
+    expect(purgedDuringWrite).toEqual([]);
+    expect(outcome).toMatchObject({ ok: true, entryId: expect.any(String) });
+    expect(await exists(join(dir, META_DIR, "trash", outcome!.entryId!, "Demo.mp4"))).toBe(true);
+  });
+
+  it("finalize deletes deferred unlisted files and clears the mark when removal fails", async () => {
+    const dir1 = join(root, "finalize-unlisted");
+    const first = await seed(dir1);
+    const trash1 = trashFor(first.vault, { cloudOwnerFor: () => null });
+    const entry1 = (
+      await trash1.trashItems([{ id: "Demo", assetId: ASSET }], "immediate-delete", {
+        deferFinalize: true,
+      })
+    )[0]!.entryId!;
+    await writeFile(join(dir1, META_DIR, "trash", entry1, ".DS_Store"), "junk");
+    expect(await trash1.finalizeImmediateDeletes([entry1])).toEqual([entry1]);
+    expect(await exists(join(dir1, META_DIR, "trash", entry1))).toBe(false);
+
+    const dir2 = join(root, "finalize-ebusy");
+    const second = await seed(dir2);
+    let failMedia = true;
+    const trash2 = trashFor(second.vault, {
+      cloudOwnerFor: () => null,
+      removeFile: async (path, options) => {
+        if (failMedia && path.endsWith("Demo.mp4")) {
+          throw Object.assign(new Error("busy"), { code: "EBUSY" });
+        }
+        await rm(path, options);
+      },
+    });
+    const entry2 = (
+      await trash2.trashItems([{ id: "Demo", assetId: ASSET }], "immediate-delete", {
+        deferFinalize: true,
+      })
+    )[0]!.entryId!;
+    expect(await trash2.finalizeImmediateDeletes([entry2])).toEqual([]);
+    failMedia = false;
+    expect(await trash2.purgeExpired(T0 + TRASH_RETENTION_MS)).toEqual([entry2]);
+    expect(await exists(join(dir2, META_DIR, "trash", entry2))).toBe(false);
+  });
+
   it("Delete now and Empty Trash still remove unlisted files; automatic purge refuses them untouched", async () => {
     const dir1 = join(root, "unlisted-delete-one");
     const first = await seed(dir1);

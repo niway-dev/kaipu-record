@@ -7,10 +7,14 @@ import { IPC_CHANNELS } from "@shared/types/ipc";
 const state = vi.hoisted(() => ({
   dir: "",
   active: { id: "ws-a", path: "" },
+  folders: [] as Array<{ id: string; path: string }>,
   generation: 1,
   handle: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
   committed: [] as Array<() => void>,
   sent: [] as string[],
+  gateRuns: 0,
+  activeRuns: 0,
+  accountChanged: null as ((userId: string | null) => void) | null,
 }));
 
 vi.mock("electron", () => ({
@@ -38,7 +42,7 @@ vi.mock("../app-shutdown", () => ({
   appShutdown: { isQuitting: () => false, register: () => () => {} },
 }));
 vi.mock("../workspaces", () => ({
-  workspaceFolders: () => [],
+  workspaceFolders: () => state.folders,
   activeWorkspace: () => state.active,
   onActiveWorkspaceCommitted: (listener: () => void) => {
     state.committed.push(listener);
@@ -54,11 +58,16 @@ vi.mock("../workspaces", () => ({
     get stamp() {
       return { workspaceId: state.active.id, generation: state.generation };
     },
-    run: (_stamp: unknown, fn: () => unknown) => Promise.resolve().then(fn),
-    runActive: (id: string, fn: () => unknown) =>
-      id === state.active.id
+    run: (_stamp: unknown, fn: () => unknown) => {
+      state.gateRuns += 1;
+      return Promise.resolve().then(fn);
+    },
+    runActive: (id: string, fn: () => unknown) => {
+      state.activeRuns += 1;
+      return id === state.active.id
         ? Promise.resolve().then(fn)
-        : Promise.reject(new Error("stale workspace")),
+        : Promise.reject(new Error("stale workspace"));
+    },
   }),
 }));
 vi.mock("./vault-location", () => ({
@@ -76,8 +85,10 @@ import { SimulatedCrash, VaultTrash } from "./vault-trash";
 import {
   initializeVaultTrash,
   registerLibraryVaultHandlers,
+  sweepAgedTrash,
   trashThumbnailFilePath,
 } from "./index";
+import { vaultActivity } from "./vault-activity";
 
 async function exists(path: string): Promise<boolean> {
   try {
@@ -160,7 +171,13 @@ describe("VaultTrash — workspace changes and startup purge", () => {
     immediateB = (await readdir(join(dirB, ".kaipu", "trash"))).find((name) => name !== movingB)!;
 
     registerLibraryVaultHandlers({
-      auth: { getCurrentAccount: () => null, onAccountChanged: () => () => {} } as never,
+      auth: {
+        getCurrentAccount: () => null,
+        onAccountChanged: (listener: (userId: string | null) => void) => {
+          state.accountChanged = listener;
+          return () => {};
+        },
+      } as never,
       serverUrl: "http://localhost",
       isExportActive: () => false,
     });
@@ -209,6 +226,7 @@ describe("VaultTrash — workspace changes and startup purge", () => {
     ) as { state: string };
     expect(manifestB.state).toBe("trashed");
     expect(state.sent).toContain(IPC_CHANNELS.libraryChanged);
+    purge.mockRestore();
   });
 
   it("does not start a recovery sweep from each trash thumbnail request while recovery fails", async () => {
@@ -297,6 +315,62 @@ describe("VaultTrash — workspace changes and startup purge", () => {
     } finally {
       recover.mockRestore();
       purge.mockRestore();
+    }
+  });
+
+  it("purges expired entries in inactive registered workspaces under the gate and vault activity", async () => {
+    state.active = { id: "ws-a", path: dirA };
+    state.generation += 1;
+    state.folders = [
+      { id: "ws-a", path: dirA },
+      { id: "ws-b", path: dirB },
+    ];
+    await seedItem(dirB, "Expired", "asset-expired");
+    const inactiveTrash = new VaultTrash(new LibraryVault(dirB, "ws-b"), {
+      deviceId: "test-device",
+      workspaceId: "ws-b",
+      now: () => 1_000,
+    });
+    const entryId = (
+      await inactiveTrash.trashItems([{ id: "Expired", assetId: "asset-expired" }])
+    )[0]!.entryId!;
+    const runSpy = vi.spyOn(vaultActivity, "run");
+    state.gateRuns = 0;
+    try {
+      await sweepAgedTrash();
+      expect(await exists(join(dirB, ".kaipu", "trash", entryId))).toBe(false);
+      expect(state.gateRuns).toBeGreaterThanOrEqual(2);
+      expect(runSpy.mock.calls.length).toBeGreaterThanOrEqual(3);
+    } finally {
+      runSpy.mockRestore();
+    }
+  });
+
+  it("retries inactive workspace cloud deletes under the gate and vault activity", async () => {
+    state.active = { id: "ws-a", path: dirA };
+    state.generation += 1;
+    state.folders = [
+      { id: "ws-a", path: dirA },
+      { id: "ws-b", path: dirB },
+    ];
+    await mkdir(join(dirA, ".kaipu", "trash"), { recursive: true });
+    await mkdir(join(dirB, ".kaipu", "trash"), { recursive: true });
+    const retry = vi
+      .spyOn(VaultTrash.prototype, "retryPendingCloudDeletes")
+      .mockResolvedValue({ removed: [], pending: 1, retryable: 0 });
+    const runSpy = vi.spyOn(vaultActivity, "run");
+    state.gateRuns = 0;
+    try {
+      state.accountChanged?.("u1");
+      for (let i = 0; i < 100 && retry.mock.calls.length < 2; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      expect(retry.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(state.gateRuns).toBeGreaterThanOrEqual(1);
+      expect(runSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+    } finally {
+      retry.mockRestore();
+      runSpy.mockRestore();
     }
   });
 

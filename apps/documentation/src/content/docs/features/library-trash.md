@@ -36,7 +36,10 @@ A deleted local item moves with its media, sidecar, thumbnail, edit project, ass
 6. `purgeExpired(now)` removes `trash` entries 30 days or older and this device's leftover
    `immediate-delete` entries; a manifest-less folder only when it holds no files. Deferred
    immediate-delete entries survive timers and same-process recovery (workspace switch) and are
-   purged only by explicit `finalizeImmediateDeletes` or fresh-process crash recovery. With a cloud
+   purged only by explicit `finalizeImmediateDeletes` or fresh-process crash recovery. The Sweep
+   session (step 7) must finalize or restore every deferred entry it abandons; finalize clears the
+   deferred mark first (so timers can finish a failure) and accepts unlisted files. `purgeExpired`
+   runs for every available registered workspace, not only the active one. With a cloud
    copy, the manifest first gets `deletePending: true` (restore is then refused) and local files are
    removed before any server call; the tombstone stays hidden until confirmed. Delete now and Empty
    Trash still remove unlisted files such as `.DS_Store` as before; automatic purge checks unlisted
@@ -47,7 +50,8 @@ A deleted local item moves with its media, sidecar, thumbnail, edit project, ass
 7. `hiddenTrashAssetIdsIn` hides a trashed item's catalog entry from every registered workspace's
    Library (the cache keeps it); restore makes it visible again without a network call. A confirmed
    purge removes the entry from the cache too. Pending cloud deletes retry for all registered
-   workspaces, not only the active one; a disconnected folder waits for its next availability check.
+   workspaces, not only the active one, under the workspace gate and vault activity; a
+   disconnected folder waits for its next availability check.
 8. IPC `trash:list`, `trash:trash-many`, `trash:restore-many`, `trash:delete-one` and `trash:empty`
    validate UUIDs in main and broadcast `library:changed` (also when delete/empty throws after
    partial work). `kaipu-media://trash-thumb/<entryId>` serves the poster without a recovery sweep
