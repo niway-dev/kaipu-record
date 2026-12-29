@@ -269,4 +269,23 @@ describe("useSweepSession", () => {
     expect(result.current.state?.history.map((entry) => entry.action)).toEqual(["trash"]);
     expect(result.current.state?.items).toEqual([]);
   });
+
+  it("refuses a decision bound to a different assetId than the current card", async () => {
+    const { result } = renderHook(() => useSweepSession());
+    await act(async () => {
+      await result.current.open([video(), video({ id: "b", assetId: "asset-b" })]);
+    });
+    let refused: unknown;
+    act(() => {
+      refused = result.current.dispatch("keep", "asset-b");
+    });
+    expect(refused).toBeNull();
+    expect(result.current.state?.items.map((item) => item.assetId)).toEqual(["asset-a", "asset-b"]);
+    let moved: unknown;
+    act(() => {
+      moved = result.current.dispatch("keep", "asset-a");
+    });
+    expect(moved).not.toBeNull();
+    expect(result.current.state?.items.map((item) => item.assetId)).toEqual(["asset-b"]);
+  });
 });

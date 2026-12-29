@@ -42,12 +42,25 @@ export function SweepCloudSheet({
   const titleId = useId();
   const auth = useAuthStatus();
   const primaryRef = useRef<HTMLButtonElement>(null);
+  const activeRef = useRef(true);
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState<"idle" | "sending" | "sent" | "failed">("idle");
 
   useEffect(() => {
+    activeRef.current = true;
+    return () => {
+      activeRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     primaryRef.current?.focus();
   }, [mode]);
+
+  const closeSheet = (): void => {
+    activeRef.current = false;
+    onClose();
+  };
 
   const signedIn = auth.status.kind === "signed-in";
   const ready = signedIn && readiness === "ready";
@@ -67,7 +80,7 @@ export function SweepCloudSheet({
     </button>
   );
   const cancel = (
-    <button type="button" className={styles.sheetSecondary} onClick={onClose}>
+    <button type="button" className={styles.sheetSecondary} onClick={closeSheet}>
       {t("sheetCancel")}
     </button>
   );
@@ -106,9 +119,11 @@ export function SweepCloudSheet({
           setBusy(true);
           void onSwitchManual()
             .then((ok) => {
-              if (ok) onDecide("cloud");
+              if (ok && activeRef.current) onDecide("cloud");
             })
-            .finally(() => setBusy(false));
+            .finally(() => {
+              if (activeRef.current) setBusy(false);
+            });
         }}
       >
         {busy ? t("sheetSending") : t("sheetTurnOn")}
@@ -207,8 +222,12 @@ export function SweepCloudSheet({
           setEmail("sending");
           void window.electronAPI
             .resendVerificationEmail()
-            .then((result) => setEmail(result.ok ? "sent" : "failed"))
-            .catch(() => setEmail("failed"));
+            .then((result) => {
+              if (activeRef.current) setEmail(result.ok ? "sent" : "failed");
+            })
+            .catch(() => {
+              if (activeRef.current) setEmail("failed");
+            });
         }}
       >
         {email === "sending" ? t("sheetSending") : sent ? t("sheetRefresh") : t("sheetVerify")}
@@ -266,7 +285,7 @@ export function SweepCloudSheet({
 
   return (
     <>
-      <div className={styles.sheetScrim} onClick={onClose} role="presentation" aria-hidden />
+      <div className={styles.sheetScrim} onClick={closeSheet} role="presentation" aria-hidden />
       <div
         {...uiArea("library.sweepCloudSheet")}
         className={styles.sheet}
@@ -289,7 +308,7 @@ export function SweepCloudSheet({
             className={styles.sheetClose}
             aria-label={t("sheetCancel")}
             title={t("sheetCancel")}
-            onClick={onClose}
+            onClick={closeSheet}
           >
             ×
           </button>

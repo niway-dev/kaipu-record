@@ -84,8 +84,8 @@ interface PointerStart {
 }
 
 interface ActionsRef {
-  decide(action: SweepAction, item?: SweepItem): void;
-  triggerCloud(): void;
+  decide(action: SweepAction, item: SweepItem): void;
+  triggerCloud(item: SweepItem): void;
   inspect(): void;
 }
 
@@ -383,11 +383,10 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     return t(key);
   };
 
-  const triggerDecision = (action: SweepAction, itemOverride?: SweepItem): void => {
+  const triggerDecision = (action: SweepAction, item: SweepItem): void => {
     if (leavingTimerRef.current !== null || leaving !== null || applying) return;
     const top = latestStateRef.current?.items[0] ?? null;
-    const item = itemOverride ?? top;
-    if (!top || !item || top.assetId !== item.assetId) return;
+    if (!top || top.assetId !== item.assetId) return;
     setSheet(null);
     setInspect(false);
     setConfirmRestart(null);
@@ -399,15 +398,12 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     const delay = reducedMotion ? 0 : FLY_OUT_MS;
     leavingTimerRef.current = window.setTimeout(() => {
       leavingTimerRef.current = null;
-      const dispatchTop = latestStateRef.current?.items[0] ?? null;
-      if (!dispatchTop || dispatchTop.assetId !== item.assetId) {
-        setLeaving(null);
-        return;
-      }
-      const moved = session.dispatch(action);
+      const moved = session.dispatch(action, item.assetId);
       setLeaving(null);
       if (!moved) {
-        if (action === "later") setAnnouncement(t("laterOnce"));
+        if (action === "later" && latestStateRef.current?.items[0]?.assetId === item.assetId) {
+          setAnnouncement(t("laterOnce"));
+        }
         return;
       }
       if ((action === "trash" || action === "deleteNow") && item.inCloud) {
@@ -465,12 +461,12 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     }
   };
 
-  const triggerCloud = (): void => {
+  const triggerCloud = (item: SweepItem): void => {
     if (leavingTimerRef.current !== null || leaving !== null || applying || sheet) return;
     const top = latestStateRef.current?.items[0] ?? null;
-    if (!top) return;
-    const offer = sweepCloudOffer(top, cloud.readiness, cloud.usage, plannedUploads);
-    handleCloudOffer(top, offer);
+    if (!top || top.assetId !== item.assetId) return;
+    const offer = sweepCloudOffer(item, cloud.readiness, cloud.usage, plannedUploads);
+    handleCloudOffer(item, offer);
   };
 
   const decideFromSheet = (
@@ -772,7 +768,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
         dragOffsetRef.current = { dx: 0, dy: 0 };
         if (direction === "left") actionsRef.current.decide("trash", start.item);
         else if (direction === "right") actionsRef.current.decide("keep", start.item);
-        else if (direction === "up") actionsRef.current.triggerCloud();
+        else if (direction === "up") actionsRef.current.triggerCloud(start.item);
         else actionsRef.current.decide("later", start.item);
         return;
       }
@@ -914,12 +910,12 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
         return;
       }
       const actionForKey: Record<string, () => void> = {
-        ArrowLeft: () => triggerDecision("trash"),
-        ArrowRight: () => triggerDecision("keep"),
-        ArrowUp: triggerCloud,
-        ArrowDown: () => triggerDecision("later"),
-        Backspace: () => triggerDecision("deleteNow"),
-        Delete: () => triggerDecision("deleteNow"),
+        ArrowLeft: () => triggerDecision("trash", current),
+        ArrowRight: () => triggerDecision("keep", current),
+        ArrowUp: () => triggerCloud(current),
+        ArrowDown: () => triggerDecision("later", current),
+        Backspace: () => triggerDecision("deleteNow", current),
+        Delete: () => triggerDecision("deleteNow", current),
       };
       const run = actionForKey[key];
       if (run) {
@@ -1616,7 +1612,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                         aria-label={t("actionTrash")}
                         title={t("actionTrashHint")}
                         disabled={busy}
-                        onClick={() => triggerDecision("trash")}
+                        onClick={() => triggerDecision("trash", current)}
                       >
                         <Trash2 size={23} strokeWidth={2} aria-hidden />
                       </button>
@@ -1626,7 +1622,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                         aria-label={favouriteStamp ? t("actionFavourite") : t("actionCloud")}
                         title={favouriteStamp ? t("actionFavouriteHint") : t("actionCloudHint")}
                         disabled={busy}
-                        onClick={triggerCloud}
+                        onClick={() => triggerCloud(current)}
                       >
                         <CloudUpload size={20} strokeWidth={2} aria-hidden />
                       </button>
@@ -1636,7 +1632,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                         aria-label={t("actionKeep")}
                         title={t("actionKeepHint")}
                         disabled={busy}
-                        onClick={() => triggerDecision("keep")}
+                        onClick={() => triggerDecision("keep", current)}
                       >
                         <Check size={25} strokeWidth={2} aria-hidden />
                       </button>
@@ -1646,7 +1642,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                         aria-label={t("actionDeleteNow")}
                         title={t("actionDeleteNowHint")}
                         disabled={busy}
-                        onClick={() => triggerDecision("deleteNow")}
+                        onClick={() => triggerDecision("deleteNow", current)}
                       >
                         <Zap size={16} strokeWidth={2} aria-hidden />
                       </button>
@@ -1760,7 +1756,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                         disabled={busy}
                         onClick={(event) => {
                           event.stopPropagation();
-                          triggerDecision("trash");
+                          triggerDecision("trash", current);
                         }}
                       >
                         <Trash2 size={22} strokeWidth={2} aria-hidden />
@@ -1774,7 +1770,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                         disabled={busy}
                         onClick={(event) => {
                           event.stopPropagation();
-                          triggerCloud();
+                          triggerCloud(current);
                         }}
                       >
                         <CloudUpload size={19} strokeWidth={2} aria-hidden />
@@ -1788,7 +1784,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                         disabled={busy}
                         onClick={(event) => {
                           event.stopPropagation();
-                          triggerDecision("keep");
+                          triggerDecision("keep", current);
                         }}
                       >
                         <Check size={23} strokeWidth={2} aria-hidden />

@@ -966,4 +966,75 @@ describe("LibrarySweep review fixes", () => {
     expect(screen.queryByText("All swept!")).toBeNull();
     expect(screen.getByRole("button", { name: "No captures in this range" })).toBeDisabled();
   });
+
+  it("ignores an up-drag when reconcile changed the card while dragging", async () => {
+    const [first, second] = oldVideos();
+    const { rerender } = renderSweep([first!, second!]);
+    await openDeck([first!, second!]);
+    const card = document.querySelector<HTMLElement>('[data-sweep-card="true"]')!;
+    fireEvent.pointerDown(card, { button: 0, clientX: 200, clientY: 200 });
+    await wait(30);
+    rerender([second!]);
+    await wait(60);
+    expect(screen.getByRole("heading", { name: second!.title })).toBeInTheDocument();
+    const move = new Event("pointermove");
+    Object.defineProperty(move, "clientX", { value: 200 });
+    Object.defineProperty(move, "clientY", { value: 0 });
+    window.dispatchEvent(move);
+    window.dispatchEvent(new Event("pointerup"));
+    await wait(430);
+    fireEvent.keyDown(window, { key: "Escape" });
+    await wait(30);
+    expect(applySweep).not.toHaveBeenCalled();
+  });
+
+  it("does not decide when the sheet closes while switching to Manual", async () => {
+    let resolveSwitch!: (value: Awaited<ReturnType<typeof setOverride>>) => void;
+    setOverride.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSwitch = resolve;
+        }),
+    );
+    const only = [oldVideos()[0]!];
+    renderSweep(
+      only,
+      cloudState({ readiness: "local-only", flagOn: true, usage: USAGE, capacity: USAGE_VIEW }),
+    );
+    await openDeck(only);
+    fireEvent.click(screen.getByRole("button", { name: "Cloud" }));
+    await screen.findByRole("heading", { name: "Favourites live in Kaipu Cloud" });
+    fireEvent.click(screen.getByRole("button", { name: "Turn on Cloud and upload" }));
+    await waitFor(() => expect(setOverride).toHaveBeenCalled());
+    const sheet = document.querySelector<HTMLElement>('[data-ui-area="library.sweepCloudSheet"]')!;
+    fireEvent.click(within(sheet).getAllByRole("button", { name: "Cancel" })[0]!);
+    await waitFor(() =>
+      expect(document.querySelector('[data-ui-area="library.sweepCloudSheet"]')).toBeNull(),
+    );
+    resolveSwitch({ ok: true, settings: await realApi.getSettings() });
+    await wait(430);
+    fireEvent.keyDown(window, { key: "Escape" });
+    await wait(30);
+    expect(applySweep).not.toHaveBeenCalled();
+  });
+
+  it("does not decide when the signed-out sheet closes during sign-in", async () => {
+    const only = [oldVideos()[0]!];
+    const { rerender } = renderSweep(only, cloudState({ readiness: "signed-out", flagOn: true }));
+    await openDeck(only);
+    await decide("ArrowUp");
+    await screen.findByRole("heading", { name: "Sign in to use Kaipu Cloud" });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in and upload" }));
+    await waitFor(() => expect(beginBrowserSignIn).toHaveBeenCalledWith("sign-in"));
+    const sheet = document.querySelector<HTMLElement>('[data-ui-area="library.sweepCloudSheet"]')!;
+    fireEvent.click(within(sheet).getAllByRole("button", { name: "Cancel" })[0]!);
+    await waitFor(() =>
+      expect(document.querySelector('[data-ui-area="library.sweepCloudSheet"]')).toBeNull(),
+    );
+    rerender(only, readyCloud());
+    await wait(80);
+    fireEvent.keyDown(window, { key: "Escape" });
+    await wait(30);
+    expect(applySweep).not.toHaveBeenCalled();
+  });
 });

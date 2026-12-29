@@ -45,7 +45,7 @@ export interface SweepSessionApi {
   state: SweepSessionState | null;
   sessionId: string | null;
   open(videos: readonly LibraryVideo[], options?: SweepSessionOptions): Promise<SweepBeginResult>;
-  dispatch(action: SweepReducerAction): SweepHistoryEntry | null;
+  dispatch(action: SweepReducerAction, expectedAssetId?: string): SweepHistoryEntry | null;
   reconcile(videos: readonly LibraryVideo[]): void;
   /** Closes and applies; `trashAsDeleteNow` turns this sweep's Trash choices into Delete now. */
   applyAndClose(options?: SweepApplyOptions): Promise<SweepApplyResult | null>;
@@ -171,10 +171,13 @@ export function useSweepSession(options: UseSweepSessionOptions = {}): SweepSess
   );
 
   const dispatch = useCallback(
-    (action: SweepReducerAction): SweepHistoryEntry | null => {
+    (action: SweepReducerAction, expectedAssetId?: string): SweepHistoryEntry | null => {
       if (applyingRef.current) return null;
       const current = stateRef.current;
       if (!current) return null;
+      if (expectedAssetId !== undefined && current.items[0]?.assetId !== expectedAssetId) {
+        return null;
+      }
       const result = sweepReducer(current, action);
       if (result.ignored) return null;
       setBoth(result.state);
