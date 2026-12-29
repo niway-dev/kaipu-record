@@ -10,6 +10,7 @@ import styles from "./settings-page.module.css";
 const SOURCE_COPY: Record<FlagSource, string> = {
   override: "pinned here",
   admin: "Admin mode (release flag)",
+  ops: "from the ops panel",
   posthog: "from PostHog",
   default: "default (PostHog not loaded or flag absent)",
 };
@@ -17,7 +18,7 @@ const SOURCE_COPY: Record<FlagSource, string> = {
 /**
  * One toggle per feature flag, dev builds only (the Developer page is routed only when
  * `import.meta.env.DEV`; main also refuses the change in a packaged app). A toggle pins the flag
- * in every open window right away; "Reset" hands the flag back to PostHog or its default.
+ * in every open window right away; "Reset" hands the flag back to the next source.
  * Copy is intentionally not localized, like the rest of the page.
  */
 export function DeveloperFlagsSection(): React.JSX.Element {

@@ -26,6 +26,7 @@ import type {
   RecordingReadyTimer,
 } from "./recording-ready";
 import type { AdminModeState } from "../admin-mode";
+import type { OpsFlags } from "../ops-flags";
 import type { FlagName, SerializedError } from "../analytics";
 import type { RecordingWriterKind } from "../webcam-track";
 import type { AppSettings, ShortcutAction, TagSummary, UpdateStatus } from "./ipc";
@@ -360,6 +361,8 @@ export interface KaipuElectronAPI {
   onFlagOverridesChanged(
     listener: (overrides: Readonly<Partial<Record<FlagName, boolean>>>) => void,
   ): () => void;
+  /** What the ops panel decided, fixed for the session like `adminMode`; empty when undecided. */
+  readonly opsFlags: Readonly<OpsFlags>;
   /**
    * The mode this window was launched in: true in Admin mode (features/admin-mode). Read from a
    * launch argument, so it is there before the first render and never changes while the app runs.

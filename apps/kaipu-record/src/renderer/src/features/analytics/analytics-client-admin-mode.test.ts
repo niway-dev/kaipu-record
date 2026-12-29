@@ -26,6 +26,7 @@ type Api = {
   adminMode: boolean;
   platform?: string;
   flagOverrides: unknown;
+  opsFlags: unknown;
   getSettings: unknown;
   getAdminModeState: unknown;
   setAdminMode: unknown;
@@ -39,11 +40,13 @@ async function launch(options: {
   adminMode: boolean;
   platform?: string;
   overrides?: Record<string, boolean>;
+  ops?: Record<string, "on" | "off">;
 }) {
   vi.resetModules();
   api.adminMode = options.adminMode;
   api.platform = options.platform ?? PLATFORM;
   api.flagOverrides = options.overrides ?? {};
+  api.opsFlags = options.ops ?? {};
   return import("./analytics-client");
 }
 
@@ -166,6 +169,41 @@ describe("flagState in User mode", () => {
     const client = await launch({ adminMode: false, overrides: { "image-canvas": false } });
     await withPosthog(client, { "image-canvas": true });
     expect(client.flagState("image-canvas", false)).toEqual({ value: false, source: "override" });
+  });
+});
+
+describe("flagState with the ops panel", () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => {
+    Object.assign(api, original);
+    vi.unstubAllEnvs();
+  });
+
+  const NAME = "synced-workspaces";
+
+  it.each([
+    ["on", false, true],
+    ["off", true, false],
+  ] as const)("%s wins over PostHog, loaded or not", async (decision, posthogSays, value) => {
+    const client = await launch({ adminMode: false, ops: { [NAME]: decision } });
+    expect(client.flagState(NAME, false)).toEqual({ value, source: "ops" });
+    await withPosthog(client, { [NAME]: posthogSays });
+    expect(client.flagState(NAME, false)).toEqual({ value, source: "ops" });
+  });
+
+  it("leaves a flag it did not decide to PostHog, then the default", async () => {
+    const client = await launch({ adminMode: false, ops: { "workspace-directory": "on" } });
+    expect(client.flagState(NAME, false)).toEqual({ value: false, source: "default" });
+    await withPosthog(client, { [NAME]: true });
+    expect(client.flagState(NAME, false)).toEqual({ value: true, source: "posthog" });
+  });
+
+  it("loses to a dev pin, a true default and Admin mode", async () => {
+    const off = { [NAME]: "off", "image-canvas": "off", "image-text": "off" } as const;
+    const client = await launch({ adminMode: true, ops: off, overrides: { "image-text": true } });
+    expect(client.flagState("image-text", false)).toEqual({ value: true, source: "override" });
+    expect(client.flagState("image-canvas", true)).toEqual({ value: true, source: "default" });
+    expect(client.flagState(NAME, false)).toEqual({ value: true, source: "admin" });
   });
 });
 

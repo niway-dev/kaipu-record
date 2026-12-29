@@ -1,7 +1,7 @@
 ---
 title: Analytics and feature flags
 description: PostHog in the desktop app, per-platform flag defaults, Admin mode and dev pins, product events, privacy and error reporting.
-lastVerified: 2026-12-28
+lastVerified: 2026-12-29
 paths:
   - apps/kaipu-record/src/shared/analytics.ts
   - apps/kaipu-record/src/renderer/src/features/analytics
@@ -10,6 +10,8 @@ paths:
   - apps/kaipu-record/src/main/flag-overrides.ts
   - apps/kaipu-record/src/main/flag-overrides-ipc.ts
   - apps/kaipu-record/src/main/admin-mode.ts
+  - apps/kaipu-record/src/main/ops-flags.ts
+  - apps/kaipu-record/src/shared/ops-flags.ts
 ---
 
 ## What it does
@@ -22,8 +24,12 @@ The app reports crashes, errors and a few product events to PostHog when **Share
 2. **Main process:** `analytics.service.ts` runs `posthog-node` for uncaught exceptions, rejections and main-side events.
 3. **Secondary windows:** they run no SDK; `installCrashForwarder` sends their errors to main over IPC.
 4. **Two switches:** the SDK initializes whenever a key exists so flags load; capture follows the sharing toggle. With it off, nothing is sent.
-5. **Flag read:** `useFlag` resolves in this order: dev pin, the default when it is `true`, Admin mode, PostHog, the default.
-6. **Errors:** `reportError(userMessage, error, { context, retry })` shows a toast in the app language with Retry and sends the technical error to PostHog. The two never mix. `ErrorBoundary` covers render crashes.
+5. **Flag read:** `useFlag` resolves in this order: dev pin, the default when it is `true`, Admin mode, the ops panel, PostHog, the default.
+6. **Ops panel:** at launch main asks `GET /api/v1/flags` for at most 1.5 seconds, saves the answer in
+   `userData/ops-flags.json` and passes it to every window as a launch argument, fixed for the session.
+   A failed or late answer, or `available: false`, leaves the last saved one in force. Flags this build
+   does not know are dropped.
+7. **Errors:** `reportError(userMessage, error, { context, retry })` shows a toast in the app language with Retry and sends the technical error to PostHog. The two never mix. `ErrorBoundary` covers render crashes.
 
 ## Modes & flags
 
@@ -41,6 +47,8 @@ The app reports crashes, errors and a few product events to PostHog when **Share
 
 - **Platform defaults:** `FLAG_PLATFORM_DEFAULTS` maps a flag to a boolean or `{ default, darwin?, win32?, linux? }`. A **release flag** is one whose default is `false` on the running OS.
 - **Admin mode:** an account with the admin permission turns every release flag on. It is fixed at launch ("Restart to apply"), shown by a title-bar badge and tray line. See [Admin mode](/features/admin-mode/).
+- **Ops switches:** On and Off in the [ops panel](/features/ops-panel/) apply to everyone and win over
+  PostHog; an undecided flag falls through to it. A change arrives at the next launch.
 - **Dev pins:** unpackaged builds pin flags with `KAIPU_FLAG_OVERRIDES='{"image-canvas":true}'` or Settings → Developer. Pins never reach disk, win over everything, and packaged builds refuse them.
 
 ### Flags that main also reads
@@ -60,6 +68,10 @@ There is none. The `native-cursor-capture` PostHog flag was deleted on 2026-11-1
 
 - **Renderer-primary with a main sink.** The main window owns flags and identity; main catches what a renderer cannot. _Rejected:_ an SDK per window, which duplicates identity and init.
 - **A `true` default never consults PostHog**, so an "owner devices only" flag answering `false` cannot undo a shipped feature. To ship without a release, roll the flag to 100%; after validating, flip the default per OS, and delete the PostHog flag once every OS has graduated. _Rejected:_ letting PostHog override a `true` default.
+- **Ops decides before PostHog and at launch only**, so every window and main agree for the session,
+  like Admin mode, and it works signed out and offline. _Rejected:_ asking again while running, which
+  could remove a feature mid-use; blocking the launch until the API answers. _Reopen when:_ a switch
+  must act on running apps.
 - **Owner testing goes through Admin mode**, not PostHog conditions on device ids. _Reopen when:_ a tester group other than admins is needed.
 - **Sharing off still loads flags** (`opt_out_capturing_by_default`), so a targeted rule reaches the install without any event leaving it. _Rejected:_ not initializing the SDK.
 - **Privacy: no session replay, autocapture or pageview capture.** A screen recorder must not record itself. Exception autocapture is on. _Rejected:_ replay for debugging.
@@ -68,6 +80,9 @@ There is none. The `native-cursor-capture` PostHog flag was deleted on 2026-11-1
 ## Gotchas
 
 - A missing `VITE_POSTHOG_KEY` (renderer) or `MAIN_VITE_POSTHOG_KEY` (main) makes that side a silent no-op; main logs a warning.
+- An ops decision counts as resolved, so `workspace-directory` reaches main without PostHog.
+- An "off" in ops does not beat Admin mode or a `true` default, and an install that stays offline keeps
+  its last saved answer.
 - A disabled or missing PostHog flag returns `undefined`, so the code default applies.
 - A toggle reaches every window at once, but some reads are once only: the recorder reads `native-cursor-capture` at take start, the screenshot editor latches `image-canvas` and `image-text` at open. `image-inspect` follows live.
 - `shared/analytics.ts` must stay free of value imports from workspace packages, or the preload fails to load.

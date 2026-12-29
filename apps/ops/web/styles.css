@@ -2,7 +2,6 @@
   color-scheme: light dark;
   --ops-page: #f6f7f3;
   --ops-bar: #edf0e8;
-  --ops-note: #fff;
   --ops-line: #dde3d8;
   --ops-text: #24332d;
   --ops-muted: #66766b;
@@ -21,7 +20,6 @@
   :root {
     --ops-page: #0b0b0d;
     --ops-bar: #151518;
-    --ops-note: #111114;
     --ops-line: #ffffff24;
     --ops-text: #f4f4f6;
     --ops-muted: #a1a1aa;
@@ -129,15 +127,6 @@ a {
   color: var(--ops-quiet);
   padding: 6px 8px;
 }
-.ops-note {
-  margin: 0;
-  padding: 10px 24px;
-  background: var(--ops-note);
-  border-bottom: 1px solid var(--ops-line);
-  color: var(--ops-quiet);
-  font-size: 12px;
-  line-height: 1.6;
-}
 .ops-loading {
   padding: 24px;
 }
@@ -148,9 +137,6 @@ a {
   }
   .ops-bar {
     padding: 12px 16px;
-  }
-  .ops-note {
-    padding: 10px 16px;
   }
   .ops-user {
     display: none;

@@ -200,7 +200,7 @@ function subscribeToOverrideChanges(): void {
 }
 
 /** Where a flag's effective value comes from, in the order `isFlagEnabled` reads them. */
-export type FlagSource = "override" | "admin" | "posthog" | "default";
+export type FlagSource = "override" | "admin" | "ops" | "posthog" | "default";
 
 /**
  * The mode this window was launched in (features/admin-mode): true in Admin mode. It is the launch
@@ -217,7 +217,8 @@ const currentPlatform = () => window.electronAPI?.platform;
 
 /**
  * The effective value of a flag and which layer decided it: dev override, then a `true` code
- * default, then Admin mode (every release flag on), then PostHog, then the code default.
+ * default, then Admin mode (every release flag on), then the ops panel (on or off for everyone),
+ * then PostHog, then the code default.
  *
  * A flag whose default is `true` on this OS has graduated there: PostHog is not consulted, so
  * a `false` it holds for other users (an "owner devices only" rollout meant for another OS)
@@ -233,6 +234,8 @@ export function flagState(
   if (override !== undefined) return { value: override, source: "override" };
   if (fallback) return { value: true, source: "default" };
   if (adminModeAtLaunch() && isReleaseFlag(name, platform)) return { value: true, source: "admin" };
+  const ops = window.electronAPI?.opsFlags?.[name];
+  if (ops !== undefined) return { value: ops === "on", source: "ops" };
   if (initialized) {
     const value = posthog.isFeatureEnabled(name);
     if (value !== undefined) return { value, source: "posthog" };
@@ -245,7 +248,7 @@ export function flagState(
  * It does not depend on the usage-and-crash-reports preference. An override (unpackaged
  * builds only: `KAIPU_FLAG_OVERRIDES` at launch, or the Developer page while running) wins
  * over everything. A `true` `fallback` is final without PostHog, and otherwise Admin mode
- * wins over PostHog, initialized or not (see `flagState`).
+ * and then the ops panel win over PostHog, initialized or not (see `flagState`).
  */
 export function isFlagEnabled(name: FlagName, fallback: boolean): boolean {
   return flagState(name, fallback).value;

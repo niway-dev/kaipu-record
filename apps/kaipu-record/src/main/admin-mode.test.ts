@@ -3,11 +3,14 @@ import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ADMIN_MODE_ARG, readAdminModeArg } from "@shared/admin-mode";
 import { launchAdminMode, setLaunchAdminMode } from "./admin-mode";
+import { readOpsFlagsArg } from "@shared/ops-flags";
 import { setActiveFlagOverrides, withFlagOverrides } from "./flag-overrides";
+import { setLaunchOpsFlags } from "./ops-flags";
 
 afterEach(() => {
   setLaunchAdminMode(false);
   setActiveFlagOverrides({});
+  setLaunchOpsFlags({});
 });
 
 describe("launch mode set marker", () => {
@@ -34,6 +37,13 @@ describe("withFlagOverrides carries the launch mode to a window", () => {
     const args = withFlagOverrides({}).additionalArguments ?? [];
     expect(args.some((a) => a.startsWith("--kaipu-flag-overrides="))).toBe(true);
     expect(readAdminModeArg(args)).toBe(true);
+  });
+
+  it("adds what ops decided at launch", () => {
+    setLaunchOpsFlags({ "synced-workspaces": "off" });
+    const args = withFlagOverrides({ additionalArguments: ["--mine"] }).additionalArguments ?? [];
+    expect(args).toContain("--mine");
+    expect(readOpsFlagsArg(args)).toEqual({ "synced-workspaces": "off" });
   });
 
   it("User mode adds nothing: the preferences come back untouched", () => {

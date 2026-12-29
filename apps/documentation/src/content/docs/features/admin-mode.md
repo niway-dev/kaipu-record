@@ -41,8 +41,8 @@ The allowlist variable's place in Infisical is in [secrets layout](/deployment/s
    the same additional-arguments channel as the flag overrides. The preload reads it synchronously, so
    a window knows the mode before its first render. A second-instance launch is treated as not ready until the launch mode is set, so no window is created without the argument.
 5. In the renderer, `flagState` resolves a flag: dev override, then `true` when the code default is
-   `true`, then Admin mode if the flag is a release flag on this platform, then PostHog, then the code
-   default. `releaseFlagsFor(platform)` and `isReleaseFlag` derive release flags from
+   `true`, then Admin mode if the flag is a release flag on this platform, then the ops panel, then
+   PostHog, then the code default. `releaseFlagsFor(platform)` and `isReleaseFlag` derive release flags from
    `FLAG_PLATFORM_DEFAULTS`, so Admin mode elevates only flags that are `false` on the running OS.
 6. Changing the switch, or an account change that alters the stored permission, does not change the
    running process. `adminModeState` reports `restartPending` when a relaunch would run in a

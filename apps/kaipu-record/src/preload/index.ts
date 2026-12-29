@@ -4,6 +4,7 @@ import { electronAPI } from "@electron-toolkit/preload";
 import { IPC_CHANNELS } from "@shared/types";
 import { readAdminModeArg, type AdminModeState } from "@shared/admin-mode";
 import { parseFlagOverrides, readFlagOverridesArg } from "@shared/flag-overrides";
+import { readOpsFlagsArg } from "@shared/ops-flags";
 import type { AppSettings, ReconcileProgress, ShortcutAction } from "@shared/types";
 import type { EvictedDownloadEvent } from "@shared/types/library-storage";
 import type { AuthError, AuthStatus } from "@shared/types/auth";
@@ -149,6 +150,7 @@ const kaipuApi: KaipuElectronAPI = {
     ipcRenderer.on(IPC_CHANNELS.flagOverridesChanged, handler);
     return () => ipcRenderer.removeListener(IPC_CHANNELS.flagOverridesChanged, handler);
   },
+  opsFlags: Object.freeze(readOpsFlagsArg(process.argv)),
   // The mode this window was launched in (features/admin-mode), read from the launch argument main
   // sets before any window exists: synchronous, fixed for the session.
   adminMode: readAdminModeArg(process.argv),
