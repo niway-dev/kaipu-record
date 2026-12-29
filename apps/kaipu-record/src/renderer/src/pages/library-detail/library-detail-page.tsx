@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CloudDownload,
+  CloudUpload,
   Film,
   FileX2,
   FolderOpen,
@@ -13,6 +14,7 @@ import {
   Info,
   Leaf,
   Pencil,
+  RotateCcw,
   Scissors,
   SquareArrowOutUpRight,
   Video as VideoIcon,
@@ -20,6 +22,19 @@ import {
 } from "lucide-react";
 import { canOpenInEditor, useOpenInEditor } from "@renderer/features/editor/open-in-editor";
 import { useLocalLibrary } from "@renderer/features/library/hooks/use-local-library";
+import { useOptionalWorkspaces } from "@renderer/features/workspaces/workspaces-context";
+import { formatBytesDecimal } from "@kaipu/domain/constants";
+import { isTransferCancellable, isTransferRetryable } from "@shared/cloud-transfers-selectors";
+import { useCloudTransfers, uploadFitFor } from "@renderer/features/transfers/use-cloud-transfers";
+import {
+  canOfferLocalOnlySwitch,
+  canStartDownload,
+  canStartUpload,
+  latestTransferFor,
+} from "@renderer/features/transfers/transfer-state";
+import { useTransferCommands } from "@renderer/features/transfers/use-transfer-commands";
+import { transferLine } from "@renderer/features/transfers/transfer-copy";
+import { SwitchToManualDialog } from "@renderer/features/transfers/switch-to-manual-dialog";
 import { EvictedDownload } from "@renderer/features/library/components/evicted-download";
 import { isReadOnlyItem } from "@renderer/features/library/read-only-item";
 import { useMissingRecordingRecovery } from "@renderer/features/library/hooks/use-missing-recording-recovery";
@@ -129,6 +144,13 @@ export function LibraryDetailPage(): React.JSX.Element {
   } = useLocalLibrary({ poll: shownIsCopying });
 
   const video = videos.find((v) => v.assetId === assetId);
+  const cloud = useCloudTransfers({
+    items: assetId ? [{ assetId, id: video?.id ?? null }] : [],
+  });
+  const commands = useTransferCommands();
+  const tTransfers = useTranslations("transfers");
+  const workspaceId = useOptionalWorkspaces()?.active?.id ?? null;
+  const [switchManualOpen, setSwitchManualOpen] = useState(false);
   const videoIsCopying = video?.stillCopying === true;
   useEffect(() => setShownIsCopying(videoIsCopying), [videoIsCopying]);
   const tagApi = useTags();
@@ -404,6 +426,32 @@ export function LibraryDetailPage(): React.JSX.Element {
     // An offloaded file has nothing left to remove: it is already "Not downloaded".
     video.evicted !== "media";
 
+  const activeTransfer = latestTransferFor(cloud.transfers, video.assetId);
+  const uploadBlocked = (() => {
+    if (!canStartUpload(video, cloud.readiness) || video.id === null) return null;
+    const fit = uploadFitFor(video, cloud.usage);
+    if (fit.kind === "too-big") return tTransfers("errorFileTooLarge");
+    if (fit.kind === "over-quota") {
+      return tTransfers("errorQuotaExceeded", { missing: formatBytesDecimal(fit.missingBytes) });
+    }
+    return null;
+  })();
+  const transferStateLine =
+    cloud.flagOn && (activeTransfer || video.transfer.state !== "idle")
+      ? transferLine(
+          tTransfers,
+          activeTransfer ?? { state: video.transfer.state, progress: video.transfer.progress },
+        )
+      : null;
+  const canUploadNow = cloud.flagOn && canStartUpload(video, cloud.readiness);
+  const canSwitchToManualNow = cloud.flagOn && canOfferLocalOnlySwitch(video, cloud.readiness);
+  const canDownloadNow = cloud.flagOn && canStartDownload(video, cloud.readiness);
+
+  const confirmSwitchToManual = async (): Promise<void> => {
+    const ok = await commands.switchManual(workspaceId);
+    if (ok) setSwitchManualOpen(false);
+  };
+
   const doMoveToTrash = async (): Promise<void> => {
     if (!localId) return;
     const ok = await remove({ id: localId, assetId: video.assetId, title: video.title });
@@ -617,6 +665,73 @@ export function LibraryDetailPage(): React.JSX.Element {
                 {t("editVideo")}
               </Button>
             )}
+            {cloud.flagOn && activeTransfer && (
+              <>
+                {activeTransfer.state === "paused-auth" && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() =>
+                      navigate("/sign-in", { state: { from: `/library/${video.assetId}` } })
+                    }
+                  >
+                    {tTransfers("signIn")}
+                  </Button>
+                )}
+                {isTransferRetryable(activeTransfer.state) && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void commands.retry(activeTransfer.transferId)}
+                  >
+                    <RotateCcw size={15} strokeWidth={1.8} />
+                    {activeTransfer.direction === "upload"
+                      ? tTransfers("retryUpload")
+                      : tTransfers("retryDownload")}
+                  </Button>
+                )}
+                {isTransferCancellable(activeTransfer.state) && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void commands.cancel(activeTransfer.transferId)}
+                  >
+                    <X size={15} strokeWidth={1.8} />
+                    {activeTransfer.direction === "upload"
+                      ? tTransfers("cancelUpload")
+                      : tTransfers("cancelDownload")}
+                  </Button>
+                )}
+              </>
+            )}
+            {!activeTransfer && canSwitchToManualNow && (
+              <Button variant="secondary" size="sm" onClick={() => setSwitchManualOpen(true)}>
+                <CloudUpload size={15} strokeWidth={1.8} />
+                <span className={styles.btnLabel}>{tTransfers("uploadToCloud")}</span>
+              </Button>
+            )}
+            {!activeTransfer && canUploadNow && video.id !== null && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={uploadBlocked !== null}
+                title={uploadBlocked ?? tTransfers("upload")}
+                onClick={() => void commands.upload(video.id!, video.assetId)}
+              >
+                <CloudUpload size={15} strokeWidth={1.8} />
+                <span className={styles.btnLabel}>{tTransfers("upload")}</span>
+              </Button>
+            )}
+            {!activeTransfer && canDownloadNow && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void commands.download(video.assetId)}
+              >
+                <CloudDownload size={15} strokeWidth={1.8} />
+                <span className={styles.btnLabel}>{tTransfers("download")}</span>
+              </Button>
+            )}
             <LibraryTranscribeButton
               video={video}
               variant="detail"
@@ -725,7 +840,14 @@ export function LibraryDetailPage(): React.JSX.Element {
           )}
           {video.metadataIssue && <p className={styles.note}>{t("metadataUnreadable")}</p>}
           {video.comparison === "local-changes" && (
-            <p className={styles.note}>{t("comparisonLocalChanges")}</p>
+            <p className={styles.note}>
+              {cloud.flagOn ? t("comparisonLocalChangesCloud") : t("comparisonLocalChanges")}
+            </p>
+          )}
+          {transferStateLine && (
+            <p className={styles.note} role="status">
+              {transferStateLine}
+            </p>
           )}
           {(badge === "never-exported" || badge === "stale") && (
             <button
@@ -950,6 +1072,12 @@ export function LibraryDetailPage(): React.JSX.Element {
           onCancel={() => setConfirmingDelete(false)}
           onMoveToTrash={doMoveToTrash}
           onDeleteNow={doDeleteNow}
+        />
+      )}
+      {switchManualOpen && (
+        <SwitchToManualDialog
+          onCancel={() => setSwitchManualOpen(false)}
+          onConfirm={confirmSwitchToManual}
         />
       )}
     </div>

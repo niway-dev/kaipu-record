@@ -1,8 +1,8 @@
-import { CloudDownload, Film, PenLine, Tag, Trash2, Upload } from "lucide-react";
+import { CloudDownload, CloudUpload, Film, PenLine, Tag, Trash2, Upload } from "lucide-react";
 import { useTranslations } from "@kaipu/i18n";
 import { formatDuration, formatSize } from "@renderer/features/library/format";
 import type { TagSummary } from "@shared/types";
-import type { LibraryVideo } from "@renderer/features/library/types";
+import type { CloudItemAction, LibraryVideo } from "@renderer/features/library/types";
 import { TagChip } from "../tags/tag-chip";
 import { type EditBadge as EditBadgeState, isMaster } from "@renderer/features/library/lineage";
 import { StorageMeta } from "./storage-meta";
@@ -33,6 +33,8 @@ interface VideoRowProps {
   selected?: boolean;
   /** The item's tags, resolved from the registry (name + color). */
   tags?: readonly TagSummary[];
+  /** Cloud upload/download action, shown only while cloud transfers are on. */
+  cloudAction?: CloudItemAction;
   /** The "⋯" menu (Move to ▸), shown with the other actions. */
   moveMenu?: React.ReactNode;
   /** Select mode: a click toggles the checkbox instead of opening the item. */
@@ -54,6 +56,7 @@ export function VideoRow({
   onTags,
   selected = false,
   tags = [],
+  cloudAction,
   moveMenu,
   selection,
   ui,
@@ -164,6 +167,21 @@ export function VideoRow({
             aria-label={t("exportCopy")}
           >
             <Upload size={15} strokeWidth={1.8} />
+          </button>
+        )}
+        {cloudAction && (
+          <button
+            className={styles.action}
+            onClick={cloudAction.onClick}
+            title={cloudAction.title ?? cloudAction.label}
+            aria-label={cloudAction.label}
+            disabled={cloudAction.disabled}
+          >
+            {cloudAction.kind === "upload" ? (
+              <CloudUpload size={15} strokeWidth={1.8} />
+            ) : (
+              <CloudDownload size={15} strokeWidth={1.8} />
+            )}
           </button>
         )}
         {moveMenu}

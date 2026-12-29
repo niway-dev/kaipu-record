@@ -12,6 +12,15 @@ import type {
 /** "gif" = an animated GIF export (NIW2-217); grouped under Recordings in the filters. */
 export type LibraryKind = "recording" | "screenshot" | "gif";
 
+/** Cloud upload/download action on a card or row (only when cloud transfers are on). */
+export interface CloudItemAction {
+  kind: "upload" | "download";
+  label: string;
+  title?: string;
+  disabled?: boolean;
+  onClick(): void;
+}
+
 export interface LibraryVideo {
   /** Local filename id; null for a cloud-only item (nothing to reveal, play or edit locally). */
   id: string | null;

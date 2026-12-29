@@ -20,6 +20,7 @@ export const cloud = catalog(
       gates: [
         { setting: "uploadMode", side: "local-only" },
         { account: "signed-out", side: "signed-out" },
+        { flag: "cloud-uploads", side: "off" },
       ],
     },
     "save-mode-cloud": {
@@ -27,7 +28,31 @@ export const cloud = catalog(
       how: "Set the save mode to Automatic (`updateSettings`) while signed out: the cloud mode is the selected one.",
       steps: [mode("automatic"), page],
       demonstrates: ["cloud.saveMode:cloud"],
-      gates: [{ setting: "uploadMode", side: "automatic" }],
+      gates: [
+        { setting: "uploadMode", side: "automatic" },
+        { flag: "cloud-uploads", side: "off" },
+      ],
+      after: [mode("local-only")],
+    },
+    "automatic-coming-soon": {
+      profile: "cloud-uploads",
+      how: "With cloud-uploads on and signed out, open the Cloud page: Automatic stays visible but is disabled, labelled Coming soon.",
+      steps: [page],
+      demonstrates: ["cloud.saveMode:localOnly", "cloud.saveMode:automaticDisabled"],
+      gates: [
+        { flag: "cloud-uploads", side: "on" },
+        { setting: "uploadMode", side: "local-only" },
+      ],
+    },
+    "legacy-automatic": {
+      profile: "cloud-uploads",
+      how: "With cloud-uploads on, save Automatic before the page opens (`updateSettings`): the picker shows Manual selected and says this device uses Manual without rewriting the saved value.",
+      steps: [mode("automatic"), page],
+      demonstrates: ["cloud.saveMode:legacyAutomatic"],
+      gates: [
+        { flag: "cloud-uploads", side: "on" },
+        { setting: "uploadMode", side: "automatic" },
+      ],
       after: [mode("local-only")],
     },
   },

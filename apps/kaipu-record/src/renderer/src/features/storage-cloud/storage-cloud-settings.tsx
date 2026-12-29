@@ -12,6 +12,7 @@ import {
 } from "./dev-storage-simulator";
 import { UploadModePicker } from "./upload-mode-picker";
 import { useStorageUsage } from "./use-storage-usage";
+import { useFlag } from "@renderer/features/analytics/use-flag";
 import styles from "./storage-cloud-settings.module.css";
 import { uiArea } from "@renderer/lib/ui-area";
 
@@ -32,6 +33,7 @@ export function StorageCloudSettings({
   const t = useTranslations("storageCloud");
   const auth = useAuthStatus();
   const sim = useStorageSimulator();
+  const cloudTransfersEnabled = useFlag("cloud-uploads");
 
   const status = simulatedAuthStatus(auth.status, sim);
   const simulatedResult = simulatedStorageResult(sim, Date.now());
@@ -82,6 +84,7 @@ export function StorageCloudSettings({
                   : null
             }
             onChange={onUploadModeChange}
+            cloudTransfersEnabled={cloudTransfersEnabled}
           />
         )}
       </div>

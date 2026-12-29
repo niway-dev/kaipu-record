@@ -157,9 +157,14 @@
     color var(--transition);
 }
 
-.action:hover {
+.action:hover:not(:disabled) {
   background: var(--bg-hover);
   color: var(--text-primary);
+}
+
+.action:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .delete:hover {

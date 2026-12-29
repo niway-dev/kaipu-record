@@ -16,6 +16,7 @@ import {
 } from "../screenshots/overlay/use-overlay-toggles";
 import { ShortcutsStep } from "../onboarding/steps/shortcuts-step";
 import { useShareUsagePreference } from "../onboarding/use-share-usage-preference";
+import { useCloudTransfers } from "../transfers/use-cloud-transfers";
 import { CountdownSettings } from "../../pages/settings/countdown-settings";
 import { DiagnosticsSettings } from "../../pages/settings/diagnostics-settings";
 import { ScreenshotAfterCaptureSettings } from "../../pages/settings/screenshot-after-capture-settings";
@@ -158,6 +159,16 @@ const CASES: Record<string, Case> = {
     act(() => ipc.broadcast(withPatch({ cameraBubble: { ...BASE.cameraBubble, size: 111 } })));
 
     expect(result.current.cameraBubble.size).toBe(333);
+  },
+
+  "features/transfers/use-cloud-transfers.ts": async () => {
+    const ipc = main(withPatch({ uploadMode: "local-only" }));
+    const { result } = renderHook(() => useCloudTransfers());
+    await waitFor(() => expect(result.current.uploadMode).toBe("local-only"));
+
+    act(() => ipc.broadcast(withPatch({ uploadMode: "manual" })));
+
+    expect(result.current.uploadMode).toBe("manual");
   },
 
   "pages/settings/countdown-settings.tsx": async () => {

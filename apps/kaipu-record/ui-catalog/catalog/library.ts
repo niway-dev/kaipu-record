@@ -2,6 +2,7 @@ import { catalog, type Part, type Step } from "../types";
 import { nc } from "./not-capturable";
 
 const library: Step = { navigate: "/library" };
+const OFFLINE = "needs the API; the catalog runs offline";
 const listView: Step = {
   click: { area: "library.toolbar", part: { role: "button", name: "List view" } },
 };
@@ -64,6 +65,16 @@ export const libraryCatalog = catalog(
       window: "main-min",
       steps: [library],
       demonstrates: ["library.page:items", "library.grid:items"],
+    },
+    "cloud-flag-off": {
+      profile: "default",
+      how: "Open the Library with cloud-uploads off (the default): no cloud quota, transfer button or transfer line appears, exactly as before the feature.",
+      steps: [library],
+      demonstrates: ["library.page:items", "library.grid:items", "library.videoCard:recording"],
+      gates: [
+        { flag: "cloud-uploads", side: "off" },
+        { account: "cloud", side: "signed-out" },
+      ],
     },
     "card-screenshot": {
       profile: "default",
@@ -408,6 +419,137 @@ export const libraryCatalog = catalog(
       "library.selectionBar:moving": nc(
         "transient",
         "a transient state while items move between workspaces",
+      ),
+      "library.quota:loading": nc(
+        "needsApi",
+        `${OFFLINE}: the quota query needs a signed-in account`,
+      ),
+      "library.quota:ok": nc("needsApi", `${OFFLINE}: the quota query needs a signed-in account`),
+      "library.quota:warning75": nc(
+        "needsApi",
+        `${OFFLINE}: 75 % of a verified account's quota needs a fake or real storage response`,
+      ),
+      "library.quota:warning90": nc(
+        "needsApi",
+        `${OFFLINE}: 90 % of a verified account's quota needs a fake or real storage response`,
+      ),
+      "library.quota:stale": nc("needsApi", `${OFFLINE}: a stale quota needs a signed-in account`),
+      "library.quota:error": nc("needsApi", `${OFFLINE}: an error quota needs a signed-in account`),
+      "library.quota:sessionExpired": nc(
+        "needsApi",
+        `${OFFLINE}: an expired session needs a real signed-in account`,
+      ),
+      "library.quota:notAvailable": nc(
+        "needsApi",
+        `${OFFLINE}: a server without the storage endpoint needs the API`,
+      ),
+      "library.quota:uploadsPaused": nc(
+        "needsApi",
+        `${OFFLINE}: a paused-uploads response needs the API`,
+      ),
+      "library.transfersButton:idle": nc(
+        "needsApi",
+        `${OFFLINE}: the transfer button needs a signed-in account`,
+      ),
+      "library.transfersButton:active": nc(
+        "needsApi",
+        `${OFFLINE}: an active-transfer badge needs the queue and an account`,
+      ),
+      "library.transfersPanel:empty": nc(
+        "needsApi",
+        `${OFFLINE}: the panel needs a signed-in account`,
+      ),
+      "library.transfersPanel:queued": nc(
+        "needsApi",
+        `${OFFLINE}: a queued transfer needs the queue`,
+      ),
+      "library.transfersPanel:preparing": nc(
+        "needsApi",
+        `${OFFLINE}: a preparing transfer needs the queue`,
+      ),
+      "library.transfersPanel:uploading": nc(
+        "needsApi",
+        `${OFFLINE}: an uploading transfer needs the queue`,
+      ),
+      "library.transfersPanel:verifying": nc(
+        "needsApi",
+        `${OFFLINE}: a verifying transfer needs the queue`,
+      ),
+      "library.transfersPanel:downloading": nc(
+        "needsApi",
+        `${OFFLINE}: a downloading transfer needs the queue`,
+      ),
+      "library.transfersPanel:pausedOffline": nc(
+        "needsApi",
+        `${OFFLINE}: a paused-offline transfer needs the queue`,
+      ),
+      "library.transfersPanel:pausedAuth": nc(
+        "needsApi",
+        `${OFFLINE}: a paused-auth transfer needs the queue`,
+      ),
+      "library.transfersPanel:interrupted": nc(
+        "needsApi",
+        `${OFFLINE}: an interrupted transfer needs the queue`,
+      ),
+      "library.transfersPanel:cancelling": nc(
+        "needsApi",
+        `${OFFLINE}: a cancelling transfer needs the queue`,
+      ),
+      "library.transfersPanel:failed": nc(
+        "needsApi",
+        `${OFFLINE}: a failed transfer needs the queue`,
+      ),
+      "library.transfersPanel:deleting": nc(
+        "needsApi",
+        `${OFFLINE}: a deleting cloud copy needs the queue`,
+      ),
+      "library.transferStatus:queued": nc(
+        "needsApi",
+        `${OFFLINE}: a transfer line needs the queue`,
+      ),
+      "library.transferStatus:preparing": nc(
+        "needsApi",
+        `${OFFLINE}: a transfer line needs the queue`,
+      ),
+      "library.transferStatus:uploading": nc(
+        "needsApi",
+        `${OFFLINE}: a transfer line needs the queue`,
+      ),
+      "library.transferStatus:verifying": nc(
+        "needsApi",
+        `${OFFLINE}: a transfer line needs the queue`,
+      ),
+      "library.transferStatus:downloading": nc(
+        "needsApi",
+        `${OFFLINE}: a transfer line needs the queue`,
+      ),
+      "library.transferStatus:pausedOffline": nc(
+        "needsApi",
+        `${OFFLINE}: a transfer line needs the queue`,
+      ),
+      "library.transferStatus:pausedAuth": nc(
+        "needsApi",
+        `${OFFLINE}: a transfer line needs the queue`,
+      ),
+      "library.transferStatus:interrupted": nc(
+        "needsApi",
+        `${OFFLINE}: a transfer line needs the queue`,
+      ),
+      "library.transferStatus:cancelling": nc(
+        "needsApi",
+        `${OFFLINE}: a transfer line needs the queue`,
+      ),
+      "library.transferStatus:failed": nc(
+        "needsApi",
+        `${OFFLINE}: a transfer line needs the queue`,
+      ),
+      "library.transferStatus:deleting": nc(
+        "needsApi",
+        `${OFFLINE}: a transfer line needs the queue`,
+      ),
+      "library.switchToManualDialog:open": nc(
+        "needsApi",
+        `${OFFLINE}: the dialog needs a signed-in verified account in Local only mode`,
       ),
     },
     oneSided: {

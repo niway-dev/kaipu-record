@@ -5,10 +5,10 @@ description: Where the optional cloud work stands on 2026-09-13, what is merged,
 
 # Optional cloud — handoff
 
-> **Status: 🟡 In progress.** Snapshot written 2026-09-13 so the work can resume on another
-> machine without the original session. It records repository state, not intentions: anything
-> not listed as merged or implemented is not done. The epic tracker is
-> [Optional cloud (epic)](/backlog/optional-cloud/); the binding decisions live in
+> **Status: 🟢 Ready to validate (prod review pending) — historical snapshot.** This 2026-09-13
+> snapshot is kept for the decisions and PR history; current state lives in
+> [Optional cloud (epic)](/backlog/optional-cloud/) and
+> [cloud transfers](/features/cloud-transfers/). The binding decisions live in
 > [plan 01, Task 0](/plans/2026-09-09-cloud-01-server-quotas-and-revisions/).
 
 ## 1. Where things stand

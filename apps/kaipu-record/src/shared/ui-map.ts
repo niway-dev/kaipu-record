@@ -207,6 +207,58 @@ export const UI_MAP = {
       transcribeModelDialog: { states: ["open"] },
       selectionBar: { states: ["selecting", "moving"] },
       tagPanel: { states: ["item", "all"] },
+      // Cloud transfers (features/cloud-transfers), behind `cloud-uploads`. With the flag off
+      // none of these exist and the Library looks exactly as before.
+      quota: {
+        states: [
+          "loading",
+          "ok",
+          "warning75",
+          "warning90",
+          "stale",
+          "error",
+          "sessionExpired",
+          "notAvailable",
+          "uploadsPaused",
+        ],
+        gatedBy: [{ flag: "cloud-uploads" }, { account: "cloud" }],
+      },
+      transfersButton: { states: ["idle", "active"], gatedBy: [{ flag: "cloud-uploads" }] },
+      transfersPanel: {
+        states: [
+          "empty",
+          "queued",
+          "preparing",
+          "uploading",
+          "verifying",
+          "downloading",
+          "pausedOffline",
+          "pausedAuth",
+          "interrupted",
+          "cancelling",
+          "failed",
+          "deleting",
+        ],
+        gatedBy: [{ flag: "cloud-uploads" }],
+      },
+      // The active transfer's second line under a card or row's location label.
+      transferStatus: {
+        states: [
+          "queued",
+          "preparing",
+          "uploading",
+          "verifying",
+          "downloading",
+          "pausedOffline",
+          "pausedAuth",
+          "interrupted",
+          "cancelling",
+          "failed",
+          "deleting",
+        ],
+        gatedBy: [{ flag: "cloud-uploads" }],
+      },
+      switchToManualDialog: { states: ["open"], gatedBy: [{ flag: "cloud-uploads" }] },
     },
   },
   libraryDetail: {
@@ -709,7 +761,10 @@ export const UI_MAP = {
     route: ROUTES.cloud,
     areas: {
       page: { states: ["signedOut", "signedIn", "loading"] },
-      saveMode: { states: ["localOnly", "cloud"], gatedBy: [{ setting: "uploadMode" }] },
+      saveMode: {
+        states: ["localOnly", "cloud", "automaticDisabled", "legacyAutomatic"],
+        gatedBy: [{ setting: "uploadMode" }, { flag: "cloud-uploads" }],
+      },
       account: {
         states: ["signedOut", "unknown", "signedIn"],
         gatedBy: [{ account: "signed-out" }, { account: "signed-in" }],

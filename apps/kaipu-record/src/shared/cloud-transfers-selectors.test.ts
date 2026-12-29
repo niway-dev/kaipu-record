@@ -1,0 +1,165 @@
+import { describe, expect, it } from "vitest";
+import { maxBytesForKind, MAX_SCREENSHOT_BYTES, MAX_VIDEO_BYTES } from "@kaipu/domain/constants";
+import type { CapacityView } from "@kaipu/domain/capacity";
+import type { AuthStatus } from "./types/auth";
+import type { StorageUsage } from "./types/cloud-storage";
+import {
+  CLOUD_MAX_SCREENSHOT_BYTES,
+  CLOUD_MAX_VIDEO_BYTES,
+  cloudReadiness,
+  isTransferCancellable,
+  isTransferRetryable,
+  uploadFit,
+} from "./cloud-transfers-selectors";
+
+const SIGNED_IN: AuthStatus = {
+  kind: "signed-in",
+  userId: "u1",
+  email: "a@b",
+  name: "A",
+  entitlements: {
+    plan: "free",
+    status: "active",
+    currentPeriodEnd: null,
+    features: { watermarkRemoval: false, cloudUploads: true, cloudStorageBytes: 250_000_000 },
+  },
+};
+
+const USAGE: StorageUsage = {
+  capacityBytes: 250_000_000,
+  usedBytes: 100_000_000,
+  reservedBytes: 0,
+  availableBytes: 150_000_000,
+  pendingUploads: 0,
+  uploadsEnabled: true,
+  cloudUploads: true,
+};
+
+function usageView(usage: StorageUsage = USAGE): CapacityView {
+  return { kind: "usage", usage, staleSince: null, suspended: !usage.uploadsEnabled };
+}
+
+function readiness(
+  overrides: Partial<Parameters<typeof cloudReadiness>[0]> = {},
+): ReturnType<typeof cloudReadiness> {
+  return cloudReadiness({
+    flagOn: true,
+    auth: SIGNED_IN,
+    uploadMode: "manual",
+    capacity: usageView(),
+    ...overrides,
+  });
+}
+
+describe("cloudReadiness", () => {
+  it("is ready with the flag on, a verified account and Manual", () => {
+    expect(readiness()).toBe("ready");
+  });
+
+  it("treats a saved Automatic as Manual", () => {
+    expect(readiness({ uploadMode: "automatic" })).toBe("ready");
+  });
+
+  it("is flag-off before any other input matters", () => {
+    expect(readiness({ flagOn: false, auth: null, uploadMode: null })).toBe("flag-off");
+  });
+
+  it("is unknown while auth or settings load", () => {
+    expect(readiness({ auth: null })).toBe("unknown");
+    expect(readiness({ uploadMode: null })).toBe("unknown");
+  });
+
+  it("is unknown for an offline account whose token could not be verified", () => {
+    expect(readiness({ auth: { kind: "unknown" } })).toBe("unknown");
+  });
+
+  it("is signed-out when signed out or when the session expired", () => {
+    expect(readiness({ auth: { kind: "signed-out" } })).toBe("signed-out");
+    expect(readiness({ capacity: { kind: "session-expired" } })).toBe("signed-out");
+    expect(readiness({ capacity: { kind: "signed-out" } })).toBe("signed-out");
+  });
+
+  it("is email-unverified when the capacity query reports no cloud access", () => {
+    expect(readiness({ capacity: { kind: "beta-unavailable" } })).toBe("email-unverified");
+  });
+
+  it("is local-only in Local only mode", () => {
+    expect(readiness({ uploadMode: "local-only" })).toBe("local-only");
+  });
+
+  it("is uploads-paused when the operator paused uploads", () => {
+    expect(readiness({ capacity: usageView({ ...USAGE, uploadsEnabled: false }) })).toBe(
+      "uploads-paused",
+    );
+  });
+
+  it("is not-available when the server has no storage endpoint", () => {
+    expect(readiness({ capacity: { kind: "not-available" } })).toBe("not-available");
+  });
+
+  it("is unknown for loading or failed capacity queries", () => {
+    expect(readiness({ capacity: { kind: "loading" } })).toBe("unknown");
+    expect(readiness({ capacity: { kind: "error" } })).toBe("unknown");
+  });
+});
+
+describe("uploadFit", () => {
+  it("pins its per-file caps to the domain constants", () => {
+    expect(CLOUD_MAX_VIDEO_BYTES).toBe(MAX_VIDEO_BYTES);
+    expect(CLOUD_MAX_SCREENSHOT_BYTES).toBe(MAX_SCREENSHOT_BYTES);
+    expect(CLOUD_MAX_VIDEO_BYTES).toBe(maxBytesForKind("recording"));
+    expect(CLOUD_MAX_SCREENSHOT_BYTES).toBe(maxBytesForKind("screenshot"));
+  });
+
+  it("fits a file that the remaining quota covers", () => {
+    expect(uploadFit({ kind: "recording", fileSizeBytes: 150_000_000 }, USAGE)).toEqual({
+      kind: "fits",
+    });
+  });
+
+  it("is too-big over the per-kind cap even with room in the quota", () => {
+    expect(uploadFit({ kind: "recording", fileSizeBytes: MAX_VIDEO_BYTES + 1 }, USAGE)).toEqual({
+      kind: "too-big",
+    });
+    expect(
+      uploadFit({ kind: "screenshot", fileSizeBytes: MAX_SCREENSHOT_BYTES + 1 }, USAGE),
+    ).toEqual({ kind: "too-big" });
+  });
+
+  it("reports over-quota with the missing bytes, including reserved and overage", () => {
+    const full: StorageUsage = {
+      ...USAGE,
+      usedBytes: 200_000_000,
+      reservedBytes: 40_000_000,
+    };
+    expect(uploadFit({ kind: "screenshot", fileSizeBytes: 15_000_000 }, full)).toEqual({
+      kind: "over-quota",
+      missingBytes: 5_000_000,
+    });
+  });
+
+  it("is unknown without a loaded quota or with an unusable size", () => {
+    expect(uploadFit({ kind: "recording", fileSizeBytes: 1_000 }, null)).toEqual({
+      kind: "unknown",
+    });
+    expect(uploadFit({ kind: "recording", fileSizeBytes: 0 }, USAGE)).toEqual({ kind: "unknown" });
+    expect(
+      uploadFit({ kind: "recording", fileSizeBytes: 1_000 }, { ...USAGE, capacityBytes: 0 }),
+    ).toEqual({ kind: "unknown" });
+  });
+});
+
+describe("transfer state controls", () => {
+  it("matches the states table for Cancel and Retry", () => {
+    expect(isTransferCancellable("queued")).toBe(true);
+    expect(isTransferCancellable("uploading")).toBe(true);
+    expect(isTransferCancellable("paused-offline")).toBe(true);
+    expect(isTransferCancellable("failed")).toBe(true);
+    expect(isTransferCancellable("verifying")).toBe(false);
+    expect(isTransferCancellable("paused-auth")).toBe(false);
+    expect(isTransferCancellable("cancelling")).toBe(false);
+    expect(isTransferRetryable("interrupted")).toBe(true);
+    expect(isTransferRetryable("failed")).toBe(true);
+    expect(isTransferRetryable("queued")).toBe(false);
+  });
+});
