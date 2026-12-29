@@ -71,7 +71,9 @@ export type SweepFinalizeResult =
   | { ok: true; purged: string[] }
   | { ok: false; reason: SweepBoundRefusal };
 
-export type SweepBeginResult = { ok: true; finalized: number } | { ok: false; reason: "flag-off" };
+export type SweepBeginResult =
+  | { ok: true; finalized: number }
+  | { ok: false; reason: "flag-off" | "busy" };
 
 export interface SweepHash {
   assetId: string;

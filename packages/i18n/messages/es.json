@@ -1124,7 +1124,8 @@
     "downloadRetry": "Reintentar",
     "downloadFailed": "Falló la descarga",
     "downloadStalled": "La descarga se detuvo. La carpeta en la nube puede estar ocupada subiendo archivos.",
-    "renameKeptUploading": "Nombre guardado. El archivo conserva su nombre anterior mientras se sube a la nube."
+    "renameKeptUploading": "Nombre guardado. El archivo conserva su nombre anterior mientras se sube a la nube.",
+    "errorSweepApply": "No se pudieron aplicar las decisiones de Sweep."
   },
   "trash": {
     "title": "Papelera",

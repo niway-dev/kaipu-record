@@ -53,7 +53,7 @@ import {
   initializeVaultTrash,
   registerLibraryVaultHandlers,
 } from "./library";
-import { SWEEP_APPLY_QUIT_TIMEOUT_MS, waitForApplyWithin } from "./library/sweep-apply-wait";
+import { SweepApplyQuitGate, type SweepApplyGate } from "./library/sweep-apply-gate";
 import { resolveTranscriptionOverride } from "./transcription/dev-override";
 import { registerTranscriptionIpc } from "./transcription/transcription-ipc";
 import { registerSaveTextFileIpc } from "./save-text-file-ipc";
@@ -195,9 +195,7 @@ let closingWithRecording = false;
 let quittingWithRecording = false;
 /** Mirrors the renderer's `exportActive` message: true while a video export is writing. */
 let exportActive = false;
-let sweepApplyGate: { hasPending(): boolean; wait(): Promise<void> } | null = null;
-let sweepApplyWait: Promise<void> | null = null;
-let sweepApplyDeadlinePassed = false;
+let sweepApplyGate: SweepApplyGate | null = null;
 /**
  * The running export's vault lease (maintenance mode, NIW2-561), taken by the
  * acknowledged `export:begin` before the source is read; released on completion,
@@ -322,6 +320,12 @@ const cursorDiagnosticRun = process.argv.includes(CURSOR_CAPTURE_DIAGNOSTIC_FLAG
 }
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
+const sweepQuitGate = new SweepApplyQuitGate({
+  gate: () => sweepApplyGate,
+  proceed: () => {
+    if (hasSingleInstanceLock) app.quit();
+  },
+});
 
 // `kaipu://` links (browser sign-in hand-back, later billing) reach the app three ways, and all
 // of them go through this one router: macOS `open-url`, the argv of a cold start (Windows and
@@ -1489,7 +1493,7 @@ app.whenReady().then(async () => {
   ipcMain.on(IPC_CHANNELS.updateInstall, () => {
     // Save first, then let `quitAndInstall`'s own quit pass `before-quit` (features/image-editor-canvas).
     void (async () => {
-      await waitForApplyWithin(sweepApplyGate?.wait ?? null, SWEEP_APPLY_QUIT_TIMEOUT_MS);
+      await sweepQuitGate.waitBeforeUpdateInstall();
       const window = mainWindow;
       if (
         window &&
@@ -1499,7 +1503,7 @@ app.whenReady().then(async () => {
         await closeFlush.settle(window);
         closeFlushed = true;
       }
-      await waitForApplyWithin(sweepApplyGate?.wait ?? null, SWEEP_APPLY_QUIT_TIMEOUT_MS);
+      await sweepQuitGate.waitBeforeUpdateInstall();
       // No update was ready: nothing quit, so the flag must not outlive this (features/image-editor-canvas).
       if (!installDownloadedUpdate()) closeFlushed = false;
     })();
@@ -1608,19 +1612,8 @@ app.on("before-quit", (event) => {
   // A second copy quitting at start-up owns nothing: it must not clean up the drag
   // copies, shortcuts or analytics of the copy that is running.
   if (!hasSingleInstanceLock) return;
-  if (!sweepApplyGate?.hasPending()) sweepApplyDeadlinePassed = false;
-  if (sweepApplyGate?.hasPending() && !sweepApplyDeadlinePassed) {
+  if (sweepQuitGate.holdIfPending()) {
     event.preventDefault();
-    if (!sweepApplyWait) {
-      const gate = sweepApplyGate;
-      sweepApplyWait = waitForApplyWithin(gate.wait, SWEEP_APPLY_QUIT_TIMEOUT_MS).then(
-        (completed) => {
-          sweepApplyWait = null;
-          if (!completed) sweepApplyDeadlinePassed = true;
-          if (hasSingleInstanceLock) app.quit();
-        },
-      );
-    }
     return;
   }
   if (!quittingWithRecording && hub?.isActive()) {

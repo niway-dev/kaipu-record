@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "@kaipu/i18n";
 import type { LibraryVideo } from "@renderer/features/library/types";
 import { registerSwitchFlush } from "@renderer/features/workspaces/prepare-switch";
+import { showToast } from "@renderer/ui/toast-store";
 import {
   buildSweepQueue,
   createSweepSession,
@@ -39,6 +41,9 @@ export interface SweepSessionApi {
 }
 
 export function useSweepSession(): SweepSessionApi {
+  const t = useTranslations("library");
+  const tRef = useRef(t);
+  tRef.current = t;
   const [state, setState] = useState<SweepSessionState | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const stateRef = useRef<SweepSessionState | null>(null);
@@ -72,6 +77,7 @@ export function useSweepSession(): SweepSessionApi {
         return result;
       } catch (error) {
         console.error("sweep: apply failed", error);
+        showToast({ message: tRef.current("errorSweepApply") });
         return null;
       } finally {
         applyingRef.current = null;
@@ -81,22 +87,31 @@ export function useSweepSession(): SweepSessionApi {
     return run;
   }, [setBoth]);
 
-  useEffect(
-    () =>
-      registerSwitchFlush(async () => {
-        if (stateRef.current) await applyAndClose();
-      }),
-    [applyAndClose],
-  );
+  useEffect(() => {
+    const unregister = registerSwitchFlush(async () => {
+      if (stateRef.current) await applyAndClose();
+    });
+    return () => {
+      unregister();
+      const session = sessionRef.current;
+      if (session) void window.electronAPI.cancelSweepHashes(session);
+      if (stateRef.current) void applyAndClose();
+    };
+  }, [applyAndClose]);
 
   const open = useCallback(
     async (
       videos: readonly LibraryVideo[],
       options: SweepSessionOptions = {},
     ): Promise<SweepBeginResult> => {
+      if (applyingRef.current) return { ok: false, reason: "busy" };
       const id = crypto.randomUUID();
       const result = await window.electronAPI.beginSweep();
       if (!result.ok) return result;
+      if (applyingRef.current) {
+        void window.electronAPI.cancelSweepHashes(id);
+        return { ok: false, reason: "busy" };
+      }
       const candidates = videos
         .map(sweepItemFromVideo)
         .filter((item): item is SweepItem => item !== null);
@@ -145,6 +160,7 @@ export function useSweepSession(): SweepSessionApi {
   }, []);
 
   const discard = useCallback(() => {
+    if (applyingRef.current) return;
     const session = sessionRef.current;
     if (session) void window.electronAPI.cancelSweepHashes(session);
     sessionRef.current = null;

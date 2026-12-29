@@ -262,17 +262,4 @@ describe("Sweep IPC", () => {
     });
     await expect(readFile(join(vault, "Reloaded.mp4"), "utf8")).resolves.toBe("reloaded bytes");
   });
-
-  it("gates before-quit and update install on a bounded in-flight sweep apply wait", async () => {
-    const { readFileSync } = await import("node:fs");
-    const index = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
-    expect(index).toMatch(
-      /if \(sweepApplyGate\?\.hasPending\(\) && !sweepApplyDeadlinePassed\) \{[\s\S]*?waitForApplyWithin\(gate\.wait, SWEEP_APPLY_QUIT_TIMEOUT_MS\)\.then/,
-    );
-    expect(
-      index.match(
-        /await waitForApplyWithin\(sweepApplyGate\?\.wait \?\? null, SWEEP_APPLY_QUIT_TIMEOUT_MS\);/g,
-      ),
-    ).toHaveLength(2);
-  });
 });

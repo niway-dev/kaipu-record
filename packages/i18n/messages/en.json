@@ -1124,7 +1124,8 @@
     "downloadRetry": "Retry",
     "downloadFailed": "Download failed",
     "downloadStalled": "Download stalled. The cloud folder may be busy uploading.",
-    "renameKeptUploading": "Name saved. The file keeps its old name while it is uploading to cloud."
+    "renameKeptUploading": "Name saved. The file keeps its old name while it is uploading to cloud.",
+    "errorSweepApply": "We couldn't apply the Sweep decisions."
   },
   "trash": {
     "title": "Trash",
