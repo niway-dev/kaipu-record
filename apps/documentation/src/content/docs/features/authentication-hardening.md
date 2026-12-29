@@ -1,7 +1,7 @@
 ---
 title: Authentication hardening
 description: How the API protects sign-in and cookie writes - database-backed rate limits keyed by the Cloudflare client address, an origin check on /api/v1, Lax cookies and the password and secret rules.
-lastVerified: 2026-12-28
+lastVerified: 2026-12-29
 paths:
   - packages/infra-auth/src/config
   - packages/infra-cloudflare/src/proxy-handler.ts
@@ -10,7 +10,6 @@ paths:
   - apps/server-hono/src/middleware/csrf.ts
   - apps/server-hono/src/lib/account-linking.ts
   - apps/web-hono/src/lib/auth/get-auth-session.ts
-  - apps/ops/src/server-functions/session.ts
 ---
 
 ## What it does
@@ -25,8 +24,7 @@ rules do not apply to it; the rate limits do.
 1. Better Auth counts requests per client address and path in the `kaipu_record_rate_limit` table.
    The address comes only from `cf-connecting-ip`; the web proxy drops `x-forwarded-for`,
    overwrites `x-real-ip` with that address (Cloudflare can derive `cf-connecting-ip` from it
-   inside one zone), and the server-side session checks in web-hono and ops forward
-   `cf-connecting-ip`.
+   inside one zone), and the server-side session check in web-hono forwards `cf-connecting-ip`.
 2. Stricter rules apply to sign-in (5 a minute), sign-up (10 an hour), reset request and
    verification send (5 an hour), reset (10 in 15 minutes) and the desktop code exchange
    (10 a minute). Everything else: 100 in 10 seconds. `/get-session` is not counted.
@@ -85,5 +83,3 @@ rules do not apply to it; the rate limits do.
 - `www.kaipu.app` is not an allowed origin. The Cloudflare redirect to `kaipu.app` is load-bearing.
 - The 10-minute session cookie cache means a revoked session can still be read for up to 10
   minutes by a browser that holds the cached cookie.
-- `ops.kaipu.app` is not in production `CORS_ORIGIN`, so its sign-in answers
-  `403 INVALID_ORIGIN` there. Add it before releasing ops.

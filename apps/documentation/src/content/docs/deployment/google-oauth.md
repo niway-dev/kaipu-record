@@ -1,104 +1,75 @@
 ---
 title: "Google OAuth setup"
-description: "Runbook for creating Kaipu's Google OAuth clients and wiring GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and BETTER_AUTH_URL per environment."
+description: How Google sign-in is wired, and how to create its OAuth clients and set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and BETTER_AUTH_URL.
+lastVerified: 2026-12-28
+paths:
+  - apps/server-hono/src/lib/auth.ts
+  - apps/server-hono/src/lib/social-providers.ts
+  - packages/infra-env/src/server.ts
+  - apps/web-hono/src/routes/api/auth
+  - .github/workflows/release-api.yml
 ---
 
-# Google OAuth setup
+## What it does
 
-**Status: 🟡 Code merged, console and secrets pending the owner** (NIW2-215). The API
-registers Google only when both Google variables are set, so the code is inert until
-this runbook is done. No secret value belongs in Git, chat, Linear or a PR.
+Users can sign in with Google on the web. The API registers Google only when both
+`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set; otherwise it boots with email and password
+and logs a warning. Scopes are Better Auth's Google default, `openid email profile`, and the account
+chooser is always shown (`prompt: select_account`).
 
-## How the pieces fit
+## How it works
 
-- Better Auth builds the OAuth `redirect_uri` from `BETTER_AUTH_URL` plus the default path
-  `/api/auth/callback/google`.
-- `BETTER_AUTH_URL` is the **web** origin, not the API. The browser only talks to the web
-  Worker, which proxies `/api/auth/*` to the API, and the OAuth `state` cookie is set on
-  the web origin. If the redirect pointed at the API origin, the callback would arrive
-  without that cookie and fail with a state mismatch.
-- Scopes are Better Auth's Google default: `openid email profile` (all non-sensitive).
-- The account chooser is always shown (`prompt: select_account`).
+- Better Auth builds `redirect_uri` from `BETTER_AUTH_URL` plus `/api/auth/callback/google`.
+- `BETTER_AUTH_URL` is the **web** origin. The browser talks only to the web Worker, which proxies
+  `/api/auth/*`, and the OAuth `state` cookie lives on the web origin.
+- Only the redirect flow is used; id-token sign-in is disabled (`disableIdTokenSignIn`).
 
 | Environment | `BETTER_AUTH_URL`       | Redirect URI to register                         |
 | ----------- | ----------------------- | ------------------------------------------------ |
 | Dev         | `http://localhost:3001` | `http://localhost:3001/api/auth/callback/google` |
 | Prod        | `https://kaipu.app`     | `https://kaipu.app/api/auth/callback/google`     |
 
-Google does not accept wildcard redirect URIs, so Google sign-in does not work on preview
-versions (`*.workers.dev`). Register only the apex in prod and redirect `www.kaipu.app` to
-`https://kaipu.app` in Cloudflare: the `state` cookie is host-only, so a flow started on
-`www` and called back on the apex fails.
+**Google Cloud Console** ("Google Auth Platform"), in the account that owns Kaipu's assets:
 
-That redirect lives only in the Cloudflare dashboard (a 301 at the edge, path and query
-preserved; checked 2026-10-21) and more than OAuth depends on it: production `CORS_ORIGIN` is
-the apex only, so a request from `https://www.kaipu.app` would fail Better Auth's origin check
-on `/api/auth/*` and the CSRF check on `/api/v1/*` (NIW2-324) with a 403. If the rule is ever
-removed, add `https://www.kaipu.app` to `CORS_ORIGIN` or restore it.
+1. Project `Kaipu`. Branding: app name `Kaipu`, audience External, contact `contacto@niway.dev`,
+   home `https://kaipu.app`, the `/legal/privacy-policy` and `/legal/terms-and-conditions` pages,
+   authorized domain `kaipu.app`. A logo triggers brand verification.
+2. Audience: _Testing_ allows at most 100 listed test users; _In production_ is required for a
+   public launch. Data access: only the three scopes above.
+3. Create two _Web application_ clients, `kaipu-web-dev` and `kaipu-web-prod`, each with its origin
+   and redirect URI from the table. The secret may be shown only once.
 
-## Google Cloud Console
+**Where the values go:**
 
-Current console naming is "Google Auth Platform". Use the Google account that should own
-Kaipu's Google assets.
+- Dev, Infisical tag `server-hono`: `/auth/GOOGLE_CLIENT_SECRET`, `/public/GOOGLE_CLIENT_ID`,
+  `/public/BETTER_AUTH_URL` ([Secrets layout](/deployment/secrets-layout/)). Then `bun env:pull`.
+- Prod, GitHub `production` Environment: secret `GOOGLE_CLIENT_SECRET`, variables
+  `GOOGLE_CLIENT_ID` and `BETTER_AUTH_URL`. `release-api.yml` sends them and drops empty values.
 
-1. **Project:** console.cloud.google.com, project picker, _New project_, name `Kaipu`.
-2. **Google Auth Platform, Get started / Branding:** app name `Kaipu`, user support email
-   (your address), audience **External**, developer contact `contacto@niway.dev`.
-3. **Branding (edit):** home page `https://kaipu.app`, privacy
-   `https://kaipu.app/legal/privacy-policy`, terms
-   `https://kaipu.app/legal/terms-and-conditions`, authorized domain `kaipu.app`. Leave
-   the logo empty (a logo triggers brand verification).
-4. **Audience:** keep _Publishing status = Testing_ and add yourself (and any tester)
-   under _Test users_. Testing mode allows at most 100 test users. Moving to _In
-   production_ is required before a public launch.
-5. **Data access:** tick only `openid`, `.../auth/userinfo.email`,
-   `.../auth/userinfo.profile`.
-6. **Clients, Create client**, twice: type _Web application_, names `kaipu-web-dev` and
-   `kaipu-web-prod`. Separate clients so a leaked dev secret (it lives in laptop `.env`
-   files) cannot touch prod.
-   - Dev: JavaScript origin `http://localhost:3001`, redirect URI
-     `http://localhost:3001/api/auth/callback/google`.
-   - Prod: JavaScript origin `https://kaipu.app`, redirect URI
-     `https://kaipu.app/api/auth/callback/google`.
-   - Copy the client ID and secret straight into the stores below; the secret may be
-     shown only once.
+**Verify locally:** with `bun run dev`, `POST` `{"provider":"google","callbackURL":"/dashboard"}` to
+`http://localhost:3001/api/auth/sign-in/social`. The returned URL must carry the dev redirect URI.
 
-## Secret stores
+## Decisions
 
-**Infisical `dev`** (see [Secrets layout](/deployment/secrets-layout/)), tag `server-hono`:
+- **The redirect URI points at the web origin:** a callback on the API origin arrives without the
+  `state` cookie and fails with a state mismatch. _Rejected:_ the API URL. _Reopen when:_ browsers
+  call the API directly.
+- **Apex only in production, with `www` redirected to it:** the `state` cookie is host-only, so a flow
+  started on `www` and finished on the apex fails. _Rejected:_ registering both hosts. _Reopen when:_
+  `www` must serve the app.
+- **Separate dev and prod clients:** a dev secret lives in laptop `.env` files and must not reach
+  prod. _Rejected:_ one shared client.
 
-- `/auth/GOOGLE_CLIENT_SECRET` (dev client)
-- `/public/GOOGLE_CLIENT_ID` (dev client)
-- `/public/BETTER_AUTH_URL` = `http://localhost:3001` (if a value exists and says
-  `http://localhost:3000`, change it)
+## Gotchas
 
-Check without printing values:
-`bun env:pull && grep -c GOOGLE_ apps/server-hono/.env` should print `2`.
-
-**Prod:** GitHub, repo Settings, Environments, `production` (what `release-api.yml` reads):
-
-- Secret `GOOGLE_CLIENT_SECRET` (prod client)
-- Variables `GOOGLE_CLIENT_ID` (prod client) and `BETTER_AUTH_URL` = `https://kaipu.app`
-
-Mirror the same three in Infisical `prod` if that environment exists. `release-api.yml`
-drops empty values, so merging the workflow before these exist is safe.
-
-## Before the first prod release with `BETTER_AUTH_URL`
-
-Setting it changes Better Auth's base URL for every caller, including the desktop app,
-which calls `kaipu-api` directly. Smoke-test email+password sign-in on web and on the
-desktop dev build before releasing. Confirm the current prod value with
-`wrangler secret list` on `kaipu-api` (names only).
-
-## Verify locally
-
-With the dev secrets present, `bun run dev`, then:
-
-```bash
-curl -s -X POST http://localhost:3001/api/auth/sign-in/social \
-  -H 'content-type: application/json' \
-  -d '{"provider":"google","callbackURL":"/dashboard"}'
-```
-
-The returned Google URL must contain
-`redirect_uri=http%3A%2F%2Flocalhost%3A3001%2Fapi%2Fauth%2Fcallback%2Fgoogle`.
+- **The `www` → apex 301 exists only in the Cloudflare dashboard** (checked 2026-10-21). Production
+  `CORS_ORIGIN` is the apex, so without the rule requests from `www` also fail the Better Auth origin
+  check and the `/api/v1/*` CSRF check with a 403. Restore it, or add `https://www.kaipu.app` to
+  `CORS_ORIGIN` (that does not fix the OAuth cookie).
+- **No Google sign-in on preview versions:** Google accepts no wildcard redirect URI, so
+  `*.workers.dev` Version URLs cannot be registered.
+- **Changing `BETTER_AUTH_URL` changes Better Auth's base URL for every caller**, including the
+  desktop app, which calls `kaipu-api` directly. Smoke-test web and desktop sign-in before releasing.
+- `BETTER_AUTH_URL` must not end with a slash; the env schema rejects it at boot.
+- Whether the console and production secrets are configured cannot be read from the repository; check
+  names with `wrangler secret list` on `kaipu-api`. No secret value goes in Git, chat or a PR.
