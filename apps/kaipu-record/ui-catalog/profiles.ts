@@ -318,6 +318,12 @@ export const PROFILES = {
     flags: { "image-canvas": true, "image-inspect": true, "image-text": true },
     mockShots: true,
   },
+  "cloud-uploads": {
+    description:
+      "Flag cloud-uploads forced on: the Cloud page's mode picker with Automatic disabled as Coming soon and the Library's cloud surfaces.",
+    seed: "demo",
+    flags: { "cloud-uploads": true },
+  },
   trash: {
     description:
       "The demo workspace plus three items in Kaipu's Trash: two with days left and one close to expiring, for the Trash screen and the rail badge.",

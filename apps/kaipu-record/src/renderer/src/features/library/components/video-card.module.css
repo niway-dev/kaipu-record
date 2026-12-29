@@ -254,9 +254,14 @@
     border-color var(--transition);
 }
 
-.action:hover {
+.action:hover:not(:disabled) {
   color: var(--text-primary);
   border-color: var(--border-light);
+}
+
+.action:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .delete:hover {

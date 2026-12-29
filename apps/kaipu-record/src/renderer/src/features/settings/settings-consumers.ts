@@ -342,6 +342,14 @@ export const SETTINGS_CONSUMERS: readonly SettingsConsumer[] = [
     },
   },
   {
+    file: "features/transfers/use-cloud-transfers.ts",
+    windows: ["main"],
+    keys: ["uploadMode"],
+    follows: "live",
+    why: "The effective upload mode that decides whether Upload actions are offered in the Library and detail page.",
+    behaviour: "here",
+  },
+  {
     file: "pages/shortcuts/shortcuts-page.tsx",
     windows: ["main"],
     keys: ["shortcuts"],

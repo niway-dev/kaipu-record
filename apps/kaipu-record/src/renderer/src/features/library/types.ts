@@ -12,6 +12,14 @@ import type {
 /** "gif" = an animated GIF export (NIW2-217); grouped under Recordings in the filters. */
 export type LibraryKind = "recording" | "screenshot" | "gif";
 
+export interface CloudItemAction {
+  kind: "upload" | "download";
+  label: string;
+  title?: string;
+  disabled?: boolean;
+  onClick(): void;
+}
+
 export interface LibraryVideo {
   /** Local filename id; null for a cloud-only item (nothing to reveal, play or edit locally). */
   id: string | null;
@@ -28,7 +36,11 @@ export interface LibraryVideo {
   availability: Availability;
   comparison: Comparison;
   editing: EditingState;
-  transfer: { state: TransferState; progress?: { sentBytes: number; totalBytes: number } };
+  transfer: {
+    state: TransferState;
+    direction?: "upload" | "download";
+    progress?: { sentBytes: number; totalBytes: number };
+  };
   derivedFromAssetId: string | null;
   /** Frame captures: the video this shot was taken from and the second on screen. */
   sourceVideoAssetId: string | null;

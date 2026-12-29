@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  ArrowUpDown,
   Check,
   Library,
   LayoutGrid,
@@ -12,6 +13,7 @@ import {
   Tags,
 } from "lucide-react";
 import { useTranslations } from "@kaipu/i18n";
+import { formatBytesDecimal } from "@kaipu/domain/constants";
 import { isWindowsHost } from "@renderer/features/shortcuts/host-platform";
 import * as stylex from "@stylexjs/stylex";
 import { SearchInput } from "@kaipu/ui";
@@ -53,7 +55,18 @@ import { useMoveUi } from "@renderer/features/workspaces/move/move-store";
 import { notMovableReason } from "@renderer/features/workspaces/move/move-flow";
 import { useLibrarySelection } from "@renderer/features/library/hooks/use-library-selection";
 import type { ItemSelection } from "@renderer/features/library/components/select-check";
-import type { LibraryVideo } from "@renderer/features/library/types";
+import type { CloudItemAction, LibraryVideo } from "@renderer/features/library/types";
+import { useCloudTransfers, uploadFitFor } from "@renderer/features/transfers/use-cloud-transfers";
+import {
+  attachTransfers,
+  canStartDownload,
+  canStartUpload,
+} from "@renderer/features/transfers/transfer-state";
+import { useTransferCommands } from "@renderer/features/transfers/use-transfer-commands";
+import { QuotaBar } from "@renderer/features/transfers/quota-bar";
+import { TransfersPanel } from "@renderer/features/transfers/transfers-panel";
+import { TransferAnnouncer } from "@renderer/features/transfers/transfer-announcer";
+import { isTransferBadgeState } from "@shared/cloud-transfers-selectors";
 import styles from "./library-page.module.css";
 import { uiArea } from "@renderer/lib/ui-area";
 import { SyncedLibraryNotice } from "@renderer/features/library/synced-library-notice";
@@ -76,10 +89,11 @@ export function LibraryPage(): React.JSX.Element {
   const t = useTranslations("library");
   const tMove = useTranslations("move");
   const tCopy = useTranslations("backgroundCopy");
+  const tTransfers = useTranslations("transfers");
   const navigate = useNavigate();
   const { openItem } = useOpenInEditor();
   const {
-    videos,
+    videos: localVideos,
     isLoading,
     isRefreshing,
     isCheckingFolder,
@@ -90,6 +104,28 @@ export function LibraryPage(): React.JSX.Element {
     removeNow,
     setTags,
   } = useLocalLibrary({ poll: true });
+  const cloud = useCloudTransfers({ items: localVideos });
+  const videos = useMemo(
+    () => attachTransfers(localVideos, cloud.transfers),
+    [localVideos, cloud.transfers],
+  );
+  const commands = useTransferCommands();
+  const [transfersOpen, setTransfersOpen] = useState(false);
+  const cloudEntitlements =
+    cloud.auth.kind === "signed-in"
+      ? cloud.auth.entitlements
+      : cloud.auth.kind === "unknown"
+        ? (cloud.auth.entitlements ?? null)
+        : null;
+  const showCloudHeader =
+    cloud.flagOn &&
+    cloud.authResolved &&
+    cloudEntitlements?.features.cloudUploads === true &&
+    cloud.capacity.kind !== "beta-unavailable" &&
+    cloud.capacity.kind !== "signed-out";
+  const transferBadge = cloud.transfers.filter((transfer) =>
+    isTransferBadgeState(transfer.state),
+  ).length;
   const tagApi = useTags();
   const workspaceId = useOptionalWorkspaces()?.active?.id ?? "";
   // Outside videos come in through Export, the door for any video: the Library only lists.
@@ -188,6 +224,34 @@ export function LibraryPage(): React.JSX.Element {
     selection.active ? undefined : (
       <ItemMoveMenu item={video} onPick={(target) => void runMove([video], target)} />
     );
+
+  const cloudActionFor = (video: LibraryVideo): CloudItemAction | undefined => {
+    if (!cloud.flagOn || video.transfer.state !== "idle") return undefined;
+    if (canStartDownload(video, cloud.readiness, cloud.downloadReady)) {
+      return {
+        kind: "download",
+        label: tTransfers("download"),
+        onClick: () => void commands.download(video.assetId),
+      };
+    }
+    if (canStartUpload(video, cloud.readiness) && video.id !== null) {
+      const fit = uploadFitFor(video, cloud.usage);
+      const blocked =
+        fit.kind === "too-big"
+          ? tTransfers("errorFileTooLarge")
+          : fit.kind === "over-quota"
+            ? tTransfers("errorQuotaExceeded", { missing: formatBytesDecimal(fit.missingBytes) })
+            : null;
+      return {
+        kind: "upload",
+        label: tTransfers("upload"),
+        title: blocked ?? tTransfers("upload"),
+        disabled: blocked !== null,
+        onClick: () => void commands.upload(video.id!, video.assetId),
+      };
+    }
+    return undefined;
+  };
 
   // A copy that just finished leads the grid as a "Ready to upload" card, newest first, in
   // place of its regular card — until it is opened, its card is closed, or the user leaves
@@ -291,6 +355,35 @@ export function LibraryPage(): React.JSX.Element {
           </div>
         </div>
         <div className={styles.headerActions}>
+          {showCloudHeader && (
+            <>
+              <QuotaBar
+                view={cloud.capacity}
+                refreshing={cloud.refreshing}
+                onRefresh={() => void cloud.refreshQuota()}
+                onSignIn={() => navigate("/sign-in", { state: { from: "/library" } })}
+              />
+              <button
+                {...uiArea("library.transfersButton")}
+                className={styles.headerSyncButton}
+                type="button"
+                aria-expanded={transfersOpen}
+                title={tTransfers("open")}
+                onClick={() => setTransfersOpen((open) => !open)}
+              >
+                <ArrowUpDown size={15} strokeWidth={1.8} />
+                {tTransfers("open")}
+                {transferBadge > 0 && (
+                  <span
+                    className={styles.transferBadge}
+                    aria-label={tTransfers("badgeLabel", { count: transferBadge })}
+                  >
+                    {transferBadge}
+                  </span>
+                )}
+              </button>
+            </>
+          )}
           <button
             className={styles.headerSyncButton}
             type="button"
@@ -562,6 +655,7 @@ export function LibraryPage(): React.JSX.Element {
                 selected={video.assetId === taggingId}
                 justReady={unseenCopies.has(video.assetId)}
                 tags={resolveTags(video.tagIds, tagApi.byId)}
+                cloudAction={cloudActionFor(video)}
                 moveMenu={moveMenuFor(video)}
                 selection={selectionFor(video)}
                 onDelete={() => {
@@ -600,6 +694,7 @@ export function LibraryPage(): React.JSX.Element {
                 }
                 selected={video.assetId === taggingId}
                 tags={resolveTags(video.tagIds, tagApi.byId)}
+                cloudAction={cloudActionFor(video)}
                 moveMenu={moveMenuFor(video)}
                 selection={selectionFor(video)}
                 onDelete={() => {
@@ -650,6 +745,23 @@ export function LibraryPage(): React.JSX.Element {
           }}
           onOpenDetails={() => tagging && navigate(`/library/${tagging.assetId}`)}
           onClose={closeTagPanel}
+        />
+      )}
+
+      {cloud.flagOn && (
+        <TransferAnnouncer transfers={cloud.transfers} ready={cloud.transfersReady} />
+      )}
+
+      {cloud.flagOn && showCloudHeader && transfersOpen && (
+        <TransfersPanel
+          transfers={cloud.transfers}
+          videos={videos}
+          onClose={() => setTransfersOpen(false)}
+          onCancel={(transferId) => void commands.cancel(transferId)}
+          onRetry={(transferId) => void commands.retry(transferId)}
+          onRetryAll={() => void commands.retryAllPending()}
+          onClearFinished={() => void commands.clearFinished()}
+          onSignIn={() => navigate("/sign-in", { state: { from: "/library" } })}
         />
       )}
 

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { AuthStatus } from "@shared/types/auth";
 import type { StorageUsage, StorageUsageResult } from "@shared/types/cloud-storage";
+import type { TransferView } from "@shared/types/cloud-transfers";
 import { FREE_ENTITLEMENTS } from "@shared/entitlements";
 
 /**
@@ -18,7 +19,9 @@ export const SIM_CAPACITIES = [
   "real",
   "loading",
   "ok",
+  "three-quarters",
   "near-full",
+  "almost-full",
   "stale",
   "error",
   "session-expired",
@@ -28,13 +31,30 @@ export const SIM_CAPACITIES = [
 ] as const;
 export type SimCapacity = (typeof SIM_CAPACITIES)[number];
 
+export const SIM_TRANSFERS = [
+  "real",
+  "empty",
+  "queued",
+  "preparing",
+  "uploading",
+  "verifying",
+  "downloading",
+  "paused-offline",
+  "paused-auth",
+  "interrupted",
+  "cancelling",
+  "failed",
+] as const;
+export type SimTransfers = (typeof SIM_TRANSFERS)[number];
+
 export interface StorageSimulator {
   account: SimAccount;
   capacity: SimCapacity;
+  transfers: SimTransfers;
 }
 
 const STORAGE_KEY = "kaipu:dev:storage-simulator";
-const OFF: StorageSimulator = { account: "real", capacity: "real" };
+const OFF: StorageSimulator = { account: "real", capacity: "real", transfers: "real" };
 
 let current: StorageSimulator = read();
 const listeners = new Set<() => void>();
@@ -51,6 +71,9 @@ function read(): StorageSimulator {
         : "real",
       capacity: (SIM_CAPACITIES as readonly unknown[]).includes(parsed?.capacity)
         ? (parsed!.capacity as SimCapacity)
+        : "real",
+      transfers: (SIM_TRANSFERS as readonly unknown[]).includes(parsed?.transfers)
+        ? (parsed!.transfers as SimTransfers)
         : "real",
     };
   } catch {
@@ -104,7 +127,10 @@ export function simulatedAuthStatus(real: AuthStatus, sim: StorageSimulator): Au
       userId: "dev-simulated",
       email: "dev@kaipu.local",
       name: "Dev",
-      entitlements: FREE_ENTITLEMENTS,
+      entitlements: {
+        ...FREE_ENTITLEMENTS,
+        features: { ...FREE_ENTITLEMENTS.features, cloudUploads: true },
+      },
     };
   }
   return real;
@@ -125,10 +151,22 @@ export function simulatedStorageResult(
       return null;
     case "ok":
       return { kind: "ok", usage: usage(), fetchedAt: now };
+    case "three-quarters":
+      return {
+        kind: "ok",
+        usage: usage({ usedBytes: 180 * MB, reservedBytes: 7.5 * MB }),
+        fetchedAt: now,
+      };
     case "near-full":
       return {
         kind: "ok",
         usage: usage({ usedBytes: 215 * MB, reservedBytes: 15 * MB }),
+        fetchedAt: now,
+      };
+    case "almost-full":
+      return {
+        kind: "ok",
+        usage: usage({ usedBytes: 220 * MB, reservedBytes: 5 * MB }),
         fetchedAt: now,
       };
     case "stale":
@@ -144,4 +182,45 @@ export function simulatedStorageResult(
     case "suspended":
       return { kind: "ok", usage: usage({ uploadsEnabled: false }), fetchedAt: now };
   }
+}
+
+export interface SimulatedTransferTarget {
+  assetId: string;
+  localId: string | null;
+}
+
+export function simulatedTransfers(
+  sim: StorageSimulator,
+  targets: readonly SimulatedTransferTarget[],
+  now: number,
+): TransferView[] | null {
+  if (sim.transfers === "real") return null;
+  if (sim.transfers === "empty") return [];
+  const target = targets[0] ?? {
+    assetId: "00000000-0000-4000-8000-000000000901",
+    localId: null,
+  };
+  const direction = sim.transfers === "downloading" ? "download" : "upload";
+  const progress =
+    sim.transfers === "uploading"
+      ? { sentBytes: 45 * MB, totalBytes: 100 * MB }
+      : sim.transfers === "downloading"
+        ? { sentBytes: 30 * MB, totalBytes: 100 * MB }
+        : null;
+  return [
+    {
+      transferId: "00000000-0000-4000-8000-000000000900",
+      direction,
+      assetId: target.assetId,
+      localId: target.localId,
+      workspaceId: "dev-simulated-workspace",
+      state: sim.transfers,
+      progress,
+      error: sim.transfers === "failed" ? "quota-exceeded" : null,
+      missingBytes: sim.transfers === "failed" ? 50 * MB : null,
+      attempts: sim.transfers === "failed" ? 3 : 0,
+      createdAt: now - 30_000,
+      updatedAt: now,
+    },
+  ];
 }

@@ -474,6 +474,7 @@ describe("CloudTransferService — flag and enqueue validation", () => {
     await started;
     expect(h.service.isUploading(WS, "Demo", ASSET_A)).toBe(true);
     expect(h.service.transferForAsset(ASSET_A)?.state).toBe("uploading");
+    expect(h.service.transferForAsset(ASSET_A)?.direction).toBe("upload");
 
     h.setFlag(false);
     h.service.onFlagChanged();
@@ -2203,6 +2204,33 @@ describe("CloudTransferService — restart, offline and auth", () => {
     expect(transferId).toBeTruthy();
   });
 
+  it("broadcasts the new account's list when the active account switches", async () => {
+    const waiting: PersistedTransfer = {
+      transferId: "00000000-0000-4000-8000-000000000077",
+      direction: "upload",
+      assetId: ASSET_B,
+      localId: "Second",
+      workspaceId: WS,
+      state: "failed",
+      intentKey: null,
+      revisionId: null,
+      attempts: 3,
+      bytesTotal: null,
+      bytesDone: null,
+      error: "network",
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({ account: "u1", initial: { u2: [waiting] } });
+    h.onTransfersChanged.mockClear();
+
+    await h.setAccount("u2");
+
+    expect(h.onTransfersChanged).toHaveBeenCalled();
+    expect(h.service.snapshot().map((transfer) => transfer.assetId)).toEqual([ASSET_B]);
+  });
+
   it("a 401 pauses every item of the account, and only that account resumes it", async () => {
     let rejectAuth = true;
     const h = await createHarness({
@@ -2537,6 +2565,40 @@ describe("CloudTransferService — download", () => {
       reason: "already-downloading",
     });
     expect(offline.fetchCalls).toHaveLength(0);
+  });
+
+  it("rejects a second download that races admission for the same asset", async () => {
+    const bytes = Buffer.from("download bytes");
+    const entry = cloudEntry(bytes);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let catalogCalls = 0;
+    const h = await createHarness({
+      online: false,
+      downloads: {
+        catalogEntry: async () => {
+          catalogCalls += 1;
+          await gate;
+          return entry;
+        },
+        location: async () => ({ kind: "cloud" }),
+        resolve: async () => ({ kind: "ok", asset: entry, vault: fakeVault() }),
+        cleanupPart: async () => {},
+      },
+    });
+    const first = h.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D });
+    const second = h.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D });
+    await waitUntil(() => catalogCalls === 2);
+    release();
+    const results = await Promise.all([first, second]);
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(
+      results.filter((result) => !result.ok && result.reason === "already-downloading"),
+    ).toHaveLength(1);
+    const listed = await h.service.subscribe();
+    expect(listed.ok && listed.transfers.filter((t) => t.assetId === ASSET_D)).toHaveLength(1);
   });
 
   function fakeVault() {

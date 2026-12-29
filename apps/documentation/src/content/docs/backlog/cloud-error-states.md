@@ -5,10 +5,11 @@ description: Every failure the desktop Cloud page and the cloud upload API can h
 
 # Cloud error states — what can fail and what the user sees
 
-> **Status: 🔵 Proposed.** The server side (plan 01, Tasks 0–10) is on `main` and maps
-> domain errors to HTTP errors. The desktop renders the capacity-card states listed below;
-> it does **not** consume the upload errors yet (uploads are plan 03). This doc is the
-> checklist for closing the gaps.
+> **Status: 🟢 Ready to validate (prod review pending).** The server maps domain errors to
+> typed HTTP errors, the Cloud page renders the capacity states below, and the Library transfers
+> UI (behind `cloud-uploads`) consumes every transfer error kind with typed copy, including
+> quota failures with the server's `missingBytes`. Real-account validation waits on the owner
+> checklist in [cloud transfers](/features/cloud-transfers/).
 
 ## 1. Cloud page — signed out
 
@@ -92,7 +93,7 @@ everything else is a generic error.
    server failed" in the capacity card.
 4. ~~**Save mode for unverified accounts.**~~ Done: the picker takes a `cloudBlocker`
    (`signed-out` or `email-unverified`) and shows the verify-email reason under the modes.
-5. **R2 PUT failures.** Map expired ticket, size mismatch and network errors when plan 03
-   builds transfers.
-6. **Upload error copy.** Implement section 3's messages in the desktop transfer flow
-   (plan 03), switching on HTTP status + `data.kind`.
+5. ~~**R2 PUT failures.**~~ Done: the transfer client maps expired tickets, size mismatch and
+   network errors from HTTP status + `data.kind`.
+6. ~~**Upload error copy.**~~ Done: the Library transfers UI (behind `cloud-uploads`) switches
+   on the typed transfer error kind, including the server's `missingBytes` for quota failures.

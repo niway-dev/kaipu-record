@@ -5,19 +5,18 @@ description: The cloud recordings API is complete and unused. Nothing in the des
 
 # Desktop ↔ cloud sync — the missing client and the model gap
 
-> **Status: 🟢 Ready to validate.** The model decisions have been decided and implemented in
-> plan 02 (cloud 02 — local identity and combined library). The desktop client architecture
-> is settled: `assetId` is the stable identity link (minted on first read, stored in the sidecar);
-> thumbnails are per-revision auxiliary objects in R2 (no schema change). The upload/download
-> **transfers and the transfer panel are plan 03** — not included in this batch. This doc records
-> the data-model decisions so they are not re-investigated. Effort: Medium.
+> **Status: 🟢 Ready to validate (prod review pending).** Plan 02 settled the model
+> (`assetId` as the stable identity link in the sidecar; per-revision thumbnails in R2), and
+> plan 03 added the manual upload/download queue and the transfers panel behind
+> `cloud-uploads` — see [cloud transfers](/features/cloud-transfers/). Automatic upload and
+> share links remain unbuilt; this doc records the original model decisions. Effort: Medium.
 
 ## The gap in one sentence
 
 [Cloud recordings — accounts + R2 upload](./cloud-recordings-upload) shipped a complete,
-tested backend vertical. Plan 02 adds the desktop client foundation (stable asset identity,
-catalog cache, remove-local-download operation, combined library with five axes). The upload
-and download flows are plan 03.
+tested backend vertical. Plan 02 added the desktop client foundation (stable asset identity,
+catalog cache, remove-local-download operation, combined library with five axes), and plan 03
+added manual upload and download with the transfers panel behind `cloud-uploads`.
 
 ## What exists
 

@@ -139,10 +139,26 @@
   min-width: 0;
 }
 
+.modeLabelRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .modeLabel {
   font-size: var(--font-size-base);
   font-weight: var(--font-weight-medium);
   color: var(--text-primary);
+}
+
+.comingSoon {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
 }
 
 .modeOptionChecked .modeLabel {

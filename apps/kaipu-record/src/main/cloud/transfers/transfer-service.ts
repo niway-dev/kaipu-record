@@ -291,10 +291,12 @@ export class CloudTransferService {
     const state = await this.getState(userId);
     if (this.activeUserId !== userId) return;
     state.cancelAuthWait.clear();
+    let resumed = false;
     if (!state.active && !state.downloadActive && state.queue.resumeAfterAuth()) {
       await this.persistNow(state);
-      this.emitChanged(state);
+      resumed = true;
     }
+    if (resumed || previous !== userId) this.emitChanged(state);
     this.schedule(state);
   }
 
@@ -969,6 +971,9 @@ export class CloudTransferService {
     if (this.store.isBlocked(account.userId)) return { ok: false, reason: "store-unavailable" };
     if (state.queue.hasDownloadFor(assetId)) return { ok: false, reason: "already-downloading" };
     return this.withAdmission(state, async () => {
+      if (state.queue.hasDownloadFor(assetId)) {
+        return { ok: false, reason: "already-downloading" };
+      }
       const transferId = this.nextId();
       state.admitting.add(transferId);
       state.admissionMuted = true;
@@ -1324,7 +1329,9 @@ export class CloudTransferService {
     const transfer = state?.queue.transferForAsset(assetId);
     if (!transfer) return null;
     const view = toTransferView(transfer);
-    return view.progress ? { state: view.state, progress: view.progress } : { state: view.state };
+    return view.progress
+      ? { state: view.state, direction: view.direction, progress: view.progress }
+      : { state: view.state, direction: view.direction };
   }
 
   isUploading(workspaceId: string, id: string, assetId: string): boolean {

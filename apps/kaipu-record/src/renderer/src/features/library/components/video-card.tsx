@@ -1,8 +1,8 @@
-import { CloudDownload, Film, PenLine, Tag, Trash2, Play, Upload } from "lucide-react";
+import { CloudDownload, CloudUpload, Film, PenLine, Tag, Trash2, Play, Upload } from "lucide-react";
 import { useTranslations } from "@kaipu/i18n";
 import { formatDuration, formatSize } from "@renderer/features/library/format";
 import type { TagSummary } from "@shared/types";
-import type { LibraryVideo } from "@renderer/features/library/types";
+import type { CloudItemAction, LibraryVideo } from "@renderer/features/library/types";
 import { TagChip } from "../tags/tag-chip";
 import { type EditBadge as EditBadgeState, isMaster } from "@renderer/features/library/lineage";
 import { StorageMeta } from "./storage-meta";
@@ -41,6 +41,7 @@ interface VideoCardProps {
   tags?: readonly TagSummary[];
   /** A copy made for a destination: its poster says where it is going ("For YouTube"). */
   destination?: DestinationId | null;
+  cloudAction?: CloudItemAction;
   /** The "⋯" menu (Move to ▸), shown with the other actions. */
   moveMenu?: React.ReactNode;
   /** Select mode: a click toggles the checkbox instead of opening the item. */
@@ -61,6 +62,7 @@ export function VideoCard({
   justReady = false,
   tags = [],
   destination = null,
+  cloudAction,
   moveMenu,
   selection,
   ui,
@@ -201,6 +203,21 @@ export function VideoCard({
                   aria-label={t("exportCopy")}
                 >
                   <Upload size={14} strokeWidth={1.8} />
+                </button>
+              )}
+              {cloudAction && (
+                <button
+                  className={styles.action}
+                  onClick={cloudAction.onClick}
+                  title={cloudAction.title ?? cloudAction.label}
+                  aria-label={cloudAction.label}
+                  disabled={cloudAction.disabled}
+                >
+                  {cloudAction.kind === "upload" ? (
+                    <CloudUpload size={14} strokeWidth={1.8} />
+                  ) : (
+                    <CloudDownload size={14} strokeWidth={1.8} />
+                  )}
                 </button>
               )}
               {moveMenu}

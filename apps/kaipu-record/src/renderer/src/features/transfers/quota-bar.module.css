@@ -1,0 +1,129 @@
+.quota {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 190px;
+  max-width: 260px;
+  padding: 2px 4px;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.loading,
+.inlineNotice,
+.barRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.barRow {
+  justify-content: space-between;
+}
+
+.barTrack {
+  position: relative;
+  display: flex;
+  flex: 1;
+  height: 6px;
+  min-width: 70px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.barTrack[data-loading] {
+  display: block;
+  background: linear-gradient(
+    90deg,
+    var(--bg-input) 0%,
+    var(--bg-card-hover) 50%,
+    var(--bg-input) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.barUsed {
+  height: 100%;
+  background: var(--accent-primary);
+}
+
+.barReserved {
+  height: 100%;
+  background: repeating-linear-gradient(-45deg, var(--text-secondary) 0 3px, transparent 3px 6px);
+}
+
+.quota[data-level="prominent"] .barUsed {
+  background: var(--accent-yellow);
+}
+
+.summary,
+.muted,
+.stale {
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.notice {
+  color: var(--text-secondary);
+}
+
+.prominent,
+.paused,
+.inlineNotice {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent-yellow);
+  font-weight: var(--font-weight-medium);
+}
+
+.inlineNotice {
+  color: var(--text-secondary);
+}
+
+.iconButton,
+.textButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-family: var(--font-family);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+
+.iconButton:hover:not(:disabled),
+.textButton:hover {
+  color: var(--text-primary);
+}
+
+.iconButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.textButton {
+  color: var(--accent-primary);
+  text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barTrack[data-loading] {
+    animation: none;
+  }
+}

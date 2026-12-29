@@ -29,10 +29,12 @@ import type { WorkspaceView } from "@shared/types/workspaces";
 import {
   SIM_ACCOUNTS,
   SIM_CAPACITIES,
+  SIM_TRANSFERS,
   useStorageSimulator,
   writeStorageSimulator,
   type SimAccount,
   type SimCapacity,
+  type SimTransfers,
 } from "@renderer/features/storage-cloud/dev-storage-simulator";
 import {
   DEV_UPDATE_SCENARIOS,
@@ -669,6 +671,17 @@ export function DeveloperSettingsPage(): React.JSX.Element {
               value={storageSim.capacity}
               options={SIM_CAPACITIES.map((value) => ({ value, label: value }))}
               onChange={(value) => writeStorageSimulator({ capacity: value as SimCapacity })}
+            />
+          }
+        />
+        <Row
+          label="Transfers"
+          description="Forces one fake transfer on the first Library item"
+          action={
+            <Select
+              value={storageSim.transfers}
+              options={SIM_TRANSFERS.map((value) => ({ value, label: value }))}
+              onChange={(value) => writeStorageSimulator({ transfers: value as SimTransfers })}
             />
           }
         />
