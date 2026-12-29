@@ -5,9 +5,13 @@ description: The Console mounts @niway/admin-kit's panel and authorizes through 
 
 # Console on admin-kit and Labs — design
 
-**Status: 🔵 Proposed · 2026-11-05.** Decisions approved by Cristian in chat on 2026-11-05;
-implementation not started. The standalone decision records were folded into this spec; the
-alternatives they rejected and what would reopen each decision are under
+> **Shipped in part (2026-12-28):** the `features` add-on, its two proofs and the replacement panel
+> at `apps/ops` shipped; see the [ops panel](/features/ops-panel/). The desktop flag reader, the
+> release-flag migration and Labs are not built yet.
+
+**Status: 🟡 Partly shipped · 2026-11-05.** Decisions approved by Cristian in chat on 2026-11-05.
+The standalone decision records were folded into this spec; the alternatives they rejected and
+what would reopen each decision are under
 [Rejected alternatives](#rejected-alternatives-and-reopen-signals).
 Linear: [NIW2-657](https://linear.app/niway/issue/NIW2-657/console-on-admin-kit-and-labs-typed-flags-labs-opt-in-in-settings).
 Depends on admin-kit [NIW2-653](https://linear.app/niway/issue/NIW2-653) (access policies),

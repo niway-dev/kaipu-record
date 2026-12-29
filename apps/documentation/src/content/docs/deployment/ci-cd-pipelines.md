@@ -215,14 +215,14 @@ Rules that follow from the table:
 ## Public Worker URLs
 
 - **API (`kaipu-api`)** has no custom-domain route, so its `workers.dev` URL is its only public
-  address: the desktop build (`MAIN_VITE_SERVER_URL`) and the console (`CONSOLE_API_URL`) use it.
-  `workers_dev` therefore stays on until the API gets a custom domain and those values move.
+  address: the desktop build (`MAIN_VITE_SERVER_URL`) uses it.
+  `workers_dev` therefore stays on until the API gets a custom domain and that value moves.
 - **Web (`kaipu-web`)** serves `kaipu.app` through custom domains and sets `workers_dev = false`.
   `preview_urls` stays on for the Preview Web workflow's Version URLs; those URLs are public
   and run with production secrets and bindings, so put **Cloudflare Access** in front of them
   (Workers → kaipu-web → Settings → Domains & Routes → Preview URLs).
-- **Console (`kaipu-console`)** has `workers_dev` and `preview_urls` off and one custom domain;
-  put Cloudflare Access in front of `console.kaipu.app` as well.
+- **Ops (`kaipu-ops`)** has `workers_dev` and `preview_urls` off and one custom domain,
+  `ops.kaipu.app`; put Cloudflare Access in front of it as well.
 
 ## PR checks
 

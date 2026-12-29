@@ -99,7 +99,7 @@ promoting it.
 
 That distinction decided the implementation, because **`wrangler preview` does not exist in the
 installed wrangler 4.63.0** — it would need an upgrade to ~4.146, and wrangler is a dependency of
-`console` and `server-hono` as well. `wrangler versions upload` works today, with no upgrade.
+`ops` and `server-hono` as well. `wrangler versions upload` works today, with no upgrade.
 
 Shipped as `.github/workflows/preview-web.yml`: `workflow_dispatch` with a `ref` input, the same
 build as the release job, then `versions upload`. It prints the URL into the run summary with the
@@ -132,7 +132,7 @@ to write the full spec and its decision record:
   [Web preview deploys](/deployment/web-preview/), because that decision is not made. The preview
   step shipped without it: it adds a reversible manual workflow and changes no existing behaviour.
 - **Upgrade wrangler 4.63 → current (~4.146).** Its own task: wrangler is a dependency of
-  `console` and `server-hono`, so the upgrade is not scoped to the web app. It unlocks
+  `ops` and `server-hono`, so the upgrade is not scoped to the web app. It unlocks
   `wrangler preview` for the per-branch shape and clears the "update available" notice on every
   `wrangler dev`.
 - The Infisical question, which only arises with the persistent shape.

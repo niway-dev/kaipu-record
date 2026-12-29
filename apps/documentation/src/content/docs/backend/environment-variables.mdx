@@ -43,7 +43,6 @@ files — so an Infisical outage blocks a refresh, never a dev session.
 | ------------------------ | -------------- | -------------------------------------------------------------- |
 | `apps/server-hono/.env`  | `server-hono`  | `wrangler dev`                                                 |
 | `apps/web-hono/.env`     | `web-hono`     | `vite dev`, `wrangler dev`                                     |
-| `apps/console/.env`      | `console`      | `vite dev`                                                     |
 | `apps/kaipu-record/.env` | `kaipu-record` | `electron-vite dev`, `test:e2e`                                |
 | `packages/infra-db/.env` | `db-scripts`   | root `db:*`, `plan`, `test:integration` (via `bun --env-file`) |
 
@@ -76,9 +75,10 @@ value changes in Infisical, a variable is added, or an app reports a missing var
 ### Contributors without Infisical
 
 `bun run verify` needs no `.env`. Where an app has a committed `.env.example`, copy it to
-`.env` in that app's folder. The desktop example works as copied; `apps/console`,
-`apps/server-hono` and `apps/web-hono` need your own database and secrets filled in.
-`packages/infra-db` has no example. The README's "Contributor" section has the steps.
+`.env` in that app's folder. The desktop example works as copied; `apps/server-hono`
+and `apps/web-hono` need your own database and secrets filled in. `apps/ops` reads no
+secrets and needs no `.env`. `packages/infra-db` has no example. The README's
+"Contributor" section has the steps.
 
 ## Rules
 

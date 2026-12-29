@@ -66,7 +66,7 @@ The allowlist variable's place in Infisical is in [secrets layout](/deployment/s
 - **Permission is decided on the server from an allowlist, `ADMIN_USER_IDS`:** it sits in Infisical
   `/public` beside `CONSOLE_ADMIN_USER_IDS`, and the API returns it as `admin`. _Rejected:_ a role
   column with Better Auth's admin plugin (a schema change and a production `db:push` for one admin),
-  and reusing `CONSOLE_ADMIN_USER_IDS` (it would couple Console access to desktop release testing).
+  and reusing `CONSOLE_ADMIN_USER_IDS` (it would couple ops panel access to desktop release testing).
   _Reopen when:_ there are more than a handful of admins; a database role then replaces the allowlist.
 - **The permission is bound to the session's user id:** an answer naming another user is discarded, it
   is cleared on sign-out, and it is kept offline until the next good check. This stops a slow answer
@@ -80,7 +80,7 @@ The allowlist variable's place in Infisical is in [secrets layout](/deployment/s
   behaves in the other).
 - **Admin mode forces release flags only:** platform checks and plan entitlements still apply, and Labs
   flags (user opt-in experiments, not built) are not forced; see the
-  [Console and Labs design](/specs/2026-11-05-console-on-admin-kit-and-labs-design/).
+  [Console on admin-kit and Labs design](/specs/2026-11-05-console-on-admin-kit-and-labs-design/).
 - **There is no per-flag kill switch in Admin mode:** recovery from a broken flagged feature is to sign
   out, or set `adminMode` to `false` in `settings.json`, then relaunch. _Rejected:_ per-flag toggles in
   production (more than the owner needs). _Reopen when:_ a second kind of staff needs a different flag

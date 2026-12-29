@@ -387,7 +387,7 @@ Ordered and resumable: pick up at the first unchecked item.
   [0010 — checks in Actions, now CI/CD pipelines](/deployment/ci-cd-pipelines/).
 - Related specs: [Desktop authentication](/specs/2026-09-02-desktop-authentication-design/),
   [Version gate](/specs/2026-06-28-version-gate-design/),
-  [Auto-update](/specs/2026-06-28-auto-update-design/), [Kaipu Console](/specs/2026-09-15-kaipu-console/).
+  [Auto-update](/specs/2026-06-28-auto-update-design/), [ops panel](/features/ops-panel/).
 - Hub (reusable, product-agnostic):
   [deploy environments](https://github.com/csdev19/general-knowledge/blob/main/infra/deploy-environments.md),
   [custom domain migration](https://github.com/csdev19/general-knowledge/blob/main/infra/custom-domain-migration.md),

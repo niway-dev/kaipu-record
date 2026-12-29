@@ -145,10 +145,9 @@ Future request-state copy, to wire when those states exist:
 ## Remaining administration design
 
 Owner-only manual approval is accepted. The owner chose a separate TanStack Start
-app, **Kaipu Console**, following the existing monorepo template. See the
-[Console specification](./2026-09-15-kaipu-console). The initial implementation
-lists users and their current plan/storage state; request approval remains a
-follow-up until request persistence and the trial capacity model exist.
+app, **Kaipu Console**, following the existing monorepo template; it now ships as
+the [ops panel](/features/ops-panel/). Request approval remains a follow-up until
+request persistence and the trial capacity model exist.
 Do not implement public self-approval or manual email verification.
 
 Reapplication after rejection is defined above (30-day cooldown via
