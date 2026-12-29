@@ -112,5 +112,7 @@ and IPC. Existing Delete callers still use `remove` until the Trash screen wires
 - `used-by-project` scans other `.edit.json` files for `scene.sources[].assetId`; a project file
   that cannot be read (or is evicted) is treated conservatively as used/evicted.
 - `trash-thumb` rejects a symlink anywhere below the vault, including the manifest or poster.
+- If an entry is left `moving` and another item has taken its original name meanwhile, restore
+  reports `failed` and moves nothing; it works once the name is free.
 - A workspace switch runs recovery before any Trash call; a window's own editor hold never blocks
   its own title rename, while another window's rename still sees it as open.
