@@ -90,6 +90,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => rm(home, { recursive: true, force: true }));
 
+/** `saved` is what an earlier launch left behind, under the account of `session` when there is one. */
 const launch = (
   name: string,
   saved?: Record<string, string>,
@@ -105,7 +106,7 @@ const launch = (
       if (saved)
         await writeFile(
           join(userData, "ops-flags.json"),
-          JSON.stringify({ userId: null, flags: saved }),
+          JSON.stringify({ userId: session ? ANA.userId : null, flags: saved }),
         );
       if (session) await writeFile(join(userData, "auth.enc"), session);
     },
@@ -120,25 +121,26 @@ async function expectSyncedWorkspaces(s: Scenario, on: boolean): Promise<void> {
   await s.shot("workspaces");
 }
 
-const savedFlags = async (s: Scenario): Promise<unknown> => {
+/** The answer this launch saves behind the scenes, for the next one. */
+async function expectSaved(s: Scenario, userId: string | null, flags: unknown): Promise<void> {
   const userData = await s.app.evaluate(({ app }) => app.getPath("userData"));
-  const saved = JSON.parse(await readFile(join(userData, "ops-flags.json"), "utf8"));
-  expect(saved.userId).toBeNull();
-  return saved.flags;
-};
+  await expect
+    .poll(async () => JSON.parse(await readFile(join(userData, "ops-flags.json"), "utf8")))
+    .toEqual({ userId, flags });
+}
 
 const cloudSwitch = (s: Scenario) => s.page.getByRole("switch", { name: /Cloud folder features/ });
 
-test("on reaches every window and is saved, unknown flags dropped", async () => {
+test("a saved on reaches every window, while the new answer is saved for the next launch", async () => {
   const stop = await serveFlags({
     available: true,
-    flags: { "synced-workspaces": "on", "workspace-directory": "off", "from-the-future": "on" },
+    flags: { "synced-workspaces": "off", "from-the-future": "on" },
   });
-  const s = await launch("on");
+  const decided = { "synced-workspaces": "on", "workspace-directory": "off" };
+  const s = await launch("on", decided);
   try {
     await expectSyncedWorkspaces(s, true);
-    const decided = { "synced-workspaces": "on", "workspace-directory": "off" };
-    expect(await savedFlags(s)).toEqual(decided);
+    await expectSaved(s, null, { "synced-workspaces": "off" });
 
     await expect.poll(() => s.app.windows().length).toBeGreaterThan(1);
     for (const window of s.app.windows()) {
@@ -155,12 +157,12 @@ test("on reaches every window and is saved, unknown flags dropped", async () => 
   }
 });
 
-test("off hides the feature, whatever was saved", async () => {
-  const stop = await serveFlags({ available: true, flags: { "synced-workspaces": "off" } });
-  const s = await launch("off", { "synced-workspaces": "on" });
+test("a saved off hides the feature", async () => {
+  const stop = await serveFlags({ available: true, flags: { "synced-workspaces": "on" } });
+  const s = await launch("off", { "synced-workspaces": "off" });
   try {
     await expectSyncedWorkspaces(s, false);
-    expect(await savedFlags(s)).toEqual({ "synced-workspaces": "off" });
+    await expectSaved(s, null, { "synced-workspaces": "on" });
   } finally {
     await s.finish();
     await stop();
@@ -176,12 +178,11 @@ test("offline keeps the last saved answer", async () => {
   }
 });
 
-test("an undecided flag forgets the saved answer", async () => {
+test("an undecided flag forgets the saved answer for the next launch", async () => {
   const stop = await serveFlags({ available: true, flags: {} });
   const s = await launch("undecided", { "synced-workspaces": "on" });
   try {
-    await expectSyncedWorkspaces(s, false);
-    expect(await savedFlags(s)).toEqual({});
+    await expectSaved(s, null, {});
   } finally {
     await s.finish();
     await stop();
@@ -189,21 +190,42 @@ test("an undecided flag forgets the saved answer", async () => {
 });
 
 test("an API that never answers does not hold the launch", async () => {
-  const stop = await serveFlags(null);
-  const s = await launch("slow", { "synced-workspaces": "on" });
-  try {
+  const time = async (name: string): Promise<number> => {
+    const started = Date.now();
+    const s = await launch(name, { "synced-workspaces": "on" });
+    const elapsed = Date.now() - started;
     await expectSyncedWorkspaces(s, true);
-  } finally {
     await s.finish();
-    await stop();
+    return elapsed;
+  };
+  // Alternated, so a slow moment of the machine does not land on one side only.
+  const offline: number[] = [];
+  const silent: number[] = [];
+  for (const round of [1, 2, 3]) {
+    offline.push(await time(`speed-offline-${round}`));
+    const stop = await serveFlags(null);
+    try {
+      silent.push(await time(`speed-silent-${round}`));
+    } finally {
+      await stop();
+    }
   }
+  console.log(`[verify] ops-flags: window after ms, offline ${offline} / silent API ${silent}`);
+  expect(Math.min(...silent)).toBeLessThan(Math.min(...offline) + 750);
 });
 
 test("a flag for chosen people is on for them and not for a signed-out app", async () => {
   const session = await encryptedSession();
   const stop = await serveTargeted();
   try {
-    const chosen = await launch("person-chosen", undefined, session);
+    const first = await launch("person-first", undefined, session);
+    try {
+      await expectSyncedWorkspaces(first, false);
+      await expectSaved(first, ANA.userId, { "synced-workspaces": "on" });
+    } finally {
+      await first.finish();
+    }
+    const chosen = await launch("person-chosen", { "synced-workspaces": "on" }, session);
     try {
       await expectSyncedWorkspaces(chosen, true);
     } finally {
@@ -212,6 +234,7 @@ test("a flag for chosen people is on for them and not for a signed-out app", asy
     const signedOut = await launch("person-signed-out");
     try {
       await expectSyncedWorkspaces(signedOut, false);
+      await expectSaved(signedOut, null, {});
     } finally {
       await signedOut.finish();
     }

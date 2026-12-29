@@ -1037,7 +1037,7 @@ app.whenReady().then(async () => {
   // error the user cannot act on. Fail loudly at startup, naming the variable.
   const authServerUrl = import.meta.env.MAIN_VITE_SERVER_URL;
   if (!authServerUrl) throw new Error("MAIN_VITE_SERVER_URL is not set — check .env");
-  // The ops panel's switches (features/ops-panel): asked now, so the wait overlaps the registry's.
+  // The ops panel's switches (features/ops-panel): the saved answer; the API is asked behind it.
   const opsFlags = loadOpsFlags({
     serverUrl: authServerUrl,
     file: join(app.getPath("userData"), "ops-flags.json"),

@@ -25,11 +25,11 @@ The app reports crashes, errors and a few product events to PostHog when **Share
 3. **Secondary windows:** they run no SDK; `installCrashForwarder` sends their errors to main over IPC.
 4. **Two switches:** the SDK initializes whenever a key exists so flags load; capture follows the sharing toggle. With it off, nothing is sent.
 5. **Flag read:** `useFlag` resolves in this order: dev pin, the default when it is `true`, Admin mode, the ops panel, PostHog, the default.
-6. **Ops panel:** at launch main asks `GET /api/v1/flags`, with the stored session when there is one, for
-   at most 1.5 seconds, saves the answer and the account id in `userData/ops-flags.json` and passes the
-   flags to every window as a launch argument, fixed for the session.
-   A failed or late answer, or `available: false`, leaves the last saved one in force. Flags this build
-   does not know are dropped.
+6. **Ops panel:** at launch main reads the answer saved in `userData/ops-flags.json` and passes the flags
+   to every window as a launch argument, fixed for the session. Behind it, main asks `GET /api/v1/flags`,
+   with the stored session when there is one, and saves the answer and the account id for the next launch.
+   A failed answer, or `available: false`, leaves the saved one in force. Flags this build does not know
+   are dropped.
 7. **Errors:** `reportError(userMessage, error, { context, retry })` shows a toast in the app language with Retry and sends the technical error to PostHog. The two never mix. `ErrorBoundary` covers render crashes.
 
 ## Modes & flags
@@ -50,8 +50,9 @@ The app reports crashes, errors and a few product events to PostHog when **Share
 - **Admin mode:** an account with the admin permission turns every release flag on. It is fixed at launch ("Restart to apply"), shown by a title-bar badge and tray line. See [Admin mode](/features/admin-mode/).
 - **Ops switches:** On and Off in the [ops panel](/features/ops-panel/) apply to everyone and win over
   PostHog. Targeted turns the flag on for the accounts in "Manage people"; for the rest it falls through
-  to PostHog. A change, a sign-in or a sign-out arrives at the next launch: until then, whoever uses
-  the app next keeps the flags of the account it opened with, including an "on" meant only for it.
+  to PostHog. One launch fetches a change and the next one applies it, so an app that was closed or
+  already open needs two launches, and a new install starts with no ops decision. After an account
+  change the running app keeps the flags it opened with, including an "on" meant only for that account.
 - **Dev pins:** unpackaged builds pin flags with `KAIPU_FLAG_OVERRIDES='{"image-canvas":true}'` or Settings → Developer. Pins never reach disk, win over everything, and packaged builds refuse them.
 
 ### Flags that main also reads
@@ -73,8 +74,8 @@ There is none. The `native-cursor-capture` PostHog flag was deleted on 2026-11-1
 - **A `true` default never consults PostHog**, so an "owner devices only" flag answering `false` cannot undo a shipped feature. To ship without a release, roll the flag to 100%; after validating, flip the default per OS, and delete the PostHog flag once every OS has graduated. _Rejected:_ letting PostHog override a `true` default.
 - **Ops decides before PostHog and at launch only**, so every window and main agree for the session,
   like Admin mode, and it works signed out and offline. _Rejected:_ asking again while running, which
-  could remove a feature mid-use; blocking the launch until the API answers. _Reopen when:_ a switch
-  must act on running apps.
+  could remove a feature mid-use; waiting for the API at launch, even briefly, which slows every start
+  to save one restart after a change. _Reopen when:_ a switch must act on running apps.
 - **Owner testing goes through Admin mode**, not PostHog conditions on device ids. _Reopen when:_ a tester group other than admins is needed.
 - **Sharing off still loads flags** (`opt_out_capturing_by_default`), so a targeted rule reaches the install without any event leaving it. _Rejected:_ not initializing the SDK.
 - **Privacy: no session replay, autocapture or pageview capture.** A screen recorder must not record itself. Exception autocapture is on. _Rejected:_ replay for debugging.
