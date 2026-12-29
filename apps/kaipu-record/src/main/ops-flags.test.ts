@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadOpsFlags } from "./ops-flags";
+import { loadOpsFlags, refreshSaved } from "./ops-flags";
 
 let folder: string;
 let file: string;
@@ -24,28 +24,33 @@ afterEach(async () => {
 const answer = (data: unknown) => Response.json({ data, error: null });
 const ANA = { userId: "ana", token: "ana-token" };
 type Account = typeof ANA;
-const load = (waitMs?: number, account: Account | null = null) =>
-  loadOpsFlags({ serverUrl: "https://api.test/", file, account, waitMs });
+const source = (account: Account | null = null) => ({
+  serverUrl: "https://api.test/",
+  file,
+  account,
+});
+const load = (account: Account | null = null) => loadOpsFlags(source(account));
 const savedFile = async (): Promise<unknown> => JSON.parse(await readFile(file, "utf8"));
 const saved = async () => ((await savedFile()) as { flags: unknown }).flags;
 const save = (flags: unknown, userId: string | null = null) =>
   writeFile(file, JSON.stringify({ userId, flags }));
 
 describe("loadOpsFlags", () => {
-  it("uses the API's answer, saves it and drops flags it does not know", async () => {
-    await save({ "workspace-directory": "on" });
+  it("opens with the saved answer and saves the API's for the next launch", async () => {
+    await save({ "synced-workspaces": "on" });
     fetchMock.mockResolvedValue(
       answer({ available: true, flags: { "synced-workspaces": "off", "from-the-future": "on" } }),
     );
-    expect(await load()).toEqual({ "synced-workspaces": "off" });
+    expect(await load()).toEqual({ "synced-workspaces": "on" });
     expect(fetchMock.mock.calls[0]?.[0]).toBe("https://api.test/api/v1/flags");
     await vi.waitFor(async () => expect(await saved()).toEqual({ "synced-workspaces": "off" }));
+    expect(await load()).toEqual({ "synced-workspaces": "off" });
   });
 
   it("forgets a saved decision once ops leaves the flag undecided", async () => {
     await save({ "synced-workspaces": "on" });
     fetchMock.mockResolvedValue(answer({ available: true, flags: {} }));
-    expect(await load()).toEqual({});
+    await load();
     await vi.waitFor(async () => expect(await saved()).toEqual({}));
   });
 
@@ -60,6 +65,7 @@ describe("loadOpsFlags", () => {
     await save({ "synced-workspaces": "on" });
     fetchMock.mockImplementation(respond);
     expect(await load()).toEqual({ "synced-workspaces": "on" });
+    await refreshSaved(source());
     expect(await saved()).toEqual({ "synced-workspaces": "on" });
   });
 
@@ -70,21 +76,17 @@ describe("loadOpsFlags", () => {
     expect(await load()).toEqual({});
   });
 
-  it("does not hold the launch for a slow API, and saves the late answer for the next one", async () => {
+  it("never waits for the API", async () => {
     await save({ "synced-workspaces": "on" });
-    let respond!: (response: Response) => void;
-    fetchMock.mockReturnValue(new Promise((resolve) => (respond = resolve)));
-    expect(await load(10)).toEqual({ "synced-workspaces": "on" });
-
-    respond(answer({ available: true, flags: { "synced-workspaces": "off" } }));
-    await vi.waitFor(async () => expect(await saved()).toEqual({ "synced-workspaces": "off" }));
+    fetchMock.mockReturnValue(new Promise(() => {}));
+    expect(await load()).toEqual({ "synced-workspaces": "on" });
   });
 
   it("asks as the signed-in person and saves the answer under their id, never the token", async () => {
     fetchMock.mockImplementation(async () =>
       answer({ available: true, flags: { "synced-workspaces": "on" } }),
     );
-    expect(await load(undefined, ANA)).toEqual({ "synced-workspaces": "on" });
+    await load(ANA);
     expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("authorization")).toBe(
       "Bearer ana-token",
     );
@@ -106,7 +108,7 @@ describe("loadOpsFlags", () => {
   ])("offline, a person's saved answer serves %s", async (_case, account, expected) => {
     await save({ "synced-workspaces": "on", "workspace-directory": "off" }, "ana");
     fetchMock.mockRejectedValue(new TypeError("fetch failed"));
-    expect(await load(undefined, account)).toEqual(expected);
+    expect(await load(account)).toEqual(expected);
   });
 
   it.each([
@@ -115,6 +117,6 @@ describe("loadOpsFlags", () => {
   ])("offline, an answer %s serves whoever signs in", async (_case, content) => {
     await writeFile(file, JSON.stringify(content));
     fetchMock.mockRejectedValue(new TypeError("fetch failed"));
-    expect(await load(undefined, ANA)).toEqual({ "synced-workspaces": "on" });
+    expect(await load(ANA)).toEqual({ "synced-workspaces": "on" });
   });
 });
