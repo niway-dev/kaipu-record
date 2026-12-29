@@ -9,10 +9,13 @@ export type OperatorSession = { name: string; email: string } | null;
 export const getOperatorSession = createServerFn({ method: "GET" }).handler(
   async (): Promise<OperatorSession> => {
     setResponseHeader("Cache-Control", "private, no-store");
-    const cookie = getRequestHeaders().get("cookie");
+    const headers = getRequestHeaders();
+    const cookie = headers.get("cookie");
     if (!cookie) return null;
+    // The API keys rate limits and session metadata on cf-connecting-ip.
+    const clientIp = headers.get("cf-connecting-ip");
     const response = await apiFetch(`${API_URL}/api/auth/get-session?disableCookieCache=true`, {
-      headers: { cookie },
+      headers: { cookie, ...(clientIp ? { "cf-connecting-ip": clientIp } : {}) },
     });
     if (!response.ok) throw new Error("Authentication service unavailable.");
     const session = (await response.json()) as {
