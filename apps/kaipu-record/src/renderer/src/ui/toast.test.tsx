@@ -37,6 +37,24 @@ describe("ToastHost", () => {
     expect(screen.getByText("from the library")).toBeInTheDocument();
   });
 
+  it("renders two actions and an inert area attribute", async () => {
+    const undo = vi.fn();
+    const trash = vi.fn();
+    render(<ToastHost />);
+    act(() => {
+      showToast({
+        message: "Sweep finished",
+        action: { label: "Undo all", onClick: undo },
+        secondAction: { label: "Open Trash", onClick: trash },
+        ui: { "data-ui-area": "library.sweepToast" },
+      });
+    });
+    expect(screen.getByRole("alert")).toHaveAttribute("data-ui-area", "library.sweepToast");
+    await userEvent.click(screen.getByRole("button", { name: "Open Trash" }));
+    expect(trash).toHaveBeenCalledOnce();
+    expect(undo).not.toHaveBeenCalled();
+  });
+
   it("draws a check before a success toast's message and none otherwise", () => {
     render(<ToastHost />);
     act(() => {

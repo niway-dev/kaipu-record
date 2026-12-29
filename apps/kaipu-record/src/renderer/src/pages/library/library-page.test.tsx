@@ -160,6 +160,16 @@ describe("LibraryPage header (NIW2-626)", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Library" })).toBeInTheDocument();
     expect(screen.queryByText("Manage your recordings and perform actions.")).toBeNull();
   });
+
+  it("flag off: renders no Sweep surface and makes no Sweep call", () => {
+    const beginSweep = vi.spyOn(window.electronAPI, "beginSweep");
+    renderLibrary();
+    expect(document.querySelector('[data-ui-area="library.sweepButton"]')).toBeNull();
+    expect(document.querySelector('[data-ui-area="library.sweepNudge"]')).toBeNull();
+    expect(document.querySelector('[data-ui-area="library.sweep"]')).toBeNull();
+    expect(beginSweep).not.toHaveBeenCalled();
+    beginSweep.mockRestore();
+  });
 });
 
 describe("LibraryPage: no import door", () => {

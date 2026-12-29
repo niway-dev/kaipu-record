@@ -55,6 +55,32 @@ describe("ToastList", () => {
     expect(onDismiss).toHaveBeenCalledWith("t1");
   });
 
+  it("runs a second action (Undo all and Open Trash) and dismisses once", async () => {
+    const user = userEvent.setup();
+    const onDismiss = vi.fn();
+    const first = vi.fn();
+    const second = vi.fn();
+    render(
+      <ToastList
+        toasts={[
+          toast({
+            action: { label: "Undo all", onClick: first },
+            secondAction: { label: "Open Trash", onClick: second },
+            ui: { "data-ui-area": "library.sweepToast" },
+          }),
+        ]}
+        onDismiss={onDismiss}
+        closeLabel="Close"
+      />,
+    );
+
+    expect(screen.getByRole("alert")).toHaveAttribute("data-ui-area", "library.sweepToast");
+    await user.click(screen.getByRole("button", { name: "Open Trash" }));
+    expect(second).toHaveBeenCalledOnce();
+    expect(first).not.toHaveBeenCalled();
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
   it("takes its close label from the caller, not from a catalog of its own", () => {
     render(<ToastList toasts={[toast()]} onDismiss={() => {}} closeLabel="Cerrar" />);
     expect(screen.getByRole("button", { name: "Cerrar" })).toBeInTheDocument();

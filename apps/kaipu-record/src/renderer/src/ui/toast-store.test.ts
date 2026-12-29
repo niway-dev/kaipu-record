@@ -38,6 +38,45 @@ describe("toast store", () => {
     expect(retry).toHaveBeenCalled();
   });
 
+  it("calls onDismiss once on close, action, timer or drop", () => {
+    const onDismiss = vi.fn();
+    const id = showToast({ message: "sweep", onDismiss });
+    dismissToast(id);
+    dismissToast(id);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+
+    vi.useFakeTimers();
+    const timed = vi.fn();
+    showToast({ message: "timed", onDismiss: timed, durationMs: 100 });
+    vi.advanceTimersByTime(100);
+    expect(timed).toHaveBeenCalledTimes(1);
+
+    const dropped = vi.fn();
+    showToast({ message: "dropped", onDismiss: dropped });
+    showToast({ message: "2" });
+    showToast({ message: "3" });
+    showToast({ message: "4" });
+    expect(dropped).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it("keeps a second action and its inert area attribute", () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    showToast({
+      message: "Sweep finished",
+      action: { label: "Undo all", onClick: first },
+      secondAction: { label: "Open Trash", onClick: second },
+      ui: { "data-ui-area": "library.sweepToast" },
+    });
+    const toast = getToasts()[0]!;
+    expect(toast.secondAction?.label).toBe("Open Trash");
+    expect(toast.ui?.["data-ui-area"]).toBe("library.sweepToast");
+    toast.secondAction?.onClick();
+    expect(second).toHaveBeenCalledOnce();
+    expect(first).not.toHaveBeenCalled();
+  });
+
   it("caps the stack at 3, dropping the oldest", () => {
     const ids = [1, 2, 3, 4].map((n) => showToast({ message: `t${n}` }));
     const visible = getToasts();

@@ -1,7 +1,7 @@
 ---
 title: Library Trash
 description: Kaipu's own Trash inside the workspace folder, where local items wait 30 days while keeping every companion, a crash-safe move recovers on start, and restore or permanent delete is explicit, including a linked cloud copy.
-lastVerified: 2026-12-28
+lastVerified: 2026-12-29
 paths:
   - apps/kaipu-record/src/main/library/vault-trash.ts
   - apps/kaipu-record/src/main/library/library-vault.ts
@@ -106,6 +106,8 @@ A deleted local item moves with its media, sidecar, thumbnail, edit project, ass
 
 - `used-by-project` treats an unreadable, invalid (including non-object JSON) or evicted project file as used.
 - A stem with two media files is skipped as `shared-companions`; a reserved stem as `not-found`.
+- Sweep's Free it now confirms, then applies that batch's Trash choices as Delete now: the entries
+  become deferred `immediate-delete` entries and are finalized with the batch's toast close.
 - A `moving` entry whose original name was taken restores as `failed` until the name is free.
 - Another Mac's `moving` / `restoring` entry is left for that Mac.
 - A window's own **screenshot** hold does not block its title rename; a video-editor hold always does,

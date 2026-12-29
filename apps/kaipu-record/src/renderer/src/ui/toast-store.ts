@@ -14,6 +14,12 @@ export interface ToastSpec {
   /** A second, muted line under the message. */
   detail?: string;
   action?: ToastAction;
+  /** A second action beside the first (e.g. Undo all and Open Trash). */
+  secondAction?: ToastAction;
+  /** Invoked once when the toast is dismissed, by any route (timer, close, action, drop). */
+  onDismiss?: () => void;
+  /** Extra inert attributes for the toast root, such as `data-ui-area`. */
+  ui?: { readonly "data-ui-area"?: string };
   durationMs: number;
   /** Optional tone; "success" puts a green check before the message. */
   tone?: "success";
@@ -36,6 +42,9 @@ export function showToast(spec: {
   message: string;
   detail?: string;
   action?: ToastAction;
+  secondAction?: ToastAction;
+  onDismiss?: () => void;
+  ui?: { readonly "data-ui-area"?: string };
   durationMs?: number;
   tone?: "success";
 }): string {
@@ -48,6 +57,9 @@ export function showToast(spec: {
       message: spec.message,
       detail: spec.detail,
       action: spec.action,
+      secondAction: spec.secondAction,
+      onDismiss: spec.onDismiss,
+      ui: spec.ui,
       durationMs,
       tone: spec.tone,
     },
@@ -65,6 +77,7 @@ export function showToast(spec: {
         clearTimeout(timer);
         timers.delete(t.id);
       }
+      t.onDismiss?.();
     }
   }
   emit();
@@ -77,8 +90,11 @@ export function dismissToast(id: string): void {
     clearTimeout(timer);
     timers.delete(id);
   }
+  const dismissed = toasts.find((t) => t.id === id);
+  if (!dismissed) return;
   toasts = toasts.filter((t) => t.id !== id);
   emit();
+  dismissed.onDismiss?.();
 }
 
 export function getToasts(): ToastSpec[] {

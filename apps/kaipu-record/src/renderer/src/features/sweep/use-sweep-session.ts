@@ -34,7 +34,8 @@ export interface SweepSessionApi {
   open(videos: readonly LibraryVideo[], options?: SweepSessionOptions): Promise<SweepBeginResult>;
   dispatch(action: SweepReducerAction): SweepHistoryEntry | null;
   reconcile(videos: readonly LibraryVideo[]): void;
-  applyAndClose(): Promise<SweepApplyResult | null>;
+  /** Closes and applies; `trashAsDeleteNow` turns this sweep's Trash choices into Delete now. */
+  applyAndClose(options?: { trashAsDeleteNow?: boolean }): Promise<SweepApplyResult | null>;
   undoBatch(batchId: string): Promise<SweepUndoResult>;
   finalizeBatch(batchId: string): Promise<SweepFinalizeResult>;
   discard(): void;
@@ -55,37 +56,46 @@ export function useSweepSession(): SweepSessionApi {
     setState(next);
   }, []);
 
-  const applyAndClose = useCallback((): Promise<SweepApplyResult | null> => {
-    if (applyingRef.current) return applyingRef.current;
-    const current = stateRef.current;
-    const decisions = current ? sweepDecisions(current) : [];
-    const session = sessionRef.current;
-    if (!current || decisions.length === 0) {
-      setBoth(null);
-      sessionRef.current = null;
-      setSessionId(null);
-      if (session) void window.electronAPI.cancelSweepHashes(session);
-      return Promise.resolve(null);
-    }
-    const run = (async (): Promise<SweepApplyResult | null> => {
-      try {
-        const result = await window.electronAPI.applySweep(decisions);
+  const applyAndClose = useCallback(
+    (options: { trashAsDeleteNow?: boolean } = {}): Promise<SweepApplyResult | null> => {
+      if (applyingRef.current) return applyingRef.current;
+      const current = stateRef.current;
+      const decisions = current
+        ? sweepDecisions(current).map((decision) =>
+            options.trashAsDeleteNow && decision.action === "trash"
+              ? { ...decision, action: "deleteNow" as const }
+              : decision,
+          )
+        : [];
+      const session = sessionRef.current;
+      if (!current || decisions.length === 0) {
         setBoth(null);
         sessionRef.current = null;
         setSessionId(null);
         if (session) void window.electronAPI.cancelSweepHashes(session);
-        return result;
-      } catch (error) {
-        console.error("sweep: apply failed", error);
-        showToast({ message: tRef.current("errorSweepApply") });
-        return null;
-      } finally {
-        applyingRef.current = null;
+        return Promise.resolve(null);
       }
-    })();
-    applyingRef.current = run;
-    return run;
-  }, [setBoth]);
+      const run = (async (): Promise<SweepApplyResult | null> => {
+        try {
+          const result = await window.electronAPI.applySweep(decisions);
+          setBoth(null);
+          sessionRef.current = null;
+          setSessionId(null);
+          if (session) void window.electronAPI.cancelSweepHashes(session);
+          return result;
+        } catch (error) {
+          console.error("sweep: apply failed", error);
+          showToast({ message: tRef.current("errorSweepApply") });
+          return null;
+        } finally {
+          applyingRef.current = null;
+        }
+      })();
+      applyingRef.current = run;
+      return run;
+    },
+    [setBoth],
+  );
 
   useEffect(() => {
     const unregister = registerSwitchFlush(async () => {

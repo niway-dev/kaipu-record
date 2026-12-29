@@ -29,6 +29,8 @@ import logoPermissions from "../assets/logo-permissions.svg?no-inline";
 import logoPlain from "../assets/logo-plain.svg?no-inline";
 import logoRecord from "../assets/logo-record.svg?no-inline";
 import logoScreenshot from "../assets/logo-screenshot.svg?no-inline";
+import logoSearch from "../assets/logo-search.svg?no-inline";
+import logoWave from "../assets/logo-wave.svg?no-inline";
 
 export const LOGO_USES = [
   /** Dock, ⌘-Tab, Finder, the DMG, installers, large marketing art. */
@@ -48,6 +50,10 @@ export const LOGO_USES = [
    */
   "permissions",
   "done",
+  /** Welcoming Kai for a short introduction screen. */
+  "wave",
+  /** Kai looking for what deserves attention, beside a gentle nudge. */
+  "search",
 ] as const;
 
 export type LogoUse = (typeof LOGO_USES)[number];
@@ -65,6 +71,8 @@ export const LOGO_SRC: Record<LogoUse, string> = {
   screenshot: logoScreenshot,
   permissions: logoPermissions,
   done: logoDone,
+  wave: logoWave,
+  search: logoSearch,
 };
 
 export { KaipuLogo } from "./logo";

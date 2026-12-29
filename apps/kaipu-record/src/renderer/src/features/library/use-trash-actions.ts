@@ -22,7 +22,7 @@ export interface TrashTarget {
   title: string;
 }
 
-const SKIP_KEY: Record<TrashSkipReason, string> = {
+export const TRASH_SKIP_KEY: Record<TrashSkipReason, string> = {
   evicted: "skipEvicted",
   "shared-companions": "skipSharedCompanions",
   "open-in-editor": "skipOpenInEditor",
@@ -132,7 +132,7 @@ export function useTrashActions() {
               durationMs: 8000,
             });
           } else {
-            const reason = t(SKIP_KEY[outcome.reason ?? "failed"] as TrashKey);
+            const reason = t(TRASH_SKIP_KEY[outcome.reason ?? "failed"] as TrashKey);
             showToast({ message: t("notMoved", { title, reason }) });
           }
         });
@@ -168,7 +168,7 @@ export function useTrashActions() {
           if (outcome.ok) {
             showToast({ message: t("deletedPermanently", { title }) });
           } else {
-            const reason = t(SKIP_KEY[outcome.reason ?? "failed"] as TrashKey);
+            const reason = t(TRASH_SKIP_KEY[outcome.reason ?? "failed"] as TrashKey);
             showToast({ message: t("notDeleted", { title, reason }) });
           }
         });

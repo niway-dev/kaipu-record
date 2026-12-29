@@ -28,6 +28,10 @@ export interface ToastItem {
   /** A second, muted line under the message (e.g. "2 lines" under "Text copied"). */
   detail?: string;
   action?: ToastAction;
+  /** A second action next to the first (e.g. Undo all and Open Trash). */
+  secondAction?: ToastAction;
+  /** Extra inert attributes for the toast root, such as `data-ui-area`. */
+  ui?: { readonly "data-ui-area"?: string };
 }
 
 const styles = stylex.create({
@@ -108,7 +112,7 @@ export function ToastList({ toasts, onDismiss, closeLabel }: ToastListProps) {
   return (
     <div {...stylex.props(styles.host, toasts.length === 0 && styles.hidden)}>
       {toasts.map((toast) => (
-        <div key={toast.id} role="alert" {...stylex.props(styles.toast)}>
+        <div key={toast.id} role="alert" {...(toast.ui ?? {})} {...stylex.props(styles.toast)}>
           <span {...stylex.props(styles.message)}>
             {toast.message}
             {toast.detail ? <span {...stylex.props(styles.detail)}>{toast.detail}</span> : null}
@@ -123,6 +127,18 @@ export function ToastList({ toasts, onDismiss, closeLabel }: ToastListProps) {
               {...stylex.props(styles.action)}
             >
               {toast.action.label}
+            </button>
+          ) : null}
+          {toast.secondAction ? (
+            <button
+              type="button"
+              onClick={() => {
+                toast.secondAction?.onClick();
+                onDismiss(toast.id);
+              }}
+              {...stylex.props(styles.action)}
+            >
+              {toast.secondAction.label}
             </button>
           ) : null}
           <button

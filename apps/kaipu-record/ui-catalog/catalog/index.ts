@@ -93,6 +93,10 @@ export const KNOWN_VARIABLE: readonly KnownVariable[] = [
     reason: "show absolute dates, which are the run's clock",
   },
   {
+    areas: ["library.sweepInspect"],
+    reason: "shows the capture's absolute date, which follows the run's clock",
+  },
+  {
     areas: ["editorImage.reopenNotice"],
     states: ["editorImage/reopen-editable"],
     reason: "shows when the document was saved, which is the run's clock",
