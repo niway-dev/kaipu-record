@@ -94,6 +94,9 @@ describe("loadOpsFlags", () => {
 
     await load();
     expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).has("authorization")).toBe(false);
+    await vi.waitFor(async () =>
+      expect(await savedFile()).toEqual({ userId: null, flags: { "synced-workspaces": "on" } }),
+    );
   });
 
   it.each([
