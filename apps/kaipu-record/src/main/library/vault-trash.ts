@@ -83,14 +83,27 @@ export interface TrashDeps {
   cloudDelete?: (userId: string, assetId: string) => Promise<"deleted" | "wait" | "retry">;
   /** Test seam for a failing or locked rename while moving files. */
   renameFile?: (from: string, to: string) => Promise<void>;
+  removeFile?: (path: string, options: { recursive: boolean; force: boolean }) => Promise<void>;
 }
 
 export interface TrashItemsOptions {
-  /** Keep an `immediate-delete` entry restorable until `purgeImmediateDeletes` (Sweep undo). */
+  /** Keep an `immediate-delete` entry restorable until the explicit finalize (Sweep undo). */
   deferFinalize?: boolean;
 }
 
-type EntryRemoval = "removed" | "pending-cloud" | "failed";
+type EntryRemoval = "removed" | "pending-cloud-wait" | "pending-cloud-retry" | "failed";
+
+const deferredImmediateEntries = new Set<string>();
+const pendingCloudOutcome = new Map<string, "wait" | "retry">();
+
+function entryKey(directory: string, entryId: string): string {
+  return `${directory}\0${entryId}`;
+}
+
+export function resetTrashCloudStateForTest(): void {
+  deferredImmediateEntries.clear();
+  pendingCloudOutcome.clear();
+}
 
 const LOCKED_CODES = new Set(["EPERM", "EBUSY", "EACCES", "ETXTBSY"]);
 const RENAME_DELAYS_MS = [150, 400, 900];
@@ -618,14 +631,17 @@ export class VaultTrash {
   }
 
   private async ensureNotUploading(id: string, assetId: string): Promise<boolean> {
-    if (!this.deps.isUploading?.(id, assetId)) return true;
-    let cancelled = false;
-    try {
-      cancelled = (await this.deps.cancelUpload?.(id, assetId)) ?? false;
-    } catch {
-      cancelled = false;
+    const uploading = this.deps.isUploading?.(id, assetId) ?? false;
+    if (this.deps.cancelUpload) {
+      let cancelled = false;
+      try {
+        cancelled = await this.deps.cancelUpload(id, assetId);
+      } catch {
+        cancelled = false;
+      }
+      if (!cancelled && uploading) return false;
     }
-    return cancelled && !this.deps.isUploading?.(id, assetId);
+    return !this.deps.isUploading?.(id, assetId);
   }
 
   private async trashOne(
@@ -647,9 +663,6 @@ export class VaultTrash {
     let id = await this.resolveAssetId(ref.assetId);
     for (let attempt = 0; attempt < 2; attempt += 1) {
       if (id === null) return skip(ref.id, ref.assetId, "not-found");
-      if (!(await this.ensureNotUploading(id, ref.assetId))) {
-        return skip(ref.id, ref.assetId, "uploading");
-      }
       const currentId = id;
       const locked = await withItemLock(this.workspaceId, currentId, () =>
         withLock(
@@ -709,9 +722,6 @@ export class VaultTrash {
     if (this.deps.isExporting?.()) return skip(id, assetId, "exporting");
     if (this.deps.isRecording?.()) return skip(id, assetId, "recording");
     if (this.deps.draggedJustNow?.(id)) return skip(id, assetId, "dragging");
-    if (!(await this.ensureNotUploading(id, assetId))) {
-      return skip(id, assetId, "uploading");
-    }
     if ((await this.vault.sharesCompanionsWith(id)) !== null) {
       return skip(id, assetId, "shared-companions");
     }
@@ -733,6 +743,9 @@ export class VaultTrash {
         if ((await this.vault.evictedAmong(probes)).size > 0) {
           return skip(id, assetId, "evicted");
         }
+      }
+      if (!(await this.ensureNotUploading(id, assetId))) {
+        return skip(id, assetId, "uploading");
       }
 
       const cloudOwner = await this.deps.cloudOwnerFor?.(assetId);
@@ -788,6 +801,9 @@ export class VaultTrash {
         }
         await this.writeManifest(entryId, trashed);
         manifestTrashed = true;
+        if (kind === "immediate-delete" && options.deferFinalize) {
+          deferredImmediateEntries.add(entryKey(this.directory, entryId));
+        }
         await this.after("manifest-trashed");
       } catch (error) {
         if (error instanceof SimulatedCrash) throw error;
@@ -818,6 +834,9 @@ export class VaultTrash {
             console.error(`[trash] could not finish trashing "${id}"`, finishError);
             throw error;
           }
+          if (kind === "immediate-delete" && options.deferFinalize) {
+            deferredImmediateEntries.add(entryKey(this.directory, entryId));
+          }
           if (kind === "immediate-delete" && !options.deferFinalize) {
             const removed = await this.removeTrashedEntry(entryId, trashed);
             if (removed === "failed") {
@@ -840,6 +859,14 @@ export class VaultTrash {
     });
   }
 
+  private isDeferred(entryId: string): boolean {
+    return deferredImmediateEntries.has(entryKey(this.directory, entryId));
+  }
+
+  private clearDeferred(entryId: string): void {
+    deferredImmediateEntries.delete(entryKey(this.directory, entryId));
+  }
+
   private async tryCloudDelete(
     userId: string,
     assetId: string,
@@ -854,23 +881,53 @@ export class VaultTrash {
     }
   }
 
+  private async unlistedEntryFiles(
+    entryId: string,
+    manifest: TrashManifest,
+  ): Promise<string[] | null> {
+    const dir = this.entryDir(entryId);
+    const manifestFile = this.manifestPath(entryId);
+    try {
+      const allowed = new Set<string>([manifestFile]);
+      for (const rel of manifest.originalPaths) {
+        const path = this.entryPath(entryId, rel);
+        await this.lstat(path);
+        for (const file of await filesInTree(path)) allowed.add(file);
+      }
+      const all = await filesInTree(dir);
+      return all.filter((file) => !allowed.has(file));
+    } catch (error) {
+      if (error instanceof SimulatedCrash) throw error;
+      return null;
+    }
+  }
+
   private async removeEntryFiles(
     entryId: string,
     manifest: TrashManifest,
+    allowUnlisted: boolean,
   ): Promise<"files-gone" | "failed"> {
     const dir = this.entryDir(entryId);
     const manifestFile = this.manifestPath(entryId);
+    const remove =
+      this.deps.removeFile ??
+      ((path: string, options: { recursive: boolean; force: boolean }) => rm(path, options));
     try {
       const paths: string[] = [];
       for (const rel of manifest.originalPaths) {
         const path = this.entryPath(entryId, rel);
-        // Throws on a symlinked component (features/library-trash).
         await this.lstat(path);
         paths.push(path);
       }
       await this.lstat(manifestFile);
+      if (allowUnlisted) {
+        const all = await filesInTree(dir);
+        for (const file of all) {
+          if (file !== manifestFile) await remove(file, { recursive: false, force: true });
+        }
+      }
       for (const path of paths) {
-        await rm(path, { recursive: true, force: true });
+        await remove(path, { recursive: true, force: true });
       }
       const remaining = await filesInTree(dir);
       if (remaining.some((file) => file !== manifestFile)) {
@@ -887,19 +944,25 @@ export class VaultTrash {
     }
   }
 
-  /**
-   * Remove a trashed entry: mark its cloud delete pending first (restore is then impossible),
-   * delete only the files the manifest names, then ask the server to delete the cloud copy.
-   * The small tombstone manifest stays until the server confirms.
-   */
   private async removeTrashedEntry(
     entryId: string,
     manifest: TrashManifest,
     raw?: Record<string, unknown>,
+    options: { allowUnlisted?: boolean } = {},
   ): Promise<EntryRemoval> {
     const dir = this.entryDir(entryId);
     const manifestFile = this.manifestPath(entryId);
     try {
+      if (options.allowUnlisted !== true) {
+        const unlisted = await this.unlistedEntryFiles(entryId, manifest);
+        if (unlisted === null) return "failed";
+        if (unlisted.length > 0) {
+          console.error(
+            `[trash] entry "${entryId}" holds files its manifest does not account for; kept`,
+          );
+          return "failed";
+        }
+      }
       let current = manifest;
       const markedPending = Boolean(current.cloud) && current.cloud?.deletePending !== true;
       if (markedPending) {
@@ -907,15 +970,23 @@ export class VaultTrash {
         await this.writeManifest(entryId, current, raw);
         await this.after("manifest-delete-pending");
       }
-      const files = await this.removeEntryFiles(entryId, current);
+      const files = await this.removeEntryFiles(entryId, current, options.allowUnlisted === true);
       if (files === "failed") {
-        // Files could not be removed: give back the restore option when this call set it.
-        if (markedPending) await this.writeManifest(entryId, manifest, raw).catch(() => {});
+        if (markedPending) {
+          const mediaRel = mediaPathOf(current);
+          const mediaExists = mediaRel !== null && (await this.entryMediaExists(entryId, mediaRel));
+          if (mediaExists) await this.writeManifest(entryId, manifest, raw).catch(() => {});
+          else this.clearDeferred(entryId);
+        }
         return "failed";
       }
+      this.clearDeferred(entryId);
       if (current.cloud) {
         const outcome = await this.tryCloudDelete(current.cloud.userId, current.assetId);
-        if (outcome !== "deleted") return "pending-cloud";
+        if (outcome !== "deleted") {
+          pendingCloudOutcome.set(entryKey(this.directory, entryId), outcome);
+          return outcome === "wait" ? "pending-cloud-wait" : "pending-cloud-retry";
+        }
         await this.after("cloud-deleted");
       }
       await rm(manifestFile, { force: true });
@@ -923,6 +994,7 @@ export class VaultTrash {
         console.error(`[trash] could not remove entry folder "${entryId}"`);
         return "failed";
       }
+      pendingCloudOutcome.delete(entryKey(this.directory, entryId));
       return "removed";
     } catch (error) {
       if (error instanceof SimulatedCrash) throw error;
@@ -1404,7 +1476,9 @@ export class VaultTrash {
       if (read.manifest.state !== "trashed" || read.manifest.kind !== "trash") {
         return { ok: false, reason: "not-found" };
       }
-      const removed = await this.removeTrashedEntry(entryId, read.manifest, read.raw);
+      const removed = await this.removeTrashedEntry(entryId, read.manifest, read.raw, {
+        allowUnlisted: true,
+      });
       if (removed === "failed") return { ok: false, reason: "unreadable" };
       return { ok: true };
     });
@@ -1425,7 +1499,9 @@ export class VaultTrash {
           skipped += 1;
           return;
         }
-        const removed = await this.removeTrashedEntry(entryId, read.manifest, read.raw);
+        const removed = await this.removeTrashedEntry(entryId, read.manifest, read.raw, {
+          allowUnlisted: true,
+        });
         if (removed === "failed") {
           skipped += 1;
           return;
@@ -1443,8 +1519,6 @@ export class VaultTrash {
       await withLock(this.entryLock(entryId), async () => {
         const read = await this.readManifest(entryId);
         if (read.status === "missing") {
-          // A crash can leave an entry folder behind without its manifest (the manifest is
-          // removed last). Clean it only when it holds no files; otherwise it is not ours.
           if (await this.removeEmptyEntryDir(entryId)) purged.push(entryId);
           return;
         }
@@ -1452,6 +1526,9 @@ export class VaultTrash {
         const { manifest, raw } = read;
         if (manifest.state !== "trashed") return;
         const pendingCloud = manifest.cloud?.deletePending === true;
+        if (manifest.kind === "immediate-delete" && !pendingCloud && this.isDeferred(entryId)) {
+          return;
+        }
         const expired = pendingCloud
           ? true
           : manifest.kind === "trash"
@@ -1478,11 +1555,30 @@ export class VaultTrash {
     return pending;
   }
 
-  /** Retry every committed cloud delete whose server call has not succeeded yet. */
-  async retryPendingCloudDeletes(): Promise<{ removed: string[]; pending: number }> {
-    if (!(await trashDirectoryExists(this.directory))) return { removed: [], pending: 0 };
+  async pendingCloudRetryCount(): Promise<number> {
+    if (!(await trashDirectoryExists(this.directory))) return 0;
+    let retryable = 0;
+    for (const entryId of await this.entryIds()) {
+      const read = await this.readManifest(entryId);
+      if (read.status !== "ok") continue;
+      if (read.manifest.state !== "trashed") continue;
+      if (read.manifest.cloud?.deletePending !== true) continue;
+      if (pendingCloudOutcome.get(entryKey(this.directory, entryId)) !== "wait") retryable += 1;
+    }
+    return retryable;
+  }
+
+  async retryPendingCloudDeletes(): Promise<{
+    removed: string[];
+    pending: number;
+    retryable: number;
+  }> {
+    if (!(await trashDirectoryExists(this.directory))) {
+      return { removed: [], pending: 0, retryable: 0 };
+    }
     const removed: string[] = [];
     let pending = 0;
+    let retryable = 0;
     for (const entryId of await this.entryIds()) {
       await withLock(this.entryLock(entryId), async () => {
         const read = await this.readManifest(entryId);
@@ -1491,10 +1587,31 @@ export class VaultTrash {
         if (read.manifest.cloud?.deletePending !== true) return;
         const result = await this.removeTrashedEntry(entryId, read.manifest, read.raw);
         if (result === "removed") removed.push(entryId);
-        else pending += 1;
+        else {
+          pending += 1;
+          if (result !== "pending-cloud-wait") retryable += 1;
+        }
       });
     }
-    return { removed, pending };
+    return { removed, pending, retryable };
+  }
+
+  /** Explicit Sweep finalize: purge only these deferred immediate-delete entries. */
+  async finalizeImmediateDeletes(entryIds: readonly string[]): Promise<string[]> {
+    const purged: string[] = [];
+    for (const entryId of entryIds) {
+      if (!isTrashEntryId(entryId)) continue;
+      await withLock(this.entryLock(entryId), async () => {
+        const read = await this.readManifest(entryId);
+        if (read.status !== "ok") return;
+        if (read.manifest.state !== "trashed" || read.manifest.kind !== "immediate-delete") {
+          return;
+        }
+        const result = await this.removeTrashedEntry(entryId, read.manifest, read.raw);
+        if (result === "removed") purged.push(entryId);
+      });
+    }
+    return purged;
   }
 
   async purgeExpired(now: number = this.now()): Promise<string[]> {
@@ -1646,11 +1763,50 @@ async function listTrashManifests(
   return found;
 }
 
-/** Asset ids whose cloud copy must stay hidden from this Mac's Library while they sit in Trash. */
 export async function hiddenTrashAssetIds(vault: LibraryVault): Promise<Set<string>> {
   const ids = new Set<string>();
   for (const { manifest } of await listTrashManifests(vault)) ids.add(manifest.assetId);
   return ids;
+}
+
+export async function hiddenTrashAssetIdsIn(vaults: readonly LibraryVault[]): Promise<Set<string>> {
+  const ids = new Set<string>();
+  for (const vault of vaults) {
+    try {
+      for (const id of await hiddenTrashAssetIds(vault)) ids.add(id);
+    } catch {
+      // An unreadable workspace hides nothing until its next availability check.
+    }
+  }
+  return ids;
+}
+
+export interface TrashAssetMatch {
+  entryId: string;
+  /** True when Restore can still bring the item back. */
+  restorable: boolean;
+}
+
+export async function trashEntryForAsset(
+  vault: LibraryVault,
+  assetId: string,
+): Promise<TrashAssetMatch | null> {
+  for (const { entryId, manifest } of await listTrashManifests(vault)) {
+    if (manifest.assetId !== assetId) continue;
+    let restorable = manifest.state === "trashed" && manifest.cloud?.deletePending !== true;
+    if (restorable) {
+      const mediaRel = mediaPathOf(manifest);
+      if (mediaRel === null) restorable = false;
+      else {
+        const info = await lstat(
+          join(vault.directory, META_DIR, "trash", entryId, ...mediaRel.split("/")),
+        ).catch(() => null);
+        restorable = info?.isFile() === true;
+      }
+    }
+    return { entryId, restorable };
+  }
+  return null;
 }
 
 /** A restorable Trash entry for `assetId` (to offer Restore when a download is refused). */
@@ -1658,19 +1814,40 @@ export async function trashedEntryForAsset(
   vault: LibraryVault,
   assetId: string,
 ): Promise<string | null> {
-  for (const { entryId, manifest } of await listTrashManifests(vault)) {
-    if (manifest.assetId !== assetId) continue;
-    if (manifest.kind !== "trash") continue;
-    if (manifest.state !== "trashed") continue;
-    if (manifest.cloud?.deletePending === true) continue;
-    const mediaRel = mediaPathOf(manifest);
-    if (mediaRel === null) continue;
-    const info = await lstat(
-      join(vault.directory, META_DIR, "trash", entryId, ...mediaRel.split("/")),
-    ).catch(() => null);
-    if (info?.isFile()) return entryId;
+  const match = await trashEntryForAsset(vault, assetId);
+  return match?.restorable ? match.entryId : null;
+}
+
+export async function pendingCloudRetryCountAcross(
+  trashes: readonly VaultTrash[],
+): Promise<number> {
+  let total = 0;
+  for (const trash of trashes) {
+    try {
+      total += await trash.pendingCloudRetryCount();
+    } catch {
+      // An unreadable workspace waits for its next availability check.
+    }
   }
-  return null;
+  return total;
+}
+
+export async function retryPendingCloudDeletesAcross(
+  trashes: readonly VaultTrash[],
+): Promise<{ removed: string[]; pending: number; retryable: number }> {
+  const result = { removed: [] as string[], pending: 0, retryable: 0 };
+  for (const trash of trashes) {
+    try {
+      const one = await trash.retryPendingCloudDeletes();
+      result.removed.push(...one.removed);
+      result.pending += one.pending;
+      result.retryable += one.retryable;
+    } catch {
+      result.pending += 1;
+      result.retryable += 1;
+    }
+  }
+  return result;
 }
 
 /** Backoff for retrying pending cloud deletes while the app runs (the next start retries too). */

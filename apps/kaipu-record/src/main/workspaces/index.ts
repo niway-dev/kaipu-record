@@ -431,6 +431,10 @@ export function activeWorkspace(): WorkspaceEntry {
   return requireRegistry().active();
 }
 
+export function workspaceFolders(): Array<{ id: string; path: string }> {
+  return registry?.entries().map(({ id, path }) => ({ id, path })) ?? [];
+}
+
 export type UploadVaultResult =
   | { kind: "ok"; vault: LibraryVault }
   | { kind: "unavailable" }

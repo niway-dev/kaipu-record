@@ -123,7 +123,10 @@ export class TransferQueue {
   hasDownloadFor(assetId: string): PersistedTransfer | null {
     return (
       this.transfers.find(
-        (transfer) => transfer.direction === "download" && transfer.assetId === assetId,
+        (transfer) =>
+          transfer.direction === "download" &&
+          transfer.assetId === assetId &&
+          transfer.state !== "failed",
       ) ?? null
     );
   }

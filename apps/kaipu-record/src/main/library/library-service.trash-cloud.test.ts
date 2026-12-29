@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { TRASH_RETENTION_MS } from "@shared/types/library-trash";
 import { CatalogCache } from "../cloud/catalog-cache";
 import { LibraryService } from "./library-service";
 import { LibraryVault, META_DIR } from "./library-vault";
-import { VaultTrash, hiddenTrashAssetIds } from "./vault-trash";
+import { VaultTrash, hiddenTrashAssetIds, hiddenTrashAssetIdsIn } from "./vault-trash";
 
 const T0 = 1_700_000_000_000;
 const USER = "user-a";
@@ -87,8 +87,10 @@ describe("LibraryService — cloud copies hidden in Trash", () => {
 
     const [outcome] = await trash().trashItems([{ id: "Demo", assetId: ASSET }]);
     expect(outcome?.ok).toBe(true);
+    const writeSpy = vi.spyOn(cache, "write");
     expect((await svc.list()).items).toEqual([]);
-    // The cache keeps the hidden entry for the restore.
+    expect((await svc.list()).items).toEqual([]);
+    expect(writeSpy).not.toHaveBeenCalled();
     expect((await cache.read(USER))?.map((item) => item.assetId)).toEqual([ASSET]);
 
     const [restored] = await trash().restoreEntries([outcome!.entryId!]);
@@ -97,6 +99,37 @@ describe("LibraryService — cloud copies hidden in Trash", () => {
     expect(after.items).toMatchObject([
       { assetId: ASSET, availability: "local-and-cloud", local: { id: "Demo" } },
     ]);
+  });
+
+  it("hides an item trashed in another workspace's Trash", async () => {
+    const otherDir = join(root, "other-vault");
+    await mkdir(join(otherDir, META_DIR), { recursive: true });
+    await writeFile(join(otherDir, "Demo.mp4"), "media bytes");
+    await writeFile(
+      join(otherDir, META_DIR, "Demo.json"),
+      JSON.stringify({ sidecarVersion: 2, assetId: ASSET, title: "Demo take", createdAt: T0 }),
+    );
+    const otherTrash = new VaultTrash(new LibraryVault(otherDir, "other-ws"), {
+      workspaceId: "other-ws",
+      deviceId: "device",
+      now: () => T0,
+    });
+    await otherTrash.trashItems([{ id: "Demo", assetId: ASSET }]);
+    const viewerDir = join(root, "viewer-vault");
+    await mkdir(join(viewerDir, META_DIR), { recursive: true });
+    const list = new LibraryService({
+      vault: () => new LibraryVault(viewerDir, "viewer"),
+      vaultDir: () => viewerDir,
+      cache,
+      account: () => ({ userId: USER, token: "tok" }),
+      fetchCatalog: async () => [entry],
+      trashedAssetIds: async () =>
+        hiddenTrashAssetIdsIn([
+          new LibraryVault(viewerDir, "viewer"),
+          new LibraryVault(otherDir, "other-ws"),
+        ]),
+    });
+    expect((await list.list()).items).toEqual([]);
   });
 
   it("stays gone after a purge removes the cloud copy from the cache", async () => {

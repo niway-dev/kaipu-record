@@ -5,7 +5,17 @@ import { join } from "node:path";
 import { TRASH_RETENTION_MS } from "@shared/types/library-trash";
 import { TrashCloudDeleter } from "../cloud/trash-cloud-delete";
 import { LibraryVault, META_DIR } from "./library-vault";
-import { VaultTrash, type TrashDeps, type TrashManifest } from "./vault-trash";
+import {
+  VaultTrash,
+  hiddenTrashAssetIdsIn,
+  pendingCloudRetryCountAcross,
+  resetTrashCloudStateForTest,
+  retryPendingCloudDeletesAcross,
+  trashEntryForAsset,
+  trashedEntryForAsset,
+  type TrashDeps,
+  type TrashManifest,
+} from "./vault-trash";
 
 const T0 = 1_700_000_000_000;
 const DEVICE = "device-test";
@@ -21,6 +31,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  resetTrashCloudStateForTest();
   await rm(root, { recursive: true, force: true });
 });
 
@@ -179,6 +190,7 @@ describe("VaultTrash — cloud copies", () => {
     expect(await restarted.retryPendingCloudDeletes()).toEqual({
       removed: [entryId],
       pending: 0,
+      retryable: 0,
     });
     expect(onlineDelete).toHaveBeenCalledWith(USER_A, assetId);
     expect(await exists(join(dir, META_DIR, "trash", entryId))).toBe(false);
@@ -250,13 +262,19 @@ describe("VaultTrash — cloud copies", () => {
     expect(await trash.list()).toEqual([]);
 
     account = null;
-    expect(await trash.retryPendingCloudDeletes()).toEqual({ removed: [], pending: 1 });
+    expect(await trash.retryPendingCloudDeletes()).toEqual({
+      removed: [],
+      pending: 1,
+      retryable: 0,
+    });
+    expect(await trash.pendingCloudRetryCount()).toBe(0);
     expect(deleteCloudCopy).not.toHaveBeenCalled();
 
     account = { userId: USER_A, token: "tok-a" };
     expect(await trash.retryPendingCloudDeletes()).toEqual({
       removed: [entryId],
       pending: 0,
+      retryable: 0,
     });
     expect(deleteCloudCopy).toHaveBeenCalledTimes(1);
     expect(deleteCloudCopy).toHaveBeenCalledWith("tok-a", assetId);
@@ -312,7 +330,11 @@ describe("VaultTrash — cloud copies", () => {
       deferFinalize: true,
     });
     expect(cloudDelete).not.toHaveBeenCalled();
-    expect(await trash.purgeImmediateDeletes()).toEqual([second[0]!.entryId!]);
+    expect(await trash.purgeImmediateDeletes()).toEqual([]);
+    expect(await trash.purgeExpired(T0 + TRASH_RETENTION_MS)).toEqual([]);
+    expect(await trash.finalizeImmediateDeletes([second[0]!.entryId!])).toEqual([
+      second[0]!.entryId!,
+    ]);
     expect(cloudDelete).toHaveBeenCalledTimes(1);
     expect(cloudDelete).toHaveBeenCalledWith(USER_A, assetId);
   });
@@ -420,6 +442,194 @@ describe("VaultTrash — cloud copies", () => {
     });
     expect(await exists(join(dir2, "Demo.mp4"))).toBe(true);
     stillUploading = false;
+  });
+
+  it("timers and same-process recovery leave deferred entries for Undo; a fresh process purges them", async () => {
+    const dir = join(root, "deferred-lifecycle");
+    const { vault, id, assetId } = await seed(dir);
+    const cloudDelete = vi.fn(async () => "deleted" as const);
+    const trash = trashFor(vault, { cloudDelete });
+    const [outcome] = await trash.trashItems([{ id, assetId }], "immediate-delete", {
+      deferFinalize: true,
+    });
+    const entryId = outcome!.entryId!;
+    expect(await trash.purgeExpired(T0 + TRASH_RETENTION_MS)).toEqual([]);
+    expect(await trash.purgeImmediateDeletes(T0 + TRASH_RETENTION_MS)).toEqual([]);
+    expect(await exists(join(dir, META_DIR, "trash", entryId, "Demo.mp4"))).toBe(true);
+    expect(cloudDelete).not.toHaveBeenCalled();
+
+    resetTrashCloudStateForTest();
+    const fresh = trashFor(new LibraryVault(dir, WS), { cloudDelete });
+    expect(await fresh.purgeImmediateDeletes(T0)).toEqual([entryId]);
+    expect(cloudDelete).toHaveBeenCalledTimes(1);
+    expect(await exists(join(dir, META_DIR, "trash", entryId))).toBe(false);
+  });
+
+  it("Delete now and Empty Trash still remove unlisted files; automatic purge refuses them untouched", async () => {
+    const dir1 = join(root, "unlisted-delete-one");
+    const first = await seed(dir1);
+    const cloudDelete = vi.fn(async () => "deleted" as const);
+    const trash1 = trashFor(first.vault, { cloudDelete });
+    const entry1 = (await trash1.trashItems([{ id: "Demo", assetId: ASSET }]))[0]!.entryId!;
+    const stray1 = join(dir1, META_DIR, "trash", entry1, ".DS_Store");
+    await writeFile(stray1, "junk");
+    expect(await trash1.purgeExpired(T0 + TRASH_RETENTION_MS)).toEqual([]);
+    expect(await exists(stray1)).toBe(true);
+    expect((await manifestOf(dir1, entry1)).cloud?.deletePending).toBe(false);
+    expect(cloudDelete).not.toHaveBeenCalled();
+    expect(await trash1.deleteEntry(entry1)).toEqual({ ok: true });
+    expect(await exists(join(dir1, META_DIR, "trash", entry1))).toBe(false);
+    expect(cloudDelete).toHaveBeenCalledTimes(1);
+
+    const dir2 = join(root, "unlisted-empty");
+    const second = await seed(dir2);
+    const trash2 = trashFor(second.vault, { cloudDelete });
+    const entry2 = (await trash2.trashItems([{ id: "Demo", assetId: ASSET }]))[0]!.entryId!;
+    await writeFile(join(dir2, META_DIR, "trash", entry2, ".DS_Store"), "junk");
+    expect(await trash2.empty()).toEqual({ deleted: 1, skipped: 0 });
+    expect(await exists(join(dir2, META_DIR, "trash", entry2))).toBe(false);
+    expect(cloudDelete).toHaveBeenCalledTimes(2);
+  });
+
+  it("reverts deletePending only while the media still exists after a removal failure", async () => {
+    const dir1 = join(root, "revert-media-alive");
+    const first = await seed(dir1);
+    let failPath = "";
+    const firstTrash = trashFor(first.vault, {
+      cloudDelete: async () => "deleted",
+      removeFile: async (path, options) => {
+        if (path === failPath) throw Object.assign(new Error("locked"), { code: "EACCES" });
+        await rm(path, options);
+      },
+    });
+    const entry1 = (await firstTrash.trashItems([{ id: "Demo", assetId: ASSET }]))[0]!.entryId!;
+    failPath = join(dir1, META_DIR, "trash", entry1, "Demo.mp4");
+    expect(await firstTrash.purgeExpired(T0 + TRASH_RETENTION_MS)).toEqual([]);
+    expect((await manifestOf(dir1, entry1)).cloud?.deletePending).toBe(false);
+    expect(await exists(join(dir1, META_DIR, "trash", entry1, "Demo.mp4"))).toBe(true);
+    failPath = "";
+    const [restored] = await firstTrash.restoreEntries([entry1]);
+    expect(restored).toMatchObject({ ok: true, id: "Demo" });
+
+    const dir2 = join(root, "keep-pending-media-gone");
+    const second = await seed(dir2);
+    let failCompanion = "";
+    const cloudDelete = vi.fn(async () => "deleted" as const);
+    const secondTrash = trashFor(second.vault, {
+      cloudDelete,
+      removeFile: async (path, options) => {
+        if (path === failCompanion) throw Object.assign(new Error("locked"), { code: "EACCES" });
+        await rm(path, options);
+      },
+    });
+    const entry2 = (await secondTrash.trashItems([{ id: "Demo", assetId: ASSET }]))[0]!.entryId!;
+    failCompanion = join(dir2, META_DIR, "trash", entry2, META_DIR, "Demo.json");
+    expect(await secondTrash.purgeExpired(T0 + TRASH_RETENTION_MS)).toEqual([]);
+    expect(await exists(join(dir2, META_DIR, "trash", entry2, "Demo.mp4"))).toBe(false);
+    expect((await manifestOf(dir2, entry2)).cloud?.deletePending).toBe(true);
+    const [restore] = await secondTrash.restoreEntries([entry2]);
+    expect(restore).toEqual({ entryId: entry2, ok: false, reason: "not-found" });
+    failCompanion = "";
+    expect(await secondTrash.retryPendingCloudDeletes()).toEqual({
+      removed: [entry2],
+      pending: 0,
+      retryable: 0,
+    });
+    expect(cloudDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("an offline Delete now, Trash Delete now or Empty Trash leaves a retryable pending delete", async () => {
+    const offlineDelete = vi.fn(async () => "retry" as const);
+    const onlineDelete = vi.fn(async () => "deleted" as const);
+    for (const op of ["immediate", "deleteEntry", "empty"] as const) {
+      const dir = join(root, `offline-${op}`);
+      const { vault, id, assetId } = await seed(dir);
+      const trash = trashFor(vault, { cloudDelete: offlineDelete });
+      if (op === "immediate") {
+        expect(await trash.trashItems([{ id, assetId }], "immediate-delete")).toMatchObject([
+          { ok: true },
+        ]);
+      } else if (op === "deleteEntry") {
+        const entryId = (await trash.trashItems([{ id, assetId }]))[0]!.entryId!;
+        expect(await trash.deleteEntry(entryId)).toEqual({ ok: true });
+      } else {
+        await trash.trashItems([{ id, assetId }]);
+        expect(await trash.empty()).toEqual({ deleted: 1, skipped: 0 });
+      }
+      expect(await trash.pendingCloudDeleteCount()).toBe(1);
+      expect(await trash.pendingCloudRetryCount()).toBe(1);
+      const restarted = trashFor(new LibraryVault(dir, WS), { cloudDelete: onlineDelete });
+      const result = await restarted.retryPendingCloudDeletes();
+      expect(result.removed).toHaveLength(1);
+      expect(result.retryable).toBe(0);
+    }
+  });
+
+  it("a 403 on DELETE is not success and keeps the pending delete", async () => {
+    const deleter = new TrashCloudDeleter({
+      account: () => ({ userId: USER_A, token: "tok-a" }),
+      deleteCloudCopy: async () => {
+        throw { kind: "forbidden" };
+      },
+    });
+    await expect(deleter.delete(USER_A, ASSET)).resolves.toBe("retry");
+  });
+
+  it("cancels an upload only after every refusing check has passed", async () => {
+    const dir = join(root, "no-early-cancel");
+    const { vault, id, assetId } = await seed(dir);
+    const cancelUpload = vi.fn(async () => true);
+    const refused = trashFor(vault, {
+      isUploading: () => true,
+      cancelUpload,
+      isOpenInEditor: () => true,
+    });
+    const [outcome] = await refused.trashItems([{ id, assetId }]);
+    expect(outcome).toMatchObject({ ok: false, reason: "open-in-editor" });
+    expect(cancelUpload).not.toHaveBeenCalled();
+    expect(await exists(join(dir, "Demo.mp4"))).toBe(true);
+  });
+
+  it("retries pending cloud deletes across workspaces, not only the active one", async () => {
+    const first = await seed(join(root, "active-ws"));
+    const second = await seed(join(root, "inactive-ws"));
+    const offline = vi.fn(async () => "retry" as const);
+    const trashA = trashFor(first.vault, { cloudDelete: offline });
+    const trashB = trashFor(second.vault, { cloudDelete: offline });
+    await trashA.trashItems([{ id: "Demo", assetId: ASSET }]);
+    await trashB.trashItems([{ id: "Demo", assetId: ASSET }]);
+    await trashA.purgeExpired(T0 + TRASH_RETENTION_MS);
+    await trashB.purgeExpired(T0 + TRASH_RETENTION_MS);
+    expect(await pendingCloudRetryCountAcross([trashA, trashB])).toBe(2);
+    const online = vi.fn(async () => "deleted" as const);
+    const restartedA = trashFor(new LibraryVault(join(root, "active-ws"), WS), {
+      cloudDelete: online,
+    });
+    const restartedB = trashFor(new LibraryVault(join(root, "inactive-ws"), WS), {
+      cloudDelete: online,
+    });
+    const result = await retryPendingCloudDeletesAcross([restartedA, restartedB]);
+    expect(result.removed).toHaveLength(2);
+    expect(result.pending).toBe(0);
+    expect(result.retryable).toBe(0);
+    expect(online).toHaveBeenCalledTimes(2);
+  });
+
+  it("aggregates hidden Trash assets across workspaces and refuses pending-delete downloads", async () => {
+    const dirA = join(root, "ws-a");
+    const dirB = join(root, "ws-b");
+    await mkdir(dirB, { recursive: true });
+    const { vault, id, assetId } = await seed(dirA);
+    const offline = trashFor(vault, { cloudDelete: async () => "retry" });
+    const entryId = (await offline.trashItems([{ id, assetId }]))[0]!.entryId!;
+    expect(await hiddenTrashAssetIdsIn([new LibraryVault(dirB, "b"), vault])).toContain(assetId);
+    expect(await offline.purgeExpired(T0 + TRASH_RETENTION_MS)).toEqual([]);
+    expect(await trashEntryForAsset(vault, assetId)).toEqual({
+      entryId,
+      restorable: false,
+    });
+    expect(await trashedEntryForAsset(vault, assetId)).toBeNull();
+    expect(await hiddenTrashAssetIdsIn([vault])).toContain(assetId);
   });
 
   it("a manifest whose cloud field is malformed is never purged", async () => {

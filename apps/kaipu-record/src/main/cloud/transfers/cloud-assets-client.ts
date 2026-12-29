@@ -4,6 +4,7 @@ import type { CloudClientConfig } from "../catalog-client";
 
 export type CloudAssetsError =
   | { kind: "unauthorized" }
+  | { kind: "forbidden" }
   | { kind: "not-available" }
   | { kind: "quota-exceeded"; missingBytes: number }
   | { kind: "uploads-paused" }
@@ -262,13 +263,29 @@ export async function deleteCloudCopy(
   token: string,
   assetId: string,
 ): Promise<{ deleted: boolean }> {
-  const data = await requestJson(
-    config,
-    token,
-    "DELETE",
-    `/assets/${encodeURIComponent(assetId)}/cloud`,
-  );
-  if (!isRecord(data) || typeof data["deleted"] !== "boolean") {
+  let res: Response;
+  try {
+    res = await fetch(`${config.serverUrl}/api/v1/assets/${encodeURIComponent(assetId)}/cloud`, {
+      method: "DELETE",
+      headers: authHeaders(token, false),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch {
+    throw { kind: "network" } satisfies CloudAssetsError;
+  }
+  if (res.status === 401) throw { kind: "unauthorized" } satisfies CloudAssetsError;
+  if (res.status === 404) throw { kind: "not-available" } satisfies CloudAssetsError;
+  if (res.status === 403) throw { kind: "forbidden" } satisfies CloudAssetsError;
+  if (!res.ok) throw await errorFromResponse(res);
+  let parsed: unknown;
+  try {
+    parsed = await res.json();
+  } catch {
+    throw { kind: "network" } satisfies CloudAssetsError;
+  }
+  const body = isRecord(parsed) ? parsed : {};
+  const data = isRecord(body["data"]) ? body["data"] : null;
+  if (!data || typeof data["deleted"] !== "boolean") {
     throw new Error("delete cloud copy returned an invalid body");
   }
   return { deleted: data["deleted"] };

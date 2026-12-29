@@ -26,6 +26,7 @@ vi.mock("../infrastructure/settings-store", () => ({ getAppSettings: () => ({ lo
 // Every item-scoped handler runs inside the workspace gate; here the stamp always passes, so
 // what is left to refuse a call is maintenance mode.
 vi.mock("../workspaces", () => ({
+  workspaceFolders: () => [],
   activeWorkspace: () => ({ id: "ws-test", path: join(state.dir, "vault") }),
   onActiveWorkspaceCommitted: () => {},
   activeEvictionProbe: () => null,

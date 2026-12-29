@@ -497,9 +497,9 @@ export class CloudTransferService {
     if (!this.effectiveOnline()) {
       if (this.hasWaitingItems(state)) consider(now + (this.deps.offlinePollMs ?? 5_000));
     } else {
-      const uploadLaneIdle = !state.active && !this.laneDraining(state, "upload");
-      const downloadLaneIdle = !state.downloadActive && !this.laneDraining(state, "download");
-      if (uploadLaneIdle || downloadLaneIdle) consider(state.queue.nextWakeAt());
+      if (!state.active && !state.downloadActive && state.draining.size === 0) {
+        consider(state.queue.nextWakeAt());
+      }
       for (const transfer of state.queue.list()) {
         if (transfer.state !== "cancelling") continue;
         if (state.cancelAuthWait.has(transfer.transferId)) continue;
@@ -952,9 +952,14 @@ export class CloudTransferService {
     const entry = await this.deps.downloads.catalogEntry(account.userId, assetId);
     if (!entry) return { ok: false, reason: "not-in-cloud" };
     const location = await this.deps.downloads.location(workspaceId, assetId).catch(() => null);
+    if (location?.kind === "no-vault") return { ok: false, reason: "workspace-unavailable" };
     if (location?.kind === "local") return { ok: false, reason: "already-local" };
     if (location?.kind === "trashed") {
-      return { ok: false, reason: "in-trash", entryId: location.entryId };
+      return {
+        ok: false,
+        reason: "in-trash",
+        ...(location.restorable ? { entryId: location.entryId } : {}),
+      };
     }
     if (!this.deps.flagOn()) return { ok: false, reason: "flag-off" };
     const current = this.deps.account();
@@ -1330,11 +1335,30 @@ export class CloudTransferService {
 
   /** Cancel every active upload of one item before moving it to Trash. */
   async cancelUploadForAsset(workspaceId: string, id: string, assetId: string): Promise<boolean> {
-    if (!this.deps.flagOn()) return true;
+    if (!this.deps.flagOn()) {
+      for (const state of this.states.values()) {
+        state.admissionMuted = true;
+        try {
+          for (const transfer of state.queue.list().slice()) {
+            if (
+              transfer.direction === "upload" &&
+              transfer.workspaceId === workspaceId &&
+              transfer.assetId === assetId &&
+              transfer.state !== "failed"
+            ) {
+              state.queue.remove(transfer.transferId);
+            }
+          }
+        } finally {
+          state.admissionMuted = false;
+        }
+      }
+      return true;
+    }
     const account = this.deps.account();
-    if (!account || this.activeUserId !== account.userId) return false;
+    if (!account || this.activeUserId !== account.userId) return true;
     const state = await this.getState(account.userId);
-    if (this.activeUserId !== account.userId) return false;
+    if (this.activeUserId !== account.userId) return true;
     const matching = state.queue
       .list()
       .filter(

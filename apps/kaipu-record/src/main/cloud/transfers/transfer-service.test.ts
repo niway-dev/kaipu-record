@@ -2509,8 +2509,8 @@ describe("CloudTransferService — download", () => {
     const trashed = await createHarness({
       downloads: {
         catalogEntry: async () => entry,
-        location: async () => ({ kind: "trashed", entryId: "trash-entry" }),
-        resolve: async () => ({ kind: "in-trash", entryId: "trash-entry" }),
+        location: async () => ({ kind: "trashed", entryId: "trash-entry", restorable: true }),
+        resolve: async () => ({ kind: "in-trash", entryId: "trash-entry", restorable: true }),
         cleanupPart: async () => {},
       },
     });
@@ -2633,6 +2633,104 @@ describe("CloudTransferService — download", () => {
     await expect(
       readFile(join(h.vault, ".kaipu", "tmp", `${transferId}.part`)),
     ).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("allows a new download after a failed one and refuses an unavailable vault or pending delete", async () => {
+    const bytes = Buffer.from("download bytes");
+    const entry = cloudEntry(bytes);
+    const failed = {
+      transferId: "00000000-0000-4000-8000-0000000000d3",
+      direction: "download" as const,
+      assetId: ASSET_D,
+      localId: null,
+      workspaceId: WS,
+      state: "failed" as const,
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: "network" as const,
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({
+      online: false,
+      initial: { u1: [failed] },
+      downloads: {
+        catalogEntry: async () => entry,
+        location: async () => ({ kind: "cloud" }),
+        resolve: async () => ({ kind: "ok", asset: entry, vault: fakeVault() }),
+        cleanupPart: async () => {},
+      },
+    });
+    expect(await h.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D })).toMatchObject({
+      ok: true,
+    });
+
+    const noVault = await createHarness({
+      downloads: {
+        catalogEntry: async () => entry,
+        location: async () => ({ kind: "no-vault" }),
+        resolve: async () => ({ kind: "vault-unavailable" }),
+        cleanupPart: async () => {},
+      },
+    });
+    expect(await noVault.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D })).toEqual({
+      ok: false,
+      reason: "workspace-unavailable",
+    });
+
+    const pendingDelete = await createHarness({
+      downloads: {
+        catalogEntry: async () => entry,
+        location: async () => ({
+          kind: "trashed",
+          entryId: "trash-entry",
+          restorable: false,
+        }),
+        resolve: async () => ({
+          kind: "in-trash",
+          entryId: "trash-entry",
+          restorable: false,
+        }),
+        cleanupPart: async () => {},
+      },
+    });
+    expect(
+      await pendingDelete.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D }),
+    ).toEqual({ ok: false, reason: "in-trash" });
+  });
+
+  it("clears a held queued upload while the flag is off", async () => {
+    const upload = {
+      transferId: "00000000-0000-4000-8000-0000000000d4",
+      direction: "upload" as const,
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "queued" as const,
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: null,
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({ online: false, initial: { u1: [upload] } });
+    expect(h.service.isUploading(WS, "Demo", ASSET_A)).toBe(true);
+    h.setFlag(false);
+    h.service.onFlagChanged();
+    expect(await h.service.cancelUploadForAsset(WS, "Demo", ASSET_A)).toBe(true);
+    h.setFlag(true);
+    h.service.onFlagChanged();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(h.createIntent).not.toHaveBeenCalled();
+    expect(h.service.isUploading(WS, "Demo", ASSET_A)).toBe(false);
   });
 
   it("cancels every upload holding an item before it moves to Trash", async () => {

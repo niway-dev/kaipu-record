@@ -44,6 +44,7 @@ vi.mock("electron", () => ({
 }));
 vi.mock("../infrastructure/settings-store", () => ({ getAppSettings: () => ({ locale: "en" }) }));
 vi.mock("../workspaces", () => ({
+  workspaceFolders: () => [],
   activeWorkspace: () => ({ id: "ws-test", path: join(state.dir, "vault") }),
   onActiveWorkspaceCommitted: () => {},
   activeEvictionProbe: () => (paths: string[]) => {

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CloudCatalogEntry } from "@shared/types/library-item";
-import { LibraryVault, META_DIR } from "../../library/library-vault";
+import { CloudAssetAlreadyLocalError, LibraryVault, META_DIR } from "../../library/library-vault";
 import { downloadPartPath, runDownloadAttempt, type DownloadAttemptHooks } from "./download-runner";
 
 const ASSET_ID = "11111111-1111-4111-8111-111111111111";
@@ -285,6 +285,142 @@ describe("runDownloadAttempt", () => {
       ),
     ).toBe(false);
     expect(await listFiles(vaultDir)).toContain(join(vaultDir, "My clip.mp4"));
+  });
+
+  it("verifies and places against the fresh asset returned with the download URL", async () => {
+    const staleBytes = Buffer.from("stale catalog bytes");
+    const freshBytes = Buffer.from("fresh server bytes!");
+    const vault = new LibraryVault(vaultDir, "ws");
+    const fetchFn = vi.fn(async () => streamResponse(freshBytes));
+    const { hooks } = makeHooks();
+    const result = await runDownloadAttempt(
+      { transferId: TRANSFER_ID, workspaceId: "ws", assetId: ASSET_ID },
+      hooks,
+      baseDeps(vault, assetOf(staleBytes), fetchFn as never, {
+        downloadUrl: async () => ({
+          asset: assetOf(freshBytes) as never,
+          downloadUrl: "https://dl.test/fresh",
+          expiresAt: 1,
+        }),
+      }),
+    );
+    expect(result).toMatchObject({ kind: "done" });
+    expect(await readFile(join(vaultDir, "My clip.mp4"))).toEqual(freshBytes);
+  });
+
+  it("aborts a stream whose bytes exceed the expected size", async () => {
+    const expected = Buffer.alloc(10, 1);
+    const oversized = Buffer.alloc(32, 2);
+    const vault = new LibraryVault(vaultDir, "ws");
+    const fetchFn = vi.fn(async () => streamResponse(oversized));
+    const { hooks } = makeHooks();
+    const result = await runDownloadAttempt(
+      { transferId: TRANSFER_ID, workspaceId: "ws", assetId: ASSET_ID },
+      hooks,
+      baseDeps(vault, assetOf(expected), fetchFn as never),
+    );
+    expect(result).toEqual({ kind: "failed", error: "integrity", retryable: false });
+    expect(await listFiles(vaultDir)).toEqual([]);
+  });
+
+  it("bounds a stalled download stream as retryable network", async () => {
+    const bytes = Buffer.from("0123456789");
+    const vault = new LibraryVault(vaultDir, "ws");
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2, 3]));
+      },
+    });
+    const fetchFn = vi.fn(async () => new Response(body, { status: 200 }));
+    const { hooks, states } = makeHooks();
+    const result = await runDownloadAttempt(
+      { transferId: TRANSFER_ID, workspaceId: "ws", assetId: ASSET_ID },
+      hooks,
+      baseDeps(vault, assetOf(bytes), fetchFn as never, { stallTimeoutMs: 20 }),
+    );
+    expect(result).toEqual({ kind: "failed", error: "network", retryable: true });
+    expect(states).toContain("downloading");
+    expect(await listFiles(vaultDir)).toEqual([]);
+  });
+
+  it("bounds waiting for the download response as retryable network", async () => {
+    const bytes = Buffer.from("0123456789");
+    const vault = new LibraryVault(vaultDir, "ws");
+    const fetchFn = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+          if (!signal) return;
+          signal.addEventListener(
+            "abort",
+            () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+            { once: true },
+          );
+        }),
+    );
+    const { hooks } = makeHooks();
+    const result = await runDownloadAttempt(
+      { transferId: TRANSFER_ID, workspaceId: "ws", assetId: ASSET_ID },
+      hooks,
+      baseDeps(vault, assetOf(bytes), fetchFn as never, { responseTimeoutMs: 20 }),
+    );
+    expect(result).toEqual({ kind: "failed", error: "network", retryable: true });
+    expect(await listFiles(vaultDir)).toEqual([]);
+  });
+
+  it("reports a disk write failure as disk-full, not network", async () => {
+    const bytes = Buffer.from("0123456789");
+    const vault = new LibraryVault(vaultDir, "ws");
+    const fakeHandle = {
+      write: async () => {
+        throw Object.assign(new Error("no space"), { code: "ENOSPC" });
+      },
+      sync: async () => {},
+      close: async () => {},
+    };
+    const fetchFn = vi.fn(async () => streamResponse(bytes));
+    const { hooks } = makeHooks();
+    const result = await runDownloadAttempt(
+      { transferId: TRANSFER_ID, workspaceId: "ws", assetId: ASSET_ID },
+      hooks,
+      baseDeps(vault, assetOf(bytes), fetchFn as never, {
+        fs: {
+          statfs: async () => ({ bavail: 10_000_000, bsize: 4096 }),
+          open: async () => fakeHandle as never,
+        },
+      }),
+    );
+    expect(result).toEqual({ kind: "failed", error: "disk-full", retryable: false });
+  });
+
+  it("re-checks the asset identity under NAMES_LOCK for concurrent placements", async () => {
+    const dir = join(root, "vault-duplicate");
+    await mkdir(join(dir, META_DIR, "tmp"), { recursive: true });
+    const vault = new LibraryVault(dir, "ws");
+    const first = join(dir, META_DIR, "tmp", "first.part");
+    const second = join(dir, META_DIR, "tmp", "second.part");
+    await writeFile(first, "one");
+    await writeFile(second, "two");
+    const input = (partPath: string) => ({
+      partPath,
+      assetId: ASSET_ID,
+      title: "Clip",
+      kind: "recording" as const,
+      ext: ".mp4",
+      durationSeconds: 1,
+      derivedFromAssetId: null,
+      createdAt: 1,
+    });
+    const results = await Promise.allSettled([
+      vault.materialiseFromCloud(input(first)),
+      vault.materialiseFromCloud(input(second)),
+    ]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    const rejected = results.find((result) => result.status === "rejected");
+    expect(rejected?.status === "rejected" && rejected.reason).toBeInstanceOf(
+      CloudAssetAlreadyLocalError,
+    );
+    expect((await vault.list()).filter((item) => item.assetId === ASSET_ID)).toHaveLength(1);
   });
 
   it("renews the download URL on a 403 and restarts the stream", async () => {

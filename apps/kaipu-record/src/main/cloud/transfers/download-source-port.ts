@@ -2,7 +2,7 @@
 import { rm } from "node:fs/promises";
 import type { CloudCatalogEntry } from "@shared/types/library-item";
 import type { LibraryVault } from "../../library/library-vault";
-import { trashedEntryForAsset } from "../../library/vault-trash";
+import { trashEntryForAsset } from "../../library/vault-trash";
 import type { SourceVaultResult } from "./source-port";
 import {
   downloadPartPath,
@@ -44,8 +44,10 @@ export function createDownloadSourcePort(deps: DownloadSourcePortDeps): Download
     async location(workspaceId, assetId): Promise<DownloadLocation> {
       const vault = await openVault(workspaceId);
       if (!vault) return { kind: "no-vault" };
-      const trashed = await trashedEntryForAsset(vault, assetId).catch(() => null);
-      if (trashed) return { kind: "trashed", entryId: trashed };
+      const trashed = await trashEntryForAsset(vault, assetId).catch(() => null);
+      if (trashed) {
+        return { kind: "trashed", entryId: trashed.entryId, restorable: trashed.restorable };
+      }
       if (await isLocal(vault, assetId)) return { kind: "local" };
       return { kind: "cloud" };
     },
@@ -53,8 +55,14 @@ export function createDownloadSourcePort(deps: DownloadSourcePortDeps): Download
     async resolve(workspaceId, userId, assetId): Promise<DownloadResolution> {
       const vault = await openVault(workspaceId);
       if (!vault) return { kind: "vault-unavailable" };
-      const trashed = await trashedEntryForAsset(vault, assetId).catch(() => null);
-      if (trashed) return { kind: "in-trash", entryId: trashed };
+      const trashed = await trashEntryForAsset(vault, assetId).catch(() => null);
+      if (trashed) {
+        return {
+          kind: "in-trash",
+          entryId: trashed.entryId,
+          restorable: trashed.restorable,
+        };
+      }
       if (await isLocal(vault, assetId)) return { kind: "already-local" };
       const asset = await catalogEntry(userId, assetId);
       if (!asset) return { kind: "not-in-cloud" };

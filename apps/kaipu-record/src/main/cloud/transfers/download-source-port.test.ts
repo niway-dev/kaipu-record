@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CloudCatalogEntry } from "@shared/types/library-item";
+import { TRASH_RETENTION_MS } from "@shared/types/library-trash";
 import { LibraryVault, META_DIR } from "../../library/library-vault";
 import { VaultTrash } from "../../library/vault-trash";
 import { createDownloadSourcePort } from "./download-source-port";
@@ -70,10 +71,35 @@ describe("createDownloadSourcePort", () => {
     expect(await port([entry]).location("ws", ASSET)).toEqual({
       kind: "trashed",
       entryId,
+      restorable: true,
     });
     expect(await port([entry]).resolve("ws", "u1", ASSET)).toEqual({
       kind: "in-trash",
       entryId,
+      restorable: true,
+    });
+  });
+
+  it("still refuses a Trash entry whose cloud delete is pending, without offering Restore", async () => {
+    await seedLocal();
+    const trash = new VaultTrash(new LibraryVault(vaultDir, "ws"), {
+      workspaceId: "ws",
+      deviceId: "device",
+      now: () => 1,
+      cloudOwnerFor: () => "u1",
+      cloudDelete: async () => "retry",
+    });
+    const entryId = (await trash.trashItems([{ id: "Demo", assetId: ASSET }]))[0]!.entryId!;
+    expect(await trash.purgeExpired(1 + TRASH_RETENTION_MS)).toEqual([]);
+    expect(await port([entry]).location("ws", ASSET)).toEqual({
+      kind: "trashed",
+      entryId,
+      restorable: false,
+    });
+    expect(await port([entry]).resolve("ws", "u1", ASSET)).toEqual({
+      kind: "in-trash",
+      entryId,
+      restorable: false,
     });
   });
 

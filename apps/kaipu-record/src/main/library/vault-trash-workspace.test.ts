@@ -38,6 +38,7 @@ vi.mock("../app-shutdown", () => ({
   appShutdown: { isQuitting: () => false, register: () => () => {} },
 }));
 vi.mock("../workspaces", () => ({
+  workspaceFolders: () => [],
   activeWorkspace: () => state.active,
   onActiveWorkspaceCommitted: (listener: () => void) => {
     state.committed.push(listener);
