@@ -465,6 +465,12 @@ export const IPC_CHANNELS = {
   /** NIW2-845: replace a webcam recording's thumbnail with the bubble composited in. */
   writeWebcamThumbnail: "library:write-webcam-thumbnail",
   deleteLocalRecording: "library:delete-local",
+  // Kaipu's own Trash (features/library-trash): list, trash many, restore many, delete one, empty.
+  trashList: "trash:list",
+  trashItems: "trash:trash-many",
+  trashRestore: "trash:restore-many",
+  trashDelete: "trash:delete-one",
+  trashEmpty: "trash:empty",
   revealLocalRecording: "library:reveal-local",
   /** NIW2-669: open a local recording in its default application. */
   openLocalRecording: "library:open-local",

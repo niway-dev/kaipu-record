@@ -75,6 +75,13 @@ import {
   onSettingsChanged,
 } from "../infrastructure/settings-store";
 
+/** Whether a take or open writer blocks the Trash. */
+export function recordingBlocksTrash(
+  hub: Pick<RecordingHubHandle, "isActive" | "isPending" | "hasOpenWrites"> | null,
+): boolean {
+  return (hub?.isActive() || hub?.isPending() || hub?.hasOpenWrites()) ?? false;
+}
+
 export interface RecordingHubHandle {
   /** True while a recording is active or paused. */
   isActive(): boolean;

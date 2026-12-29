@@ -37,6 +37,15 @@ import type {
   LocalRecording,
   RenameResult,
 } from "./library-storage";
+import type {
+  TrashDeleteResult,
+  TrashEmptyResult,
+  TrashEntry,
+  TrashItemOutcome,
+  TrashItemRef,
+  TrashKind,
+  TrashRestoreOutcome,
+} from "./library-trash";
 import type { CanvasReadResult, CanvasSavePayload } from "./screenshot-canvas";
 import type {
   TranscriptFreshnessResult,
@@ -335,6 +344,8 @@ export interface WorkspacesBridge {
   onPrepare(handler: () => Promise<boolean>): () => void;
 }
 
+export type EditorSessionKind = "video" | "screenshot";
+
 export interface KaipuElectronAPI {
   /**
    * The one handler that writes this window's pending saves before it closes or the app
@@ -496,12 +507,13 @@ export interface KaipuElectronAPI {
   /** Stamp a vault item as opened in an editor now (orders the Editor home). */
   markOpenedInEditor(id: string): Promise<void>;
   /**
-   * The video editor holds this item while mounted (NIW2-560, features/library-file-names): a
+   * The editor holds this item while mounted (NIW2-560, features/library-file-names): a
    * rename keeps the file's name ("editing") until `closeEditorSession`, or until the window goes
-   * away. Serialized with renames in main; resolves the item's current id, which the editor must
+   * away. `kind` defaults to "video"; only a screenshot hold exempts the same window's own rename.
+   * Serialized with renames in main; resolves the item's current id, which the editor must
    * load and write under, or null when no local item has `assetId`.
    */
-  acquireEditorSession(assetId: string): Promise<string | null>;
+  acquireEditorSession(assetId: string, kind?: EditorSessionKind): Promise<string | null>;
   closeEditorSession(id: string): void;
   /** Every live tag with its item count, most used first. */
   listTags(): Promise<TagSummary[]>;
@@ -535,6 +547,22 @@ export interface KaipuElectronAPI {
   ): Promise<LocalRecording | null>;
   /** Delete a local recording from disk. */
   deleteLocalRecording(id: string): Promise<void>;
+  /** List the active workspace's Trash entries (kind `trash`, state `trashed`). */
+  listTrash(): Promise<TrashEntry[]>;
+  /**
+   * Move local items to the Trash (default), or permanently delete them after the same
+   * crash-safe move (`kind: "immediate-delete"`). One skipped item never stops the rest.
+   */
+  trashLocalRecordings(
+    items: readonly TrashItemRef[],
+    kind?: TrashKind,
+  ): Promise<TrashItemOutcome[]>;
+  /** Restore Trash entries; each result names the new id and whether the name changed. */
+  restoreTrashEntries(entryIds: readonly string[]): Promise<TrashRestoreOutcome[]>;
+  /** Permanently delete one Trash entry now. */
+  deleteTrashEntry(entryId: string): Promise<TrashDeleteResult>;
+  /** Permanently delete every Trash entry (a corrupt manifest is never deleted). */
+  emptyTrash(): Promise<TrashEmptyResult>;
   /** Reveal a local recording in the OS file manager. */
   revealLocalRecording(id: string): Promise<void>;
   /**

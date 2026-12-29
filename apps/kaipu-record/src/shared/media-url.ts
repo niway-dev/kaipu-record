@@ -8,7 +8,7 @@
  */
 export const MEDIA_SCHEME = "kaipu-media";
 
-export type MediaKind = "recording" | "screenshot" | "thumb" | "webcam";
+export type MediaKind = "recording" | "screenshot" | "thumb" | "webcam" | "trash-thumb";
 
 /**
  * `kaipu-media://<kind>/<encoded id>[?<query>]`. The query carries a cache-busting `v` and the

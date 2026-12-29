@@ -7,19 +7,23 @@ import {
   recordingFilePath,
   screenshotFilePath,
   thumbnailFilePath,
+  trashThumbnailFilePath,
   webcamFilePath,
 } from "./library";
 import { activeEvictionProbe, activeWorkspace } from "./workspaces";
 import { evictions } from "./library/eviction-gate";
+import { EvictedFileError } from "./library/dataless";
 import { isForeignWorkspaceUrl } from "./media-workspace";
 import { parseByteRange } from "./media-range";
 import { MEDIA_SCHEME, parseMediaUrl } from "@shared/media-url";
+import { isTrashEntryId } from "@shared/types/library-trash";
 
 /**
  * Privileged, streamable protocol for local vault media.
  *   kaipu-media://recording/<id>  → the video file (Range-aware, for seeking)
  *   kaipu-media://thumb/<id>      → the poster jpg
  *   kaipu-media://webcam/<id>     → the take's webcam track (Range-aware; features/webcam)
+ *   kaipu-media://trash-thumb/<id> → a Trash entry's poster (a screenshot's png without one)
  * `registerMediaScheme()` must run BEFORE `app.whenReady`; `registerMediaProtocol()` after.
  */
 export { MEDIA_SCHEME };
@@ -105,17 +109,30 @@ export function registerMediaProtocol(): void {
     if (isForeignWorkspaceUrl(new URL(request.url), activeWorkspace().id)) {
       return new Response("Not in the active workspace", { status: 404 });
     }
+    if (hostname === "trash-thumb" && !isTrashEntryId(id)) {
+      return new Response("Invalid trash entry id", { status: 400 });
+    }
 
     // Screenshots are overwritten in place; freshness is handled by the `?v=<mtime>`
     // version token on the URL (see LibraryVault.describe), so normal caching is fine.
-    const target =
-      hostname === "screenshot"
-        ? await screenshotFilePath(id)
-        : hostname === "thumb"
-          ? thumbnailFilePath(id)
-          : hostname === "webcam"
-            ? webcamFilePath(id)
-            : await recordingFilePath(id);
+    let target: string | null;
+    try {
+      target =
+        hostname === "screenshot"
+          ? await screenshotFilePath(id)
+          : hostname === "thumb"
+            ? thumbnailFilePath(id)
+            : hostname === "webcam"
+              ? webcamFilePath(id)
+              : hostname === "trash-thumb"
+                ? await trashThumbnailFilePath(id)
+                : await recordingFilePath(id);
+    } catch (error) {
+      if (error instanceof EvictedFileError) {
+        return new Response("Not downloaded: download it in Finder first", { status: 409 });
+      }
+      return new Response("Not found", { status: 404 });
+    }
     if (target === null) {
       return new Response("Not found", { status: 404 });
     }

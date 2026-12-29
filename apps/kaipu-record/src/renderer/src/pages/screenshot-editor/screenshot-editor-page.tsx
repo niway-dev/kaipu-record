@@ -330,7 +330,71 @@ async function loadCanvasDoc(id: string): Promise<CanvasLoad<LoadedCanvasDoc>> {
  * one, set synchronously: a clean reopen is never marked dirty and never autosaves. Until
  * the read settles this renders nothing, as the body does while its image loads.
  */
-export function ScreenshotEditor({
+export function ScreenshotEditor(props: {
+  source: ImageSource;
+  /** A capture that is not in the vault yet (`/editor/capture`), not a saved item. */
+  fresh?: boolean;
+}): React.JSX.Element {
+  if (props.source.kind === "local") {
+    return (
+      <HeldLocalScreenshotEditor
+        key={props.source.assetId}
+        source={props.source}
+        fresh={props.fresh}
+      />
+    );
+  }
+  return <ScreenshotEditorInner source={props.source} fresh={props.fresh} />;
+}
+
+/** Holds the editor session and resolves the current id before reading or writing the item. */
+function HeldLocalScreenshotEditor({
+  source,
+  fresh,
+}: {
+  source: Extract<ImageSource, { kind: "local" }>;
+  fresh?: boolean;
+}): React.JSX.Element {
+  const tLibrary = useTranslations("library");
+  const [held, setHeld] = useState<{ id: string } | "gone" | "ambiguous" | undefined>(undefined);
+  useEffect(() => {
+    let cancelled = false;
+    let heldId: string | null = null;
+    let ambiguous = false;
+    void (async () => {
+      try {
+        heldId = await window.electronAPI.acquireEditorSession(source.assetId, "screenshot");
+      } catch (error) {
+        heldId = null;
+        ambiguous = isAmbiguousIdentityError(error);
+      }
+      if (cancelled) {
+        if (heldId !== null) window.electronAPI.closeEditorSession(heldId);
+        return;
+      }
+      setHeld(heldId === null ? (ambiguous ? "ambiguous" : "gone") : { id: heldId });
+    })();
+    return () => {
+      cancelled = true;
+      if (heldId !== null) window.electronAPI.closeEditorSession(heldId);
+    };
+  }, [source.assetId]);
+  const activeSource = useMemo<ImageSource | null>(
+    () => (held && held !== "gone" && held !== "ambiguous" ? { ...source, id: held.id } : null),
+    [source, held],
+  );
+  if (held === undefined) return <></>;
+  if (held === "gone" || held === "ambiguous" || activeSource === null) {
+    return (
+      <div role="alert">
+        <p>{tLibrary(held === "ambiguous" ? "itemAmbiguous" : "imageUnavailable")}</p>
+      </div>
+    );
+  }
+  return <ScreenshotEditorInner source={activeSource} fresh={fresh} />;
+}
+
+function ScreenshotEditorInner({
   source,
   fresh = false,
 }: {

@@ -833,6 +833,14 @@ export class LibraryVault {
     return (await this.reserve(input)).id;
   }
 
+  /** Next free stem (caller holds {@link NAMES_LOCK}); writes no stub. */
+  async freeStem(stem: string): Promise<string> {
+    const { id } = await this.firstCandidate(stem, async (candidate) =>
+      (await this.isStemFree(candidate)) ? { id: candidate, mode: "free" } : null,
+    );
+    return id;
+  }
+
   /**
    * Reserve a stem for a new item: derive it from `title` (or sanitize `stem`), resolve
    * collisions with ` (2)`, ` (3)` …, and write a stub sidecar — all under NAMES_LOCK.
@@ -964,7 +972,7 @@ export class LibraryVault {
   }
 
   /** Another stem with media whose companion paths overlap `id`'s, or null. */
-  private async sharesCompanionsWith(id: string): Promise<string | null> {
+  async sharesCompanionsWith(id: string): Promise<string | null> {
     for (const name of await readdir(this.directory)) {
       const ext = ALL_EXTS.find((e) => name.endsWith(e));
       if (!ext || name.startsWith(".")) continue;
@@ -1315,6 +1323,11 @@ export class LibraryVault {
       if (id === null) return null;
       return hold(id) ? id : null;
     });
+  }
+
+  /** Live id holding `assetId`, or null; uses the identity rules of rename and overwrite. */
+  async resolveAssetId(assetId: string, kind?: LocalRecording["kind"]): Promise<string | null> {
+    return this.resolveIdentity(null, assetId, kind);
   }
 
   /**

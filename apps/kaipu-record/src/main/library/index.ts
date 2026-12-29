@@ -51,6 +51,88 @@ import { skipPaths } from "./vault-reconcile";
 import { EvictedDownloadService } from "./evicted-download-service";
 import { readSizes, spawnReader } from "./evicted-download";
 import { evictions } from "./eviction-gate";
+import { appShutdown } from "../app-shutdown";
+import { isTrashEntryId, type TrashItemRef, type TrashKind } from "@shared/types/library-trash";
+import { VaultTrash, trashDirectoryExists, trashThumbnailPath } from "./vault-trash";
+
+const TRASH_PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const deviceIdPromises = new Map<string, Promise<string>>();
+let trashInitialized = false;
+let trashListenerInstalled = false;
+let trashRecoveryKey: string | null = null;
+let trashRecoveryPromise: Promise<void> | null = null;
+let trashInitPromise: Promise<void> | null = null;
+
+function trashDeviceId(userDataDir: string): Promise<string> {
+  const existing = deviceIdPromises.get(userDataDir);
+  if (existing) return existing;
+  const promise = loadDeviceId(userDataDir).catch((error: unknown) => {
+    deviceIdPromises.delete(userDataDir);
+    throw error;
+  });
+  deviceIdPromises.set(userDataDir, promise);
+  return promise;
+}
+
+function activeTrashKey(): string {
+  return `${activeWorkspace().id}:${workspaceGate().stamp.generation}`;
+}
+
+async function runTrashSweep(
+  active: ReturnType<typeof activeWorkspace>,
+  mode: "recover" | "aged",
+): Promise<boolean> {
+  let changed = false;
+  let completed = true;
+  try {
+    await workspaceGate().runActive(active.id, () =>
+      vaultActivity.run("library", async () => {
+        if (!(await trashDirectoryExists(active.path))) return;
+        const trash = new VaultTrash(currentVault(), {
+          workspaceId: active.id,
+          deviceId: await trashDeviceId(app.getPath("userData")),
+        });
+        if (mode === "recover") {
+          const recovered = await trash.recover();
+          changed = recovered.touched.length > 0;
+          if (recovered.failed.length > 0) completed = false;
+          const purged = await trash.purgeImmediateDeletes(Date.now());
+          changed = purged.length > 0 || changed;
+        } else {
+          changed = (await trash.purgeExpired(Date.now())).length > 0;
+        }
+      }),
+    );
+  } catch (error) {
+    completed = false;
+    console.error(`[trash] ${mode} sweep failed`, error);
+  }
+  if (changed) broadcastLibraryChanged();
+  return completed;
+}
+
+function beginTrashRecovery(): Promise<void> {
+  const active = activeWorkspace();
+  const key = `${active.id}:${workspaceGate().stamp.generation}`;
+  let promise!: Promise<void>;
+  promise = runTrashSweep(active, "recover").then((completed) => {
+    if (!completed && trashRecoveryPromise === promise) {
+      trashRecoveryKey = null;
+      trashRecoveryPromise = null;
+    }
+  });
+  trashRecoveryKey = key;
+  trashRecoveryPromise = promise;
+  return promise;
+}
+
+async function ensureTrashReady(): Promise<void> {
+  if (!trashInitialized) return;
+  if (trashRecoveryKey === activeTrashKey() && trashRecoveryPromise) {
+    return trashRecoveryPromise;
+  }
+  return beginTrashRecovery();
+}
 
 /** A JPEG starts with FFD8FF; the renderer composites it, so main checks before it lands on disk. */
 function isJpeg(bytes: Buffer): boolean {
@@ -138,6 +220,14 @@ export async function screenshotFilePath(id: string): Promise<string | null> {
   return currentVault().mediaFilePath(id); // resolves <id>.png, or an outside photo in a synced workspace
 }
 
+/** Target of `kaipu-media://trash-thumb/<entryId>`, or null when there is none (features/library-trash). */
+export async function trashThumbnailFilePath(entryId: string): Promise<string | null> {
+  if (!isTrashEntryId(entryId)) return null;
+  // A grid asks for one thumbnail per row: never make each request wait on recovery (a
+  // failing sweep would rerun once per row). Recovery runs at start and before Trash lists.
+  return trashThumbnailPath(currentVault(), entryId);
+}
+
 /** Absolute path to a recording's webcam track (may not exist; features/webcam). */
 export function webcamFilePath(id: string): string {
   return currentVault().webcamFilePath(id);
@@ -153,6 +243,8 @@ export function registerLibraryVaultHandlers(deps: {
   serverUrl: string;
   /** True while a video export is encoding: a rename then keeps the file's name ("busy"). */
   isExportActive: () => boolean;
+  /** True while a take is recording: the Trash skips moving items meanwhile. */
+  isRecordingActive?: () => boolean;
 }): void {
   const service = new LibraryService({
     vault: currentVault,
@@ -211,23 +303,27 @@ export function registerLibraryVaultHandlers(deps: {
   // Serialized with renames (names lock): an editor that opens while a rename is moving
   // the file waits, and loads under the id the rename produced. Item-scoped: it runs
   // inside the workspace gate like every other vault call, so a switch waits for it.
-  ipcMain.handle(IPC_CHANNELS.editorSessionAcquire, (event, stamp: unknown, assetId: unknown) =>
-    workspaceGate().run(stamp, () =>
-      vaultActivity.run("editor", async () => {
-        if (typeof assetId !== "string") return null;
-        const sender = event.sender;
-        const owner = sender.id;
-        editorSessions.watch(sender);
-        // Captured on arrival: if the window reloads or closes while the request waits for
-        // the names lock, the hold is refused instead of outliving the page that asked.
-        const generation = editorSessions.generation(owner);
-        return currentVault().acquireForEditor(
-          assetId,
-          (id) =>
-            !sender.isDestroyed() && editorSessions.openIfCurrent(owner, generation, id, assetId),
-        );
-      }),
-    ),
+  ipcMain.handle(
+    IPC_CHANNELS.editorSessionAcquire,
+    (event, stamp: unknown, assetId: unknown, kind?: unknown) =>
+      workspaceGate().run(stamp, () =>
+        vaultActivity.run("editor", async () => {
+          if (typeof assetId !== "string") return null;
+          const sender = event.sender;
+          const owner = sender.id;
+          const sessionKind = kind === "screenshot" ? "screenshot" : "video";
+          editorSessions.watch(sender);
+          // Captured on arrival: if the window reloads or closes while the request waits for
+          // the names lock, the hold is refused instead of outliving the page that asked.
+          const generation = editorSessions.generation(owner);
+          return currentVault().acquireForEditor(
+            assetId,
+            (id) =>
+              !sender.isDestroyed() &&
+              editorSessions.openIfCurrent(owner, generation, id, assetId, sessionKind),
+          );
+        }),
+      ),
   );
   ipcMain.on(IPC_CHANNELS.editorSessionClose, (event, id: unknown) => {
     if (typeof id === "string") editorSessions.close(event.sender.id, id);
@@ -272,26 +368,25 @@ export function registerLibraryVaultHandlers(deps: {
   // protocol for minutes, so while one runs the file keeps its name (the title is saved).
   ipcMain.handle(
     IPC_CHANNELS.renameLocalRecording,
-    scopedAdmitted(
-      "library",
-      async (id: unknown, assetId: unknown, title: unknown): Promise<RenameResult> => {
-        if (typeof id !== "string" || !isPlainItemId(id)) throw new Error("rename: invalid id");
-        // Never a bare id: the item is resolved by identity under the names lock.
-        if (typeof assetId !== "string" || assetId.length === 0) {
-          throw new Error("rename: invalid assetId");
-        }
-        if (typeof title !== "string") throw new Error("rename: invalid title");
-        // Under the item lock: a rename never interleaves with a move of the same item.
-        const result = await withItemLock(activeWorkspace().id, id, () =>
-          currentVault().renameItem({ id, assetId }, title.trim(), {
-            isBusy: deps.isExportActive,
-            isEditing: (itemId, assetId) => editorSessions.isOpen(itemId, assetId),
-          }),
-        );
-        if (result.file === "renamed") broadcastLibraryChanged();
-        return result;
-      },
-    ),
+    (event, stamp: unknown, id: unknown, assetId: unknown, title: unknown) =>
+      workspaceGate().run(stamp, () =>
+        vaultActivity.run("library", async (): Promise<RenameResult> => {
+          if (typeof id !== "string" || !isPlainItemId(id)) throw new Error("rename: invalid id");
+          if (typeof assetId !== "string" || assetId.length === 0) {
+            throw new Error("rename: invalid assetId");
+          }
+          if (typeof title !== "string") throw new Error("rename: invalid title");
+          const owner = event.sender.id;
+          const result = await withItemLock(activeWorkspace().id, id, () =>
+            currentVault().renameItem({ id, assetId }, title.trim(), {
+              isBusy: deps.isExportActive,
+              isEditing: (itemId, itemAssetId) => editorSessions.isOpen(itemId, itemAssetId, owner),
+            }),
+          );
+          if (result.file === "renamed") broadcastLibraryChanged();
+          return result;
+        }),
+      ),
   );
   // No broadcast: the stamp only reorders the Editor home, which re-lists on mount.
   ipcMain.handle(
@@ -301,10 +396,84 @@ export function registerLibraryVaultHandlers(deps: {
   // Every vault handler below enters under one lease (maintenance mode).
   const handleVault = <A extends unknown[]>(channel: string, fn: (...args: A) => unknown): void =>
     ipcMain.handle(channel, scopedAdmitted("library", fn));
+  // Trash entry points wait for the active workspace's recovery before using the Trash.
+  const trashForActive = async (): Promise<VaultTrash> => {
+    await ensureTrashReady();
+    return new VaultTrash(currentVault(), {
+      workspaceId: activeWorkspace().id,
+      deviceId: await trashDeviceId(app.getPath("userData")),
+      isExporting: deps.isExportActive,
+      isRecording: deps.isRecordingActive ?? (() => false),
+      isOpenInEditor: (id, assetId) => editorSessions.isOpen(id, assetId),
+      draggedJustNow: (id) => dragLedger.draggedJustNow(activeWorkspace().id, id),
+    });
+  };
+  handleVault(IPC_CHANNELS.trashList, async () => (await trashForActive()).list());
+  handleVault(IPC_CHANNELS.trashItems, async (items: unknown, kind: unknown): Promise<unknown> => {
+    if (!Array.isArray(items)) throw new Error("trash: items must be an array");
+    if (kind !== undefined && kind !== "trash" && kind !== "immediate-delete") {
+      throw new Error("trash: invalid kind");
+    }
+    const refs: TrashItemRef[] = [];
+    for (const raw of items) {
+      if (!raw || typeof raw !== "object") throw new Error("trash: invalid item");
+      const record = raw as Record<string, unknown>;
+      const id = record["id"];
+      const assetId = record["assetId"];
+      const workspaceId = record["workspaceId"];
+      if (typeof id !== "string" || typeof assetId !== "string") {
+        throw new Error("trash: invalid item");
+      }
+      refs.push({
+        id,
+        assetId,
+        ...(typeof workspaceId === "string" ? { workspaceId } : {}),
+      });
+    }
+    const outcomes = await (
+      await trashForActive()
+    ).trashItems(refs, (kind ?? "trash") as TrashKind);
+    if (outcomes.some((outcome) => outcome.ok || outcome.reason === "failed")) {
+      broadcastLibraryChanged();
+    }
+    return outcomes;
+  });
+  handleVault(IPC_CHANNELS.trashRestore, async (entryIds: unknown): Promise<unknown> => {
+    if (!Array.isArray(entryIds)) throw new Error("trash: entry ids must be an array");
+    for (const entryId of entryIds) {
+      if (!isTrashEntryId(entryId)) throw new Error("trash: invalid entry id");
+    }
+    const outcomes = await (await trashForActive()).restoreEntries(entryIds as string[]);
+    if (outcomes.some((outcome) => outcome.ok || outcome.reason === "failed")) {
+      broadcastLibraryChanged();
+    }
+    return outcomes;
+  });
+  handleVault(IPC_CHANNELS.trashDelete, async (entryId: unknown): Promise<unknown> => {
+    if (!isTrashEntryId(entryId)) throw new Error("trash: invalid entry id");
+    try {
+      const result = await (await trashForActive()).deleteEntry(entryId);
+      if (result.ok) broadcastLibraryChanged();
+      return result;
+    } catch (error) {
+      broadcastLibraryChanged();
+      throw error;
+    }
+  });
+  handleVault(IPC_CHANNELS.trashEmpty, async (): Promise<unknown> => {
+    try {
+      const result = await (await trashForActive()).empty();
+      if (result.deleted > 0) broadcastLibraryChanged();
+      return result;
+    } catch (error) {
+      broadcastLibraryChanged();
+      throw error;
+    }
+  });
   // Tags (features/library-tags). Every change re-lists the Library in every window, so cards,
   // filters and the drawer never disagree about a tag's name or color.
   let deviceId = "unknown";
-  void loadDeviceId(app.getPath("userData")).then((id) => (deviceId = id));
+  void trashDeviceId(app.getPath("userData")).then((id) => (deviceId = id));
   const tags: TagRepository = new VaultTagRepository(currentVault, () => deviceId);
   // A brand-new tag carries no item yet, so its summary needs no counting scan of the vault.
   const fresh = (tag: Omit<TagSummary, "count">): TagSummary => ({
@@ -515,6 +684,34 @@ export function registerLibraryVaultHandlers(deps: {
 
   // Video-editor session persistence (save on export, load on editor mount).
   registerVideoEditSessionHandlers(currentVault);
+}
+
+export function initializeVaultTrash(): Promise<void> {
+  if (!trashInitPromise) {
+    trashInitPromise = (async () => {
+      trashInitialized = true;
+      if (!trashListenerInstalled) {
+        trashListenerInstalled = true;
+        onActiveWorkspaceCommitted(() => {
+          if (!trashInitialized) return;
+          void beginTrashRecovery();
+        });
+      }
+      await beginTrashRecovery();
+      // The 30-day purge runs in the background; startup waits only for recovery.
+      void runTrashSweep(activeWorkspace(), "aged");
+      const timer = setInterval(() => {
+        if (appShutdown.isQuitting()) return;
+        void runTrashSweep(activeWorkspace(), "aged");
+      }, TRASH_PURGE_INTERVAL_MS);
+      timer.unref?.();
+      appShutdown.register({
+        name: "vault trash purge timer",
+        dispose: () => clearInterval(timer),
+      });
+    })();
+  }
+  return trashInitPromise;
 }
 
 /** An imported item's id: `imported-2026-10-31-13-51-00`, the stamp of when it came in. */
