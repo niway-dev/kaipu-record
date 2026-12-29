@@ -236,7 +236,7 @@ export const shell = catalog(
     },
     "trash-dialog-synced": {
       profile: "trash-synced",
-      how: "In a synced-folder workspace, press Delete on “Release demo”: the dialog says it leaves every Mac and keeps using Drive or iCloud space until it is purged or deleted now.",
+      how: "In a synced-folder workspace, press Delete on “Release demo”: the dialog says it leaves every Mac and keeps using your cloud storage until it is purged or deleted now.",
       steps: [
         { navigate: "/library" },
         {

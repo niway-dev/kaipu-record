@@ -79,12 +79,14 @@ describe("TrashConfirmDialog", () => {
     );
   });
 
-  it("says the item leaves every Mac and keeps using Drive or iCloud space in a synced workspace", () => {
+  it("says the item leaves every Mac and keeps using cloud storage, naming no provider", () => {
     workspace.sync = "google-drive";
     renderDialog();
     const warning = screen.getByText(/leaves the Library on every Mac/i);
     expect(warning).toBeInTheDocument();
-    expect(warning.textContent).toMatch(/Drive or iCloud space until it is purged or deleted now/i);
+    expect(warning.textContent).toMatch(/cloud storage until it is purged or deleted now/i);
+    // Naming a provider is gated by `synced-workspaces`; this dialog is not.
+    expect(warning.textContent).not.toMatch(/google|drive|dropbox|icloud/i);
   });
 
   it("in the Delete now stage warns the file is deleted from the cloud on every device", () => {
