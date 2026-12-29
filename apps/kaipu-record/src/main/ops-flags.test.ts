@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadOpsFlags } from "./ops-flags";
+import { loadOpsFlags, refreshSaved } from "./ops-flags";
 
 let folder: string;
 let file: string;
@@ -24,8 +24,12 @@ afterEach(async () => {
 const answer = (data: unknown) => Response.json({ data, error: null });
 const ANA = { userId: "ana", token: "ana-token" };
 type Account = typeof ANA;
-const load = (account: Account | null = null) =>
-  loadOpsFlags({ serverUrl: "https://api.test/", file, account });
+const source = (account: Account | null = null) => ({
+  serverUrl: "https://api.test/",
+  file,
+  account,
+});
+const load = (account: Account | null = null) => loadOpsFlags(source(account));
 const savedFile = async (): Promise<unknown> => JSON.parse(await readFile(file, "utf8"));
 const saved = async () => ((await savedFile()) as { flags: unknown }).flags;
 const save = (flags: unknown, userId: string | null = null) =>
@@ -61,7 +65,7 @@ describe("loadOpsFlags", () => {
     await save({ "synced-workspaces": "on" });
     fetchMock.mockImplementation(respond);
     expect(await load()).toEqual({ "synced-workspaces": "on" });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await refreshSaved(source());
     expect(await saved()).toEqual({ "synced-workspaces": "on" });
   });
 

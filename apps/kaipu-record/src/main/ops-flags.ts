@@ -49,7 +49,7 @@ async function readSaved(file: string, userId: string | null): Promise<OpsFlags>
 }
 
 /** Asks the API and saves its answer for the next launch. Never rejects. */
-async function refreshSaved(options: OpsFlagsSource): Promise<void> {
+export async function refreshSaved(options: OpsFlagsSource): Promise<void> {
   const flags = await fetchOpsFlags(options.serverUrl, options.account).catch((error: unknown) => {
     console.warn("[flags] ops flags not refreshed:", error instanceof Error ? error.message : "");
     return null;
