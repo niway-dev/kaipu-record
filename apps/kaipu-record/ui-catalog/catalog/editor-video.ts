@@ -1149,7 +1149,7 @@ export const editorVideo = catalog(
     },
     "captures-confirm-delete": {
       profile: "default",
-      how: "Open “Weekly sync”, capture a frame from the top bar and press the capture's Delete button: a confirmation names the capture and nothing is deleted until it is confirmed.",
+      how: "Open “Weekly sync”, capture a frame from the top bar and press the capture's Delete button: the Move to Trash dialog names the capture and nothing is deleted until it is confirmed.",
       steps: [
         open(ASSETS.weeklySync),
         audioWaveformDrawn,

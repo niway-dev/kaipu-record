@@ -48,6 +48,10 @@ export interface Profile {
   readonly transcripts?: boolean;
   /** Seed something "Check and fix files" reports (`seed-vault.ts`). */
   readonly reconcile?: "fixable" | "attention";
+  /** Seed three items in Kaipu's Trash (`seed-vault.ts`), with days left for the screen and badge. */
+  readonly trash?: boolean;
+  /** Tag the workspace's identity file so the app detects it as a synced folder (Drive xattr). */
+  readonly synced?: boolean;
   /** Forced feature flags, passed as `KAIPU_FLAG_OVERRIDES` (ignored by packaged builds). */
   readonly flags?: FlagOverrides;
   readonly env?: Readonly<Record<string, string>>;
@@ -313,6 +317,18 @@ export const PROFILES = {
     seed: "demo",
     flags: { "image-canvas": true, "image-inspect": true, "image-text": true },
     mockShots: true,
+  },
+  trash: {
+    description:
+      "The demo workspace plus three items in Kaipu's Trash: two with days left and one close to expiring, for the Trash screen and the rail badge.",
+    seed: "demo",
+    trash: true,
+  },
+  "trash-synced": {
+    description:
+      "The demo workspace inside a folder tagged as synced by Google Drive, so the Move to Trash dialog shows its synced-folder warning.",
+    seed: "demo",
+    synced: true,
   },
   exporting: {
     description:

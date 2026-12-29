@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import { useState } from "react";
 import { useTranslations } from "@kaipu/i18n";
 import { reportError, useFlag } from "@renderer/features/analytics";
-import { DeleteConfirmDialog } from "@renderer/features/library/components/delete-confirm-dialog";
+import { TrashConfirmDialog } from "@renderer/features/library/components/trash-confirm-dialog";
 import { notifyVaultRefusal } from "@renderer/features/library/vault-errors";
 import type { LibraryVideo } from "@renderer/features/library/types";
 import { uiArea } from "@renderer/lib/ui-area";
@@ -26,8 +26,10 @@ export interface CapturesPanelProps {
    * chooser decides where it goes, so this adds nothing itself (NIW2-829).
    */
   onAddFromLibrary(capture: LibraryVideo): void;
-  /** Delete one capture from the library (called only after the user confirms). */
-  onDelete(capture: LibraryVideo): Promise<void>;
+  /** Move one capture to Kaipu's Trash (called only after the user confirms). */
+  onTrash(capture: LibraryVideo): Promise<void>;
+  /** Delete one capture permanently, after the dialog's second confirmation. */
+  onDeleteNow(capture: LibraryVideo): Promise<void>;
   /** The capture that already exists at the playhead: outlined and scrolled into view. */
   highlightedId?: string | null;
   onClose(): void;
@@ -45,7 +47,8 @@ export function CapturesPanel({
   loaded,
   onSeek,
   onAddFromLibrary,
-  onDelete,
+  onTrash,
+  onDeleteNow,
   highlightedId = null,
   onClose,
 }: CapturesPanelProps): React.JSX.Element {
@@ -54,14 +57,12 @@ export function CapturesPanel({
   const timelineLevels = useFlag("timeline-levels");
   const tLibrary = useTranslations("library");
   const [pendingDelete, setPendingDelete] = useState<LibraryVideo | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
-  const confirmDelete = async (): Promise<void> => {
-    if (!pendingDelete || deleting) return;
+  const runDelete = async (action: (target: LibraryVideo) => Promise<void>): Promise<void> => {
+    if (!pendingDelete) return;
     const target = pendingDelete;
-    setDeleting(true);
     try {
-      await onDelete(target);
+      await action(target);
     } catch (error) {
       // Files being fixed, or a read-only record: a plain notice, as the Library's delete gives.
       if (notifyVaultRefusal(error, tLibrary)) return;
@@ -69,7 +70,6 @@ export function CapturesPanel({
         context: { id: target.id, phase: "delete-capture" },
       });
     } finally {
-      setDeleting(false);
       setPendingDelete(null);
     }
   };
@@ -130,11 +130,11 @@ export function CapturesPanel({
         </ul>
       )}
       {pendingDelete && (
-        <DeleteConfirmDialog
+        <TrashConfirmDialog
           title={pendingDelete.title}
-          isDeleting={deleting}
           onCancel={() => setPendingDelete(null)}
-          onConfirm={() => void confirmDelete()}
+          onMoveToTrash={() => runDelete(onTrash)}
+          onDeleteNow={() => runDelete(onDeleteNow)}
         />
       )}
     </aside>

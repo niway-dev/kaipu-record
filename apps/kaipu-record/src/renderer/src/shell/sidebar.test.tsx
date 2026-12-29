@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ROUTES } from "@shared/routes";
@@ -65,14 +65,15 @@ afterEach(() => {
 });
 
 describe("Sidebar items", () => {
-  it("lists Capture first and Export between Editor and Library", () => {
+  it("lists Capture first and Export between Editor and Library, with Trash after Library", () => {
     renderAt("/");
     const labels = screen.getAllByRole("link").map((link) => link.textContent);
-    expect(labels.slice(0, 7)).toEqual([
+    expect(labels.slice(0, 8)).toEqual([
       "Capture",
       "Editor",
       "Export",
       "Library",
+      "Trash",
       "Shortcuts",
       "Settings",
       "Cloud",
@@ -101,6 +102,7 @@ describe("Sidebar active item", () => {
     ["/editor/image/asset-1", "Editor"],
     ["/library", "Library"],
     ["/library/asset-1", "Library"],
+    ["/trash", "Trash"],
     ["/shortcuts", "Shortcuts"],
     ["/settings", "Settings"],
   ])("%s lights only %s", (path, label) => {
@@ -183,6 +185,41 @@ describe("Sidebar Library badge (copies being made or ready)", () => {
     expect(libraryLink()).toHaveAccessibleName(/2 copies in progress or ready/);
     await act(() => router.navigate("/library/copy-1"));
     expect(getReadyCopies().copies.map((c) => c.assetId)).toEqual(["copy-2"]);
+  });
+});
+
+describe("Sidebar Trash badge", () => {
+  const originalListTrash = window.electronAPI.listTrash;
+  const originalOnLibraryChanged = window.electronAPI.onLibraryChanged;
+  afterEach(() => {
+    window.electronAPI.listTrash = originalListTrash;
+    window.electronAPI.onLibraryChanged = originalOnLibraryChanged;
+  });
+
+  const trashLink = (): HTMLElement => screen.getByRole("link", { name: /^Trash/ });
+
+  it("hides the badge when the Trash is empty", async () => {
+    window.electronAPI.listTrash = vi.fn(async () => []);
+    renderAt("/trash");
+    await waitFor(() => expect(window.electronAPI.listTrash).toHaveBeenCalled());
+    expect(trashLink()).toHaveTextContent(/^Trash$/);
+    expect(trashLink()).not.toHaveAccessibleName(/in Trash/);
+  });
+
+  it("counts the Trash entries and re-reads when the vault changes", async () => {
+    let changed: (() => void) | null = null;
+    window.electronAPI.listTrash = vi.fn(async () => [{ entryId: "a" }, { entryId: "b" }]) as never;
+    window.electronAPI.onLibraryChanged = (listener) => {
+      changed = listener;
+      return () => {};
+    };
+    renderAt("/trash");
+    await waitFor(() => expect(trashLink()).toHaveTextContent("2"));
+    expect(trashLink()).toHaveAccessibleName(/2 items in Trash/);
+
+    window.electronAPI.listTrash = vi.fn(async () => []) as never;
+    act(() => changed?.());
+    await waitFor(() => expect(trashLink()).toHaveTextContent(/^Trash$/));
   });
 });
 

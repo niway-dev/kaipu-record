@@ -3477,19 +3477,28 @@ describe("VideoEditorPage — frame captures (NIW2-764)", () => {
     expect(highlighted?.textContent).toContain("0:00.0");
   });
 
-  it("deletes a capture only after confirming, then refreshes the list", async () => {
+  it("moves a capture to the Trash only after confirming, then refreshes the list", async () => {
     libraryItems = [savedItem("mine", 7)];
-    window.electronAPI.deleteLocalRecording = vi.fn(async (id: string) => {
-      libraryItems = libraryItems.filter((i) => (i as { assetId: string }).assetId !== id);
-    }) as never;
+    const trash = vi.fn(async (refs: Array<{ id: string; assetId: string }>) => {
+      libraryItems = libraryItems.filter(
+        (i) => !refs.some((ref) => ref.assetId === (i as { assetId: string }).assetId),
+      );
+      return refs.map((ref) => ({
+        id: ref.id,
+        assetId: ref.assetId,
+        ok: true as const,
+        entryId: "33333333-3333-4333-8333-333333333333",
+      }));
+    });
+    window.electronAPI.trashLocalRecordings = trash as never;
     renderEditor();
     await waitForEditorLoaded();
     fireEvent.click(screen.getByRole("button", { name: "Captures" }));
     fireEvent.click(await screen.findByRole("button", { name: "Delete capture" }));
-    expect(window.electronAPI.deleteLocalRecording).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(trash).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
     await waitFor(() =>
-      expect(window.electronAPI.deleteLocalRecording).toHaveBeenCalledWith("mine"),
+      expect(trash).toHaveBeenCalledWith([{ id: "mine", assetId: "mine" }], "trash"),
     );
     await waitFor(() => expect(screen.queryAllByTestId("capture-item")).toHaveLength(0));
   });

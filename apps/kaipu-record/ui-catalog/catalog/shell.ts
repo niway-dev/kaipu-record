@@ -178,6 +178,80 @@ export const shell = catalog(
         { action: "restoreVault" },
       ],
     },
+    "trash-badge": {
+      profile: "trash",
+      how: "Open the Trash with three seeded items in it: the rail's Trash icon carries the badge.",
+      steps: [
+        { navigate: "/trash" },
+        {
+          waitFor: {
+            area: "shell.sidebar",
+            part: { role: "link", name: "3 items in Trash" },
+          },
+        },
+      ],
+      demonstrates: ["shell.sidebar:trashBadge"],
+      ready: { area: "shell.sidebar" },
+    },
+    "trash-dialog-local": {
+      profile: "default",
+      how: "In the Library, press Delete on “Release demo”: the Move to Trash dialog says the item stays 30 days and offers Move to Trash and Delete now.",
+      steps: [
+        { navigate: "/library" },
+        {
+          click: {
+            area: "library.videoCard",
+            hasText: "Release demo",
+            part: { role: "button", name: "Delete", exact: true },
+          },
+        },
+        { waitFor: { area: "shell.trashDialog" } },
+      ],
+      demonstrates: ["shell.trashDialog:move"],
+      ready: { area: "shell.trashDialog" },
+      after: [{ press: "Escape", on: "main" }],
+    },
+    "trash-dialog-delete-now": {
+      profile: "default",
+      how: "Press Delete now inside the Move to Trash dialog: a second confirmation asks before the permanent delete.",
+      steps: [
+        { navigate: "/library" },
+        {
+          click: {
+            area: "library.videoCard",
+            hasText: "Release demo",
+            part: { role: "button", name: "Delete", exact: true },
+          },
+        },
+        {
+          click: {
+            area: "shell.trashDialog",
+            part: { role: "button", name: "Delete now", exact: true },
+          },
+        },
+      ],
+      demonstrates: ["shell.trashDialog:deleteNow"],
+      ready: { area: "shell.trashDialog" },
+      after: [{ press: "Escape", on: "main" }],
+    },
+    "trash-dialog-synced": {
+      profile: "trash-synced",
+      how: "In a synced-folder workspace, press Delete on “Release demo”: the dialog says it leaves every Mac and keeps using Drive or iCloud space until it is purged or deleted now.",
+      steps: [
+        { navigate: "/library" },
+        {
+          click: {
+            area: "library.videoCard",
+            hasText: "Release demo",
+            part: { role: "button", name: "Delete", exact: true },
+          },
+        },
+        { waitFor: { area: "shell.deleteSyncedWarning" } },
+      ],
+      demonstrates: ["shell.trashDialog:move", "shell.deleteSyncedWarning:shown"],
+      ready: { area: "shell.trashDialog" },
+      after: [{ press: "Escape", on: "main" }],
+    },
     "export-error": {
       profile: "two-recordings",
       how: "Open “Missing recording” in the editor, press Export and confirm: its joined recording “Old standup” is not in the vault, so the export stops before it encodes anything and the card names the recording.",
@@ -230,10 +304,6 @@ export const shell = catalog(
       ),
       "shell.reconcileDialog:fixing": nc("transient", "a transient state while files are renamed"),
       "shell.moveSyncedDialog:confirm": nc(
-        "needsSetup",
-        "needs the active workspace to sit in a Google Drive, OneDrive or iCloud folder; the catalog's workspaces are plain folders",
-      ),
-      "shell.deleteSyncedWarning:shown": nc(
         "needsSetup",
         "needs the active workspace to sit in a Google Drive, OneDrive or iCloud folder; the catalog's workspaces are plain folders",
       ),

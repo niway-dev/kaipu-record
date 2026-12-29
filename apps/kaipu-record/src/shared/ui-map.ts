@@ -257,6 +257,17 @@ export const UI_MAP = {
       itemMenu: { states: ["open"] },
     },
   },
+  trash: {
+    kind: "route",
+    route: ROUTES.trash,
+    areas: {
+      page: { states: ["items", "empty", "loading", "error"] },
+      header: { states: ["items", "empty"] },
+      grid: { states: ["items"] },
+      emptyState: { states: ["empty", "loading", "error"] },
+      confirmDialog: { states: ["deleteNow", "emptyTrash"] },
+    },
+  },
   export: {
     kind: "route",
     route: ROUTES.export,
@@ -979,7 +990,7 @@ export const UI_MAP = {
       historyArrows: { states: ["atStart", "canGoBack"] },
       workspaceSwitcher: { states: ["closed", "hint", "notConnected", "locked"] },
       workspaceMenu: { states: ["open"] },
-      sidebar: { states: ["rest", "exportBadge"] },
+      sidebar: { states: ["rest", "exportBadge", "trashBadge"] },
       statusBar: { states: ["default"] },
       updateBanner: { states: ["ready"] },
       versionBanner: { states: ["soft"] },
@@ -989,6 +1000,9 @@ export const UI_MAP = {
       workspaceDialog: { states: ["new", "edit"] },
       // Decision 4: what a delete or a move out of a synced workspace says it does.
       moveSyncedDialog: { states: ["confirm"] },
+      // Move to Trash: `move` offers Move to Trash and Delete now; `deleteNow` is the second
+      // confirmation before a permanent delete.
+      trashDialog: { states: ["move", "deleteNow"] },
       deleteSyncedWarning: { states: ["shown"] },
       notFound: { states: ["default"] },
       routeError: { states: ["default"] },

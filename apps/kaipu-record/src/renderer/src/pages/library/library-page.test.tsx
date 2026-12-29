@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LibraryVideo } from "@renderer/features/library/types";
@@ -65,13 +65,16 @@ const VIDEOS: LibraryVideo[] = [
 ];
 const nothingImported = { imported: [], failed: [], canceled: false };
 
+const removeMock = vi.hoisted(() => vi.fn(async () => true));
+const removeNowMock = vi.hoisted(() => vi.fn(async () => true));
 vi.mock("@renderer/features/library/hooks/use-local-library", () => ({
   useLocalLibrary: () => ({
     videos: VIDEOS,
     isLoading: false,
     hasError: false,
     refresh: vi.fn(),
-    remove: vi.fn(),
+    remove: removeMock,
+    removeNow: removeNowMock,
     setTags: vi.fn(),
   }),
 }));
@@ -109,12 +112,47 @@ function renderLibrary() {
 
 afterEach(() => {
   tagsLoad.initial = true;
+  removeMock.mockClear();
+  removeNowMock.mockClear();
   __resetReadyCopiesForTests();
   for (const toast of getToasts()) dismissToast(toast.id);
 });
 
 const card = (title: string): HTMLElement =>
   screen.getByText(title, { selector: "p" }).closest("[role='button']")!;
+
+describe("LibraryPage Delete moves to the Trash", () => {
+  it("asks before moving to Trash, and asks again before Delete now", async () => {
+    renderLibrary();
+    fireEvent.click(within(card("Master")).getByTitle("Delete"));
+    expect(await screen.findByText("Move to Trash?")).toBeInTheDocument();
+    expect(removeMock).not.toHaveBeenCalled();
+    expect(removeNowMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
+    await waitFor(() =>
+      expect(removeMock).toHaveBeenCalledWith({
+        id: "x",
+        assetId: "asset-master",
+        title: "Master",
+      }),
+    );
+    await waitFor(() => expect(screen.queryByText("Move to Trash?")).toBeNull());
+
+    fireEvent.click(within(card("Master")).getByTitle("Delete"));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete now" }));
+    expect(await screen.findByText("Delete permanently?")).toBeInTheDocument();
+    expect(removeNowMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete now" }));
+    await waitFor(() =>
+      expect(removeNowMock).toHaveBeenCalledWith({
+        id: "x",
+        assetId: "asset-master",
+        title: "Master",
+      }),
+    );
+  });
+});
 
 describe("LibraryPage header (NIW2-626)", () => {
   it("names the page once, with no generic subtitle under it", () => {

@@ -12,6 +12,7 @@ import {
   notifyRenameOutcome,
 } from "@renderer/features/library/rename-outcome";
 import { useSyncedLibrary } from "@renderer/features/workspaces/synced-library";
+import { useTrashActions, type TrashTarget } from "@renderer/features/library/use-trash-actions";
 import { useOrphanHeal } from "./use-orphan-heal";
 import { useWebcamThumbnail } from "./use-webcam-thumbnail";
 
@@ -60,7 +61,10 @@ export interface LocalLibrary {
   rename(id: string, assetId: string, title: string): Promise<void>;
   /** Replace a local item's tags by id (main drops unknown ids before writing). */
   setTags(id: string, tagIds: readonly string[]): Promise<void>;
-  remove(id: string): Promise<void>;
+  /** Move a local item to Kaipu's Trash; resolves true when it left the Library. */
+  remove(target: TrashTarget): Promise<boolean>;
+  /** Permanently delete a local item now (the dialog has already confirmed it). */
+  removeNow(target: TrashTarget): Promise<boolean>;
   reveal(id: string): void;
   /** Delete only the local bytes of an asset that also has a verified cloud
    *  copy. Resolves `{ ok: false, reason }` instead of throwing when main
@@ -83,6 +87,7 @@ export function useLocalLibrary({
 }: LocalLibraryOptions = {}): LocalLibrary {
   const t = useTranslations("library");
   const tCommon = useTranslations("common");
+  const { moveToTrash, deleteNow } = useTrashActions();
   const [loadedVideos, setVideos] = useState<LibraryVideo[]>([]);
   // Main lists a synced folder's outside files and copy states without reading any flag; this is
   // the gate (AC7): with the shared library off, the Library looks as it did before.
@@ -250,15 +255,25 @@ export function useLocalLibrary({
     }
   }, []);
 
-  const remove = useCallback(async (id: string) => {
-    try {
-      await window.electronAPI.deleteLocalRecording(id);
-      setVideos((prev) => prev.filter((video) => video.id !== id));
-    } catch (error) {
-      if (notifyVaultRefusal(error, t)) return;
-      reportError(t("errorDelete"), error, { context: { id } });
-    }
-  }, []);
+  const remove = useCallback(
+    async (target: TrashTarget): Promise<boolean> => {
+      const [outcome] = await moveToTrash([target]);
+      if (!outcome?.ok) return false;
+      setVideos((prev) => prev.filter((video) => video.assetId !== target.assetId));
+      return true;
+    },
+    [moveToTrash],
+  );
+
+  const removeNow = useCallback(
+    async (target: TrashTarget): Promise<boolean> => {
+      const [outcome] = await deleteNow([target]);
+      if (!outcome?.ok) return false;
+      setVideos((prev) => prev.filter((video) => video.assetId !== target.assetId));
+      return true;
+    },
+    [deleteNow],
+  );
 
   const reveal = useCallback((id: string) => {
     void window.electronAPI.revealLocalRecording(id);
@@ -407,6 +422,7 @@ export function useLocalLibrary({
     rename,
     setTags,
     remove,
+    removeNow,
     reveal,
     removeLocalCopy,
   };

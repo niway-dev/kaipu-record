@@ -16,7 +16,8 @@ vi.mock("@renderer/features/library/hooks/use-local-library", () => ({
     isLoading: false,
     hasError: false,
     refresh: vi.fn(),
-    remove: vi.fn(),
+    remove: vi.fn(async () => true),
+    removeNow: vi.fn(async () => true),
     setTags: state.setTags,
   }),
 }));

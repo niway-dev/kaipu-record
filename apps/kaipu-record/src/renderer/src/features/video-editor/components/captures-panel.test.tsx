@@ -35,7 +35,8 @@ function renderPanel(over: Partial<CapturesPanelProps> = {}): CapturesPanelProps
     loaded: true,
     onSeek: vi.fn(),
     onAddFromLibrary: vi.fn(),
-    onDelete: vi.fn(async () => {}),
+    onTrash: vi.fn(async () => {}),
+    onDeleteNow: vi.fn(async () => {}),
     onClose: vi.fn(),
     ...over,
   };
@@ -133,34 +134,47 @@ describe("CapturesPanel", () => {
     expect(props.onSeek).toHaveBeenCalledWith(83.4, "b2", "video-1");
   });
 
-  it("asks before deleting and deletes only on confirm", async () => {
+  it("asks before moving to Trash and moves only on confirm", async () => {
     const target = capture({ id: "frame-9", title: "Demo frame 9s" });
     const props = renderPanel({ captures: [target] });
     fireEvent.click(screen.getByRole("button", { name: "Delete capture" }));
-    expect(props.onDelete).not.toHaveBeenCalled();
+    expect(props.onTrash).not.toHaveBeenCalled();
     expect(screen.getByText(/Demo frame 9s/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(props.onDelete).toHaveBeenCalledWith(target));
+    fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
+    await waitFor(() => expect(props.onTrash).toHaveBeenCalledWith(target));
+  });
+
+  it("asks a second time before Delete now deletes permanently", async () => {
+    const target = capture({ id: "frame-9", title: "Demo frame 9s" });
+    const props = renderPanel({ captures: [target] });
+    fireEvent.click(screen.getByRole("button", { name: "Delete capture" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete now" }));
+    expect(props.onDeleteNow).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Delete permanently?" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete now" }));
+    await waitFor(() => expect(props.onDeleteNow).toHaveBeenCalledWith(target));
+    expect(props.onTrash).not.toHaveBeenCalled();
   });
 
   it("cancel closes the dialog without deleting", () => {
     const props = renderPanel({ captures: [capture({})] });
     fireEvent.click(screen.getByRole("button", { name: "Delete capture" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(props.onDelete).not.toHaveBeenCalled();
+    expect(props.onTrash).not.toHaveBeenCalled();
+    expect(props.onDeleteNow).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
   });
 
   it("reports a failed delete and keeps the item", async () => {
     const props = renderPanel({
       captures: [capture({})],
-      onDelete: vi.fn(async () => {
+      onTrash: vi.fn(async () => {
         throw new Error("busy");
       }),
     });
     fireEvent.click(screen.getByRole("button", { name: "Delete capture" }));
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(props.onDelete).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
+    await waitFor(() => expect(props.onTrash).toHaveBeenCalled());
     await waitFor(() => expect(getToasts().length).toBeGreaterThan(0));
     expect(screen.getAllByTestId("capture-item")).toHaveLength(1);
   });
@@ -168,12 +182,12 @@ describe("CapturesPanel", () => {
   it("says the files are being fixed when the vault refuses the delete", async () => {
     renderPanel({
       captures: [capture({})],
-      onDelete: vi.fn(async () => {
+      onTrash: vi.fn(async () => {
         throw new Error(`refused: ${VAULT_MAINTENANCE_MARKER}`);
       }),
     });
     fireEvent.click(screen.getByRole("button", { name: "Delete capture" }));
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
     await waitFor(() =>
       expect(getToasts().map((t) => t.message)).toEqual([
         "Kaipu is fixing your files. Try again in a moment.",

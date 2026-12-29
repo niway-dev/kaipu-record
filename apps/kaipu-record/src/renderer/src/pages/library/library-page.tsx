@@ -19,7 +19,7 @@ import { Button } from "@kaipu/ui";
 import { VideoCard } from "@renderer/features/library/components/video-card";
 import { ReadyCopyCard } from "@renderer/features/library/components/ready-copy-card";
 import { VideoRow } from "@renderer/features/library/components/video-row";
-import { DeleteConfirmDialog } from "@renderer/features/library/components/delete-confirm-dialog";
+import { TrashConfirmDialog } from "@renderer/features/library/components/trash-confirm-dialog";
 import { SortMenu } from "@renderer/features/library/components/sort-menu";
 import { FilterChip } from "@renderer/features/library/components/filter-chip";
 import { TagPanel, type TagPanelTab } from "@renderer/features/library/components/tag-panel";
@@ -87,6 +87,7 @@ export function LibraryPage(): React.JSX.Element {
     refresh,
     sync,
     remove,
+    removeNow,
     setTags,
   } = useLocalLibrary({ poll: true });
   const tagApi = useTags();
@@ -252,11 +253,23 @@ export function LibraryPage(): React.JSX.Element {
     if (taggingBlocked) setTagDrawer(null);
   }, [taggingBlocked]);
   const openTagPanel = (assetId: string): void => setTagDrawer({ assetId, tab: "item" });
-  const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string;
+    assetId: string;
+    title: string;
+  } | null>(null);
 
-  const confirmDelete = (): void => {
-    if (!pendingDelete) return;
-    void remove(pendingDelete.id);
+  const confirmTrash = async (): Promise<void> => {
+    const target = pendingDelete;
+    if (!target) return;
+    await remove(target);
+    setPendingDelete(null);
+  };
+
+  const confirmDeleteNow = async (): Promise<void> => {
+    const target = pendingDelete;
+    if (!target) return;
+    await removeNow(target);
     setPendingDelete(null);
   };
 
@@ -551,8 +564,8 @@ export function LibraryPage(): React.JSX.Element {
                 moveMenu={moveMenuFor(video)}
                 selection={selectionFor(video)}
                 onDelete={() => {
-                  const { id, title } = video;
-                  if (id !== null) setPendingDelete({ id, title });
+                  const { id, assetId, title } = video;
+                  if (id !== null) setPendingDelete({ id, assetId, title });
                 }}
               />
             ))}
@@ -582,8 +595,8 @@ export function LibraryPage(): React.JSX.Element {
                 moveMenu={moveMenuFor(video)}
                 selection={selectionFor(video)}
                 onDelete={() => {
-                  const { id, title } = video;
-                  if (id !== null) setPendingDelete({ id, title });
+                  const { id, assetId, title } = video;
+                  if (id !== null) setPendingDelete({ id, assetId, title });
                 }}
               />
             ))}
@@ -626,10 +639,11 @@ export function LibraryPage(): React.JSX.Element {
       )}
 
       {pendingDelete && (
-        <DeleteConfirmDialog
+        <TrashConfirmDialog
           title={pendingDelete.title}
           onCancel={() => setPendingDelete(null)}
-          onConfirm={confirmDelete}
+          onMoveToTrash={confirmTrash}
+          onDeleteNow={confirmDeleteNow}
         />
       )}
     </div>

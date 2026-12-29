@@ -1705,18 +1705,28 @@ describe("LibraryDetailPage — header, menu, navigation and tabs (NIW2-669)", (
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  it("Delete… asks for confirmation before deleting", async () => {
+  it("Delete… moves the item to the Trash only after confirming", async () => {
     list(exportedOnlyItem);
-    window.electronAPI.deleteLocalRecording = vi.fn(async () => {});
+    window.electronAPI.trashLocalRecordings = vi.fn(async (refs) =>
+      refs.map((ref) => ({
+        id: ref.id,
+        assetId: ref.assetId,
+        ok: true as const,
+        entryId: "33333333-3333-4333-8333-333333333333",
+      })),
+    );
     const router = renderDetail("asset-b");
     await waitForLoaded();
     openMenu();
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete…" }));
-    expect(window.electronAPI.deleteLocalRecording).not.toHaveBeenCalled();
-    expect(await screen.findByText("Delete recording?")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(window.electronAPI.trashLocalRecordings).not.toHaveBeenCalled();
+    expect(await screen.findByText("Move to Trash?")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
     await waitFor(() =>
-      expect(window.electronAPI.deleteLocalRecording).toHaveBeenCalledWith("local-b"),
+      expect(window.electronAPI.trashLocalRecordings).toHaveBeenCalledWith(
+        [{ id: "local-b", assetId: "asset-b" }],
+        "trash",
+      ),
     );
     await waitFor(() => expect(router.state.location.pathname).toBe("/library"));
   });

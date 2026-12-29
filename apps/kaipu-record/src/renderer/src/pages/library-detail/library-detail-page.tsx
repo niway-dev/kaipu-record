@@ -25,7 +25,7 @@ import { isReadOnlyItem } from "@renderer/features/library/read-only-item";
 import { useMissingRecordingRecovery } from "@renderer/features/library/hooks/use-missing-recording-recovery";
 import { reportError } from "@renderer/features/analytics";
 import { showToast } from "@renderer/ui/toast-store";
-import { DeleteConfirmDialog } from "@renderer/features/library/components/delete-confirm-dialog";
+import { TrashConfirmDialog } from "@renderer/features/library/components/trash-confirm-dialog";
 import {
   RecordingPlayer,
   type PlayerHandle,
@@ -115,8 +115,18 @@ export function LibraryDetailPage(): React.JSX.Element {
   // the shown item is still copying, the hook polls (the other pages never do). The flag lags
   // the list by one render, since it comes from the list.
   const [shownIsCopying, setShownIsCopying] = useState(false);
-  const { videos, isLoading, hasError, refresh, rename, setTags, remove, reveal, removeLocalCopy } =
-    useLocalLibrary({ poll: shownIsCopying });
+  const {
+    videos,
+    isLoading,
+    hasError,
+    refresh,
+    rename,
+    setTags,
+    remove,
+    removeNow,
+    reveal,
+    removeLocalCopy,
+  } = useLocalLibrary({ poll: shownIsCopying });
 
   const video = videos.find((v) => v.assetId === assetId);
   const videoIsCopying = video?.stillCopying === true;
@@ -394,11 +404,18 @@ export function LibraryDetailPage(): React.JSX.Element {
     // An offloaded file has nothing left to remove: it is already "Not downloaded".
     video.evicted !== "media";
 
-  const doDelete = (): void => {
+  const doMoveToTrash = async (): Promise<void> => {
     if (!localId) return;
-    void remove(localId);
+    const ok = await remove({ id: localId, assetId: video.assetId, title: video.title });
     setConfirmingDelete(false);
-    back();
+    if (ok) back();
+  };
+
+  const doDeleteNow = async (): Promise<void> => {
+    if (!localId) return;
+    const ok = await removeNow({ id: localId, assetId: video.assetId, title: video.title });
+    setConfirmingDelete(false);
+    if (ok) back();
   };
 
   const doRemoveLocalCopy = async (): Promise<void> => {
@@ -927,10 +944,11 @@ export function LibraryDetailPage(): React.JSX.Element {
       </div>
 
       {confirmingDelete && (
-        <DeleteConfirmDialog
+        <TrashConfirmDialog
           title={video.title}
           onCancel={() => setConfirmingDelete(false)}
-          onConfirm={doDelete}
+          onMoveToTrash={doMoveToTrash}
+          onDeleteNow={doDeleteNow}
         />
       )}
     </div>
