@@ -22,6 +22,7 @@ function entry(over: Partial<TrashEntry> = {}): TrashEntry {
 }
 
 const original = { ...window.electronAPI };
+const originalWorkspaces = { ...window.electronAPI.workspaces };
 let entries: TrashEntry[];
 
 beforeEach(() => {
@@ -46,6 +47,7 @@ beforeEach(() => {
 
 afterEach(() => {
   Object.assign(window.electronAPI, original);
+  Object.assign(window.electronAPI.workspaces, originalWorkspaces);
   for (const toast of getToasts()) dismissToast(toast.id);
 });
 
@@ -63,6 +65,71 @@ describe("TrashPage", () => {
     expect(image?.getAttribute("src")).toBe(
       "kaipu-media://trash-thumb/11111111-1111-4111-8111-111111111111",
     );
+  });
+
+  it("hides the header summary and Empty Trash when a reload fails after a successful load", async () => {
+    let changed: (() => void) | null = null;
+    window.electronAPI.onLibraryChanged = (listener) => {
+      changed = listener;
+      return () => {};
+    };
+    render(<TrashPage />);
+    expect(await screen.findByText("Old walkthrough")).toBeInTheDocument();
+    expect(screen.getByText(/2 items in Trash/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Empty Trash" })).toBeInTheDocument();
+
+    window.electronAPI.listTrash = vi.fn(async () => {
+      throw new Error("EACCES");
+    });
+    act(() => changed?.());
+    expect(await screen.findByText("Couldn't read the Trash")).toBeInTheDocument();
+    expect(screen.queryByText(/items? in Trash/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Empty Trash" })).toBeNull();
+  });
+
+  it("ignores an older list reply that lands after a newer one", async () => {
+    let changed: (() => void) | null = null;
+    window.electronAPI.onLibraryChanged = (listener) => {
+      changed = listener;
+      return () => {};
+    };
+    const resolvers: Array<(value: TrashEntry[]) => void> = [];
+    window.electronAPI.listTrash = vi.fn(
+      () => new Promise<TrashEntry[]>((resolve) => resolvers.push(resolve)),
+    );
+    render(<TrashPage />);
+    await waitFor(() => expect(resolvers).toHaveLength(1));
+    act(() => changed?.());
+    expect(resolvers).toHaveLength(2);
+
+    await act(async () => resolvers[1]!([entry({ title: "Fresh" })]));
+    expect(screen.getByText("Fresh")).toBeInTheDocument();
+    await act(async () => resolvers[0]!([entry({ title: "Stale" })]));
+    expect(screen.getByText("Fresh")).toBeInTheDocument();
+    expect(screen.queryByText("Stale")).not.toBeInTheDocument();
+  });
+
+  it("clears the previous workspace's entries immediately and shows an error if the new one is unreadable", async () => {
+    let workspaceChanged: ((state: { activeId: string }) => void) | null = null;
+    window.electronAPI.workspaces.activeId = () => "ws-a";
+    window.electronAPI.workspaces.onChanged = ((
+      listener: (state: { activeId: string }) => void,
+    ) => {
+      workspaceChanged = listener;
+      return () => {};
+    }) as never;
+    render(<TrashPage />);
+    expect(await screen.findByText("Old walkthrough")).toBeInTheDocument();
+
+    window.electronAPI.listTrash = vi.fn(async () => {
+      throw new Error("EACCES");
+    });
+    act(() => workspaceChanged?.({ activeId: "ws-b" }));
+    expect(screen.queryByText("Old walkthrough")).not.toBeInTheDocument();
+    expect(screen.getByText("Loading the Trash…")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't read the Trash")).toBeInTheDocument();
+    expect(screen.queryByText("Old walkthrough")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Empty Trash" })).toBeNull();
   });
 
   it("shows the empty state with no items and no Empty Trash button", async () => {

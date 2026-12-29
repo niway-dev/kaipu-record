@@ -4,7 +4,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TrashConfirmDialog } from "./trash-confirm-dialog";
 
-// Only the active workspace's `sync` matters to the dialog.
 const workspace = vi.hoisted(() => ({ sync: null as string | null }));
 vi.mock("@renderer/features/workspaces/workspaces-context", () => ({
   useOptionalWorkspaces: () => ({ active: { id: "w", name: "Work", sync: workspace.sync } }),
@@ -86,6 +85,14 @@ describe("TrashConfirmDialog", () => {
     const warning = screen.getByText(/leaves the Library on every Mac/i);
     expect(warning).toBeInTheDocument();
     expect(warning.textContent).toMatch(/Drive or iCloud space until it is purged or deleted now/i);
+  });
+
+  it("in the Delete now stage warns the file is deleted from the cloud on every device", () => {
+    workspace.sync = "google-drive";
+    renderDialog();
+    fireEvent.click(screen.getByRole("button", { name: "Delete now" }));
+    expect(screen.getByText(/deleted from the cloud on every device/i)).toBeInTheDocument();
+    expect(screen.queryByText(/keeps using/i)).toBeNull();
   });
 
   it("says nothing extra in a plain workspace", () => {

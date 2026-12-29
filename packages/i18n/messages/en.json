@@ -1141,6 +1141,8 @@
     "moveConfirm": "Move to Trash",
     "moving": "Moving…",
     "moveSyncedWarning": "This workspace is in a synced folder, so it leaves the Library on every Mac. It keeps using your Drive or iCloud space until it is purged or deleted now.",
+    "deleteNowSyncedWarning": "This workspace is in a synced folder, so the file is deleted from the cloud on every device.",
+    "otherWorkspaceTrash": "“{title}” is in the other workspace's Trash. Switch back to restore it.",
     "deleteNowTitle": "Delete permanently?",
     "deleteNowBody": "will be permanently deleted. This can't be undone.",
     "deleting": "Deleting…",

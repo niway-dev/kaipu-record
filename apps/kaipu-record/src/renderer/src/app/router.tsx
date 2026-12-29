@@ -73,7 +73,6 @@ const router = createHashRouter([
           { index: true, element: <RecordPage /> },
           { path: ROUTES.library, element: <LibraryPage /> },
           { path: ROUTES.libraryDetail, element: <LibraryDetailPage /> },
-          // Kaipu's own Trash: deleted local items wait 30 days here.
           { path: ROUTES.trash, element: <TrashPage /> },
           // Export a copy of a recording for where it is going; its own rail entry.
           { path: ROUTES.export, element: <ExportPage /> },

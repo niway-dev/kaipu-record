@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Film,
@@ -93,11 +93,7 @@ function TrashCard({
   );
 }
 
-/**
- * Kaipu's own Trash (features/library-trash): what Delete moved here waits 30 days, can be
- * restored, deleted now (after confirming), or all of it emptied (after confirming). No bulk
- * selection, search or sorting by design.
- */
+/** Kaipu's Trash screen (features/library-trash). */
 export function TrashPage(): React.JSX.Element {
   const t = useTranslations("trash");
   const tCommon = useTranslations("common");
@@ -107,20 +103,42 @@ export function TrashPage(): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<TrashEntry | null>(null);
   const [pendingEmpty, setPendingEmpty] = useState(false);
+  const seq = useRef(0);
 
   const load = useCallback(async (): Promise<void> => {
+    const mine = ++seq.current;
     try {
       const list = await window.electronAPI.listTrash();
+      if (mine !== seq.current) return;
       setEntries(list);
       setFailed(false);
     } catch {
+      if (mine !== seq.current) return;
       setFailed(true);
     }
   }, []);
 
   useEffect(() => {
     void load();
-    return window.electronAPI.onLibraryChanged(() => void load());
+    const offLibrary = window.electronAPI.onLibraryChanged(() => void load());
+    let lastWorkspace = window.electronAPI.workspaces?.activeId?.() ?? null;
+    const offWorkspace = window.electronAPI.workspaces?.onChanged?.((state) => {
+      const switched = lastWorkspace !== null && state.activeId !== lastWorkspace;
+      lastWorkspace = state.activeId;
+      if (switched) {
+        seq.current += 1;
+        setEntries(null);
+        setFailed(false);
+        setPendingDelete(null);
+        setPendingEmpty(false);
+      }
+      void load();
+    });
+    return () => {
+      seq.current += 1;
+      offLibrary();
+      offWorkspace?.();
+    };
   }, [load]);
 
   const retry = (): void => {
@@ -170,7 +188,7 @@ export function TrashPage(): React.JSX.Element {
     }
   };
 
-  const hasItems = entries !== null && entries.length > 0;
+  const hasItems = !failed && entries !== null && entries.length > 0;
   return (
     <div {...uiArea("trash.page")} className={styles.page}>
       <header {...uiArea("trash.header")} className={styles.header}>

@@ -709,9 +709,7 @@ export interface SeedOptions {
    * not match its title; `attention`, a recording whose record cannot be read.
    */
   reconcile?: "fixable" | "attention";
-  /** Seed three trashed items (a recording, a screenshot and a GIF) with different days left. */
   trash?: boolean;
-  /** Tag the workspace identity so the app detects it as a synced folder (Drive xattr). */
   synced?: boolean;
   fixturesDir?: string;
 }
@@ -1118,13 +1116,8 @@ export async function seedTranscripts(vaultDir: string, meta: string): Promise<v
   }
 }
 
-/**
- * Google Drive tags every file it syncs with this xattr; main's sync detection reads it on
- * `.kaipu/workspace/identity.json` to detect a workspace whose path misses the provider rule.
- */
 const GOOGLE_DRIVE_ITEM_XATTR = "com.google.drivefs.item-id#S";
 
-/** Mark the seeded workspace as synced by Google Drive, the way the provider itself would. */
 function markSyncedWorkspace(identityPath: string): void {
   if (process.platform !== "darwin") return;
   execFileSync("/usr/bin/xattr", ["-w", GOOGLE_DRIVE_ITEM_XATTR, "1", identityPath]);
@@ -1143,7 +1136,6 @@ export interface TrashSeedEntry {
   sidecar: Record<string, unknown>;
 }
 
-/** Fixed ids of the items seeded in Kaipu's Trash, for catalog states that need to know them. */
 export const TRASH_SEED = {
   recording: {
     entryId: "7a1c0a00-0000-4000-8000-000000000001",

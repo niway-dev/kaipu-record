@@ -1,28 +1,34 @@
 import { useEffect, useState } from "react";
 
-/**
- * How many items are in Kaipu's Trash, for the rail badge (features/library-trash). Main's
- * `listTrash` returns only `trash`-kind entries in state `trashed`, so an `immediate-delete`
- * entry never counts. Re-reads when the vault changes or the workspace switches; a failed read
- * keeps the last count instead of hiding items that are still there.
- */
 export function useTrashCount(): number {
   const [count, setCount] = useState(0);
   useEffect(() => {
     let alive = true;
+    let seq = 0;
+    let lastWorkspace = window.electronAPI.workspaces?.activeId?.() ?? null;
     const load = async (): Promise<void> => {
+      const mine = ++seq;
       try {
         const entries = await window.electronAPI.listTrash();
-        if (alive) setCount(entries.length);
+        if (alive && mine === seq) setCount(entries.length);
       } catch {
-        // Keep the last known count.
+        return;
       }
     };
     void load();
     const offLibrary = window.electronAPI.onLibraryChanged(() => void load());
-    const offWorkspaces = window.electronAPI.workspaces?.onChanged?.(() => void load());
+    const offWorkspaces = window.electronAPI.workspaces?.onChanged?.((state) => {
+      const switched = lastWorkspace !== null && state.activeId !== lastWorkspace;
+      lastWorkspace = state.activeId;
+      if (switched) {
+        seq += 1;
+        setCount(0);
+      }
+      void load();
+    });
     return () => {
       alive = false;
+      seq += 1;
       offLibrary();
       offWorkspaces?.();
     };

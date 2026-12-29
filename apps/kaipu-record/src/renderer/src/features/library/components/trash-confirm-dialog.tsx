@@ -20,11 +20,6 @@ interface TrashConfirmDialogProps {
   onDeleteNow: () => void | Promise<void>;
 }
 
-/**
- * Delete from the Library goes to Kaipu's Trash (features/library-trash, D1): the first step
- * says the item stays 30 days and offers Move to Trash; Delete now is permanent and asks again
- * inside this dialog before calling it, because main's `immediate-delete` has no confirmation.
- */
 export function TrashConfirmDialog({
   title,
   onCancel,
@@ -34,9 +29,6 @@ export function TrashConfirmDialog({
   const t = useTranslations("trash");
   const tLibrary = useTranslations("library");
   const tCommon = useTranslations("common");
-  // In a synced workspace the files live in the provider's folder: moving them to the Trash
-  // removes them from every Mac's Library at once, but the files still take up provider space
-  // until they are purged or deleted now. Always on, whatever the flag.
   const synced = useOptionalWorkspaces()?.active?.sync != null;
   const [stage, setStage] = useState<"move" | "deleteNow">("move");
   const [busy, setBusy] = useState(false);
@@ -72,7 +64,7 @@ export function TrashConfirmDialog({
         </ModalText>
         {synced && (
           <div {...uiArea("shell.deleteSyncedWarning")}>
-            <ModalText>{t("moveSyncedWarning")}</ModalText>
+            <ModalText>{move ? t("moveSyncedWarning") : t("deleteNowSyncedWarning")}</ModalText>
           </div>
         )}
         <ModalActions>

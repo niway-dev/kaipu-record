@@ -58,17 +58,16 @@ function notifyRestore(t: Translator<"trash">, outcome: TrashRestoreOutcome, tit
   showToast({ message: t("notRestored", { title, reason }) });
 }
 
-/**
- * Deleting from the Library goes through Kaipu's Trash (features/library-trash): the dialog
- * offers Move to Trash (restorable, Undo in the toast) and Delete now, which the dialog confirms
- * first because main's `immediate-delete` has no confirmation of its own. Every typed skip or
- * restore reason is shown in plain words; nothing ever falls back to a permanent delete.
- */
 export function useTrashActions() {
   const t = useTranslations("trash");
   const tLibrary = useTranslations("library");
   const tCommon = useTranslations("common");
   const workspaceId = useOptionalWorkspaces()?.active?.id;
+
+  const currentWorkspace = useCallback(
+    (): string | null => window.electronAPI.workspaces?.activeId?.() ?? workspaceId ?? null,
+    [workspaceId],
+  );
 
   const refsFor = useCallback(
     (targets: readonly TrashTarget[]): TrashItemRef[] =>
@@ -82,23 +81,33 @@ export function useTrashActions() {
 
   const restoreOne = useCallback(
     async (entryId: string, title: string): Promise<TrashRestoreOutcome | null> => {
+      const origin = currentWorkspace();
       try {
         const [outcome] = await window.electronAPI.restoreTrashEntries([entryId]);
+        if (origin !== null && currentWorkspace() !== origin) {
+          showToast({ message: t("otherWorkspaceTrash", { title }) });
+          return null;
+        }
         if (outcome) notifyRestore(t, outcome, title);
         return outcome ?? null;
       } catch (error) {
-        reportError(t("errorRestore"), error, {
-          context: { phase: "trash-restore", entryId },
-        });
+        if (origin !== null && currentWorkspace() !== origin) {
+          showToast({ message: t("otherWorkspaceTrash", { title }) });
+          return null;
+        }
+        if (!notifyVaultRefusal(error, tLibrary)) {
+          reportError(t("errorRestore"), error, { context: { phase: "trash-restore", entryId } });
+        }
         return null;
       }
     },
-    [t],
+    [currentWorkspace, t, tLibrary],
   );
 
   const moveToTrash = useCallback(
     async (targets: readonly TrashTarget[]): Promise<TrashItemOutcome[]> => {
       if (targets.length === 0) return [];
+      const origin = currentWorkspace();
       try {
         const outcomes = await window.electronAPI.trashLocalRecordings(refsFor(targets), "trash");
         outcomes.forEach((outcome, index) => {
@@ -112,6 +121,10 @@ export function useTrashActions() {
                 label: tCommon("undo"),
                 onClick: () => {
                   dismissToast(toastId);
+                  if (origin !== null && currentWorkspace() !== origin) {
+                    showToast({ message: t("otherWorkspaceTrash", { title }) });
+                    return;
+                  }
                   if (outcome.entryId) void restoreOne(outcome.entryId, title);
                 },
               },
@@ -138,7 +151,7 @@ export function useTrashActions() {
         }));
       }
     },
-    [refsFor, restoreOne, t, tCommon, tLibrary],
+    [currentWorkspace, refsFor, restoreOne, t, tCommon, tLibrary],
   );
 
   const deleteNow = useCallback(
@@ -182,27 +195,48 @@ export function useTrashActions() {
       entries: readonly Pick<TrashEntry, "entryId" | "title">[],
     ): Promise<TrashRestoreOutcome[]> => {
       if (entries.length === 0) return [];
+      const origin = currentWorkspace();
+      const notifyOtherWorkspace = (): void => {
+        for (const entry of entries) {
+          showToast({ message: t("otherWorkspaceTrash", { title: entry.title }) });
+        }
+      };
       try {
         const outcomes = await window.electronAPI.restoreTrashEntries(
           entries.map((entry) => entry.entryId),
         );
+        if (origin !== null && currentWorkspace() !== origin) {
+          notifyOtherWorkspace();
+          return outcomes;
+        }
         outcomes.forEach((outcome, index) => {
           const title = entries[index]?.title ?? "";
           notifyRestore(t, outcome, title);
         });
         return outcomes;
       } catch (error) {
-        reportError(t("errorRestore"), error, { context: { phase: "trash-restore" } });
+        if (origin !== null && currentWorkspace() !== origin) {
+          notifyOtherWorkspace();
+          return [];
+        }
+        if (!notifyVaultRefusal(error, tLibrary)) {
+          reportError(t("errorRestore"), error, { context: { phase: "trash-restore" } });
+        }
         return [];
       }
     },
-    [t],
+    [currentWorkspace, t, tLibrary],
   );
 
   const deleteEntry = useCallback(
     async (entry: Pick<TrashEntry, "entryId" | "title">): Promise<TrashDeleteResult | null> => {
+      const origin = currentWorkspace();
       try {
         const result = await window.electronAPI.deleteTrashEntry(entry.entryId);
+        if (origin !== null && currentWorkspace() !== origin) {
+          showToast({ message: t("otherWorkspaceTrash", { title: entry.title }) });
+          return result;
+        }
         if (result.ok) {
           showToast({ message: t("deletedPermanently", { title: entry.title }) });
         } else {
@@ -215,13 +249,19 @@ export function useTrashActions() {
         }
         return result;
       } catch (error) {
-        reportError(tLibrary("errorDelete"), error, {
-          context: { id: entry.entryId, phase: "trash-delete" },
-        });
+        if (origin !== null && currentWorkspace() !== origin) {
+          showToast({ message: t("otherWorkspaceTrash", { title: entry.title }) });
+          return null;
+        }
+        if (!notifyVaultRefusal(error, tLibrary)) {
+          reportError(tLibrary("errorDelete"), error, {
+            context: { id: entry.entryId, phase: "trash-delete" },
+          });
+        }
         return null;
       }
     },
-    [t, tLibrary],
+    [currentWorkspace, t, tLibrary],
   );
 
   const emptyTrash = useCallback(async (): Promise<TrashEmptyResult | null> => {
@@ -235,7 +275,9 @@ export function useTrashActions() {
       }
       return result;
     } catch (error) {
-      reportError(tLibrary("errorDelete"), error, { context: { phase: "trash-empty" } });
+      if (!notifyVaultRefusal(error, tLibrary)) {
+        reportError(tLibrary("errorDelete"), error, { context: { phase: "trash-empty" } });
+      }
       return null;
     }
   }, [t, tLibrary]);

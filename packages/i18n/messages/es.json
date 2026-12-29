@@ -1141,6 +1141,8 @@
     "moveConfirm": "Mover a la Papelera",
     "moving": "Moviendo…",
     "moveSyncedWarning": "Este espacio de trabajo está en una carpeta sincronizada, así que sale de la Biblioteca en todos los Mac. Sigue usando tu espacio de Drive o iCloud hasta que se purgue o se borre ahora.",
+    "deleteNowSyncedWarning": "Este espacio de trabajo está en una carpeta sincronizada, así que el archivo se borra de la nube en todos tus dispositivos.",
+    "otherWorkspaceTrash": "«{title}» está en la Papelera del otro espacio de trabajo. Vuelve a ese espacio para restaurarlo.",
     "deleteNowTitle": "¿Borrar definitivamente?",
     "deleteNowBody": "se borrará definitivamente. Esto no se puede deshacer.",
     "deleting": "Borrando…",
