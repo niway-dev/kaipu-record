@@ -1,10 +1,11 @@
 ---
 title: Ops panel
 description: How ops.kaipu.app signs the operator in through Cloudflare Access and stores niway-admin-kit feature flags in its own D1 database.
-lastVerified: 2026-12-28
+lastVerified: 2026-12-29
 paths:
   - apps/ops
-  - apps/ops/migrations
+  - apps/server-hono/src/modules/flags
+  - packages/domain/src/schemas/ops-flags.ts
   - scripts/migrate-ops-d1.sh
   - scripts/wrangler-pinned.sh
   - scripts/deploy-worker.sh
@@ -15,14 +16,14 @@ paths:
 
 `https://ops.kaipu.app` is Kaipu's operator panel: `kaipu-ops` signs the owner in through Cloudflare
 Access alone and mounts `niway-admin-kit` 1.1.1's `features` add-on as an `AdminPanel`, listing
-`synced-workspaces` and `workspace-directory` (both off by default). **No client reads these flags
-yet:** the desktop still uses PostHog with per-OS defaults and a kill switch, so switches change
-nothing until a follow-up; that desktop reader also needs a way to read the ops D1 (not built).
+`synced-workspaces` and `workspace-directory` (both off by default). The API publishes the switches
+at `GET /api/v1/flags`. **The desktop does not read them yet:** it still uses PostHog, so switches
+change nothing for users until that reader ships.
 
 ## How it works
 
 1. `apps/ops` is a Hono Worker on `ops.kaipu.app` (`workers_dev` and `preview_urls` off) with static
-   assets `dist/client` and its own D1 `kaipu-ops` (`DB`), with no API proxy or `API_SERVICE` binding.
+   assets `dist/client` and its own D1 `kaipu-ops` (`DB`). It never calls the API; the API calls it.
 2. Every non-public request — static assets and `/api/auth/*` included — passes the Worker guard's
    `verifyAccessJwt`: RS256 signature, `ACCESS_TEAM_DOMAIN` issuer, `ACCESS_AUD` audience, expiry and
    a non-blank `email`. Only `GET /healthz` is public; guarding static assets means a request that
@@ -41,15 +42,21 @@ nothing until a follow-up; that desktop reader also needs a way to read the ops 
    `scripts/gen-auth-sql.ts` prints the full schema.
 6. `release-ops.yml` guards config/secrets, writes the Worker secrets file, applies pinned-wrangler
    migrations and deploys; `migrate-ops-d1.sh` is CI-only and both share `scripts/wrangler-pinned.sh`.
+7. The API reads the switches over its `OPS_FLAGS` service binding: the named entrypoint
+   `FlagDecisions` has one read-only method, `read()`, and no `fetch`, so it adds no HTTP route.
 
 ## Modes & flags
 
-- **`synced-workspaces`** and **`workspace-directory`**: the registry's only entries, both
-  `default: false`; desktop reader, flag migration and Labs are not built (see the
-  [admin-kit and Labs design](/specs/2026-11-05-console-on-admin-kit-and-labs-design/)).
+- **`synced-workspaces`** and **`workspace-directory`**: the only entries, both `default: false`. Labs is
+  [designed](/specs/2026-11-05-console-on-admin-kit-and-labs-design/), not built.
+- **Modes:** On and Off apply to everyone. Targeted, or never saved, means ops does not decide.
+  "Manage people" reaches no Kaipu user: the ops `user` table holds only the operator.
 
 ## Contracts
 
+- **`GET /api/v1/flags` is public and works signed out:** `{ available, flags }`, where `flags` maps a
+  registry key to `on` or `off` and leaves undecided keys out. `available: false` means ops could not
+  be read, so a client keeps its last answer. A failure never answers `on`.
 - **Only `GET /healthz` skips the Access JWT check.** Every other request, including the panel's
   static files, must carry a valid `Cf-Access-Jwt-Assertion` header.
 - **`POST /api/auth/cf-access/session` is the only session creator.** No password, social, anonymous
@@ -79,9 +86,10 @@ nothing until a follow-up; that desktop reader also needs a way to read the ops 
 - **Only the `features` add-on, with registry `synced-workspaces` and `workspace-directory` (both
   `default: false`):** no waitlist, early access, users section or Labs. _Rejected:_ other add-ons or
   defaulting either flag on. _Reopen when:_ another add-on is planned, or either flag ships on.
-- **The desktop does not read these flags in this plan:** PostHog has per-OS defaults and a kill
-  switch plain booleans would break. _Rejected:_ switching the desktop now. _Reopen when:_ the
-  desktop follow-up replaces PostHog with these flags.
+- **The API reads ops over a service binding, on or off for everyone:** ops keeps its state and no
+  public route opens on `ops.kaipu.app`. _Rejected:_ a public ops route, which needs an Access bypass;
+  copying the state to Neon; the kit's `evaluate(userId)`, which cannot serve signed-out installs.
+  _Reopen when:_ a flag must target specific Kaipu users.
 - **Ops has its own secret (`OPS_BETTER_AUTH_SECRET` in GitHub, `BETTER_AUTH_SECRET` on the Worker),
   never the API's:** a leak or rotation on one surface must not forge sessions on the other.
   _Rejected:_ reusing the API's `BETTER_AUTH_SECRET`. _Reopen when:_ the Workers share auth.
@@ -94,6 +102,8 @@ nothing until a follow-up; that desktop reader also needs a way to read the ops 
 
 ## Gotchas
 
+- **Release ops before the API.** Cloudflare refuses to deploy a Worker bound to one that does not
+  exist, and an API ahead of the `FlagDecisions` entrypoint has nothing to read.
 - **Never set `ACCESS_JWKS_JSON` in production.** It replaces Access's real keys; the Worker ignores
   it (with one warning) unless `BETTER_AUTH_URL` is a loopback http origin. It belongs only in `.env`.
 - **`BETTER_AUTH_SECRET` must be 32+ characters or every auth request returns 503.** Better Auth
@@ -103,18 +113,8 @@ nothing until a follow-up; that desktop reader also needs a way to read the ops 
   `x-forwarded-for` by default, and Cloudflare overwrites only `cf-connecting-ip`.
 - **`gen:auth-sql` prints the full schema, not a diff.** After a model change, diff its output by hand
   into a new numbered migration; never rewrite an applied migration.
-- **The API no longer has `/api/auth/features/*`, the four old env vars or the `feature_state` /
-  `feature_grant` Drizzle tables.** They live only in ops D1; if those two tables already exist in
-  Neon, ops was never deployed and the next `db:push` may drop them. Do not add a Neon migration.
+- **The feature tables live only in ops D1.** If Neon still has `feature_state` or `feature_grant`,
+  the next `db:push` may drop them. Do not add a Neon migration.
 
-**Owner runbook (agents do not run these):**
-
-1. Cloudflare Access: create a self-hosted app for host `ops.kaipu.app` only (never `*.kaipu.app`),
-   policy allowing only the owner's email. Copy its AUD tag.
-2. D1: `kaipu-ops` is created and its `database_id` is in `apps/ops/wrangler.jsonc`.
-3. GitHub `production`: allow tag `ops-v*`; `CLOUDFLARE_API_TOKEN` needs Workers and D1 edit
-   permissions (plus `CLOUDFLARE_ACCOUNT_ID`); add secrets `OPS_BETTER_AUTH_SECRET` (random 32+
-   characters, never the API's), `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `OPERATOR_EMAILS`.
-4. Release ops: merge the ops release pull request or push an `ops-v*` tag; the workflow applies the
-   migrations to `kaipu-ops` and deploys. Verify: the panel opens with both flags, a private window is
-   stopped by Access, and a request without the Access JWT header is refused by the Worker.
+The owner's setup and release steps are in the
+[ops README](https://github.com/niway-dev/kaipu-record/blob/main/apps/ops/README.md#owner-runbook-agents-do-not-run-these).

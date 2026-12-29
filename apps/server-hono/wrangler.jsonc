@@ -8,4 +8,7 @@
   "observability": {
     "enabled": true,
   },
+  // Ops switches, read over RPC (features/ops-panel). Release ops first: a deploy fails when the
+  // bound Worker does not exist.
+  "services": [{ "binding": "OPS_FLAGS", "service": "kaipu-ops", "entrypoint": "FlagDecisions" }],
 }

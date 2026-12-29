@@ -54,6 +54,10 @@ npx wrangler deploy --dry-run --outdir "$TMPDIR/ops-dryrun"
 | `/api/auth/*`                      | The panel    | Access JWT, then Better Auth; admin routes also require the kit's `all` check (operator session whose email is the JWT's email) |
 | Everything else                    | The operator | Access JWT, then the panel's static files                                                                                       |
 
+The API Worker also reads the saved switches through a service binding to the `FlagDecisions`
+entrypoint (`src/flag-decisions.ts`), which answers no HTTP request. To try it locally, run this
+Worker and `apps/server-hono` at the same time and call `http://localhost:3000/api/v1/flags`.
+
 ## Owner runbook (agents do not run these)
 
 Run from `apps/ops`, logged in to the Cloudflare account that owns `kaipu.app`.
