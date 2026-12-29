@@ -1,6 +1,16 @@
 import { useEffect, useRef } from "react";
 import { Link, matchPath, useLocation } from "react-router-dom";
-import { Focus, Library, Keyboard, Settings, User, Cloud, PenLine, Upload } from "lucide-react";
+import {
+  Focus,
+  Library,
+  Keyboard,
+  Settings,
+  User,
+  Cloud,
+  PenLine,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { useTranslations } from "@kaipu/i18n";
 import { Rail, type RailItem } from "@kaipu/ui";
 import { ROUTES } from "@shared/routes";
@@ -12,11 +22,20 @@ import {
   retireReadyCards,
   useReadyCopies,
 } from "@renderer/features/video-editor/export/ready-copies";
+import { useTrashCount } from "@renderer/features/library/use-trash-count";
 import { uiArea } from "@renderer/lib/ui-area";
 
 interface NavItem {
   to: string;
-  labelKey: "capture" | "editor" | "export" | "library" | "shortcuts" | "settings" | "cloud";
+  labelKey:
+    | "capture"
+    | "editor"
+    | "export"
+    | "library"
+    | "trash"
+    | "shortcuts"
+    | "settings"
+    | "cloud";
   Icon: typeof Focus;
   end?: boolean;
 }
@@ -35,6 +54,7 @@ const NAV: NavItem[] = [
   // record (imported files), so it needs its own entry, not only the editor's button.
   { to: ROUTES.exportNew, labelKey: "export", Icon: Upload },
   { to: ROUTES.library, labelKey: "library", Icon: Library },
+  { to: ROUTES.trash, labelKey: "trash", Icon: Trash2 },
   { to: ROUTES.shortcuts, labelKey: "shortcuts", Icon: Keyboard },
   { to: ROUTES.settings, labelKey: "settings", Icon: Settings },
   { to: ROUTES.cloud, labelKey: "cloud", Icon: Cloud },
@@ -52,17 +72,24 @@ export function Sidebar(): React.JSX.Element {
   const isActive = (to: string, end?: boolean): boolean =>
     matchPath({ path: to, end: end ?? false }, pathname) !== null;
   const exportBadge = useExportBadge(pathname);
+  const trashCount = useTrashCount();
 
-  const items: LinkItem[] = NAV.map(({ to, labelKey, Icon, end }) => ({
-    id: to,
-    to,
-    label: t(labelKey),
-    icon: <Icon size={19} strokeWidth={1.8} />,
-    active: isActive(to, end),
-    ...(to === ROUTES.library && exportBadge > 0
-      ? { badge: exportBadge, badgeLabel: tExport("railBadge", { count: exportBadge }) }
-      : {}),
-  }));
+  const items: LinkItem[] = NAV.map(({ to, labelKey, Icon, end }) => {
+    const badge =
+      to === ROUTES.library && exportBadge > 0
+        ? { badge: exportBadge, badgeLabel: tExport("railBadge", { count: exportBadge }) }
+        : to === ROUTES.trash && trashCount > 0
+          ? { badge: trashCount, badgeLabel: t("trashBadge", { count: trashCount }) }
+          : {};
+    return {
+      id: to,
+      to,
+      label: t(labelKey),
+      icon: <Icon size={19} strokeWidth={1.8} />,
+      active: isActive(to, end),
+      ...badge,
+    };
+  });
 
   // The account lives on the Cloud page.
   const account: LinkItem = {

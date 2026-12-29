@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -708,6 +709,8 @@ export interface SeedOptions {
    * not match its title; `attention`, a recording whose record cannot be read.
    */
   reconcile?: "fixable" | "attention";
+  trash?: boolean;
+  synced?: boolean;
   fixturesDir?: string;
 }
 
@@ -1113,6 +1116,132 @@ export async function seedTranscripts(vaultDir: string, meta: string): Promise<v
   }
 }
 
+const GOOGLE_DRIVE_ITEM_XATTR = "com.google.drivefs.item-id#S";
+
+function markSyncedWorkspace(identityPath: string): void {
+  if (process.platform !== "darwin") return;
+  execFileSync("/usr/bin/xattr", ["-w", GOOGLE_DRIVE_ITEM_XATTR, "1", identityPath]);
+}
+
+export interface TrashSeedEntry {
+  entryId: string;
+  originalId: string;
+  assetId: string;
+  title: string;
+  mediaKind: "recording" | "screenshot" | "gif";
+  trashedAgoMs: number;
+  mediaSource: string;
+  mediaRel: string;
+  thumbnailSource?: string;
+  sidecar: Record<string, unknown>;
+}
+
+export const TRASH_SEED = {
+  recording: {
+    entryId: "7a1c0a00-0000-4000-8000-000000000001",
+    assetId: "7a1c0a00-0000-4000-8000-000000000201",
+  },
+  screenshot: {
+    entryId: "7a1c0a00-0000-4000-8000-000000000002",
+    assetId: "7a1c0a00-0000-4000-8000-000000000202",
+  },
+  gif: {
+    entryId: "7a1c0a00-0000-4000-8000-000000000003",
+    assetId: "7a1c0a00-0000-4000-8000-000000000203",
+  },
+} as const;
+
+async function seedTrash(meta: string, fixtures: string, now: number) {
+  const trashDir = path.join(meta, "trash");
+  await mkdir(trashDir, { recursive: true });
+  const entries: TrashSeedEntry[] = [
+    {
+      entryId: TRASH_SEED.recording.entryId,
+      originalId: "Old walkthrough",
+      assetId: TRASH_SEED.recording.assetId,
+      title: "Old walkthrough",
+      mediaKind: "recording",
+      trashedAgoMs: 2 * DAY,
+      mediaSource: FIXTURE_FILES.cut(4),
+      mediaRel: "Old walkthrough.mp4",
+      thumbnailSource: FIXTURE_FILES.thumbnail,
+      sidecar: {
+        sidecarVersion: 2,
+        assetId: TRASH_SEED.recording.assetId,
+        title: "Old walkthrough",
+        durationSeconds: 4,
+        createdAt: now - 12 * DAY,
+      },
+    },
+    {
+      entryId: TRASH_SEED.screenshot.entryId,
+      originalId: "Old dashboard",
+      assetId: TRASH_SEED.screenshot.assetId,
+      title: "Old dashboard",
+      mediaKind: "screenshot",
+      trashedAgoMs: 10 * DAY,
+      mediaSource: FIXTURE_FILES.screens[1]!,
+      mediaRel: "Old dashboard.png",
+      sidecar: {
+        sidecarVersion: 2,
+        assetId: TRASH_SEED.screenshot.assetId,
+        title: "Old dashboard",
+        createdAt: now - 9 * DAY,
+      },
+    },
+    {
+      entryId: TRASH_SEED.gif.entryId,
+      originalId: "Old loop",
+      assetId: TRASH_SEED.gif.assetId,
+      title: "Old loop",
+      mediaKind: "gif",
+      trashedAgoMs: 25 * DAY,
+      mediaSource: FIXTURE_FILES.gif,
+      mediaRel: "Old loop.gif",
+      thumbnailSource: FIXTURE_FILES.thumbnail,
+      sidecar: {
+        sidecarVersion: 2,
+        assetId: TRASH_SEED.gif.assetId,
+        title: "Old loop",
+        createdAt: now - 20 * DAY,
+      },
+    },
+  ];
+  for (const entry of entries) {
+    const entryDir = path.join(trashDir, entry.entryId);
+    const entryMeta = path.join(entryDir, ".kaipu");
+    await mkdir(entryMeta, { recursive: true });
+    const mediaPath = path.join(entryDir, entry.mediaRel);
+    await copyFile(path.join(fixtures, entry.mediaSource), mediaPath);
+    const sidecarRel = `.kaipu/${entry.originalId}.json`;
+    const sidecarPath = path.join(entryDir, sidecarRel);
+    await writeJson(sidecarPath, entry.sidecar);
+    const originalPaths = [entry.mediaRel, sidecarRel];
+    let bytes = (await stat(mediaPath)).size + (await stat(sidecarPath)).size;
+    if (entry.thumbnailSource) {
+      const thumbRel = `.kaipu/${entry.originalId}.jpg`;
+      const thumbPath = path.join(entryDir, thumbRel);
+      await copyFile(path.join(fixtures, entry.thumbnailSource), thumbPath);
+      originalPaths.push(thumbRel);
+      bytes += (await stat(thumbPath)).size;
+    }
+    const trashedAt = now - entry.trashedAgoMs;
+    await writeJson(path.join(entryDir, "manifest.json"), {
+      version: 1,
+      state: "trashed",
+      kind: "trash",
+      deviceId: DEVICE_ID,
+      assetId: entry.assetId,
+      originalId: entry.originalId,
+      originalPaths,
+      trashedAt,
+      bytes,
+      title: entry.title,
+      mediaKind: entry.mediaKind,
+    });
+  }
+}
+
 /** Build the catalog's workspace in `vaultDir` (an empty, throwaway folder). */
 export async function seedCatalogVault(vaultDir: string, options: SeedOptions): Promise<void> {
   const { now } = options;
@@ -1125,7 +1254,8 @@ export async function seedCatalogVault(vaultDir: string, options: SeedOptions): 
   await mkdir(path.join(meta, "workspace"), { recursive: true });
   // The registry adopts this identity on first launch, so the app calls the folder by this
   // name instead of the folder's random temp name or "Default workspace".
-  await writeJson(path.join(meta, "workspace", "identity.json"), {
+  const identityPath = path.join(meta, "workspace", "identity.json");
+  await writeJson(identityPath, {
     version: 1,
     id: WORKSPACE_ID,
     name: WORKSPACE_NAME,
@@ -1133,6 +1263,8 @@ export async function seedCatalogVault(vaultDir: string, options: SeedOptions): 
     initials: "DW",
     createdAt: now - 30 * DAY,
   });
+  if (options.synced) markSyncedWorkspace(identityPath);
+  if (options.trash) await seedTrash(meta, fixtures, now);
   if (options.content === "empty") return;
 
   await writeJson(path.join(meta, "tags.json"), {

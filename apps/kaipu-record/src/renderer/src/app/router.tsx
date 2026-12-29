@@ -6,6 +6,7 @@ import { RouteErrorBoundary, NotFound } from "@renderer/shell/route-error";
 import { RecordPage } from "@renderer/pages/record/record-page";
 import { LibraryPage } from "@renderer/pages/library/library-page";
 import { LibraryDetailPage } from "@renderer/pages/library-detail/library-detail-page";
+import { TrashPage } from "@renderer/pages/trash/trash-page";
 import { ExportPage, LegacyPrepareRedirect } from "@renderer/pages/export/export-page";
 import { SettingsLayout } from "@renderer/pages/settings/settings-layout";
 import {
@@ -72,6 +73,7 @@ const router = createHashRouter([
           { index: true, element: <RecordPage /> },
           { path: ROUTES.library, element: <LibraryPage /> },
           { path: ROUTES.libraryDetail, element: <LibraryDetailPage /> },
+          { path: ROUTES.trash, element: <TrashPage /> },
           // Export a copy of a recording for where it is going; its own rail entry.
           { path: ROUTES.export, element: <ExportPage /> },
           // Export with no video: the door for any video, from Kaipu or from outside.

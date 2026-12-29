@@ -308,6 +308,38 @@ export const libraryCatalog = catalog(
       ready: { area: "library.emptyState" },
       after: [{ action: "unlockVault" }],
     },
+    "trash-moved": {
+      profile: "default",
+      how: "Press Delete on “Release demo”, choose Move to Trash in the dialog: the item leaves the Library and a toast offers Undo.",
+      steps: [
+        library,
+        {
+          click: {
+            area: "library.videoCard",
+            hasText: "Release demo",
+            part: { role: "button", name: "Delete", exact: true },
+          },
+        },
+        {
+          click: {
+            area: "shell.trashDialog",
+            part: { role: "button", name: "Move to Trash", exact: true },
+          },
+        },
+        {
+          waitFor: {
+            area: "library.grid",
+            part: { text: "Release demo" },
+            state: "hidden",
+          },
+        },
+      ],
+      demonstrates: ["library.page:items", "library.grid:items"],
+      ready: { area: "library.grid" },
+      keepToasts: true,
+      timeoutMs: 30_000,
+      after: [{ action: "restoreVault" }, { waitMs: 8300 }],
+    },
   },
   {
     notCapturable: {

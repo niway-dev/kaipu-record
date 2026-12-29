@@ -9,6 +9,7 @@ import { exportCatalog } from "./export";
 import { exportNew } from "./export-new";
 import { libraryCatalog } from "./library";
 import { libraryDetail } from "./library-detail";
+import { trash } from "./trash";
 import { onboarding } from "./onboarding";
 import { openDirectory } from "./open-directory";
 import { record } from "./record";
@@ -39,6 +40,7 @@ export const CATALOGS: readonly AnyScreenCatalog[] = [
   record,
   libraryCatalog,
   libraryDetail,
+  trash,
   editorVideo,
   exportCatalog,
   exportNew,

@@ -13,6 +13,7 @@ import { dismissToast, getToasts } from "@renderer/ui/toast-store";
 vi.mock("@renderer/features/analytics", () => ({ reportError: vi.fn() }));
 
 const ASSET_A = "00000000-0000-0000-0000-000000000001";
+const TRASH_ENTRY = "33333333-3333-4333-8333-333333333333";
 
 function localItem(
   over: Partial<LibraryItem> & { assetId: string; local: NonNullable<LibraryItem["local"]> },
@@ -124,6 +125,17 @@ describe("useLocalLibrary", () => {
       catalogVerifiedAt: null,
     }));
     window.electronAPI.deleteLocalRecording = vi.fn(async () => {});
+    window.electronAPI.trashLocalRecordings = vi.fn(async (refs) =>
+      refs.map((ref) => ({
+        id: ref.id,
+        assetId: ref.assetId,
+        ok: true as const,
+        entryId: TRASH_ENTRY,
+      })),
+    );
+    window.electronAPI.restoreTrashEntries = vi.fn(async (entryIds) =>
+      entryIds.map((entryId) => ({ entryId, ok: true as const, id: "a", assetId: ASSET_A })),
+    );
     window.electronAPI.renameLocalRecording = vi.fn(
       async (id: string, _assetId: string, title: string) => ({
         file: "unchanged" as const,
@@ -320,16 +332,70 @@ describe("useLocalLibrary", () => {
     expect(result.current.isLoading).toBe(false);
   });
 
-  it("removes a recording from state after delete resolves", async () => {
+  it("moves a recording to the Trash, removes it from the list and offers Undo", async () => {
     const { result } = renderHook(() => useLocalLibrary());
     await waitFor(() => expect(result.current.videos).toHaveLength(2));
 
     await act(async () => {
-      await result.current.remove("a");
+      await result.current.remove({ id: "a", assetId: ASSET_A, title: "A" });
     });
 
-    expect(window.electronAPI.deleteLocalRecording).toHaveBeenCalledWith("a");
+    expect(window.electronAPI.trashLocalRecordings).toHaveBeenCalledWith(
+      [{ id: "a", assetId: ASSET_A }],
+      "trash",
+    );
+    expect(window.electronAPI.deleteLocalRecording).not.toHaveBeenCalled();
     expect(result.current.videos.map((v) => v.id)).toEqual(["b"]);
+    const toast = getToasts().find((item) => item.action?.label === "Undo");
+    expect(toast?.message).toBe("“A” moved to Trash");
+    expect(toast?.detail).toBe("It will be deleted in 30 days.");
+    await act(async () => toast!.action!.onClick());
+    expect(window.electronAPI.restoreTrashEntries).toHaveBeenCalledWith([TRASH_ENTRY]);
+  });
+
+  it("shows a skip reason in plain words and never falls back to a permanent delete", async () => {
+    window.electronAPI.trashLocalRecordings = vi.fn(async (refs) =>
+      refs.map((ref) => ({
+        id: ref.id,
+        assetId: ref.assetId,
+        ok: false as const,
+        reason: "open-in-editor" as const,
+      })),
+    );
+    const { result } = renderHook(() => useLocalLibrary());
+    await waitFor(() => expect(result.current.videos).toHaveLength(2));
+
+    await act(async () => {
+      await result.current.remove({ id: "a", assetId: ASSET_A, title: "A" });
+    });
+
+    expect(window.electronAPI.trashLocalRecordings).toHaveBeenCalledTimes(1);
+    expect(window.electronAPI.trashLocalRecordings).toHaveBeenCalledWith(
+      [{ id: "a", assetId: ASSET_A }],
+      "trash",
+    );
+    expect(window.electronAPI.deleteLocalRecording).not.toHaveBeenCalled();
+    expect(result.current.videos.map((v) => v.id)).toEqual(["a", "b"]);
+    expect(getToasts().map((toast) => toast.message)).toContain(
+      "“A” wasn't moved to Trash. It's open in an editor. Close it there, then try again.",
+    );
+  });
+
+  it("deletes permanently only when asked to Delete now, without Undo", async () => {
+    const { result } = renderHook(() => useLocalLibrary());
+    await waitFor(() => expect(result.current.videos).toHaveLength(2));
+
+    await act(async () => {
+      await result.current.removeNow({ id: "a", assetId: ASSET_A, title: "A" });
+    });
+
+    expect(window.electronAPI.trashLocalRecordings).toHaveBeenCalledWith(
+      [{ id: "a", assetId: ASSET_A }],
+      "immediate-delete",
+    );
+    expect(result.current.videos.map((v) => v.id)).toEqual(["b"]);
+    expect(getToasts().find((toast) => toast.action)).toBeUndefined();
+    expect(getToasts().map((toast) => toast.message)).toContain("“A” was permanently deleted.");
   });
 
   it("flags a vault error without blanking the list, keeping cloud items", async () => {
@@ -346,15 +412,15 @@ describe("useLocalLibrary", () => {
     expect(result.current.catalogVerifiedAt).toBe(10);
   });
 
-  it("reports a failed delete instead of silently swallowing it, keeping the item", async () => {
-    window.electronAPI.deleteLocalRecording = vi.fn(async () => {
+  it("reports a failed trash instead of silently swallowing it, keeping the item", async () => {
+    window.electronAPI.trashLocalRecordings = vi.fn(async () => {
       throw new Error("EACCES");
     });
     const { result } = renderHook(() => useLocalLibrary());
     await waitFor(() => expect(result.current.videos).toHaveLength(2));
 
     await act(async () => {
-      await result.current.remove("a");
+      await result.current.remove({ id: "a", assetId: ASSET_A, title: "A" });
     });
 
     expect(reportError).toHaveBeenCalledWith(
@@ -362,7 +428,7 @@ describe("useLocalLibrary", () => {
       expect.any(Error),
       expect.anything(),
     );
-    // The item stays — the delete didn't happen.
+    // The item stays — the move didn't happen.
     expect(result.current.videos.map((v) => v.id)).toEqual(["a", "b"]);
   });
 
@@ -400,14 +466,14 @@ describe("useLocalLibrary", () => {
     getToasts().forEach((toast) => dismissToast(toast.id));
   });
 
-  it("a delete refused for an unreadable record is the read-only toast, and the item stays", async () => {
-    window.electronAPI.deleteLocalRecording = vi.fn(async () => {
+  it("a trash refused for an unreadable record is the read-only toast, and the item stays", async () => {
+    window.electronAPI.trashLocalRecordings = vi.fn(async () => {
       throw new Error(`${UNREADABLE_RECORD_MARKER}: the record of "a" is corrupt-json`);
     });
     const { result } = renderHook(() => useLocalLibrary());
     await waitFor(() => expect(result.current.videos).toHaveLength(2));
     await act(async () => {
-      await result.current.remove("a");
+      await result.current.remove({ id: "a", assetId: ASSET_A, title: "A" });
     });
     expect(reportError).not.toHaveBeenCalled();
     expect(getToasts()).toHaveLength(1);

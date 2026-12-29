@@ -187,6 +187,7 @@ import { useStillCapture } from "@renderer/features/video-editor/export/use-stil
 import { planStill } from "@renderer/features/video-editor/export/still-plan";
 import type { LibraryVideo } from "@renderer/features/library/types";
 import { useSourceCaptures } from "@renderer/features/video-editor/use-source-captures";
+import { useTrashActions } from "@renderer/features/library/use-trash-actions";
 import { useJoinRecording } from "@renderer/features/video-editor/use-join-recording";
 import { useSerializedCommit } from "@renderer/features/video-editor/use-serialized-commit";
 import { useLibraryRecordings } from "@renderer/features/video-editor/use-library-recordings";
@@ -1697,6 +1698,7 @@ function VideoEditor({
     [source.assetId, scene.sources],
   );
   const sourceCaptures = useSourceCaptures(captureAssetIds, true);
+  const { moveToTrash, deleteNow } = useTrashActions();
   const refreshCaptures = sourceCaptures.refresh;
   const latestCaptures = sourceCaptures.latest;
   // The capture a repeated press found already saved: outlined for ~2 s in the panel.
@@ -1825,13 +1827,22 @@ function VideoEditor({
   ]);
   const captureFrameRef = useLatest(handleCaptureFrame);
 
-  const deleteCapture = useCallback(
+  const trashCapture = useCallback(
     async (capture: LibraryVideo): Promise<void> => {
       if (!capture.id) return;
-      await window.electronAPI.deleteLocalRecording(capture.id);
+      await moveToTrash([{ id: capture.id, assetId: capture.assetId, title: capture.title }]);
       await refreshCaptures();
     },
-    [refreshCaptures],
+    [moveToTrash, refreshCaptures],
+  );
+
+  const deleteCaptureNow = useCallback(
+    async (capture: LibraryVideo): Promise<void> => {
+      if (!capture.id) return;
+      await deleteNow([{ id: capture.id, assetId: capture.assetId, title: capture.title }]);
+      await refreshCaptures();
+    },
+    [deleteNow, refreshCaptures],
   );
 
   const toggleCaptures = useCallback(() => {
@@ -3144,7 +3155,8 @@ function VideoEditor({
               loaded={sourceCaptures.loaded}
               onSeek={seekToCapture}
               onAddFromLibrary={openAddFromLibraryFor}
-              onDelete={deleteCapture}
+              onTrash={trashCapture}
+              onDeleteNow={deleteCaptureNow}
               highlightedId={highlightedCaptureId}
               onClose={() => closeSidePanel("captures")}
             />

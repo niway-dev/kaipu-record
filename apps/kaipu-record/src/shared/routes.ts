@@ -15,6 +15,8 @@ export const ROUTES = {
   record: "/",
   library: "/library",
   libraryDetail: "/library/:assetId",
+  /** Kaipu's own Trash: local items deleted from the Library wait 30 days here (features/library-trash). */
+  trash: "/trash",
   /** Export a copy of a recording for where it is going; `?to=` preselects a destination. */
   export: "/export/:assetId",
   /** Export with no recording yet: drop or pick a video, from Kaipu or from outside. */

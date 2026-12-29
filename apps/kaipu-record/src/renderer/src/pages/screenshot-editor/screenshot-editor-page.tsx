@@ -1955,7 +1955,7 @@ function ScreenshotEditorBody({
     [],
   );
 
-  // Deletes only the item the auto-save on open created, never a save the user made.
+  // Permanent by design: discards only the item the auto-save on open created (features/library-trash).
   const onDiscardSaved = (): Promise<void> =>
     enqueue(async () => {
       const id = autoSavedId.current;
