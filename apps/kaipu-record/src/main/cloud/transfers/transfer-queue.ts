@@ -296,10 +296,14 @@ export class TransferQueue {
     );
   }
 
-  nextRunnable(direction: TransferDirection, now: number = this.now()): PersistedTransfer | null {
+  nextRunnable(
+    direction: TransferDirection,
+    now: number = this.now(),
+    excluded?: ReadonlySet<string>,
+  ): PersistedTransfer | null {
     if (this.laneBusy(direction)) return null;
     const ordered = [...this.transfers]
-      .filter((transfer) => transfer.direction === direction)
+      .filter((transfer) => transfer.direction === direction && !excluded?.has(transfer.transferId))
       .sort(
         (a, b) =>
           a.createdAt - b.createdAt ||
@@ -398,7 +402,7 @@ export class TransferQueue {
     return changed;
   }
 
-  retry(transferId: string): boolean {
+  retry(transferId: string, options: { localId?: string | null } = {}): boolean {
     const transfer = this.get(transferId);
     if (!transfer) return false;
     if (
@@ -415,6 +419,7 @@ export class TransferQueue {
       error: null,
       missingBytes: null,
       bytesDone: null,
+      ...(options.localId !== undefined ? { localId: options.localId } : {}),
     });
     return true;
   }

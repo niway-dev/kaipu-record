@@ -736,6 +736,77 @@ describe("CloudTransferService — flag and enqueue validation", () => {
     }
   });
 
+  it("waits for a pending intent before cancelling its late revision", async () => {
+    const intentGate = deferred<UploadIntentResult>();
+    let intentInput: CreateUploadIntent | null = null;
+    const h = await createHarness({
+      createIntent: async (_token, input) => {
+        intentInput = input;
+        return intentGate.promise;
+      },
+    });
+    const result = await h.service.enqueueUpload({
+      workspaceId: WS,
+      localId: "Demo",
+      assetId: ASSET_A,
+    });
+    const transferId = result.ok ? result.transferId : "";
+    await waitUntil(async () => h.createIntent.mock.calls.length === 1);
+    const cancelling = h.service.cancel(transferId);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(await h.service.subscribe()).toMatchObject({
+        ok: true,
+        transfers: [{ transferId, state: "cancelling" }],
+      });
+      expect(h.cancelUpload).not.toHaveBeenCalled();
+    } finally {
+      intentGate.resolve({ ...intentFor(intentInput!, 1), revisionId: "rev-late" });
+    }
+    await expect(cancelling).resolves.toEqual({ ok: true });
+    expect(h.cancelUpload).toHaveBeenCalledWith("tok-1", ASSET_A, "rev-late");
+    expect(h.fetchCalls).toHaveLength(0);
+    expect(await h.service.subscribe()).toEqual({ ok: true, transfers: [] });
+  });
+
+  it("waits for a pending intent when cancelled after flag-off and cancels the late revision", async () => {
+    const intentGate = deferred<UploadIntentResult>();
+    let intentInput: CreateUploadIntent | null = null;
+    const h = await createHarness({
+      createIntent: async (_token, input) => {
+        intentInput = input;
+        return intentGate.promise;
+      },
+    });
+    const result = await h.service.enqueueUpload({
+      workspaceId: WS,
+      localId: "Demo",
+      assetId: ASSET_A,
+    });
+    const transferId = result.ok ? result.transferId : "";
+    await waitUntil(async () => h.createIntent.mock.calls.length === 1);
+    h.setFlag(false);
+    h.service.onFlagChanged();
+    h.setFlag(true);
+    h.service.onFlagChanged();
+    const cancelling = h.service.cancel(transferId);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(await h.service.subscribe()).toMatchObject({
+        ok: true,
+        transfers: [{ transferId, state: "cancelling" }],
+      });
+      expect(h.cancelUpload).not.toHaveBeenCalled();
+    } finally {
+      intentGate.resolve({ ...intentFor(intentInput!, 1), revisionId: "rev-late" });
+    }
+    await expect(cancelling).resolves.toEqual({ ok: true });
+    expect(h.cancelUpload).toHaveBeenCalledWith("tok-1", ASSET_A, "rev-late");
+    expect(h.createIntent).toHaveBeenCalledTimes(1);
+    expect(h.fetchCalls).toHaveLength(0);
+    expect(await h.service.subscribe()).toEqual({ ok: true, transfers: [] });
+  });
+
   it("keeps a late revision returned after flag-off for cancellation", async () => {
     const intentGate = deferred<UploadIntentResult>();
     let intentInput: CreateUploadIntent | null = null;
@@ -805,6 +876,447 @@ describe("CloudTransferService — flag and enqueue validation", () => {
       ok: true,
       transfers: [{ transferId: failed.transferId, state: "queued" }],
     });
+  });
+
+  it("keeps a provisional enqueue out of the scheduler until its checkpoint succeeds", async () => {
+    const h = await createHarness();
+    const realSave = TransferStore.prototype.save;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    const spy = vi
+      .spyOn(TransferStore.prototype, "save")
+      .mockImplementation(async function (this: TransferStore, userId, transfers) {
+        calls += 1;
+        if (calls === 1) await gate;
+        return realSave.call(this, userId, transfers);
+      });
+    try {
+      const enqueuing = h.service.enqueueUpload({
+        workspaceId: WS,
+        localId: "Demo",
+        assetId: ASSET_A,
+      });
+      await waitUntil(async () => calls === 1);
+      h.setOnline(true);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(h.sources.resolve).not.toHaveBeenCalled();
+      expect(h.createIntent).not.toHaveBeenCalled();
+      release();
+      await expect(enqueuing).resolves.toMatchObject({ ok: true });
+      await waitUntil(async () => h.confirm.mock.calls.length === 1);
+      expect(h.createIntent).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+      spy.mockRestore();
+    }
+  });
+
+  it("does not start a provisional upload when its checkpoint fails after scheduling", async () => {
+    const h = await createHarness();
+    const realSave = TransferStore.prototype.save;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    const spy = vi
+      .spyOn(TransferStore.prototype, "save")
+      .mockImplementation(async function (this: TransferStore, userId, transfers) {
+        calls += 1;
+        if (calls === 1) {
+          await gate;
+          throw new Error("disk full");
+        }
+        return realSave.call(this, userId, transfers);
+      });
+    try {
+      const enqueuing = h.service.enqueueUpload({
+        workspaceId: WS,
+        localId: "Demo",
+        assetId: ASSET_A,
+      });
+      await waitUntil(async () => calls === 1);
+      h.setOnline(true);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      release();
+      await expect(enqueuing).resolves.toEqual({ ok: false, reason: "store-unavailable" });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(h.sources.resolve).not.toHaveBeenCalled();
+      expect(h.createIntent).not.toHaveBeenCalled();
+      expect(await h.service.subscribe()).toEqual({ ok: true, transfers: [] });
+    } finally {
+      release();
+      spy.mockRestore();
+    }
+  });
+
+  it("lets a mutation arriving after Retry wins the item lock see the upload hold", async () => {
+    const failed: PersistedTransfer = {
+      transferId: "00000000-0000-4000-8000-000000000093",
+      direction: "upload",
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "failed",
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: "network",
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({ online: false, initial: { u1: [failed] } });
+    let resolveInside!: () => void;
+    const inside = new Promise<void>((resolve) => (resolveInside = resolve));
+    let releaseInside!: () => void;
+    const gate = new Promise<void>((resolve) => (releaseInside = resolve));
+    let calls = 0;
+    h.sources.resolve = vi.fn(async () => {
+      calls += 1;
+      if (calls === 2) {
+        resolveInside();
+        await gate;
+      }
+      return {
+        kind: "ok" as const,
+        source: {
+          workspaceId: WS,
+          assetId: ASSET_A,
+          localId: "Demo",
+          kind: "recording" as const,
+          title: "T",
+          durationSeconds: 1,
+          derivedFromAssetId: null,
+          filePath: h.fileByAsset[ASSET_A]!,
+          thumbnailPath: null,
+        },
+      };
+    });
+    const retrying = h.service.retry(failed.transferId);
+    try {
+      await inside;
+      const mutation = withItemLock(WS, "Demo", async () =>
+        h.service.isUploading(WS, "Demo", ASSET_A),
+      );
+      releaseInside();
+      const [result, held] = await Promise.all([retrying, mutation]);
+      expect(result).toEqual({ ok: true });
+      expect(held).toBe(true);
+      expect(await h.service.subscribe()).toMatchObject({
+        ok: true,
+        transfers: [{ transferId: failed.transferId, state: "queued" }],
+      });
+    } finally {
+      releaseInside();
+    }
+  });
+
+  it("requires a durable intent key again when retrying after a checkpoint failure", async () => {
+    const h = await createHarness();
+    let resolveCalls = 0;
+    const realResolve = h.sources.resolve;
+    h.sources.resolve = vi.fn(async (workspaceId, assetId) => {
+      resolveCalls += 1;
+      return realResolve(workspaceId, assetId);
+    });
+    const realSave = TransferStore.prototype.save;
+    let intentKeySaves = 0;
+    const spy = vi
+      .spyOn(TransferStore.prototype, "save")
+      .mockImplementation(async function (this: TransferStore, userId, transfers) {
+        if (transfers.some((transfer) => transfer.intentKey !== null)) {
+          intentKeySaves += 1;
+          throw new Error("disk full");
+        }
+        return realSave.call(this, userId, transfers);
+      });
+    try {
+      const result = await h.service.enqueueUpload({
+        workspaceId: WS,
+        localId: "Demo",
+        assetId: ASSET_A,
+      });
+      const transferId = result.ok ? result.transferId : "";
+      await waitUntil(async () => {
+        const sub = await h.service.subscribe();
+        return sub.ok && sub.transfers[0]?.state === "failed";
+      });
+      const savesBefore = intentKeySaves;
+      const resolvesBefore = resolveCalls;
+      await expect(h.service.retry(transferId)).resolves.toEqual({ ok: true });
+      await waitUntil(async () => {
+        const sub = await h.service.subscribe();
+        return resolveCalls > resolvesBefore && sub.ok && sub.transfers[0]?.state === "failed";
+      });
+      expect(intentKeySaves).toBeGreaterThan(savesBefore);
+      expect(h.createIntent).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("does not leave a provisional enqueue on disk when an earlier save overlaps", async () => {
+    const failed: PersistedTransfer = {
+      transferId: "00000000-0000-4000-8000-000000000087",
+      direction: "upload",
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "failed",
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: "network",
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({ online: false, initial: { u1: [failed] } });
+    const realSave = TransferStore.prototype.save;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    const spy = vi
+      .spyOn(TransferStore.prototype, "save")
+      .mockImplementation(async function (this: TransferStore, userId, transfers) {
+        calls += 1;
+        if (calls === 1) await gate;
+        if (calls >= 2) throw new Error("disk full");
+        return realSave.call(this, userId, transfers);
+      });
+    try {
+      const retrying = h.service.retry(failed.transferId);
+      await waitUntil(async () => calls === 1);
+      const enqueueing = h.service.enqueueUpload({
+        workspaceId: WS,
+        localId: "Second",
+        assetId: ASSET_B,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      release();
+      await expect(retrying).resolves.toEqual({ ok: true });
+      await expect(enqueueing).resolves.toEqual({ ok: false, reason: "store-unavailable" });
+      const stored = JSON.parse(
+        await readFile(join(h.dir, "cloud-transfers", "u1.json"), "utf-8"),
+      ) as { transfers: PersistedTransfer[] };
+      expect(stored.transfers.map((transfer) => transfer.assetId)).toEqual([ASSET_A]);
+    } finally {
+      release();
+      spy.mockRestore();
+    }
+  });
+
+  it("refuses retry when the source is gone", async () => {
+    const failed: PersistedTransfer = {
+      transferId: "00000000-0000-4000-8000-000000000088",
+      direction: "upload",
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "failed",
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: "network",
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({ online: false, initial: { u1: [failed] } });
+    h.sources.resolve = vi.fn(async () => ({ kind: "not-found" as const }));
+    await expect(h.service.retry(failed.transferId)).resolves.toEqual({
+      ok: false,
+      reason: "not-found",
+    });
+    expect(await h.service.subscribe()).toMatchObject({
+      ok: true,
+      transfers: [{ transferId: failed.transferId, state: "failed" }],
+    });
+    expect(h.createIntent).not.toHaveBeenCalled();
+  });
+
+  it("retries under the current item id resolved by assetId after a rename", async () => {
+    const failed: PersistedTransfer = {
+      transferId: "00000000-0000-4000-8000-000000000089",
+      direction: "upload",
+      assetId: ASSET_A,
+      localId: "OldName",
+      workspaceId: WS,
+      state: "failed",
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: "network",
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({ online: false, initial: { u1: [failed] } });
+    h.sources.resolve = vi.fn(async () => ({
+      kind: "ok" as const,
+      source: {
+        workspaceId: WS,
+        assetId: ASSET_A,
+        localId: "NewName",
+        kind: "recording" as const,
+        title: "T",
+        durationSeconds: 1,
+        derivedFromAssetId: null,
+        filePath: h.fileByAsset[ASSET_A]!,
+        thumbnailPath: null,
+      },
+    }));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const mutation = withItemLock(WS, "NewName", async () => {
+      await gate;
+    });
+    const retrying = h.service.retry(failed.transferId);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(await h.service.subscribe()).toMatchObject({
+        ok: true,
+        transfers: [{ transferId: failed.transferId, state: "failed" }],
+      });
+    } finally {
+      release();
+      await mutation;
+    }
+    await expect(retrying).resolves.toEqual({ ok: true });
+    expect(await h.service.subscribe()).toMatchObject({
+      ok: true,
+      transfers: [{ transferId: failed.transferId, state: "queued" }],
+    });
+    expect((await h.store.load("u1"))[0]?.localId).toBe("NewName");
+  });
+
+  it("waits for an item mutation lock and refuses retry of a removed source", async () => {
+    const failed: PersistedTransfer = {
+      transferId: "00000000-0000-4000-8000-000000000090",
+      direction: "upload",
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "failed",
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: "network",
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({ online: false, initial: { u1: [failed] } });
+    let gone = false;
+    const resolve = vi.fn(async () =>
+      gone
+        ? { kind: "not-found" as const }
+        : {
+            kind: "ok" as const,
+            source: {
+              workspaceId: WS,
+              assetId: ASSET_A,
+              localId: "Demo",
+              kind: "recording" as const,
+              title: "T",
+              durationSeconds: 1,
+              derivedFromAssetId: null,
+              filePath: h.fileByAsset[ASSET_A]!,
+              thumbnailPath: null,
+            },
+          },
+    );
+    h.sources.resolve = resolve;
+    let release!: () => void;
+    const gate = new Promise<void>((resolveGate) => (release = resolveGate));
+    let locked!: () => void;
+    const started = new Promise<void>((resolveStarted) => (locked = resolveStarted));
+    const mutation = withItemLock(WS, "Demo", async () => {
+      locked();
+      await gate;
+    });
+    await started;
+    const retrying = h.service.retry(failed.transferId);
+    try {
+      await waitUntil(async () => resolve.mock.calls.length === 1);
+      gone = true;
+    } finally {
+      release();
+      await mutation;
+    }
+    await expect(retrying).resolves.toEqual({ ok: false, reason: "not-found" });
+    expect(await h.service.subscribe()).toMatchObject({
+      ok: true,
+      transfers: [{ transferId: failed.transferId, state: "failed" }],
+    });
+  });
+
+  it("skips gone sources when retrying all pending", async () => {
+    const failedGone: PersistedTransfer = {
+      transferId: "00000000-0000-4000-8000-000000000091",
+      direction: "upload",
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "failed",
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: "network",
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const failedHere: PersistedTransfer = {
+      ...failedGone,
+      transferId: "00000000-0000-4000-8000-000000000092",
+      assetId: ASSET_B,
+      localId: "Second",
+    };
+    const h = await createHarness({
+      online: false,
+      initial: { u1: [failedGone, failedHere] },
+    });
+    const resolve = vi.fn(async (_workspaceId: string, assetId: string) =>
+      assetId === ASSET_A
+        ? { kind: "not-found" as const }
+        : {
+            kind: "ok" as const,
+            source: {
+              workspaceId: WS,
+              assetId: ASSET_B,
+              localId: "Second",
+              kind: "recording" as const,
+              title: "T",
+              durationSeconds: 1,
+              derivedFromAssetId: null,
+              filePath: h.fileByAsset[ASSET_B]!,
+              thumbnailPath: null,
+            },
+          },
+    );
+    h.sources.resolve = resolve;
+    await expect(h.service.retryAllPending()).resolves.toEqual({ ok: true });
+    const sub = await h.service.subscribe();
+    expect(sub).toMatchObject({ ok: true });
+    if (sub.ok) {
+      expect(Object.fromEntries(sub.transfers.map((t) => [t.assetId, t.state]))).toEqual({
+        [ASSET_A]: "failed",
+        [ASSET_B]: "queued",
+      });
+    }
   });
 
   it("returns the transfer id and refuses a duplicate active upload", async () => {

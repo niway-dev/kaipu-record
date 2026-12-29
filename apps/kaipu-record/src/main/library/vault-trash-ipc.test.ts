@@ -304,6 +304,32 @@ describe("library IPC — Trash handlers and entry-id validation", () => {
     expect(sidecar.title).toBe("My Clip");
   });
 
+  it("broadcasts a saved title when the stem stays unchanged", async () => {
+    await writeFile(join(vault, "StemSame.mp4"), "video bytes");
+    await writeFile(
+      join(vault, ".kaipu", "StemSame.json"),
+      JSON.stringify({
+        sidecarVersion: 2,
+        assetId: "asset-stem-same",
+        title: "StemSame",
+      }),
+    );
+    const rename = state.handle.get(IPC_CHANNELS.renameLocalRecording)!;
+    state.sent.length = 0;
+    const result = await rename(
+      { sender: { id: 13 } },
+      STAMP,
+      "StemSame",
+      "asset-stem-same",
+      "StemSame?",
+    );
+    expect(result).toMatchObject({
+      file: "unchanged",
+      recording: { id: "StemSame", title: "StemSame?" },
+    });
+    expect(state.sent.some((event) => event.channel === IPC_CHANNELS.libraryChanged)).toBe(true);
+  });
+
   it("broadcasts a saved title when an upload keeps the old file name", async () => {
     const { setUploadHoldSource } = await import("../cloud/transfers/holds");
     await writeFile(join(vault, "UploadRename.mp4"), "video bytes");

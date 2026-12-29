@@ -25,10 +25,10 @@ the transfers panel and Sweep on the same contract.
 ## How it works
 
 1. `transfer-store.ts` writes `userData/cloud-transfers/<userId>.json` atomically (version 1).
-   An unreadable file or unknown version is kept, never overwritten, and that account starts
-   empty (`transfers.store.unreadable`, no path/error in logs). A blocked store refuses enqueue
-   (`store-unavailable`); enqueue and intent-key saves are strict checkpoints. Bytes done is
-   memory-only; persisted `attempts` is a non-negative integer.
+   Unreadable files stay untouched and start empty (`transfers.store.unreadable`, no path/error).
+   A blocked store refuses enqueue (`store-unavailable`); enqueue and intent-key saves are strict
+   checkpoints, and a provisional enqueue is unschedulable and omitted from other saves until it
+   succeeds. Bytes done is memory-only; persisted `attempts` is non-negative.
 2. Reload: `preparing`, `uploading`, `verifying` and `downloading` become `interrupted`
    (Retry/Cancel); `queued` stays queued; `cancelling` stays `cancelling` and its server cancel
    is retried on start; `failed`, `paused-offline` and `paused-auth` survive.
@@ -40,21 +40,20 @@ the transfers panel and Sweep on the same contract.
    retryably), resolves the item from `assetId` per attempt (never a stored path): stat,
    per-kind cap (1 GB video / 25 MB screenshot), sha256, optional recording thumbnail
    (`.kaipu/<id>.jpg`, ≤ 512 KB), then the `/me/storage` pre-check (`size + thumb ≤
-availableBytes`, `cloudUploads`, `uploadsEnabled`) before any intent. `intentKey` is persisted
-   before `createUploadIntent`; `status: "ready"` is success.
+availableBytes`, `cloudUploads`, `uploadsEnabled`) before any intent. `intentKey` is strictly
+   checkpointed before every `createUploadIntent`; `status: "ready"` is success.
 5. Media streams to the ticket URL through a counting transform with Node `fetch` (`duplex:
-"half"`) and ticket headers verbatim, then the thumbnail. A progress watchdog aborts a PUT
-   with no sent-byte progress (default 30 s); the response wait after the body and the thumbnail
-   PUT are bounded too. A stall is a retryable failure, never a cancel or offline pause; the
-   source stream is always destroyed. A 403 renews the ticket with the same `intentKey`; any
-   other non-2xx PUT fails the attempt (R2 answers 502 for an oversized body). Confirm follows;
-   a retry confirms first: `missing` re-requests a ticket with the same key, `thumbnail` renews
-   the ticket and uploads only the thumbnail, and confirm 404 clears `revisionId` and mints a
-   new key; `intent-expired` mints a new key too.
-6. Cancel before an intent drops the record; after a revision it aborts the PUT, shows
-   `cancelling`, calls `cancelUpload` and removes on the answer (404 counts as gone). A failed
-   cancel stays `cancelling` and retries; it never becomes `paused-auth`, `interrupted` or an
-   upload. `clearFinished` releases failed reservations and re-checks the active account.
+"half"`) and ticket headers verbatim, then the thumbnail. A progress watchdog aborts a PUT with no
+   sent-byte progress (default 30 s); response wait (default 120 s) and thumbnail PUT are bounded.
+   A stall is retryable, never a cancel or offline pause; the source stream is always destroyed.
+   A 403 renews the ticket with the same `intentKey`; any other non-2xx PUT fails the attempt (R2
+   answers 502 for an oversized body). Confirm follows; a retry confirms first: `missing`
+   re-requests a ticket with the same key, `thumbnail` renews the ticket and uploads only the
+   thumbnail; confirm 404 or `intent-expired` mints a new key.
+6. Cancel waits for a pending `createUploadIntent`, then cancels its late revision; after a
+   revision it aborts the PUT, shows `cancelling`, calls `cancelUpload` and removes on the answer
+   (404 counts as gone). A failed cancel stays `cancelling` and retries; it never becomes
+   `paused-auth`, `interrupted` or an upload. `clearFinished` releases reservations and re-checks.
 7. Uploads hold the item: Trash skips, move refuses and rename keeps its file name with
    `uploading`; "Check and fix files" passes the same predicate. Failed records release the hold.
    The hold matches the asset id (not a reused local id), active account only, empty while off.
@@ -63,10 +62,11 @@ availableBytes`, `cloudUploads`, `uploadsEnabled`) before any intent. `intentKey
    `evicted` and an evicted thumbnail is skipped, so no hidden download starts.
 9. IPC: `transfers:subscribe`, `transfers:enqueue-upload` (workspace-stamped), `transfers:cancel`,
    `transfers:retry`, `transfers:retry-all-pending`, `transfers:clear-finished` and the
-   `transfers:changed` safety broadcast. `enqueueUpload` runs under the item lock, returns the
-   transfer id and re-checks duplicate, account and flag before adding, so Trash/move/rename
-   serialise against the hold. GIFs, unreadable sidecars, evicted items, Local-only mode and a
-   blocked store are typed refusals. No token, signed URL, object key or path crosses IPC or disk.
+   `transfers:changed` safety broadcast. `enqueueUpload` and Retry run under the item lock,
+   resolve and validate source and asset identity there (current id after a rename), and re-check
+   duplicate, account and flag before adding or requeueing, so Trash/move/rename serialise against
+   the hold. GIFs, unreadable sidecars, evicted items, Local-only mode and a blocked store are
+   typed refusals. No token, signed URL, object key or path crosses IPC or disk.
 10. A successful upload refreshes the catalog so the item reads Local and cloud;
     `compose-library.ts` fills `LibraryItem.transfer` from the queue.
 

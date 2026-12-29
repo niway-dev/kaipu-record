@@ -94,7 +94,7 @@ export type UploadAttemptResult =
 type PutOutcome = "ok" | "forbidden" | "not-ok" | "aborted" | "stalled";
 
 export const DEFAULT_UPLOAD_STALL_TIMEOUT_MS = 30_000;
-export const DEFAULT_UPLOAD_RESPONSE_TIMEOUT_MS = 30_000;
+export const DEFAULT_UPLOAD_RESPONSE_TIMEOUT_MS = 120_000;
 
 const CONTENT_TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
@@ -182,9 +182,16 @@ export async function runUploadAttempt(
   };
 
   let intentKey = input.intentKey;
+  let intentKeyDurable = false;
   let revisionId = input.revisionId;
   let hasReservation = revisionId !== null;
   let mediaAlreadyReady = false;
+
+  const commitIntentKey = async (key: string): Promise<void> => {
+    intentKey = key;
+    await hooks.setIntentKey(key);
+    intentKeyDurable = true;
+  };
 
   const cancelled = (): UploadAttemptResult | null =>
     hooks.isCancelRequested() ? { kind: "cancelled" } : null;
@@ -212,10 +219,9 @@ export async function runUploadAttempt(
           return { kind: "failed", error: "conflict", retryable: false };
         } else if (error.kind === "not-available") {
           revisionId = null;
-          intentKey = randomUUID();
           hasReservation = false;
           await hooks.setRevisionId(null);
-          await hooks.setIntentKey(intentKey);
+          await commitIntentKey(randomUUID());
         } else if (error.kind === "network") {
           return networkFailure();
         } else {
@@ -394,7 +400,11 @@ export async function runUploadAttempt(
       if (!intentKey) {
         intentKey = randomUUID();
         mediaAlreadyReady = false;
+        intentKeyDurable = false;
+      }
+      if (!intentKeyDurable) {
         await hooks.setIntentKey(intentKey);
+        intentKeyDurable = true;
       }
       const key = intentKey;
       let res: UploadIntentResult;
@@ -403,11 +413,11 @@ export async function runUploadAttempt(
       } catch (error) {
         if (isCloudAssetsError(error) && error.kind === "intent-expired" && !expiredRetried) {
           expiredRetried = true;
-          intentKey = randomUUID();
           revisionId = null;
           mediaAlreadyReady = false;
-          await hooks.setIntentKey(intentKey);
+          intentKeyDurable = false;
           await hooks.setRevisionId(null);
+          await commitIntentKey(randomUUID());
           continue;
         }
         return { kind: "result", result: mapIntentError(error) };
@@ -629,10 +639,9 @@ export async function runUploadAttempt(
           if (error.kind === "not-available") {
             if (cycle === 0) {
               revisionId = null;
-              intentKey = randomUUID();
               hasReservation = false;
               await hooks.setRevisionId(null);
-              await hooks.setIntentKey(intentKey);
+              await commitIntentKey(randomUUID());
               mediaAlreadyReady = false;
               restartNewIntent = true;
               break;

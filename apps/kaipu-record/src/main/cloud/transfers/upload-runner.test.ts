@@ -8,6 +8,7 @@ import type { CreateUploadIntent } from "@kaipu/domain/schemas";
 import type { StorageUsage } from "@shared/types/cloud-storage";
 import type { UploadIntentResult, UploadTicket } from "./cloud-assets-client";
 import {
+  DEFAULT_UPLOAD_RESPONSE_TIMEOUT_MS,
   runUploadAttempt,
   type UploadAttemptHooks,
   type UploadRunnerDeps,
@@ -823,5 +824,20 @@ describe("runUploadAttempt", () => {
       }),
     });
     await expect(run(deps, hooks)).resolves.toEqual({ kind: "unauthorized" });
+  });
+
+  it("requires a durable intent key checkpoint before creating an intent even with an existing key", async () => {
+    const { hooks, deps, createIntent } = setup();
+    const setIntentKey = vi.fn(async () => {
+      throw new Error("disk full");
+    });
+    hooks.setIntentKey = setIntentKey;
+    await expect(run(deps, hooks, { intentKey: "existing-key" })).rejects.toThrow("disk full");
+    expect(setIntentKey).toHaveBeenCalledWith("existing-key");
+    expect(createIntent).not.toHaveBeenCalled();
+  });
+
+  it("keeps the default response wait at 120 seconds for slow uplinks", () => {
+    expect(DEFAULT_UPLOAD_RESPONSE_TIMEOUT_MS).toBe(120_000);
   });
 });

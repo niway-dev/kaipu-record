@@ -391,7 +391,11 @@ export function registerLibraryVaultHandlers(deps: {
                 isItemUploading(activeWorkspace().id, itemId, itemAssetId),
             }),
           );
-          if (result.file === "renamed" || result.file === "kept-old-name") {
+          if (
+            result.file === "renamed" ||
+            result.file === "kept-old-name" ||
+            result.file === "unchanged"
+          ) {
             broadcastLibraryChanged();
           }
           return result;
