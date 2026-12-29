@@ -33,14 +33,16 @@ async function fetchOpsFlags(serverUrl: string, account: Account | null): Promis
 }
 
 /**
- * The last saved answer. One saved for another account may hold an "on" meant for that person
+ * The last saved answer. One saved signed out, or by the version that saved the bare flags, holds
+ * only decisions for everyone. One saved for another account may hold an "on" meant for that person
  * alone, so only its "off" decisions count: ops turns a flag off for everyone or not at all.
  */
 async function readSaved(file: string, userId: string | null): Promise<OpsFlags> {
   try {
     const saved = JSON.parse(await readFile(file, "utf8")) as { userId?: unknown; flags?: unknown };
-    const flags = parseOpsFlags(saved.flags);
-    if (saved.userId === userId) return flags;
+    const flags = parseOpsFlags("flags" in saved ? saved.flags : saved);
+    const savedFor = saved.userId ?? null;
+    if (savedFor === null || savedFor === userId) return flags;
     return Object.fromEntries(Object.entries(flags).filter(([, decision]) => decision === "off"));
   } catch {
     return {};

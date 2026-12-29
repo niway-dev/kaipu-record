@@ -105,4 +105,13 @@ describe("loadOpsFlags", () => {
     fetchMock.mockRejectedValue(new TypeError("fetch failed"));
     expect(await load(undefined, account)).toEqual(expected);
   });
+
+  it.each([
+    ["saved signed out", { userId: null, flags: { "synced-workspaces": "on" } }],
+    ["saved by the version without accounts", { "synced-workspaces": "on" }],
+  ])("offline, an answer %s serves whoever signs in", async (_case, content) => {
+    await writeFile(file, JSON.stringify(content));
+    fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+    expect(await load(undefined, ANA)).toEqual({ "synced-workspaces": "on" });
+  });
 });
