@@ -246,6 +246,8 @@ async function openDeck(videos = oldVideos()): Promise<void> {
   await waitFor(() =>
     expect(screen.getByRole("heading", { name: videos[0]!.title })).toBeInTheDocument(),
   );
+  // The heading is in the DOM before React attaches the deck's key listener.
+  await act(async () => {});
 }
 
 async function decide(key: string): Promise<void> {
