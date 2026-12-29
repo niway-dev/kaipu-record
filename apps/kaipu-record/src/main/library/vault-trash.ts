@@ -813,40 +813,13 @@ export class VaultTrash {
   ): Promise<void> {
     const mediaRel = mediaPathOf(manifest);
     if (mediaRel === null) throw new Error("trash manifest has no media path");
-    const moved: { source: string; target: string }[] = [];
-    try {
-      for (const rel of manifest.originalPaths) {
-        if (rel === mediaRel) continue;
-        const source = this.entryPath(entryId, rel);
-        const sourceInfo = await this.lstat(source);
-        if (!sourceInfo) continue;
-        const targetRel = mapPathForId(rel, manifest.originalId, restoreId);
-        const target = vaultPath(this.directory, targetRel);
-        if (await this.lstat(target)) {
-          throw new Error(`cannot finish restore: "${rel}" already exists`);
-        }
-        await this.placeBack(source, target);
-        moved.push({ source, target });
-      }
-    } catch (error) {
-      for (const move of moved.reverse()) {
-        try {
-          if (!(await this.lstat(move.source))) await this.renameMove(move.target, move.source);
-        } catch (rollbackError) {
-          console.error(`[trash] could not roll back "${move.target}"`, rollbackError);
-        }
-      }
-      const targetRel = mapPathForId(mediaRel, manifest.originalId, restoreId);
-      const targetMedia = vaultPath(this.directory, targetRel);
-      const entryMedia = this.entryPath(entryId, mediaRel);
-      try {
-        if (!(await this.lstat(entryMedia)) && (await this.lstat(targetMedia))) {
-          await this.renameMove(targetMedia, entryMedia);
-        }
-      } catch (rollbackError) {
-        console.error(`[trash] could not roll back media "${targetMedia}"`, rollbackError);
-      }
-      throw error;
+    // The media is live: only move forward, never pull it back into Trash or overwrite.
+    for (const rel of manifest.originalPaths) {
+      if (rel === mediaRel) continue;
+      const source = this.entryPath(entryId, rel);
+      if (!(await this.lstat(source))) continue;
+      const target = vaultPath(this.directory, mapPathForId(rel, manifest.originalId, restoreId));
+      if (!(await this.lstat(target))) await this.placeBack(source, target);
     }
     try {
       await this.removeEntryIfOnlyManifest(entryId);

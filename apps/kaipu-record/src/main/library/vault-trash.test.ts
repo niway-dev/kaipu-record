@@ -1361,6 +1361,32 @@ describe("VaultTrash — review fixes: rollback cleanup, foreign states, restore
     });
   });
 
+  it("keeps restored media live when a companion target reappeared before recovery", async () => {
+    const dir = join(root, "restore-committed-conflict");
+    const { vault, id, assetId, files } = await seedItem(dir);
+    const entryId = (await trashFor(vault).trashItems([{ id, assetId }]))[0]!.entryId!;
+    const crash = trashFor(vault, {
+      hooks: {
+        after(step) {
+          if (step === "restore-media-moved") throw new SimulatedCrash(step);
+        },
+      },
+    });
+    await expect(crash.restoreEntries([entryId])).rejects.toBeInstanceOf(SimulatedCrash);
+    const media = files[0]!.rel;
+    const companion = files[1]!.rel;
+    // A companion left in the entry whose live path was written again meanwhile.
+    const leftover = entryFiles(dir, entryId, files)[1]!;
+    await mkdir(dirname(leftover), { recursive: true });
+    await writeFile(leftover, "stale");
+
+    await trashFor(vault).recover();
+
+    expect(await exists(join(dir, media))).toBe(true);
+    expect(await exists(join(dir, companion))).toBe(true);
+    expect(await readFile(leftover, "utf8")).toBe("stale");
+  });
+
   it("restoring a restoring entry still refuses already-live after settling", async () => {
     const dir = join(root, "restore-guard-live");
     const { vault, id, assetId } = await seedItem(dir);
