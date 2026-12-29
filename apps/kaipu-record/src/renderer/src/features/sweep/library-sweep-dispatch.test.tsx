@@ -24,11 +24,19 @@ const fake = vi.hoisted(() => {
     transfer: { state: "idle" as const },
     inCloud: false,
   });
+  const first = item("asset-a", "a", "Alpha", 70);
+  const second = item("asset-b", "b", "Beta", 60);
   const state = {
-    items: [item("asset-a", "a", "Alpha", 70), item("asset-b", "b", "Beta", 60)],
+    items: [first, second],
     history: [],
     laterOnce: [],
     total: 2,
+  };
+  const reset = () => {
+    state.items = [first, second];
+    state.history = [];
+    state.laterOnce = [];
+    state.total = 2;
   };
   const calls: Array<[string, string | undefined]> = [];
   const api = {
@@ -55,7 +63,7 @@ const fake = vi.hoisted(() => {
     finalizeBatch: vi.fn(async () => ({ ok: true as const, purged: [] })),
     discard: vi.fn(),
   };
-  return { calls, state, api };
+  return { calls, state, api, reset };
 });
 
 vi.mock("./use-sweep-session", () => ({
@@ -123,6 +131,7 @@ async function openDeck(): Promise<void> {
 
 beforeEach(() => {
   localStorage.clear();
+  fake.reset();
   fake.calls.length = 0;
   fake.api.dispatch.mockClear();
   fake.api.open.mockClear();
@@ -137,25 +146,30 @@ describe("LibrarySweep decision binding", () => {
   it("passes the rendered card's assetId from buttons, keyboard and Inspect", async () => {
     await openDeck();
 
+    fake.calls.length = 0;
     fireEvent.click(screen.getByRole("button", { name: "Trash" }));
-    await wait(430);
-    expect(fake.calls).toContainEqual(["trash", "asset-a"]);
+    await wait(500);
+    expect(fake.calls).toEqual([["trash", "asset-a"]]);
 
+    fake.calls.length = 0;
     fireEvent.click(screen.getByRole("button", { name: "Favourite" }));
-    await wait(430);
-    expect(fake.calls).toContainEqual(["favoriteOnly", "asset-a"]);
+    await wait(500);
+    expect(fake.calls).toEqual([["favoriteOnly", "asset-a"]]);
 
+    fake.calls.length = 0;
     fireEvent.keyDown(window, { key: "ArrowRight" });
-    await wait(430);
-    expect(fake.calls).toContainEqual(["keep", "asset-a"]);
+    await wait(500);
+    expect(fake.calls).toEqual([["keep", "asset-a"]]);
 
+    fake.calls.length = 0;
     fireEvent.click(screen.getByRole("button", { name: "Delete now" }));
-    await wait(430);
-    expect(fake.calls).toContainEqual(["deleteNow", "asset-a"]);
+    await wait(500);
+    expect(fake.calls).toEqual([["deleteNow", "asset-a"]]);
 
+    fake.calls.length = 0;
     fireEvent.keyDown(window, { key: "ArrowLeft" });
-    await wait(430);
-    expect(fake.calls).toContainEqual(["trash", "asset-a"]);
+    await wait(500);
+    expect(fake.calls).toEqual([["trash", "asset-a"]]);
 
     fireEvent.keyDown(window, { key: " " });
     const inspect = await waitFor(() => {
@@ -163,17 +177,18 @@ describe("LibrarySweep decision binding", () => {
       if (!area) throw new Error("inspect not open");
       return area;
     });
+    fake.calls.length = 0;
     fireEvent.click(within(inspect).getByRole("button", { name: "Keep" }));
-    await wait(430);
-    expect(fake.calls).toContainEqual(["keep", "asset-a"]);
+    await wait(500);
+    expect(fake.calls).toEqual([["keep", "asset-a"]]);
 
+    fake.calls.length = 0;
     fireEvent.click(screen.getByRole("button", { name: "Favourite" }));
-    await wait(430);
-    expect(fake.calls).toContainEqual(["favoriteOnly", "asset-a"]);
+    await wait(500);
+    expect(fake.calls).toEqual([["favoriteOnly", "asset-a"]]);
   });
 
   it("sends the renderer's card on a drag-up decision", async () => {
-    fake.calls.length = 0;
     await openDeck();
     const card = document.querySelector<HTMLElement>('[data-sweep-card="true"]')!;
     fireEvent.pointerDown(card, { button: 0, clientX: 200, clientY: 200 });
@@ -183,7 +198,19 @@ describe("LibrarySweep decision binding", () => {
     Object.defineProperty(move, "clientY", { value: 0 });
     window.dispatchEvent(move);
     window.dispatchEvent(new Event("pointerup"));
-    await wait(430);
-    expect(fake.calls).toContainEqual(["favoriteOnly", "asset-a"]);
+    await wait(500);
+    expect(fake.calls).toEqual([["favoriteOnly", "asset-a"]]);
+  });
+
+  it("ignores decisions when the rendered card differs from the session top card", async () => {
+    await openDeck();
+    fake.state.items = [fake.state.items[1]!, fake.state.items[0]!];
+    fake.calls.length = 0;
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    await wait(500);
+    expect(fake.calls).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Trash" }));
+    await wait(500);
+    expect(fake.calls).toEqual([]);
   });
 });

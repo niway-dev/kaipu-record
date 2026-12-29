@@ -130,6 +130,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
   const [hashes, setHashes] = useState<Map<string, string>>(new Map());
   const [dims, setDims] = useState<Record<string, { width: number; height: number }>>({});
   const [applying, setApplying] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [nudge, setNudge] = useState<"pending" | "visible" | "hidden">("pending");
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -143,6 +144,8 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
   const hashRequestedRef = useRef<string | null>(null);
   const cloudNoticeShownRef = useRef(false);
   const finishingRef = useRef(false);
+  const startingRef = useRef(false);
+  const closedDuringStartRef = useRef(false);
   const unmountedRef = useRef(false);
   const snapshotItemsRef = useRef<SweepItem[]>([]);
   const sweepToastIdsRef = useRef<Set<string>>(new Set());
@@ -252,7 +255,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
   const cloudOn = cloud.readiness === "ready";
   const favouriteStamp = currentOffer !== null && isFavouriteOnlyStamp(currentOffer);
   const isOpen = view !== "closed";
-  const busy = leaving !== null || applying;
+  const busy = leaving !== null || applying || starting;
   const summary = state ? sweepSummary(state) : null;
 
   const resetSweepUi = (): void => {
@@ -513,25 +516,39 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
   };
 
   const startSweep = async (filter: SweepAgeFilter): Promise<void> => {
+    if (startingRef.current) return;
+    startingRef.current = true;
+    closedDuringStartRef.current = false;
+    setStarting(true);
     const openedAt = Date.now();
     const snapshot = buildSweepQueue(candidates, { age: filter, now: openedAt });
-    const result = await session.open(videos, { age: filter, now: openedAt });
-    if (!result.ok) {
-      showToast({ message: result.reason === "busy" ? t("busy") : t("unavailable") });
-      setView("closed");
-      return;
+    try {
+      const result = await session.open(videos, { age: filter, now: openedAt });
+      if (closedDuringStartRef.current) {
+        if (result.ok) session.discard();
+        return;
+      }
+      if (!result.ok) {
+        showToast({ message: result.reason === "busy" ? t("busy") : t("unavailable") });
+        setView("closed");
+        return;
+      }
+      for (const id of sweepToastIdsRef.current) dismissToast(id);
+      sweepToastIdsRef.current.clear();
+      resetForNewSession();
+      snapshotItemsRef.current = snapshot;
+      setOpenedAge(filter);
+      setAge(filter);
+      setView("deck");
+      captureEvent("sweep_opened", {
+        ageFilter: filter === "all" ? "all" : String(filter),
+        queueSize: snapshot.length,
+      });
+    } finally {
+      startingRef.current = false;
+      closedDuringStartRef.current = false;
+      setStarting(false);
     }
-    for (const id of sweepToastIdsRef.current) dismissToast(id);
-    sweepToastIdsRef.current.clear();
-    resetForNewSession();
-    snapshotItemsRef.current = snapshot;
-    setOpenedAge(filter);
-    setAge(filter);
-    setView("deck");
-    captureEvent("sweep_opened", {
-      ageFilter: filter === "all" ? "all" : String(filter),
-      queueSize: snapshot.length,
-    });
   };
 
   const openIntro = (): void => {
@@ -542,7 +559,8 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
 
   const closeOrFinish = (): void => {
     if (view === "intro") {
-      session.discard();
+      if (startingRef.current) closedDuringStartRef.current = true;
+      else session.discard();
       closeOverlay();
       return;
     }
@@ -552,9 +570,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
   const finalizeBatch = async (batchId: string): Promise<void> => {
     try {
       await session.finalizeBatch(batchId);
-    } catch {
-      // Next start's purge covers a finalize that never arrived.
-    }
+    } catch {}
   };
 
   const showUndoRetryToast = (
@@ -853,7 +869,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
         }
         return;
       }
-      if (busy) return;
+      if (busy && !(starting && view === "intro")) return;
 
       const externalModal = [
         ...document.querySelectorAll<HTMLElement>(
@@ -1362,7 +1378,8 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                   <button
                     type="button"
                     className={styles.startButton}
-                    disabled={queueCounts[age] === 0}
+                    aria-busy={starting || undefined}
+                    disabled={queueCounts[age] === 0 || starting}
                     onClick={() => void startSweep(age)}
                   >
                     {queueCounts[age] === 0 ? t("startEmpty") : t("start")}

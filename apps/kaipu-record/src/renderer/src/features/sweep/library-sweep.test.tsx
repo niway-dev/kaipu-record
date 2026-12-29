@@ -249,7 +249,7 @@ async function openDeck(videos = oldVideos()): Promise<void> {
 
 async function decide(key: string): Promise<void> {
   fireEvent.keyDown(window, { key });
-  await wait(430);
+  await wait(500);
 }
 
 beforeEach(() => {
@@ -348,14 +348,14 @@ describe("LibrarySweep deck keys and data safety", () => {
     await openDeck();
 
     fireEvent.keyDown(window, { key: "ArrowLeft", repeat: true });
-    await wait(430);
+    await wait(500);
     expect(screen.getByRole("heading", { name: "Old pricing table" })).toBeInTheDocument();
 
     const input = document.createElement("input");
     document.body.appendChild(input);
     input.focus();
     fireEvent.keyDown(input, { key: "ArrowLeft" });
-    await wait(430);
+    await wait(500);
     expect(screen.getByRole("heading", { name: "Old pricing table" })).toBeInTheDocument();
     input.remove();
 
@@ -364,7 +364,7 @@ describe("LibrarySweep deck keys and data safety", () => {
       await screen.findByRole("heading", { name: "Sign in to use Kaipu Cloud" }),
     ).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "ArrowLeft" });
-    await wait(430);
+    await wait(500);
     expect(screen.getByRole("heading", { name: "Old pricing table" })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() =>
@@ -381,7 +381,7 @@ describe("LibrarySweep deck keys and data safety", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Trash" }));
     expect(screen.getByRole("button", { name: "Older than 30 days" })).toBeDisabled();
-    await wait(430);
+    await wait(500);
     expect(screen.getByRole("button", { name: "Older than 30 days" })).toBeEnabled();
     expect(screen.getByRole("heading", { name: "Quarterly check-in" })).toBeInTheDocument();
     expect(screen.getByText("1 / 3")).toBeInTheDocument();
@@ -465,7 +465,7 @@ describe("LibrarySweep cloud sheet", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Turn on Cloud and upload" }));
     await waitFor(() => expect(setOverride).toHaveBeenCalledWith("w1", "uploadMode", "manual"));
-    await wait(430);
+    await wait(500);
     expect(screen.getByText("All swept!")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(applySweep).toHaveBeenCalledOnce());
@@ -487,7 +487,7 @@ describe("LibrarySweep cloud sheet", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Old pricing table" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Just mark as favourite" }));
-    await wait(430);
+    await wait(500);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(applySweep).toHaveBeenCalledOnce());
     expect(applySweep).toHaveBeenCalledWith([{ assetId: "asset-pricing", action: "favoriteOnly" }]);
@@ -523,7 +523,7 @@ describe("LibrarySweep cloud sheet", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/10 MB more space/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Just mark as favourite" }));
-    await wait(430);
+    await wait(500);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(applySweep).toHaveBeenCalledOnce());
     expect(applySweep).toHaveBeenCalledWith([{ assetId: "asset-big", action: "favoriteOnly" }]);
@@ -724,7 +724,7 @@ describe("LibrarySweep review fixes", () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
     });
-    await wait(430);
+    await wait(500);
     expect(screen.getByRole("heading", { name: "Quarterly check-in" })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(applySweep).toHaveBeenCalledOnce());
@@ -754,7 +754,7 @@ describe("LibrarySweep review fixes", () => {
     fireEvent.pointerCancel(window);
     expect(document.querySelector('[data-ui-area="library.sweepInspect"]')).toBeNull();
     expect(screen.getByRole("heading", { name: "Old pricing table" })).toBeInTheDocument();
-    await wait(430);
+    await wait(500);
     expect(screen.getByRole("heading", { name: "Old pricing table" })).toBeInTheDocument();
   });
 
@@ -863,7 +863,7 @@ describe("LibrarySweep review fixes", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Turn on Cloud and upload" }));
     await waitFor(() => expect(setOverride).toHaveBeenCalled());
-    await wait(430);
+    await wait(500);
     expect(screen.getByText("All swept!")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(applySweep).toHaveBeenCalledOnce());
@@ -982,7 +982,7 @@ describe("LibrarySweep review fixes", () => {
     Object.defineProperty(move, "clientY", { value: 0 });
     window.dispatchEvent(move);
     window.dispatchEvent(new Event("pointerup"));
-    await wait(430);
+    await wait(500);
     fireEvent.keyDown(window, { key: "Escape" });
     await wait(30);
     expect(applySweep).not.toHaveBeenCalled();
@@ -1012,7 +1012,7 @@ describe("LibrarySweep review fixes", () => {
       expect(document.querySelector('[data-ui-area="library.sweepCloudSheet"]')).toBeNull(),
     );
     resolveSwitch({ ok: true, settings: await realApi.getSettings() });
-    await wait(430);
+    await wait(500);
     fireEvent.keyDown(window, { key: "Escape" });
     await wait(30);
     expect(applySweep).not.toHaveBeenCalled();
@@ -1036,5 +1036,78 @@ describe("LibrarySweep review fixes", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     await wait(30);
     expect(applySweep).not.toHaveBeenCalled();
+  });
+
+  it("marks the open wait as busy and ignores a double Start", async () => {
+    let resolveBegin!: (value: { ok: true; finalized: number }) => void;
+    beginSweep.mockImplementationOnce(
+      () =>
+        new Promise<{ ok: true; finalized: number }>((resolve) => {
+          resolveBegin = resolve;
+        }),
+    );
+    const only = [oldVideos()[0]!];
+    renderSweep(only);
+    fireEvent.click(screen.getByRole("button", { name: /^Sweep, / }));
+    fireEvent.click(screen.getByRole("button", { name: "Start sweeping" }));
+    const busyStart = screen.getByRole("button", { name: "Start sweeping" });
+    expect(busyStart).toBeDisabled();
+    expect(busyStart).toHaveAttribute("aria-busy", "true");
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(beginSweep).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveBegin({ ok: true, finalized: 0 });
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Old pricing table" })).toBeInTheDocument(),
+    );
+  });
+
+  it("closes and discards when Escape leaves while open is pending", async () => {
+    let resolveBegin!: (value: { ok: true; finalized: number }) => void;
+    beginSweep.mockImplementationOnce(
+      () =>
+        new Promise<{ ok: true; finalized: number }>((resolve) => {
+          resolveBegin = resolve;
+        }),
+    );
+    const only = [oldVideos()[0]!];
+    renderSweep(only);
+    fireEvent.click(screen.getByRole("button", { name: /^Sweep, / }));
+    fireEvent.click(screen.getByRole("button", { name: "Start sweeping" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Sweep" })).toBeNull());
+    await act(async () => {
+      resolveBegin({ ok: true, finalized: 0 });
+      await Promise.resolve();
+    });
+    await wait(60);
+    expect(screen.queryByRole("dialog", { name: "Sweep" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Old pricing table" })).toBeNull();
+    expect(applySweep).not.toHaveBeenCalled();
+  });
+
+  it("closes and discards when the close button leaves while open is pending", async () => {
+    let resolveBegin!: (value: { ok: true; finalized: number }) => void;
+    beginSweep.mockImplementationOnce(
+      () =>
+        new Promise<{ ok: true; finalized: number }>((resolve) => {
+          resolveBegin = resolve;
+        }),
+    );
+    const only = [oldVideos()[0]!];
+    renderSweep(only);
+    fireEvent.click(screen.getByRole("button", { name: /^Sweep, / }));
+    fireEvent.click(screen.getByRole("button", { name: "Start sweeping" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close Sweep (Esc)" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Sweep" })).toBeNull());
+    await act(async () => {
+      resolveBegin({ ok: true, finalized: 0 });
+      await Promise.resolve();
+    });
+    await wait(60);
+    expect(screen.queryByRole("dialog", { name: "Sweep" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Old pricing table" })).toBeNull();
   });
 });
