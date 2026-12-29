@@ -88,6 +88,10 @@ mutation. State this in a comment on the schema.
       verification, language from `Accept-Language`. A send failure never reveals whether an account exists.
 - [ ] `bearer({ requireSignature: true })` added explicitly, and the electron plugin from
       `apps/server-hono/src/lib/desktop-auth.ts`.
+- [ ] **Unsigned bearer tokens are refused.** The Convex plugin installs its own `bearer()`, which accepts a
+      bare session id even with `requireSignature: true`
+      ([spike question 2](/plans/convex-backend/spike-results/)). Guard the HTTP routes, with a test that a
+      bare id gets no session and a signed token does.
 - [ ] Trusted origins: `SITE_URL` and `kaipu-record://app`. The desktop main process sends that origin for
       email sign-in; without it Better Auth answers `MISSING_OR_NULL_ORIGIN`.
 - [ ] Cookies `httpOnly`, `SameSite=Lax`, `Secure` on https.
@@ -124,7 +128,7 @@ claimed by whoever signs up first, so the CLI (step 11) tells the operator to cr
 
 ## Threat notes for the reviewer
 
-Forged `X-Forwarded-For`; a squatter registering a victim's email before their first Google sign-in; a link
+A bare session id accepted as a bearer token; forged `X-Forwarded-For`; a squatter registering a victim's email before their first Google sign-in; a link
 started before the claim and finished after it; codes or tokens in logs; sign-up answers that reveal which
 addresses are allowed or registered.
 
@@ -133,6 +137,13 @@ addresses are allowed or registered.
 - Do not touch `apps/server-hono`, `apps/web-hono` or the desktop app.
 - No Convex function is public except the auth routes: everything else is `internal*`.
 - No `postinstall`. No `.dev.vars`. No secret in `.env.example`.
+
+## Spike results that apply here
+
+- The rate-limit address is `x-forwarded-for`, set by the platform; forged values are stripped
+  ([question 7](/plans/convex-backend/spike-results/)). Key limits by account and email as well.
+- Keep `@react-email/render` at the lockfile's 1.4.0: 1.0.5 did not bundle
+  ([question 9](/plans/convex-backend/spike-results/)).
 
 ## Verification
 
