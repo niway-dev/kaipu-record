@@ -14,7 +14,7 @@ the matching GitHub Actions workflow runs.
 | **Desktop** (Electron)    | `desktop-v*.*.*` | `.github/workflows/release-desktop.yml` | macOS, Windows and Linux builds → Cloudflare R2 + one GitHub Release |
 | **Web** (landing + proxy) | `web-v*.*.*`     | `.github/workflows/release-web.yml`     | Cloudflare Worker (`kaipu-web`) → `kaipu.app`                        |
 | **API** (backend)         | `api-v*.*.*`     | `.github/workflows/release-api.yml`     | Cloudflare Worker (`kaipu-api`)                                      |
-| **Ops** (admin-kit panel) | `ops-v*.*.*`     | `.github/workflows/release-ops.yml`     | Cloudflare Worker (`kaipu-ops`) → `ops.kaipu.app`                    |
+| **Ops** (admin-kit panel) | `ops-v*.*.*`     | `.github/workflows/release-ops.yml`     | Cloudflare Worker (`kaipu-ops`) + D1 `kaipu-ops` → `ops.kaipu.app`   |
 
 Each also has a `workflow_dispatch` trigger, so you can run any of them manually from the **Actions**
 tab without cutting a tag.
@@ -90,6 +90,17 @@ buttons point at the R2 installers.
 1. Installs deps, builds the packages `apps/server-hono` depends on (`server-hono^...`).
 2. Deploys the Worker with `scripts/deploy-worker.sh apps/server-hono`.
 
+### Ops — `release-ops.yml`
+
+1. Installs deps and runs the configuration guard: it refuses a placeholder `database_id` in
+   `apps/ops/wrangler.jsonc`, `ACCESS_JWKS_JSON`, a missing `ops.kaipu.app` route, or an empty
+   required secret.
+2. Builds the panel and writes the four Worker secrets (`OPS_BETTER_AUTH_SECRET` becomes the
+   Worker's `BETTER_AUTH_SECRET`; `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OPERATOR_EMAILS`).
+3. Applies `apps/ops/migrations` to the remote `kaipu-ops` D1 with the pinned wrangler
+   (`scripts/migrate-ops-d1.sh`), then deploys the Worker with `scripts/deploy-worker.sh apps/ops`.
+   The owner setup is in the [ops panel](/features/ops-panel/) doc.
+
 ### Worker secrets travel with the deploy
 
 The Worker release jobs write their Worker secrets to a JSON file and run
@@ -102,8 +113,9 @@ state `preview-web.yml` leaves behind. That is how `web-v0.9.0` failed on 2026-1
 `--secrets-file` is additive: a secret missing from the file keeps its current value, and
 the jobs drop empty values so a missing GitHub secret cannot blank one. Removing a secret
 from a Worker is a deliberate `wrangler secret delete`, never a side effect of a release.
-`release-ops.yml` writes `{}` because ops reads no secrets; `deploy-worker.sh` requires the
-file, and an empty object writes nothing because `--secrets-file` is additive.
+`release-ops.yml` writes ops' own four Worker secrets (never the API's `BETTER_AUTH_SECRET`);
+`deploy-worker.sh` requires the file, and the release guard fails before deploy when one is empty.
+`release-api.yml` no longer forwards any ops panel settings; the API has no ops admin routes.
 
 ### One deploy script, dry-run on the release candidate
 
@@ -140,26 +152,31 @@ first deploy of each, they ship independently in any order.
 
 ## Domains
 
-| Host                | Serves                                               | DNS provisioning                                                          |
-| ------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------- |
-| `kaipu.app` + `www` | web Worker (landing)                                 | Auto on `wrangler deploy` (custom_domain routes)                          |
-| `updates.kaipu.app` | R2 bucket (update feed + DMGs + `version-gate.json`) | R2 → Settings → Custom Domains                                            |
-| `api.kaipu.app`     | _(optional)_                                         | Only if exposing the API directly; today it's reached via Service Binding |
+| Host                | Serves                                               | DNS provisioning                                                                      |
+| ------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `kaipu.app` + `www` | web Worker (landing)                                 | Auto on `wrangler deploy` (custom_domain routes)                                      |
+| `updates.kaipu.app` | R2 bucket (update feed + DMGs + `version-gate.json`) | R2 → Settings → Custom Domains                                                        |
+| `api.kaipu.app`     | _(optional)_                                         | Only if exposing the API directly; today it's reached via Service Binding             |
+| `ops.kaipu.app`     | ops Worker (admin-kit `features` panel)              | Auto on `wrangler deploy` (custom_domain route); put Cloudflare Access in front of it |
 
 ## Secrets & variables (GitHub `production` environment)
 
 Deploys read from the repo's **`production`** Environment:
 
-| Name                                                                                    | Kind     | Used by                          |
-| --------------------------------------------------------------------------------------- | -------- | -------------------------------- |
-| `CLOUDFLARE_API_TOKEN`                                                                  | secret   | web + api deploy (wrangler auth) |
-| `CLOUDFLARE_ACCOUNT_ID`                                                                 | secret   | web + api deploy                 |
-| `DATABASE_URL`                                                                          | secret   | api + web Worker                 |
-| `BETTER_AUTH_SECRET`                                                                    | secret   | api Worker                       |
-| `CORS_ORIGIN`                                                                           | variable | api Worker                       |
-| `VITE_SERVER_URL`                                                                       | variable | web build + Worker               |
-| `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | secrets  | desktop sign/notarize            |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`                                              | secrets  | desktop → R2 upload (S3 token)   |
+| Name                                                                                    | Kind     | Used by                           |
+| --------------------------------------------------------------------------------------- | -------- | --------------------------------- |
+| `CLOUDFLARE_API_TOKEN`                                                                  | secret   | web + api deploy (wrangler auth)  |
+| `CLOUDFLARE_ACCOUNT_ID`                                                                 | secret   | web + api deploy                  |
+| `DATABASE_URL`                                                                          | secret   | api + web Worker                  |
+| `BETTER_AUTH_SECRET`                                                                    | secret   | api Worker                        |
+| `OPS_BETTER_AUTH_SECRET`                                                                | secret   | ops Worker (`BETTER_AUTH_SECRET`) |
+| `ACCESS_TEAM_DOMAIN`                                                                    | secret   | ops Worker                        |
+| `ACCESS_AUD`                                                                            | secret   | ops Worker                        |
+| `OPERATOR_EMAILS`                                                                       | secret   | ops Worker                        |
+| `CORS_ORIGIN`                                                                           | variable | api Worker                        |
+| `VITE_SERVER_URL`                                                                       | variable | web build + Worker                |
+| `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | secrets  | desktop sign/notarize             |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`                                              | secrets  | desktop → R2 upload (S3 token)    |
 
 > The web app proxies auth/CORS to the backend and never runs Better Auth or queries the database.
 > Its env schema (`packages/infra-env/src/web-server.ts`) still **requires** `DATABASE_URL` when the
@@ -224,8 +241,9 @@ Rules that follow from the table:
   `preview_urls` stays on for the Preview Web workflow's Version URLs; those URLs are public
   and run with production secrets and bindings, so put **Cloudflare Access** in front of them
   (Workers → kaipu-web → Settings → Domains & Routes → Preview URLs).
-- **Ops (`kaipu-ops`)** has `workers_dev` and `preview_urls` off and one custom domain,
-  `ops.kaipu.app`; put Cloudflare Access in front of it as well.
+- **Ops (`kaipu-ops`)** has `workers_dev` and `preview_urls` off, one custom domain,
+  `ops.kaipu.app`, and its own D1 database `kaipu-ops`; put Cloudflare Access in front of it. Its
+  signed-in session still comes only from the Worker's Access check (see [ops panel](/features/ops-panel/)).
 
 ## PR checks
 

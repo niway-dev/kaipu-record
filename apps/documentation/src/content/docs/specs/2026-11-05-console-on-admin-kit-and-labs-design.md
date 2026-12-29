@@ -5,10 +5,11 @@ description: The Console mounts @niway/admin-kit's panel and authorizes through 
 
 # Console on admin-kit and Labs — design
 
-> **Shipped in part (2026-12-28):** the `features` add-on, its two proofs and the replacement panel
-> at `apps/ops` shipped; see the [ops panel](/features/ops-panel/). The desktop flag reader, the
-> release-flag migration and Labs are not built yet. Where the text below says Console or
-> `apps/console`, read it as history: that package is gone.
+> **Shipped in part (2026-12-28):** the `features` add-on and the replacement panel at `apps/ops`
+> shipped, then moved to their own D1 with Access-only sign-in the same day (see the
+> [ops panel](/features/ops-panel/)); the API-hosted two-proofs version described below was
+> reversed. The desktop flag reader, the release-flag migration and Labs are not built yet. Where
+> the text below says Console or `apps/console`, read it as history: that package is gone.
 
 **Status: 🟡 Partly shipped · 2026-11-05.** Decisions approved by Cristian in chat on 2026-11-05.
 The standalone decision records were folded into this spec; the alternatives they rejected and

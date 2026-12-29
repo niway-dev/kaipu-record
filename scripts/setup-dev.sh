@@ -147,7 +147,7 @@ print_contributor_route() {
   printf '    bun run verify needs no .env.\n'
   printf '    An app with a committed template gets one from its example:\n'
   printf '      %scp apps/kaipu-record/.env.example apps/kaipu-record/.env%s\n' "$bold" "$off"
-  printf '    %sapps/kaipu-record, apps/server-hono and apps/web-hono have one;%s\n' "$dim" "$off"
+  printf '    %sapps/kaipu-record, apps/server-hono, apps/web-hono and apps/ops have one;%s\n' "$dim" "$off"
   printf '    %spackages/infra-db/.env has none.%s\n' "$dim" "$off"
   printf '    %sThe desktop example works as copied; the others need your own values filled in.%s\n' "$dim" "$off"
 }

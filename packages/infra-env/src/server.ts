@@ -37,14 +37,6 @@ export const serverEnvSchema = z.object({
    * Optional: missing or empty means nobody is admin, and the API still boots.
    */
   ADMIN_USER_IDS: z.string().optional(),
-  /** Comma-separated ops panel allowlist; separate from `ADMIN_USER_IDS` (ops-panel.md). */
-  CONSOLE_ADMIN_USER_IDS: z.string().optional(),
-  /** Cloudflare Access team domain, e.g. `https://team.cloudflareaccess.com`. */
-  ACCESS_TEAM_DOMAIN: z.string().optional(),
-  /** Cloudflare Access application AUD tag; 64 hex characters. */
-  ACCESS_AUD: z.string().optional(),
-  /** Email the verified Access token must carry; never read from a request header. */
-  OPERATOR_ACCESS_EMAIL: z.string().optional(),
   /** Sender identity; defaults to the Niway convention when unset. */
   AUTH_EMAIL_FROM: z.string().optional(),
   /** Public web origin used to build email links; defaults to https://kaipu.app. */
