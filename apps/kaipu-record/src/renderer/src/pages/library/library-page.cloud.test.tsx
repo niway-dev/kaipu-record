@@ -57,6 +57,7 @@ const cloudState = vi.hoisted(() => ({
   current: {
     flagOn: false,
     transfers: [] as TransferView[],
+    transfersReady: true,
     auth: { kind: "signed-in" as const, userId: "u1", email: "a@b", name: "A", entitlements: {} },
     authResolved: true,
     capacity: { kind: "loading" } as CapacityView,
@@ -151,6 +152,7 @@ function setCloud(overrides: Partial<typeof cloudState.current> = {}) {
   cloudState.current = {
     flagOn: true,
     transfers: [],
+    transfersReady: true,
     auth: {
       kind: "signed-in",
       userId: "u1",

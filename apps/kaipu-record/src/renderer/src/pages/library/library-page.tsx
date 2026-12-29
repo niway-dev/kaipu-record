@@ -748,7 +748,9 @@ export function LibraryPage(): React.JSX.Element {
         />
       )}
 
-      {cloud.flagOn && <TransferAnnouncer transfers={cloud.transfers} />}
+      {cloud.flagOn && (
+        <TransferAnnouncer transfers={cloud.transfers} ready={cloud.transfersReady} />
+      )}
 
       {cloud.flagOn && showCloudHeader && transfersOpen && (
         <TransfersPanel

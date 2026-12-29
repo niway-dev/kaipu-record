@@ -1095,7 +1095,13 @@ export function LibraryDetailPage(): React.JSX.Element {
           onConfirm={confirmSwitchToManual}
         />
       )}
-      {cloud.flagOn && <TransferAnnouncer transfers={activeTransfer ? [activeTransfer] : []} />}
+      {cloud.flagOn && (
+        <TransferAnnouncer
+          key={video.assetId}
+          transfers={activeTransfer ? [activeTransfer] : []}
+          ready={cloud.transfersReady}
+        />
+      )}
     </div>
   );
 }

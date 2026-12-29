@@ -25,6 +25,7 @@ import type { LibraryVideo } from "@renderer/features/library/types";
 export interface CloudTransfersState {
   flagOn: boolean;
   transfers: TransferView[];
+  transfersReady: boolean;
   auth: AuthStatus;
   authResolved: boolean;
   capacity: CapacityView;
@@ -80,34 +81,38 @@ export function useCloudTransfers(options: CloudTransfersOptions = {}): CloudTra
   const [transferState, setTransferState] = useState<{
     key: string | null;
     list: TransferView[];
-  }>({ key: null, list: [] });
+    ready: boolean;
+  }>({ key: null, list: [], ready: false });
   const transfers = transferState.key === accountKey ? transferState.list : [];
+  const transfersReady = transferState.key === accountKey && transferState.ready;
 
   useEffect(() => {
     if (!flagOn) {
-      setTransferState({ key: accountKey, list: [] });
+      setTransferState({ key: accountKey, list: [], ready: true });
       return;
     }
     if (sim.transfers !== "real") return;
     if (accountKey === null) {
-      setTransferState({ key: null, list: [] });
+      setTransferState({ key: null, list: [], ready: true });
       return;
     }
-    setTransferState({ key: accountKey, list: [] });
+    setTransferState({ key: accountKey, list: [], ready: false });
     let live = true;
     let sawBroadcast = false;
     void window.electronAPI.subscribeTransfers().then(
       (list) => {
         if (live && !sawBroadcast && list.ok) {
-          setTransferState({ key: accountKey, list: list.transfers });
+          setTransferState({ key: accountKey, list: list.transfers, ready: true });
         }
       },
-      () => undefined,
+      () => {
+        if (live) setTransferState({ key: accountKey, list: [], ready: true });
+      },
     );
     const off = window.electronAPI.onTransfersChanged((next) => {
       if (!live) return;
       sawBroadcast = true;
-      setTransferState({ key: accountKey, list: next });
+      setTransferState({ key: accountKey, list: next, ready: true });
     });
     return () => {
       live = false;
@@ -118,7 +123,7 @@ export function useCloudTransfers(options: CloudTransfersOptions = {}): CloudTra
   useEffect(() => {
     if (!flagOn || sim.transfers === "real") return;
     if (auth.kind === "signed-out") {
-      setTransferState({ key: accountKey, list: [] });
+      setTransferState({ key: accountKey, list: [], ready: true });
       return;
     }
     const fake = simulatedTransfers(
@@ -126,7 +131,7 @@ export function useCloudTransfers(options: CloudTransfersOptions = {}): CloudTra
       target ? [{ assetId: target.assetId, localId: target.id }] : [],
       Date.now(),
     );
-    setTransferState({ key: accountKey, list: fake ?? [] });
+    setTransferState({ key: accountKey, list: fake ?? [], ready: true });
   }, [flagOn, sim, auth.kind, accountKey, target?.assetId, target?.id]);
 
   const refreshUsage = storage.refresh;
@@ -154,6 +159,7 @@ export function useCloudTransfers(options: CloudTransfersOptions = {}): CloudTra
   return {
     flagOn,
     transfers,
+    transfersReady,
     auth,
     authResolved,
     capacity,
