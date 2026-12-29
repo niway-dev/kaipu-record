@@ -5,7 +5,9 @@ sidebar:
   order: 1
 ---
 
-**Branch:** `chore/convex-spikes` · **Depends on:** the owner prerequisites in the commander.
+**Branch:** `chore/convex-spikes` · **Depends on:** nothing. Questions 8, 11 and 12 also
+need the test R2 bucket and Google client; without them, mark those three `pending credentials` and finish the
+rest.
 
 ## Goal
 
@@ -50,7 +52,8 @@ Use a local deployment where marked _local_; the others need the cloud developme
 
 - Do not create `apps/cloud` or change `apps/server-hono` beyond what the bump needs.
 - Never write a secret in the results. Redact tokens, keys, signed URLs and email addresses.
-- Use only the test bucket and the test Google client.
+- Use only the test bucket and the test Google client. Never use the bucket in `apps/server-hono/.env`:
+  production uses the same one.
 
 ## Verification
 

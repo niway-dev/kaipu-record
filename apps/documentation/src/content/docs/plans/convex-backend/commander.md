@@ -5,7 +5,8 @@ sidebar:
   order: 0
 ---
 
-- **Approval:** pending
+- **Approval:** approved (owner, 2026-12-29). Run every step without pausing for approval; stop only for a
+  no-go in step 01, a credential only the owner has, or a merge.
 - **Builder:** deepseek (default)
 - **Plan branch:** `docs/convex-backend-plan`. Its pull request stays a draft: it carries the plan,
   not code. Every step gets its own branch and pull request.
@@ -58,15 +59,31 @@ flowchart LR
 request costs one HTTP action plus at least one query or mutation. With no live screen that benefit is
 unused, and the domain and use-case layers do not change if a Convex client is added later.
 
-### Open questions for the owner
+### Resolved at approval
 
-1. **Kaipu Cloud's address.** A custom domain (for example `cloud.kaipu.app`) needs
-   [Convex Pro](https://docs.convex.dev/production/custom-domains); the free address is
-   `<name>.convex.site`. Desktop profiles and Google's redirect URIs are tied to the address, so changing
-   it later signs everyone out. _Recommendation: decide before step 12, and use a custom domain. Steps 01
-   to 11 do not depend on it._
-2. **Allow-list by default** (decision 8) was not in the request. _Recommendation: keep it._
-   The argument against it: one more question in `server:init`.
+The owner approved the plan with its recommendations, so no question is open:
+
+1. **Kaipu Cloud's address is a custom domain**, `cloud.kaipu.app`. It needs
+   [Convex Pro](https://docs.convex.dev/production/custom-domains), which the owner activates before step 12.
+   Desktop profiles and Google's redirect URIs are tied to the address, so changing it later signs everyone
+   out.
+2. **Sign-up is allow-list by default** (decision 8). The cost is one more question in `server:init`.
+
+### Missing credentials do not stop the work
+
+Convex is already logged in on the build machine. The test R2 bucket and the Google redirect URI are not
+ready. Until they are:
+
+- Step 01 answers questions 1 to 7, 9 and 10, and opens the Better Auth pull request. Questions 8, 11 and 12
+  are marked `pending credentials`, not failed.
+- Steps 02 to 07, 09 and 11 may be built. Any evidence that needs R2 or Google is listed as not run, and that
+  pull request is not reported as ready until it has been run.
+- Step 08 waits for question 12, because a no-go there changes its design.
+- The commander asks the owner for them once, at the start, through a private secret request. They never go
+  in chat, a task brief, a commit or a log.
+
+**Never use the bucket in `apps/server-hono/.env`** (`kaipu-private-bucket`) for tests: production uses the
+same one, and step 03 tests a job that deletes objects it does not recognise.
 
 ### Out of scope
 
@@ -141,7 +158,7 @@ Each is rewritten in place by the step that ships the change.
 
 | Step                                                            | Delivers                                                        | Depends on                | Size   |
 | --------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------- | ------ |
-| [01](/plans/convex-backend/step-01-spikes/)                     | Go or no-go on the risky assumptions; Better Auth bump          | Owner prerequisites       | medium |
+| [01](/plans/convex-backend/step-01-spikes/)                     | Go or no-go on the risky assumptions; Better Auth bump          | Approval                  | medium |
 | [02](/plans/convex-backend/step-02-foundation-and-auth/)        | `apps/cloud`, schema, Better Auth with every guard              | 01                        | heavy  |
 | [03](/plans/convex-backend/step-03-storage-and-crons/)          | R2 adapter, Convex repositories, cleanup crons                  | 02                        | heavy  |
 | [04](/plans/convex-backend/step-04-api-and-discovery/)          | `/api/v1`, discovery document, env gating, unlimited capacity   | 03                        | heavy  |
@@ -245,9 +262,9 @@ security-sensitive: the reviewer gets the threat notes in the step file.
 
 | What                                                                                                                 | When                        |
 | -------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| Run `npx convex login` on the build machine, or provide a development deploy key as a secret                         | before 01                   |
-| Create a test R2 bucket and an "Object Read & Write" token limited to it, and a Google OAuth client for testing      | before 01                   |
-| Answer the Kaipu Cloud address question                                                                              | before 12                   |
+| Create a test R2 bucket and an "Object Read & Write" token limited to it                                             | now; closes 01, holds 03    |
+| Create a Google OAuth client for testing, with the redirect URI the commander gives                                  | now; closes 01, holds 08    |
+| Activate Convex Pro and point `cloud.kaipu.app` at the production deployment                                         | before 12                   |
 | Create the production Convex project and its deploy key; put it in Infisical and the GitHub `production` environment | before 12                   |
 | Create the production R2 token limited to the bucket (Wrangler cannot create one)                                    | before 12                   |
 | Add the production redirect URI to the Google OAuth client                                                           | before 12                   |
