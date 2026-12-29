@@ -22,9 +22,14 @@ afterEach(async () => {
 });
 
 const answer = (data: unknown) => Response.json({ data, error: null });
-const load = (waitMs?: number) => loadOpsFlags({ serverUrl: "https://api.test/", file, waitMs });
-const saved = async (): Promise<unknown> => JSON.parse(await readFile(file, "utf8"));
-const save = (flags: unknown) => writeFile(file, JSON.stringify(flags));
+const ANA = { userId: "ana", token: "ana-token" };
+type Account = typeof ANA;
+const load = (waitMs?: number, account: Account | null = null) =>
+  loadOpsFlags({ serverUrl: "https://api.test/", file, account, waitMs });
+const savedFile = async (): Promise<unknown> => JSON.parse(await readFile(file, "utf8"));
+const saved = async () => ((await savedFile()) as { flags: unknown }).flags;
+const save = (flags: unknown, userId: string | null = null) =>
+  writeFile(file, JSON.stringify({ userId, flags }));
 
 describe("loadOpsFlags", () => {
   it("uses the API's answer, saves it and drops flags it does not know", async () => {
@@ -73,5 +78,43 @@ describe("loadOpsFlags", () => {
 
     respond(answer({ available: true, flags: { "synced-workspaces": "off" } }));
     await vi.waitFor(async () => expect(await saved()).toEqual({ "synced-workspaces": "off" }));
+  });
+
+  it("asks as the signed-in person and saves the answer under their id, never the token", async () => {
+    fetchMock.mockImplementation(async () =>
+      answer({ available: true, flags: { "synced-workspaces": "on" } }),
+    );
+    expect(await load(undefined, ANA)).toEqual({ "synced-workspaces": "on" });
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("authorization")).toBe(
+      "Bearer ana-token",
+    );
+    await vi.waitFor(async () =>
+      expect(await savedFile()).toEqual({ userId: "ana", flags: { "synced-workspaces": "on" } }),
+    );
+
+    await load();
+    expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).has("authorization")).toBe(false);
+    await vi.waitFor(async () =>
+      expect(await savedFile()).toEqual({ userId: null, flags: { "synced-workspaces": "on" } }),
+    );
+  });
+
+  it.each([
+    ["the same person", ANA, { "synced-workspaces": "on", "workspace-directory": "off" }],
+    ["another person", { userId: "bea", token: "t" }, { "workspace-directory": "off" }],
+    ["nobody signed in", null, { "workspace-directory": "off" }],
+  ])("offline, a person's saved answer serves %s", async (_case, account, expected) => {
+    await save({ "synced-workspaces": "on", "workspace-directory": "off" }, "ana");
+    fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+    expect(await load(undefined, account)).toEqual(expected);
+  });
+
+  it.each([
+    ["saved signed out", { userId: null, flags: { "synced-workspaces": "on" } }],
+    ["saved by the version without accounts", { "synced-workspaces": "on" }],
+  ])("offline, an answer %s serves whoever signs in", async (_case, content) => {
+    await writeFile(file, JSON.stringify(content));
+    fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+    expect(await load(undefined, ANA)).toEqual({ "synced-workspaces": "on" });
   });
 });

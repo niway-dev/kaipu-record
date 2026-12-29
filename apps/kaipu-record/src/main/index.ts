@@ -91,7 +91,7 @@ import {
   onSettingsKeysChanged,
   updateAppSettings,
 } from "./infrastructure/settings-store";
-import { registerAuth } from "./infrastructure/auth-store";
+import { readStoredAccount, registerAuth } from "./infrastructure/auth-store";
 import { createBrowserSignInClient } from "./services/browser-sign-in";
 import { createDeepLinkRouter } from "./deep-link-router";
 import { DEEP_LINK_SCHEME } from "./services/deep-link";
@@ -1023,6 +1023,7 @@ app.whenReady().then(async () => {
   const opsFlags = loadOpsFlags({
     serverUrl: authServerUrl,
     file: join(app.getPath("userData"), "ops-flags.json"),
+    account: readStoredAccount(),
   });
 
   // The workspace registry first (features/workspaces): the first launch after the upgrade migrates
