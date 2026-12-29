@@ -82,14 +82,14 @@ function placedItem(id: string, start: number, end: number): PlacedMedia {
 }
 
 function renderZoomed(media: TimelineMedia): HTMLElement {
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-    function (this: HTMLElement) {
-      const id = this.dataset.testid;
-      if (id === "timeline-scroller") return rectOf(100, 120 + LANE_WIDTH);
-      if (id === "lane-corner") return rectOf(100, 120);
-      return rectOf(0, 0);
-    },
-  );
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const id = this.dataset.testid;
+    if (id === "timeline-scroller") return rectOf(100, 120 + LANE_WIDTH);
+    if (id === "lane-corner") return rectOf(100, 120);
+    return rectOf(0, 0);
+  });
   const store = createTimelineViewStore();
   store.setDuration(100);
   const { container } = render(

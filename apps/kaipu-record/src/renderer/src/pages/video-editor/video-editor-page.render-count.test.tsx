@@ -391,14 +391,14 @@ describe("VideoEditorPage — render counts during a slider drag", () => {
         y: 0,
         toJSON: () => ({}),
       }) as DOMRect;
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: HTMLElement) {
-        const id = this.dataset.testid;
-        if (id === "timeline-scroller") return rect(0, 120 + 3600);
-        if (id === "lane-corner") return rect(0, 120);
-        return rect(0, 0);
-      },
-    );
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const id = this.dataset.testid;
+      if (id === "timeline-scroller") return rect(0, 120 + 3600);
+      if (id === "lane-corner") return rect(0, 120);
+      return rect(0, 0);
+    });
 
     fireEvent.click(footer.querySelector<HTMLButtonElement>('button[aria-label="Zoom 1"]')!);
     await screen.findByRole("heading", { name: "Zoom 1" });

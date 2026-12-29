@@ -146,13 +146,12 @@ function makeHarness(overrides: Partial<TranscriptionServiceDeps> = {}) {
     return options.wavPaths.map(cannedResult);
   });
   const deps: TranscriptionServiceDeps = {
-    locateEngine: vi.fn(
-      async (): Promise<EngineLocation> =>
-        engine.missing
-          ? { available: false, reason: "binary-missing" }
-          : engine.broken
-            ? { available: false, reason: "handshake-failed" }
-            : AVAILABLE,
+    locateEngine: vi.fn(async (): Promise<EngineLocation> =>
+      engine.missing
+        ? { available: false, reason: "binary-missing" }
+        : engine.broken
+          ? { available: false, reason: "handshake-failed" }
+          : AVAILABLE,
     ),
     modelStore,
     engineStore,

@@ -67,7 +67,7 @@ async function hashFile(path: string): Promise<string> {
   try {
     const hash = createHash("sha256");
     const buffer = Buffer.allocUnsafe(COPY_CHUNK);
-    for (let position = 0; ; ) {
+    for (let position = 0; ;) {
       const { bytesRead } = await handle.read(buffer, 0, COPY_CHUNK, position);
       if (bytesRead === 0) break;
       hash.update(buffer.subarray(0, bytesRead));

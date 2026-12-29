@@ -1372,12 +1372,13 @@ describe("recording hub — a Dock dropped by a floating panel comes back", () =
     const realCreate = RecordingWriter.prototype.create;
     const holdCreate = () => {
       const gate: { open?: () => void } = {};
-      vi.spyOn(RecordingWriter.prototype, "create").mockImplementationOnce(
-        async function (this: InstanceType<typeof RecordingWriter>, id) {
-          await new Promise<void>((resolve) => (gate.open = resolve));
-          return realCreate.call(this, id);
-        },
-      );
+      vi.spyOn(RecordingWriter.prototype, "create").mockImplementationOnce(async function (
+        this: InstanceType<typeof RecordingWriter>,
+        id,
+      ) {
+        await new Promise<void>((resolve) => (gate.open = resolve));
+        return realCreate.call(this, id);
+      });
       return gate;
     };
     const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -2824,14 +2825,15 @@ describe("recording hub — one lifecycle per take (NIW2-561)", () => {
       await vi.waitFor(async () => expect(await readFile(tempPath, "utf-8")).toBe("only copy"));
       const { held, wait } = gate();
       const reserve = t.LibraryVault.prototype.reserve;
-      vi.spyOn(t.LibraryVault.prototype, "reserve").mockImplementationOnce(
-        async function (this: InstanceType<typeof t.LibraryVault>, input) {
-          if (when === "before") await wait();
-          const reservation = await reserve.call(this, input);
-          if (when === "after") await wait();
-          return reservation;
-        },
-      );
+      vi.spyOn(t.LibraryVault.prototype, "reserve").mockImplementationOnce(async function (
+        this: InstanceType<typeof t.LibraryVault>,
+        input,
+      ) {
+        if (when === "before") await wait();
+        const reservation = await reserve.call(this, input);
+        if (when === "after") await wait();
+        return reservation;
+      });
 
       const finalized = Promise.resolve(
         t.finalize(t.event, "take-1", { title: "Race", durationSeconds: 1, durationMs: 1000 }),
@@ -2895,12 +2897,13 @@ describe("recording hub — one lifecycle per take (NIW2-561)", () => {
     const release = t.RecordingWriter.prototype.release;
     const releaseSpy = vi
       .spyOn(t.RecordingWriter.prototype, "release")
-      .mockImplementationOnce(
-        async function (this: InstanceType<typeof t.RecordingWriter>, ...args) {
-          await wait();
-          return release.apply(this, args);
-        },
-      );
+      .mockImplementationOnce(async function (
+        this: InstanceType<typeof t.RecordingWriter>,
+        ...args
+      ) {
+        await wait();
+        return release.apply(this, args);
+      });
 
     t.reload();
     await vi.waitFor(() => expect(held.reached).toBe(true));
@@ -2940,14 +2943,15 @@ describe("recording hub — one lifecycle per take (NIW2-561)", () => {
     const { held, wait } = gate();
     const create = t.RecordingWriter.prototype.create;
     let tempPath = "";
-    vi.spyOn(t.RecordingWriter.prototype, "create").mockImplementationOnce(
-      async function (this: InstanceType<typeof t.RecordingWriter>, id) {
-        await wait();
-        const created = await create.call(this, id);
-        tempPath = created.tempPath;
-        return created;
-      },
-    );
+    vi.spyOn(t.RecordingWriter.prototype, "create").mockImplementationOnce(async function (
+      this: InstanceType<typeof t.RecordingWriter>,
+      id,
+    ) {
+      await wait();
+      const created = await create.call(this, id);
+      tempPath = created.tempPath;
+      return created;
+    });
     const created = Promise.resolve(t.create(t.event, "export-1", "export")).catch(
       (error: unknown) => error,
     );

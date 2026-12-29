@@ -162,7 +162,7 @@ see them live in the preview under the zoom, and edit them from the Privacy trac
       pre-sampled camera path at output cadence) to the plan; keep it pure and tested.
 - [ ] `export-worker.ts`: per clip frame, decode with `CanvasSink` at **source**
       resolution into a scratch `OffscreenCanvas`, apply redactions there (`ctx.filter =
-'blur(px)'` for gaussian — supported on OffscreenCanvas 2D in Chromium — or
+  'blur(px)'` for gaussian — supported on OffscreenCanvas 2D in Chromium — or
       down/upscale with `imageSmoothingEnabled = false` for pixelate; solid fill + label
       for cover), then `drawImage` the camera crop into the output canvas, draw the
       cursor, then stamp overlays. Slides: unchanged.

@@ -108,7 +108,7 @@ Input for tests; each line is at least one test.
 3. Clips hidden by a stale setting → the parser of `editor.hiddenTracks` drops `clips` and
    unknown keys.
 4. `n/m` counts a lane the recording cannot show → the count is over `availableTracks({ hasCursorTrack,
-hasWebcam })`, tested for a take without camera and without cursor track.
+   hasWebcam })`, tested for a take without camera and without cursor track.
 5. The activity marks survive Zooms being hidden → marks render inside `ZoomLane`, so there is
    nothing to draw when the lane is gone; the "Cursor activity" checkbox is disabled, not
    changed, while Zooms is off, so the stored choice survives.

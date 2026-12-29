@@ -692,12 +692,12 @@ describe("TranscriptPanel — seek and the playing word", () => {
       Element.prototype.scrollIntoView =
         scrollIntoView as unknown as typeof Element.prototype.scrollIntoView;
       // The list is 100 px tall at the top; every word sits below it, out of view.
-      rect = vi
-        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-        .mockImplementation(function (this: HTMLElement) {
-          const inList = this.dataset.testid === "transcript-list";
-          return { top: inList ? 0 : 500, bottom: inList ? 100 : 520 } as DOMRect;
-        });
+      rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        const inList = this.dataset.testid === "transcript-list";
+        return { top: inList ? 0 : 500, bottom: inList ? 100 : 520 } as DOMRect;
+      });
     });
     afterEach(() => {
       rect.mockRestore();

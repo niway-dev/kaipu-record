@@ -149,7 +149,7 @@ intuition (a feature is a minor bump):
 
 - `feat` bumps **minor** (`0.2.0 → 0.3.0`) — standard semver, the default.
 - `bump-minor-pre-major: true` → a breaking change bumps **minor** (`0.2.0 →
-0.3.0`) instead of jumping to `1.0.0`, so a stray `feat!` can't accidentally
+  0.3.0`) instead of jumping to `1.0.0`, so a stray `feat!` can't accidentally
   declare stability.
 
 `1.0.0` is then declared deliberately, by landing a commit with a

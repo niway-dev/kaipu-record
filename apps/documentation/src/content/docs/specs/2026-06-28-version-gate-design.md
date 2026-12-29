@@ -130,7 +130,7 @@ Hook behavior:
 - On mount: read the app version once (`getAppVersion()`); read `VITE_VERSION_GATE_URL`. If the
   env URL is absent → permanently `ok` (gate disabled, e.g. local dev).
 - Fetch on mount, then on every window `focus` **only if** `Date.now() - lastCheckedAt >
-VERSION_GATE_THROTTLE_MS`. Update `lastCheckedAt` only on an actual fetch attempt.
+  VERSION_GATE_THROTTLE_MS`. Update `lastCheckedAt` only on an actual fetch attempt.
 - Keep the **last-good** `VersionGateConfig` in a ref. A failed/throttled check reuses it; it is
   never cleared by a failure (fail-open never _removes_ a real hard block once seen, and never
   _adds_ one from a network blip).

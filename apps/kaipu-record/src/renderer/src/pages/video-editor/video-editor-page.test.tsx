@@ -2509,26 +2509,26 @@ describe("VideoEditorPage — timeline zoom (NIW2-667)", () => {
   beforeEach(() => {
     loadSession = window.electronAPI.loadVideoEditSession;
     window.electronAPI.loadVideoEditSession = async () => null;
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: HTMLElement) {
-        const rect = (left: number, width: number): DOMRect =>
-          ({
-            left,
-            right: left + width,
-            width,
-            top: 0,
-            bottom: 20,
-            height: 20,
-            x: left,
-            y: 0,
-            toJSON: () => ({}),
-          }) as DOMRect;
-        const id = this.dataset.testid;
-        if (id === "timeline-scroller") return rect(100, 120 + LANE_WIDTH);
-        if (id === "lane-corner") return rect(100, 120);
-        return rect(0, 0);
-      },
-    );
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const rect = (left: number, width: number): DOMRect =>
+        ({
+          left,
+          right: left + width,
+          width,
+          top: 0,
+          bottom: 20,
+          height: 20,
+          x: left,
+          y: 0,
+          toJSON: () => ({}),
+        }) as DOMRect;
+      const id = this.dataset.testid;
+      if (id === "timeline-scroller") return rect(100, 120 + LANE_WIDTH);
+      if (id === "lane-corner") return rect(100, 120);
+      return rect(0, 0);
+    });
   });
   afterEach(() => {
     cleanup();

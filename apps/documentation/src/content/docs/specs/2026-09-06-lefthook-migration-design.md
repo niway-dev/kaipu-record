@@ -53,7 +53,7 @@ and a changelog line.
    Deleting `.husky/` does not unset it; git would then look at a missing directory and run no
    hook at all, silently. lefthook 2.1.12 refuses to install in that state and prints the fix
    (verified in a scratch repo). Every existing clone needs a one-time `git config --unset-all
---local core.hooksPath`.
+   --local core.hooksPath`.
 
 ## Decision
 

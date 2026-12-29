@@ -122,7 +122,7 @@ These are only viable if `desktopCapturer.getSources` (and, for the deepest test
    (`{id:"screen:1", name:"Fake Display", thumbnail:"data:image/png;base64,…", type:"screen"}`
    and a `window:` entry). In Electron-Playwright this is done in the main process via
    `app.evaluate(({ ipcMain }) => { ipcMain.removeHandler("recording:get-screen-sources");
-ipcMain.handle("recording:get-screen-sources", () => [...]) })` — replacing the real
+   ipcMain.handle("recording:get-screen-sources", () => [...]) })` — replacing the real
    handler registered in `recording-sources.ts`. Then, from the renderer page:
    - Open the picker (`SourceCard`'s choose button → "Select a Screen or Window"
      modal), assert the stubbed tiles render under the _Screens_ / _Windows_ tabs,

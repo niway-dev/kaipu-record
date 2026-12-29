@@ -104,7 +104,7 @@ export async function computeFrameLevelsDb(
     const levels = new Float32Array(totalFrames);
     const buffer = new Int16Array(Math.min(chunkFrames, Math.max(1, totalFrames)) * frameSamples);
     const bytes = new Uint8Array(buffer.buffer);
-    for (let frame = 0; frame < totalFrames; ) {
+    for (let frame = 0; frame < totalFrames;) {
       const frames = Math.min(chunkFrames, totalFrames - frame, buffer.length / frameSamples);
       const wanted = frames * frameSamples * BYTES_PER_SAMPLE;
       let done = 0;

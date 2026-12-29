@@ -63,14 +63,14 @@ function rectOf(left: number, width: number): DOMRect {
 }
 
 function stubGeometry(): void {
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-    function (this: HTMLElement) {
-      const id = this.dataset.testid;
-      if (id === "timeline-scroller") return rectOf(100, 120 + LANE_WIDTH);
-      if (id === "lane-corner") return rectOf(100, 120);
-      return rectOf(0, 0);
-    },
-  );
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const id = this.dataset.testid;
+    if (id === "timeline-scroller") return rectOf(100, 120 + LANE_WIDTH);
+    if (id === "lane-corner") return rectOf(100, 120);
+    return rectOf(0, 0);
+  });
 }
 
 afterEach(() => {

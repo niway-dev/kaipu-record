@@ -49,7 +49,7 @@ It is a looking glass, not a gate: nothing forces a run before a tag.
 ## Decisions
 
 - **Use a Version URL for the pre-release look:** it is real edge and brotli, which a local `vite
-preview` lacks, and it routes no production traffic. _Rejected:_ per-branch `wrangler preview`
+  preview` lacks, and it routes no production traffic. _Rejected:_ per-branch `wrangler preview`
   (the question is the release candidate, not branch testing); a twin preview Worker
   (`preview_urls` is independent of `workers_dev`, so the twin's only gain was isolation that Access
   plus the no-write rule already give); measuring production after release (the look must precede

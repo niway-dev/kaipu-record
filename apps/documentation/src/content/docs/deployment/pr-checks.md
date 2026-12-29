@@ -69,7 +69,7 @@ and stays off for forks.
   shards), `Web and API - Workers bundle` and `Documentation - build`. Only desktop shard `1/3`
   installs `ffmpeg` and runs the A/V sync unit test (`e2e/helpers/av-sync.test.ts`); the sharded run
   excludes it so the other two shards do not pay for the install. One collector, `All checks
-passed` (`verify`), gathers them. External runs use `actions/cache/restore` and never the saving
+  passed` (`verify`), gathers them. External runs use `actions/cache/restore` and never the saving
   `actions/cache` action, so a fork cannot fill the shared 10 GB cache budget; fork-capable checkouts
   set `persist-credentials: false` unless `external == 'false'` (fail closed when the output is
   empty), every step that runs pull request code has a `timeout-minutes`, and a fork pull request
@@ -102,14 +102,14 @@ passed` (`verify`), gathers them. External runs use `actions/cache/restore` and 
 - **Draft handling.** Release-please opens its PRs as drafts and rewrites them on every release-worthy
   merge. A draft starts no verification runner; marking it ready for review verifies it, and
   every later revision is re-verified with the superseded run cancelled. `Cancel verification when
-returned to draft` cancels in-flight owner and release verification when a PR goes back to draft;
+  returned to draft` cancels in-flight owner and release verification when a PR goes back to draft;
   external runs carry their run id in the concurrency group and are never cancelled by concurrency.
 - **Docs-only detection.** The change list is an allowlist: every path under `apps/documentation/` or
   ending in `.md` or `.mdx`, and fewer than 3000 files. An empty list or a dispatch counts as code.
   A docs-only candidate skips the E2E; an external pull request never runs the E2E either.
 - **Local verification.** The lefthook pre-push hook runs only `bun run verify:local`: lint, format
   check, package builds and type checks, with no tests. `bun run
-verify` is the full local definition of verified (workflow rules, lint, format check, `@kaipu/*`
+  verify` is the full local definition of verified (workflow rules, lint, format check, `@kaipu/*`
   build, type check, tests). `bun run verify:release <component>` is one release scope. `ci.yml`,
   `ci-desktop.yml`, `ci-web.yml` and `ci-api.yml` run only on manual dispatch.
 - **Dependency updates.** `.github/dependabot.yml` updates `github-actions` only, weekly, grouped
@@ -145,7 +145,7 @@ Before merging a fork pull request, check that:
 ## Contracts
 
 - **The required context is `Release candidate verified`**, not `Merge requirements`. The live `main
-release` repository ruleset (checked with the GitHub API on 2026-12-12) still requires the old name,
+  release` repository ruleset (checked with the GitHub API on 2026-12-12) still requires the old name,
   so the transitional job `legacy-gate` mirrors the gate's result under it. It stays until the ruleset
   requires `Merge requirements`.
 - **No workflow-level path filter.** `scripts/check-workflow-eligibility.ts` fails if one appears.

@@ -213,16 +213,14 @@ export function buildTranscript(input: BuildTranscriptInput): Transcript {
 
   const seams = input.seams.filter((s) => populated.has(s.beforeId) && populated.has(s.afterId));
   const wordsBySegment = new Map(input.segments.map((s) => [s.id, wordsOf(s)]));
-  const words = reconcile(input.segments, seams, wordsBySegment).map(
-    (w): TranscriptWord => ({
-      id: w.id,
-      segmentId: w.segmentId,
-      text: w.text,
-      startMs: w.startMs,
-      endMs: w.endMs,
-      logProb: w.logProb,
-    }),
-  );
+  const words = reconcile(input.segments, seams, wordsBySegment).map((w): TranscriptWord => ({
+    id: w.id,
+    segmentId: w.segmentId,
+    text: w.text,
+    startMs: w.startMs,
+    endMs: w.endMs,
+    logProb: w.logProb,
+  }));
 
   return {
     schemaVersion: TRANSCRIPT_SCHEMA_VERSION,

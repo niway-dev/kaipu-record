@@ -131,7 +131,7 @@ Each line is a test in the implementation plan; the 0.12.0 list still applies.
 
 - `src/shared/types/screenshot-capture.ts`: `CAPTURE_MODES = ["area", "screen", "frame"]`,
   `CaptureResult` (`captured | cancelled | unsupported`), `OverlayAnswer` (`rect | display |
-cancelled`), `OverlayState` (`hoverDisplayId`, `frameDisplayId`).
+  cancelled`), `OverlayState` (`hoverDisplayId`, `frameDisplayId`).
 - `src/main/screenshots/screenshot-capture.ts`: `MacProvider` (Area via `screencapture -i -o -x`,
   Screen and Frame via the overlay then `-R`), `WindowsProvider` (every mode via the overlay then
   `desktopCapturer` + `cropForDisplay`), `runWithOverlay` (choose → hideAll → settle → capture →
@@ -228,7 +228,7 @@ export interface CaptureToastPayload {
 - New channels: `screenshot:overlay-mode` (overlay → main, `{ mode }`: re-render every overlay
   in that mode; entering Window triggers the lister if not yet run), `screenshot:toast-show`
   (main → toast), `screenshot:toast-action` (toast → main, `annotate | open-library | save |
-dismiss`). `screenshot:overlay-state` grows as above.
+  dismiss`). `screenshot:overlay-state` grows as above.
 - `OverlayPort.pick(ui, displays)` keeps its signature; `ui` is the initial mode. The overlay
   windows ask the lister themselves and push the list into the state (no port method).
 - A new port `WindowLister { list(displays: Display[]): Promise<ListedWindow[]> }` in
@@ -311,7 +311,7 @@ the button into Open in Library.
 ## 4. Platform notes
 
 - **macOS lister**: `osascript -l JavaScript -e <script>` with `kCGWindowListOptionOnScreenOnly |
-kCGWindowListExcludeDesktopElements`, keep `kCGWindowLayer === 0`, drop our pid, drop windows
+  kCGWindowListExcludeDesktopElements`, keep `kCGWindowLayer === 0`, drop our pid, drop windows
   under 50 × 50 pt. Bounds are global points (DIP) already; `-l` needs the same
   `kCGWindowNumber`. Menu bar and Dock are layer ≠ 0 and fall out naturally.
 - **Windows lister**: `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command`

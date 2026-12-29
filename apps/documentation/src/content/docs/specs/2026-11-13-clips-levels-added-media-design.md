@@ -183,7 +183,7 @@ interface VideoScene {
   padded output. Height is `width × naturalHeight / naturalWidth` in picture pixels. "Fitted"
   is the largest box with that aspect inside the picture, centred.
 - **Row.** Sort placed items by `z`; `row = 1 + max(row of the lower-z items it overlaps in
-time)`, or 1. Row 0 is the sequence.
+  time)`, or 1. Row 0 is the sequence.
 - **One function.** `mediaAt(scene, layout, t)` returns the placed items visible at `t` in `z`
   order, each with its opacity (the fade ramps, clamped so the two never cross). The preview and
   the export both draw from it.
