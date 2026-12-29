@@ -209,8 +209,11 @@ flowchart LR
 | single  | `feat/kaipu-cloud-cutover` (12)                                                                                     | all of the above merged                 |
 | single  | `chore/remove-old-backend` (13)                                                                                     | 12 verified in production               |
 
-**Two releases are on hold until step 12: ops after 05 merges, and desktop after 08 merges.** From those points
-`main` expects a server that production does not run yet.
+**Two releases are on hold until step 12: ops from now (2026-12-29), and desktop after 08 merges.** `main`
+expects a server that production does not run. Ops is already there: the pending
+[ops 1.1.0 release](https://github.com/niway-dev/kaipu-record/pull/863) needs the API's `UserDirectory`,
+which the published API (`api-v0.6.0`) does not have. Until step 12, do not release ops or the old API, and do
+not run `db:push` on production.
 
 ## Evidence per step
 
@@ -223,7 +226,7 @@ repository's `verify` skill.
 | 02   | Test output for the account-claim guard and rate limits; `curl` transcript of sign-up, sign-in, get-session                 |
 | 03   | Repository tests; one real upload, confirm and delete on a test bucket, with keys and URLs redacted                         |
 | 04   | Contract tests; `curl` of `/.well-known/kaipu.json` with and without the env flags                                          |
-| 05   | Tests for 401 and 404; the ops people list with the API reachable and unreachable                                           |
+| 05   | Tests for 401 and 404; the ops people list reachable and unreachable; the search picker                                     |
 | 06   | Before and after captures of sign-in, sign-up, reset, desktop start and desktop done, at 390 px and 1280 px, light and dark |
 | 07   | Captures of overview, videos (empty, list, playing), storage with a cap and without, sign-in methods                        |
 | 08   | Video of Google sign-in returning to the app; captures of the email form and each error; paste fallback                     |
@@ -270,6 +273,7 @@ security-sensitive: the reviewer gets the threat notes in the step file.
 | Add the production redirect URI to the Google OAuth client                                                           | before 12                   |
 | Provide the Resend key and the verified sender address                                                               | before 12                   |
 | Set `OPS_API_SECRET` in both Convex and the ops Worker                                                               | before 12                   |
+| Do not merge the ops 1.1.0 release pull request (#863), release the API or run `db:push` on production               | from now until 12           |
 | Add a Cloudflare Access _Bypass_ policy for the single path `/internal/flag-decisions` on the ops hostname           | before the ops deploy in 12 |
 | Upload a video close to 1 GB from the packaged app on macOS; it has never been run there                             | during 12                   |
 | Turn on the `cloud-uploads` release flag for Kaipu Cloud, or decide to remove it                                     | after 12                    |

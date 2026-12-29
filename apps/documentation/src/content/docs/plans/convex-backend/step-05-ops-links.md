@@ -16,10 +16,10 @@ Cloudflare Access, its own Better Auth secret.
 A Cloudflare Access service token is not an option: its assertion has no email claim and
 `apps/ops/src/access.ts:106` requires one.
 
-| Direction                | Today                                               | New                                                                    |
-| ------------------------ | --------------------------------------------------- | ---------------------------------------------------------------------- |
-| Ops looks up Kaipu users | `KAIPU_USERS` binding → `UserDirectory`             | `POST {KAIPU_API_URL}/ops/v1/users.findByEmail` and `/users.findByIds` |
-| API reads flag decisions | `OPS_FLAGS` binding → `FlagDecisions.read(userId?)` | `GET {OPS_URL}/internal/flag-decisions?userId=…`                       |
+| Direction                | Today                                               | New                                                                                     |
+| ------------------------ | --------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Ops looks up Kaipu users | `KAIPU_USERS` binding → `UserDirectory`             | `POST {KAIPU_API_URL}/ops/v1/users.findByEmail`, `/users.findByIds` and `/users.search` |
+| API reads flag decisions | `OPS_FLAGS` binding → `FlagDecisions.read(userId?)` | `GET {OPS_URL}/internal/flag-decisions?userId=…`                                        |
 
 Both send `Authorization: Bearer <OPS_API_SECRET>`.
 
@@ -46,7 +46,22 @@ Both send `Authorization: Bearer <OPS_API_SECRET>`.
 - `GET /api/v1/flags` calls `OPS_URL` with a 1.5 s timeout. A timeout, a non-200 answer, invalid JSON or an
   unset variable all give `{ available: false, flags: {} }`. An ops outage never turns a flag on.
 
+**Search people by text** (`/ops/v1/users.search`, same secret rules as the other two routes)
+
+- Keep the behaviour of `apps/server-hono/src/user-directory.ts` and
+  `packages/infra-db/src/repositories/user-directory.repository.ts`: trim; under 2 characters returns `[]`;
+  email or name contains the text, case-insensitive; `%` and `_` are literal; ordered by email; at most 10;
+  only `id`, `email`, `name`.
+- Convex search indexes match words and prefixes, not the middle of an email, so do not use one. Page through
+  the users and filter in code. This keeps the behaviour and costs one full read per search. **Reopen when**
+  the user count makes that read approach a Convex transaction limit. Record it in `features/ops-panel.md`.
+
 **Ops side**
+
+- `apps/ops/src/kaipu-people.ts` gets `searchUsers`, calling that route, on the optional `searchUsers` of
+  `niway-admin-kit`'s identity port (see `docs/features/provider-ports.md` in admin-kit). Bump
+  `niway-admin-kit` in `apps/ops` to 1.2.0. With the port present, `GET /features/config` answers
+  `peopleSearch: true` and the panel shows the picker.
 
 - Turn `FlagDecisions.read` into a plain function and call it from `GET /internal/flag-decisions`. Delete the
   `WorkerEntrypoint`.
@@ -86,8 +101,9 @@ bun run verify
 (`.github/workflows/pr-checks.yml:590`). Do the same locally and do not commit it.
 
 Tests: 404 without a secret, 401 with a wrong one, a short secret, 101 ids, each flag failure mode, every other
-ops route still needing Access.
+ops route still needing Access. For search: it returns people, short text returns nothing, wrong secret is
+refused, a failed lookup keeps the list usable.
 
 ## Evidence
 
-Test output and the dry-run output. Captures of the ops people list with the API reachable and unreachable.
+Test output and the dry-run output. Captures of the ops people list with the API reachable and unreachable, and of the picker choosing a user.
