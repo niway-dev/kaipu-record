@@ -10,6 +10,7 @@ paths:
   - apps/server-hono/src/middleware/csrf.ts
   - apps/server-hono/src/lib/account-linking.ts
   - apps/web-hono/src/lib/auth/get-auth-session.ts
+  - apps/ops/src/server-functions/session.ts
 ---
 
 ## What it does
@@ -24,7 +25,8 @@ rules do not apply to it; the rate limits do.
 1. Better Auth counts requests per client address and path in the `kaipu_record_rate_limit` table.
    The address comes only from `cf-connecting-ip`; the web proxy drops `x-forwarded-for`,
    overwrites `x-real-ip` with that address (Cloudflare can derive `cf-connecting-ip` from it
-   inside one zone), and the web's server-side session check forwards `cf-connecting-ip`.
+   inside one zone), and the server-side session checks in web-hono and ops forward
+   `cf-connecting-ip`.
 2. Stricter rules apply to sign-in (5 a minute), sign-up (10 an hour), reset request and
    verification send (5 an hour), reset (10 in 15 minutes) and the desktop code exchange
    (10 a minute). Everything else: 100 in 10 seconds. `/get-session` is not counted.

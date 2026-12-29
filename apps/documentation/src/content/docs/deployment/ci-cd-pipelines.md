@@ -1,11 +1,11 @@
 ---
 title: CI/CD pipelines — releases & deploys
-description: How the three deployables (desktop, web, api) are versioned and shipped — tag-driven, independent pipelines on GitHub Actions, deploying to Cloudflare (Workers + R2).
+description: How the four deployables (desktop, web, api, ops) are versioned and shipped — tag-driven, independent pipelines on GitHub Actions, deploying to Cloudflare (Workers + R2).
 ---
 
 # CI/CD pipelines — releases & deploys
 
-The monorepo ships **three independent deployables**, each versioned and released on its own. There
+The monorepo ships **four independent deployables**, each versioned and released on its own. There
 is **no `production` branch** — everything is **tag-driven**: you push a component-prefixed tag and
 the matching GitHub Actions workflow runs.
 
@@ -14,13 +14,14 @@ the matching GitHub Actions workflow runs.
 | **Desktop** (Electron)    | `desktop-v*.*.*` | `.github/workflows/release-desktop.yml` | macOS, Windows and Linux builds → Cloudflare R2 + one GitHub Release |
 | **Web** (landing + proxy) | `web-v*.*.*`     | `.github/workflows/release-web.yml`     | Cloudflare Worker (`kaipu-web`) → `kaipu.app`                        |
 | **API** (backend)         | `api-v*.*.*`     | `.github/workflows/release-api.yml`     | Cloudflare Worker (`kaipu-api`)                                      |
+| **Ops** (admin-kit panel) | `ops-v*.*.*`     | `.github/workflows/release-ops.yml`     | Cloudflare Worker (`kaipu-ops`) → `ops.kaipu.app`                    |
 
 Each also has a `workflow_dispatch` trigger, so you can run any of them manually from the **Actions**
 tab without cutting a tag.
 
 ## Versioning
 
-- The three components version **independently** — the tag prefix decides what ships, and each app's
+- The four components version **independently** — the tag prefix decides what ships, and each app's
   `package.json` `version` tracks its own line.
 - We start at **`0.1.0`** and move `0.1 → 0.2 → …` while pre-1.0. The first real tags are
   `desktop-v0.1.0`, `web-v0.1.0`, `api-v0.1.0`.
@@ -91,7 +92,7 @@ buttons point at the R2 installers.
 
 ### Worker secrets travel with the deploy
 
-Both release jobs write their Worker secrets to a JSON file and run
+The Worker release jobs write their Worker secrets to a JSON file and run
 `wrangler deploy --secrets-file`, so code and secrets go live as **one** version. Do not
 use the action's `secrets:` input. It runs `wrangler secret bulk` first, which deploys the
 previous code with the new secrets as a separate version, and Cloudflare refuses that edit
@@ -101,10 +102,12 @@ state `preview-web.yml` leaves behind. That is how `web-v0.9.0` failed on 2026-1
 `--secrets-file` is additive: a secret missing from the file keeps its current value, and
 the jobs drop empty values so a missing GitHub secret cannot blank one. Removing a secret
 from a Worker is a deliberate `wrangler secret delete`, never a side effect of a release.
+`release-ops.yml` writes `{}` because ops reads no secrets; `deploy-worker.sh` requires the
+file, and an empty object writes nothing because `--secrets-file` is additive.
 
 ### One deploy script, dry-run on the release candidate
 
-Both release jobs deploy through `scripts/deploy-worker.sh`. It pins wrangler
+The Worker release jobs deploy through `scripts/deploy-worker.sh`. It pins wrangler
 (`WRANGLER_VERSION`, 4.148.0), installs it globally with bun if needed, and calls it by
 absolute path. The workspace still has 4.63.0 for local development, which lacks
 `--secrets-file`; bump both together when the workspace upgrades, and keep the
@@ -118,7 +121,7 @@ devDependency shadowed the pinned version and `api-v0.5.0` failed on 2026-10-20 
 
 The release-candidate PR check (`Web and API - Workers bundle`) runs the same script with
 `--dry-run` after building the app, with an empty secrets file: for the Worker the candidate
-ships (both on a manual dispatch, neither on a desktop candidate). A deploy command that
+ships (all three on a manual dispatch, none on a desktop candidate). A deploy command that
 cannot run now fails on the release pull request instead of on the tag.
 
 ### What a release verifies
@@ -177,11 +180,11 @@ day a repository goes public are in the hub's
 [public-repo-production-protection](https://github.com/csdev19/general-knowledge/blob/main/monorepos/public-repo-production-protection.md);
 this is the configuration as applied here (inspected 2026-10-06).
 
-| Environment  | May be declared from                                     | Holds                                                                                 | Declared by                                                                                     |
-| ------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `production` | `main` (branch), `desktop-v*`, `web-v*`, `api-v*` (tags) | everything in the table above, plus `RELEASE_PLEASE_TOKEN` and `MAIN_VITE_SERVER_URL` | `release-desktop.yml`, `release-web.yml`, `release-api.yml` (tags); `release-please.yml` (main) |
-| `preview`    | any ref                                                  | the Cloudflare token and account id                                                   | `preview-web.yml` — uploads a version, deploys nothing                                          |
-| `testing`    | any ref                                                  | `MAIN_VITE_SERVER_URL` only (a public URL the desktop build inlines)                  | `pr-checks.yml` → `Desktop - E2E tests (macOS)`                                                 |
+| Environment  | May be declared from                                                                              | Holds                                                                                 | Declared by                                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `production` | `main` (branch), `desktop-v*`, `web-v*`, `api-v*` (tags), `ops-v*` (required; not yet configured) | everything in the table above, plus `RELEASE_PLEASE_TOKEN` and `MAIN_VITE_SERVER_URL` | `release-desktop.yml`, `release-web.yml`, `release-api.yml`, `release-ops.yml` (tags); `release-please.yml` (main) |
+| `preview`    | any ref                                                                                           | the Cloudflare token and account id                                                   | `preview-web.yml` — uploads a version, deploys nothing                                                             |
+| `testing`    | any ref                                                                                           | `MAIN_VITE_SERVER_URL` only (a public URL the desktop build inlines)                  | `pr-checks.yml` → `Desktop - E2E tests (macOS)`                                                                    |
 
 Rules that follow from the table:
 

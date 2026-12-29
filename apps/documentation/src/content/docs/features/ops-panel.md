@@ -72,7 +72,7 @@ defaults and a kill switch, so changing a switch affects nothing until a follow-
 **Owner runbook (agents do not run these):**
 
 1. Cloudflare Access: create a self-hosted application for host `ops.kaipu.app` only (never `*.kaipu.app`), with a policy allowing only the owner's email. Copy its AUD tag.
-2. GitHub `production` environment: add `CONSOLE_ADMIN_USER_IDS`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OPERATOR_ACCESS_EMAIL`; append `https://ops.kaipu.app` to `CORS_ORIGIN` or sign-in fails with invalid origin.
+2. GitHub `production` environment: add the `ops-v*` tag pattern to its deployment policy before the first ops release (today it allows only `main`, `desktop-v*`, `web-v*`, `api-v*`); add `CONSOLE_ADMIN_USER_IDS`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OPERATOR_ACCESS_EMAIL`; append `https://ops.kaipu.app` to `CORS_ORIGIN` or sign-in fails with invalid origin.
 3. Infisical: tag `CONSOLE_ADMIN_USER_IDS` for `server-hono` and add the three Access values with the same tag (optional locally).
 4. The owner's Kaipu account needs an email password: ops sign-in has no Google.
 5. Confirm which database `packages/infra-db/.env` points to, then create the two tables in production.

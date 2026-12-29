@@ -68,8 +68,8 @@ owned by `stripe` or `autumn`, and has no API route. To try the lapsed cases, ed
 
 ## Decisions
 
-- **The grant rule lives only in `deriveEntitlements` (domain):** one place to audit; the API, the
-  ops panel and the desktop forward or call it. _Rejected:_ a copy of the rule per consumer.
+- **The grant rule lives only in `deriveEntitlements` (domain):** one place to audit; the API and
+  the desktop forward or call it. _Rejected:_ a copy of the rule per consumer.
   _Reopen when:_ a client must decide a permission without an answer from the server.
 - **Permissions are a `features` map, separate from the plan name:** a future metered feature is an
   added key. _Rejected:_ an `isPro` boolean or checks on `plan === "pro"`. _Reopen when:_ the map

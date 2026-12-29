@@ -19,12 +19,7 @@ permissions:
   contents: read
 
 jobs:
-  # Release gate (deployment/release-pipeline): lint, format, types and unit tests of the ops
-  # component and its workspace dependencies only (`bun run verify:release ops`), on the exact
-  # SHA being released, in a clean Linux environment. It is the scope the release pull
-  # request verified, not the whole workspace, so an unrelated component's flaky test cannot
-  # block this tag. Nothing below starts until it passes, so a red gate publishes nothing.
-  # If it fails after the tag exists, fix forward and cut a patch release; do not delete tags.
+  # Release gate; see deployment/release-pipeline.md.
   verify:
     name: Verify (lint, types, tests)
     runs-on: ubuntu-latest
@@ -45,13 +40,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-bun-
 
-      # Turbo's local cache. Without it every run re-does `check-types` and `build` from
-      # scratch: measured on #161's run, type-check alone was 1m05 and the builds 55s —
-      # 71% of the job — while the same tasks replay in seconds locally off a warm cache.
-      # Keyed on the lockfile + turbo config, NOT on the SHA: cache entries are immutable,
-      # so a per-SHA key mints a fresh entry on every push of an open PR (x9 jobs) and
-      # eats the repository's 10 GB budget. Turbo validates each task's own input hash, so
-      # an entry that predates the current code is partially reused, never wrongly reused.
+      # Turbo cache; see deployment/release-pipeline.md.
       - name: Cache turbo outputs
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -91,18 +80,14 @@ jobs:
         working-directory: apps/ops
         run: bun run build
 
-      # Ops reads no secrets, but deploy-worker.sh requires the file. An empty object
-      # writes nothing: `--secrets-file` is additive, so a Worker secret set outside
-      # this workflow is kept. See the note in release-web.yml for why the action's
-      # `secrets:` input is not used.
+      # Ops reads no secrets; why the empty file is required: deployment/ci-cd-pipelines.md.
       - name: Write Worker secrets file
         working-directory: apps/ops
         run: |
           umask 077
           echo '{}' > worker-secrets.json
 
-      # Same script as release-api.yml (pinned wrangler, absolute path), and the same
-      # one the release-candidate PR check runs with --dry-run.
+      # Same pinned deploy script as the other Workers; see deployment/ci-cd-pipelines.md.
       - name: Deploy to Cloudflare Workers
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

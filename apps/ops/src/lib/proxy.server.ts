@@ -3,7 +3,6 @@ import { createProxyHandler } from "@kaipu/infra-cloudflare";
 // In production the API_SERVICE binding routes this host; only the path matters.
 export const API_URL = "http://localhost:3000";
 
-// Exact method-and-path allowlist: only these routes reach the API.
 export const ALLOWED_ROUTES = new Map([
   ["/api/auth/sign-in/email", "POST"],
   ["/api/auth/sign-out", "POST"],

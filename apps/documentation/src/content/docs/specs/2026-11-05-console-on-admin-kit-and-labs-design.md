@@ -141,19 +141,29 @@ Flags and Labs (decisions 4 to 6 above):
 
 ### Desktop
 
-- `packages/domain/src/flags.ts`: `FLAG_REGISTRY` typed; `apps/kaipu-record/src/shared/analytics.ts`
-  keeps `FLAG_NAMES`/`FLAG_DEFAULTS` as literals and a test asserts equality with the domain export.
-- `src/main/flags/`: fetch on launch and on sign-in with the bearer session, cache in `userData`,
-  IPC to the renderer; `useFlag` reads it; `KAIPU_FLAG_OVERRIDES` keeps working in dev.
-- `pages/settings/labs-settings.tsx`: list from the registry filtered by `labs` and by the remote
-  availability map; toggles call the opt-in endpoint; copy in `packages/i18n`.
+- `packages/domain/src/flags.ts`: `FLAG_REGISTRY` typed with `native-cursor-capture` (default
+  `false`, `labs: true`) and `bypass-login` (default `true`), plus `FlagKey` and derived
+  `FLAG_DEFAULTS`. `apps/kaipu-record/src/shared/analytics.ts` keeps `FLAG_NAMES`/`FLAG_DEFAULTS` as
+  literals and a test asserts equality with the domain export.
+- `src/main/flags/flag-store.ts`: fetch `GET /api/v1/me/flags` with the bearer session on launch
+  and on sign-in; cache in `userData/flags.json`; drop unknown keys; defaults offline; IPC
+  `flags:get`; `KAIPU_FLAG_OVERRIDES` still wins in unpackaged builds. Unit 1 can start against
+  the documented JSON contract of `GET /features/me` with a fake until the API route exists.
+  `useFlag` reads the IPC map instead of PostHog for registry keys (PostHog stays for analytics).
+  Tests: unknown key dropped, offline default, override precedence, sign-in triggers a re-read.
+- `pages/settings/labs-settings.tsx`, route `/settings/labs`: sidebar entry only when signed in
+  (`account: "signed-in"` gate), list from the registry filtered by `labs` and by the remote
+  availability map; toggles call the opt-in endpoint; copy in `packages/i18n` (`settings.labs.*`).
+  Before code: HTML mock of the page at the owner's window size, approved in chat.
 - `ui-map.ts`: `settingsLabs` route and areas (`page`, `experiment` with states `off`, `on`,
-  `unavailable`).
+  `unavailable`) plus a catalog state per area ([UI state catalog](/features/ui-state-catalog/)).
+  Tests: hidden when signed out; a non-labs key never renders; toggle calls the endpoint and
+  updates the map.
 
-### Local Console today
+### Local ops today
 
-Documented in the Console spec (2026-11-05): run the API first, add both `:3002` origins to the
-API's `CORS_ORIGIN`, set `CONSOLE_ADMIN_USER_IDS` to the owner's user id.
+See the [ops panel](/features/ops-panel/): run the API first, keep both `:3002` origins in the
+API's `CORS_ORIGIN`, and set `CONSOLE_ADMIN_USER_IDS` to the owner's user id.
 
 ## Sources and unverified claims
 
