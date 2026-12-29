@@ -32,6 +32,12 @@ app.get("/api/v1/health", (c) =>
   c.json({ status: "healthy", timestamp: new Date().toISOString() }),
 );
 
+// The answer depends on who is signed in: no shared cache may keep it for the next person.
+app.use("/api/v1/flags", async (c, next) => {
+  await next();
+  c.header("Cache-Control", "private, no-store");
+});
+
 // oRPC OpenAPIHandler — REST-style URLs at /api/v1/*
 const openAPIHandler = new OpenAPIHandler(appRouter);
 

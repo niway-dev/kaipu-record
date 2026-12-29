@@ -8,7 +8,7 @@ description: The Console mounts @niway/admin-kit's panel and authorizes through 
 > **Shipped in part (2026-12-28):** the `features` add-on and the replacement panel at `apps/ops`
 > shipped, then moved to their own D1 with Access-only sign-in the same day (see the
 > [ops panel](/features/ops-panel/)); the API-hosted two-proofs version described below was
-> reversed. The API serves the switches at the public `GET /api/v1/flags`, on or off for everyone,
+> reversed. The API serves the switches at the public `GET /api/v1/flags`, for everyone or for the signed-in person,
 > which replaces the `GET /api/v1/me/flags` planned below. The desktop reads it at
 > launch, before PostHog. The release-flag migration and Labs are not built yet. Where
 > the text below says Console or `apps/console`, read it as history: that package is gone.
