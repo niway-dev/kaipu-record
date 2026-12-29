@@ -667,10 +667,7 @@ export class VaultTrash {
     if (project === "evicted") return skip(id, assetId, "evicted");
     if (project === "used") return skip(id, assetId, "used-by-project");
 
-    // Sidecar writers (tags, meta, identity) serialize on this lock. Hold it from the
-    // snapshot through the sidecar move so a write that read the old sidecar cannot land
-    // after the move and recreate an orphan at the old stem. NAMES_LOCK is already held
-    // (it is always taken before a sidecar lock), so the lock order has no cycle.
+    // Lock order: item, names, then sidecar (features/library-trash).
     return withLock(this.vault.sidecarPath(id), async (): Promise<TrashItemOutcome> => {
       const source = await this.sourcePathsFor(id, item.filePath);
       if (this.vault.synced) {
@@ -792,8 +789,7 @@ export class VaultTrash {
       const paths: string[] = [];
       for (const rel of manifest.originalPaths) {
         const path = this.entryPath(entryId, rel);
-        // Validate every component below the vault root (including nested `.kaipu`):
-        // safeLstat throws on a symlink, so an entry cannot redirect rm outside.
+        // Throws on a symlinked component (features/library-trash).
         await this.lstat(path);
         paths.push(path);
       }
