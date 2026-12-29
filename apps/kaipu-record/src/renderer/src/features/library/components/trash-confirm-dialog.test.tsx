@@ -85,7 +85,6 @@ describe("TrashConfirmDialog", () => {
     const warning = screen.getByText(/leaves the Library on every Mac/i);
     expect(warning).toBeInTheDocument();
     expect(warning.textContent).toMatch(/cloud storage until it is purged or deleted now/i);
-    // Naming a provider is gated by `synced-workspaces`; this dialog is not.
     expect(warning.textContent).not.toMatch(/google|drive|dropbox|icloud/i);
   });
 
