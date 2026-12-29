@@ -12,6 +12,7 @@ export interface LibraryViewState {
   sortKey: SortKey;
   searchTerm: string;
   tags: readonly string[];
+  favoritesOnly: boolean;
   layout: LibraryLayout;
   scrollTop: number;
 }
@@ -22,6 +23,7 @@ export const DEFAULT_LIBRARY_VIEW: LibraryViewState = {
   sortKey: "newest",
   searchTerm: "",
   tags: [],
+  favoritesOnly: false,
   layout: "grid",
   scrollTop: 0,
 };

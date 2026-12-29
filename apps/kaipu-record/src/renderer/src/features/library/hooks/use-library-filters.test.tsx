@@ -72,6 +72,18 @@ describe("useLibraryFilters", () => {
     expect(result.current.visibleItems.map((v) => v.id)).toEqual([null]);
   });
 
+  it("filters favourites with one toggle chip and counts them", () => {
+    const starred = { ...videos[0]!, id: "s", assetId: "asset-s", favorite: true };
+    const { result } = renderHook(() => useLibraryFilters([starred, videos[1]!]));
+    expect(result.current.favoriteCount).toBe(1);
+    act(() => result.current.setFavoritesOnly(true));
+    expect(result.current.hasActiveFilters).toBe(true);
+    expect(result.current.visibleItems.map((v) => v.id)).toEqual(["s"]);
+    act(() => result.current.clearFilters());
+    expect(result.current.favoritesOnly).toBe(false);
+    expect(result.current.visibleItems).toHaveLength(2);
+  });
+
   it("clears the storage filter and search but keeps the sort order", () => {
     const { result } = renderHook(() => useLibraryFilters(videos));
     act(() => {

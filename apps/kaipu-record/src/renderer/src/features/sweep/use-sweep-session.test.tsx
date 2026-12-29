@@ -1,0 +1,73 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import type { LibraryVideo } from "@renderer/features/library/types";
+import { flushForClose, switchFlushers } from "@renderer/features/workspaces/prepare-switch";
+import { useSweepSession } from "./use-sweep-session";
+
+const OLD = Date.now() - 60 * 24 * 60 * 60 * 1000;
+
+function video(overrides: Partial<LibraryVideo> = {}): LibraryVideo {
+  return {
+    id: "a",
+    assetId: "asset-a",
+    kind: "recording",
+    title: "A",
+    createdAt: OLD,
+    durationSeconds: 10,
+    fileSizeBytes: 1000,
+    cloudSizeBytes: null,
+    availability: "local",
+    comparison: "same",
+    editing: "project-available",
+    transfer: { state: "idle" },
+    derivedFromAssetId: null,
+    sourceVideoAssetId: null,
+    sourceTimeSeconds: null,
+    editSavedAt: null,
+    editExportedSavedAt: null,
+    transcribedAt: null,
+    favorite: false,
+    ...overrides,
+  };
+}
+
+const realApi = window.electronAPI;
+
+beforeEach(() => {
+  window.electronAPI = {
+    ...realApi,
+    beginSweep: vi.fn(async () => ({ ok: true as const, finalized: 0 })),
+    applySweep: vi.fn(async (decisions) => ({
+      batchId: "00000000-0000-4000-8000-000000000001",
+      applied: decisions.map((decision) => ({ ...decision })),
+      failed: [],
+    })),
+    cancelSweepHashes: vi.fn(async () => {}),
+  } as typeof window.electronAPI;
+});
+
+afterEach(() => {
+  window.electronAPI = realApi;
+});
+
+describe("useSweepSession", () => {
+  it("applies an open session through registerSwitchFlush on close, quit or workspace switch", async () => {
+    const { result } = renderHook(() => useSweepSession());
+    await act(async () => {
+      await result.current.open([video()]);
+    });
+    act(() => {
+      result.current.dispatch("trash");
+    });
+    expect(result.current.state?.items).toEqual([]);
+
+    await act(async () => {
+      await flushForClose(switchFlushers());
+    });
+    expect(window.electronAPI.applySweep).toHaveBeenCalledTimes(1);
+    expect(window.electronAPI.applySweep).toHaveBeenCalledWith([
+      { assetId: "asset-a", action: "trash" },
+    ]);
+    expect(result.current.state).toBeNull();
+  });
+});

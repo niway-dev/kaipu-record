@@ -710,6 +710,8 @@ export interface SeedOptions {
    */
   reconcile?: "fixable" | "attention";
   trash?: boolean;
+  /** Star two seeded items, for the favourites chip, card badge and item menu. */
+  favorites?: boolean;
   synced?: boolean;
   fixturesDir?: string;
 }
@@ -1447,4 +1449,11 @@ export async function seedCatalogVault(vaultDir: string, options: SeedOptions): 
     gifHeight: 270,
     gifFps: 10,
   });
+  if (options.favorites) {
+    for (const stem of ["Release demo", "Settings page"]) {
+      const file = path.join(meta, `${stem}.json`);
+      const sidecar = JSON.parse(await readFile(file, "utf-8")) as Record<string, unknown>;
+      await writeJson(file, { ...sidecar, favorite: true });
+    }
+  }
 }

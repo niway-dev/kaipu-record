@@ -155,6 +155,7 @@ export const UI_MAP = {
       sortOptions: { states: ["open"] },
       kindFilter: { states: ["all", "recordings", "screenshots"] },
       storageFilter: { states: ["all", "local", "cloud"], gatedBy: [{ account: "cloud" }] },
+      favoriteFilter: { states: ["all", "favorites"] },
       tagFilter: { states: ["noTags", "tags"] },
       reconcileBanner: { states: ["fixable", "attention"] },
       grid: { states: ["items"] },
@@ -168,6 +169,7 @@ export const UI_MAP = {
           "screenshot",
           "gif",
           "selected",
+          "favorite",
           "cloudOnly",
           "notDownloaded",
           "notInLibrary",
@@ -303,7 +305,8 @@ export const UI_MAP = {
       // DestinationsList: "heavy" adds the heavy-to-send line under the rows (over 25 MB).
       destinations: { states: ["ready", "heavy"] },
       // The ••• menu floats below its button, outside the actions box, so it is its own area.
-      itemMenu: { states: ["open"] },
+      // favorite: the item is starred, so the toggle reads Remove from favourites.
+      itemMenu: { states: ["open", "favorite"] },
     },
   },
   trash: {

@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Search,
   SquareCheck,
+  Star,
   Tags,
 } from "lucide-react";
 import { useTranslations } from "@kaipu/i18n";
@@ -149,6 +150,8 @@ export function LibraryPage(): React.JSX.Element {
     storageFilter,
     sortKey,
     searchTerm,
+    favoritesOnly,
+    setFavoritesOnly,
     setKindFilter,
     setStorageFilter,
     setSortKey,
@@ -158,6 +161,7 @@ export function LibraryPage(): React.JSX.Element {
     visibleItems,
     counts,
     kindCounts,
+    favoriteCount,
     tagsInUse,
     tagFacetCounts,
     hasActiveFilters,
@@ -174,6 +178,7 @@ export function LibraryPage(): React.JSX.Element {
     ...(kindFilter === "screenshot" ? [t("filterNameScreenshots")] : []),
     ...(storageFilter === "local" ? [t("storageLocal")] : []),
     ...(storageFilter === "cloud" ? [t("storageCloud")] : []),
+    ...(favoritesOnly ? [t("filterFavorites")] : []),
     ...selectedTags.flatMap((id) => {
       const tag = tagApi.byId.get(id);
       return tag ? [`#${tag.slug}`] : [];
@@ -190,6 +195,7 @@ export function LibraryPage(): React.JSX.Element {
     sortKey,
     searchTerm,
     selectedTags,
+    favoritesOnly,
   ]);
   const selection = useLibrarySelection(visibleItems, selectionKey, canMove);
   const move = useMoveItems();
@@ -505,6 +511,22 @@ export function LibraryPage(): React.JSX.Element {
               <span className={styles.storageDotChip} data-cloud="true" />
               {t("storageCloud")}
               <span className={styles.tagCount}>{counts.cloud}</span>
+            </FilterChip>
+          </div>
+
+          <div
+            {...uiArea("library.favoriteFilter")}
+            className={styles.filterGroup}
+            role="group"
+            aria-label={t("filterFavorites")}
+          >
+            <FilterChip
+              active={favoritesOnly}
+              empty={favoriteCount === 0}
+              onClick={() => setFavoritesOnly(!favoritesOnly)}
+            >
+              <Star size={13} strokeWidth={1.8} aria-hidden />
+              {t("favoritesChip", { count: favoriteCount })}
             </FilterChip>
           </div>
         </div>

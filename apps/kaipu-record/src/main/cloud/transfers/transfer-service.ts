@@ -62,6 +62,13 @@ export interface CloudAssetsPort {
   downloadUrl(token: string, assetId: string): Promise<DownloadUrlResult>;
 }
 
+export interface UploadCompletionInfo {
+  userId: string;
+  transferId: string;
+  assetId: string;
+  workspaceId: string;
+}
+
 export interface CloudTransferServiceDeps {
   account(): { userId: string; token: string } | null;
   onAccountChanged(listener: (userId: string | null) => void): () => void;
@@ -151,6 +158,7 @@ export class CloudTransferService {
   private readonly nextRandom: () => number;
   private readonly nextId: () => string;
   private readonly log: (message: string, error?: unknown) => void;
+  private readonly uploadCompletionListeners = new Set<(info: UploadCompletionInfo) => void>();
   private disposed = false;
 
   constructor(private readonly deps: CloudTransferServiceDeps) {
@@ -167,6 +175,12 @@ export class CloudTransferService {
 
   ready(): Promise<void> {
     return this.readyPromise;
+  }
+
+  /** Notified when an upload finishes for real (Sweep undo deletes only those copies). */
+  onUploadCompleted(listener: (info: UploadCompletionInfo) => void): () => void {
+    this.uploadCompletionListeners.add(listener);
+    return () => this.uploadCompletionListeners.delete(listener);
   }
 
   dispose(): void {
@@ -686,6 +700,14 @@ export class CloudTransferService {
     switch (result.kind) {
       case "done":
         state.queue.remove(id);
+        for (const listener of this.uploadCompletionListeners) {
+          listener({
+            userId: state.userId,
+            transferId: id,
+            assetId: transfer.assetId,
+            workspaceId: transfer.workspaceId,
+          });
+        }
         await this.persistNow(state);
         this.emitChanged(state);
         try {

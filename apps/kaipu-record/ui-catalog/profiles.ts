@@ -50,6 +50,8 @@ export interface Profile {
   readonly reconcile?: "fixable" | "attention";
   /** Seed three items in Kaipu's Trash (`seed-vault.ts`), with days left for the screen and badge. */
   readonly trash?: boolean;
+  /** Star two seeded items, for the favourites chip, card badge and item menu. */
+  readonly favorites?: boolean;
   /** Tag the workspace's identity file so the app detects it as a synced folder (Drive xattr). */
   readonly synced?: boolean;
   /** Forced feature flags, passed as `KAIPU_FLAG_OVERRIDES` (ignored by packaged builds). */
@@ -329,6 +331,12 @@ export const PROFILES = {
       "The demo workspace plus three items in Kaipu's Trash: two with days left and one close to expiring, for the Trash screen and the rail badge.",
     seed: "demo",
     trash: true,
+  },
+  favorites: {
+    description:
+      "The demo workspace with “Release demo” and “Settings page” starred: the favourites chip, the card badge and the item menu toggle.",
+    seed: "demo",
+    favorites: true,
   },
   "trash-synced": {
     description:

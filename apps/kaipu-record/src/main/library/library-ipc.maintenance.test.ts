@@ -62,6 +62,8 @@ const EXEMPT = new Set<string>([
   IPC_CHANNELS.libraryReconcileScan,
   IPC_CHANNELS.libraryReconcileFix,
   IPC_CHANNELS.libraryReconcileCancel,
+  // Cancelling background duplicate hashing touches no vault file.
+  IPC_CHANNELS.sweepCancelHashes,
 ]);
 
 describe("library IPC — maintenance mode refuses every entry point (C1)", () => {

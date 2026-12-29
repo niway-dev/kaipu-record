@@ -31,6 +31,8 @@ export function toLibraryVideo(item: LibraryItem): LibraryVideo {
     export: item.local?.export ?? null,
     editorOpenedAt: item.local?.editorOpenedAt ?? null,
     editorSavedAt: item.local?.editorSavedAt ?? null,
+    favorite: item.local?.favorite === true,
+    sweepKeptUntil: item.local?.sweepKeptUntil ?? null,
     capture: item.capture ?? null,
     webcam: item.local?.webcam ?? null,
     thumbnailNeedsWebcam: item.local?.thumbnailNeedsWebcam ?? false,

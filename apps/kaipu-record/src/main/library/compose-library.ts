@@ -95,6 +95,10 @@ export function composeLibrary(input: ComposeInput): ComposeResult {
       editExportedSavedAt: local ? (input.editSession[local.id]?.exportedSavedAt ?? null) : null,
       transcribedAt: local ? (input.transcribed[local.id] ?? null) : null,
       capture: healthy?.capture ?? null,
+      ...(healthy && typeof healthy.favorite === "boolean" ? { favorite: healthy.favorite } : {}),
+      ...(healthy && typeof healthy.sweepKeptUntil === "number"
+        ? { sweepKeptUntil: healthy.sweepKeptUntil }
+        : {}),
       local,
       cloud: entry,
       availability,
@@ -123,6 +127,8 @@ export function composeLibrary(input: ComposeInput): ComposeResult {
       editExportedSavedAt: input.editSession[rec.id]?.exportedSavedAt ?? null,
       transcribedAt: input.transcribed[rec.id] ?? null,
       capture: rec.capture ?? null,
+      ...(typeof rec.favorite === "boolean" ? { favorite: rec.favorite } : {}),
+      ...(typeof rec.sweepKeptUntil === "number" ? { sweepKeptUntil: rec.sweepKeptUntil } : {}),
       local: rec,
       cloud: null,
       availability: "local",

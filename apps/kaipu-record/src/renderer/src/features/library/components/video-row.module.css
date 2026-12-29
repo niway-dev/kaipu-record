@@ -195,3 +195,9 @@
   color: var(--text-secondary);
   white-space: nowrap;
 }
+
+.favoriteBadge {
+  display: inline-flex;
+  align-items: center;
+  color: #f2b84b;
+}

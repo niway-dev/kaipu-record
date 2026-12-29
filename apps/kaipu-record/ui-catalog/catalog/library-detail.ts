@@ -341,6 +341,13 @@ export const libraryDetail = catalog(
       // The capture is a new file in the workspace: put the vault back for the next state.
       after: [{ action: "restoreVault" }],
     },
+    "menu-favorite": {
+      profile: "favorites",
+      how: "Open starred “Release demo” and its ••• menu: the star toggle reads Remove from favourites.",
+      steps: [detail(ASSETS.releaseDemo), moreActions],
+      demonstrates: ["libraryDetail.itemMenu:favorite"],
+      ready: { area: "libraryDetail.itemMenu" },
+    },
     "menu-open": {
       profile: "default",
       how: "Open “Walkthrough 1” and click the ••• button (More actions).",

@@ -52,3 +52,39 @@ describe("ItemActionsMenu — Copy image", () => {
     expect(screen.getByRole("menuitem", { name: /Copy path/ })).toBeTruthy();
   });
 });
+
+describe("ItemActionsMenu — favourite toggle", () => {
+  it("shows Add to favourites or Remove from favourites and calls the toggle", () => {
+    const toggle = vi.fn();
+    const { rerender } = render(
+      <ItemActionsMenu
+        assetId="a"
+        canRemoveLocalCopy={false}
+        movable={false}
+        favorite={false}
+        onCopyPath={() => {}}
+        onToggleFavorite={toggle}
+        onRemoveLocalCopy={() => {}}
+        onDelete={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add to favourites" }));
+    expect(toggle).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ItemActionsMenu
+        assetId="a"
+        canRemoveLocalCopy={false}
+        movable={false}
+        favorite
+        onCopyPath={() => {}}
+        onToggleFavorite={toggle}
+        onRemoveLocalCopy={() => {}}
+        onDelete={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.getByRole("menuitem", { name: "Remove from favourites" })).toBeTruthy();
+  });
+});

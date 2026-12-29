@@ -138,6 +138,7 @@ export function LibraryDetailPage(): React.JSX.Element {
     refresh,
     rename,
     setTags,
+    setFavorite,
     remove,
     removeNow,
     reveal,
@@ -782,7 +783,13 @@ export function LibraryDetailPage(): React.JSX.Element {
                   assetId={video.assetId}
                   canRemoveLocalCopy={canRemoveLocalCopy}
                   movable={notMovableReason(video) === null}
+                  favorite={video.favorite === true}
                   onCopyPath={() => void copyPath()}
+                  onToggleFavorite={
+                    localId !== null && !video.metadataIssue
+                      ? () => void setFavorite(localId, video.assetId, video.favorite !== true)
+                      : undefined
+                  }
                   onRemoveLocalCopy={() => void doRemoveLocalCopy()}
                   onDelete={() => setConfirmingDelete(true)}
                 />

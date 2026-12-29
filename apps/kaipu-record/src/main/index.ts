@@ -1279,6 +1279,7 @@ app.whenReady().then(async () => {
     isExportActive: () => exportActive,
     isRecordingActive: () => recordingBlocksTrash(hub),
     transferFor: (assetId) => cloudTransfers.service.transferForAsset(assetId),
+    transfers: cloudTransfers.service,
     cache: catalogCache,
   });
   refreshCloudCatalog = () => libraryHandlers.refreshCatalog(true);

@@ -1,4 +1,14 @@
-import { CloudDownload, CloudUpload, Film, PenLine, Tag, Trash2, Play, Upload } from "lucide-react";
+import {
+  CloudDownload,
+  CloudUpload,
+  Film,
+  PenLine,
+  Star,
+  Tag,
+  Trash2,
+  Play,
+  Upload,
+} from "lucide-react";
 import { useTranslations } from "@kaipu/i18n";
 import { formatDuration, formatSize } from "@renderer/features/library/format";
 import type { TagSummary } from "@shared/types";
@@ -153,6 +163,17 @@ export function VideoCard({
               <KindBadge kind={video.kind} />
             )}
             {!imported && <RecordingCaptureTag capture={video.capture} />}
+          </span>
+        )}
+
+        {video.favorite === true && (
+          <span
+            className={styles.favoriteBadge}
+            title={t("favoriteBadge")}
+            aria-label={t("favoriteBadge")}
+            data-favorite="true"
+          >
+            <Star size={13} strokeWidth={1.8} fill="currentColor" aria-hidden />
           </span>
         )}
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Copy, FolderInput, HardDriveDownload, MoreHorizontal, Trash2 } from "lucide-react";
+import { Copy, FolderInput, HardDriveDownload, MoreHorizontal, Star, Trash2 } from "lucide-react";
 import { useTranslations } from "@kaipu/i18n";
 import { showToast } from "@renderer/ui/toast-store";
 import { useOptionalWorkspaces } from "@renderer/features/workspaces/workspaces-context";
@@ -19,7 +19,9 @@ export function ItemActionsMenu({
   assetId,
   canRemoveLocalCopy,
   movable,
+  favorite,
   onCopyPath,
+  onToggleFavorite,
   onRemoveLocalCopy,
   onDelete,
 }: {
@@ -27,7 +29,9 @@ export function ItemActionsMenu({
   canRemoveLocalCopy: boolean;
   /** The item can be moved (see `notMovableReason`); a broken record is not offered. */
   movable: boolean;
+  favorite?: boolean;
   onCopyPath(): void;
+  onToggleFavorite?(): void;
   onRemoveLocalCopy(): void;
   onDelete(): void;
 }): React.JSX.Element {
@@ -142,6 +146,23 @@ export function ItemActionsMenu({
                 <Copy size={14} strokeWidth={1.8} />
                 {t("copyPath")}
               </button>
+              {onToggleFavorite && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.item}
+                  data-favorite={favorite === true || undefined}
+                  onClick={() => run(onToggleFavorite)}
+                >
+                  <Star
+                    size={14}
+                    strokeWidth={1.8}
+                    fill={favorite ? "currentColor" : "none"}
+                    aria-hidden
+                  />
+                  {favorite ? t("favoriteRemove") : t("favoriteAdd")}
+                </button>
+              )}
               {canMove && (
                 <button
                   type="button"

@@ -1393,6 +1393,8 @@ describe("CloudTransferService — upload lifecycle", () => {
         return gate.promise;
       },
     });
+    const completed = vi.fn();
+    const unsubscribe = h.service.onUploadCompleted(completed);
     const bytesBefore = await readFile(h.fileByAsset[ASSET_A]!);
     const result = await h.service.enqueueUpload({
       workspaceId: WS,
@@ -1434,6 +1436,13 @@ describe("CloudTransferService — upload lifecycle", () => {
     });
     expect(h.confirm).toHaveBeenCalledWith("tok-1", ASSET_A, REVISION);
     expect(h.onUploadFinished).toHaveBeenCalledTimes(1);
+    expect(completed).toHaveBeenCalledWith({
+      userId: "u1",
+      transferId,
+      assetId: ASSET_A,
+      workspaceId: WS,
+    });
+    unsubscribe();
     expect(h.service.isUploading(WS, "Demo", ASSET_A)).toBe(false);
     expect(h.service.transferForAsset(ASSET_A)).toBeNull();
     expect(await readFile(h.fileByAsset[ASSET_A]!)).toEqual(bytesBefore);

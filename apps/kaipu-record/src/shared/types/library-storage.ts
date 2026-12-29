@@ -119,6 +119,10 @@ export interface LocalRecording {
   stillCopying?: true;
   /** A root file the vault does not own (uppercase extension, JPG), listed only in a synced workspace. */
   outside?: true;
+  /** Starred in the Library (sidecar `favorite`; absent means not starred). */
+  favorite?: boolean;
+  /** Sweep hides the item until this epoch ms (sidecar `sweepKeptUntil`; absent when never kept). */
+  sweepKeptUntil?: number;
 }
 
 /** Where recordings are stored, and whether the user picked a custom folder. */

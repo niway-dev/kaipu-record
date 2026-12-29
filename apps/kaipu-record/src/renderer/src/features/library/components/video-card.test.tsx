@@ -65,6 +65,15 @@ describe("VideoCard", () => {
     expect(document.body.textContent).not.toMatch(/Google Drive|OneDrive|iCloud|provider/);
   });
 
+  it("shows the star badge only on a favourite card", () => {
+    const { container, rerender } = render(
+      <VideoCard video={{ ...video, favorite: true }} onNavigate={vi.fn()} onDelete={vi.fn()} />,
+    );
+    expect(container.querySelector('[data-favorite="true"]')).not.toBeNull();
+    rerender(<VideoCard video={video} onNavigate={vi.fn()} onDelete={vi.fn()} />);
+    expect(container.querySelector('[data-favorite="true"]')).toBeNull();
+  });
+
   it("tags the poster with how the recording was captured, and nothing without it", () => {
     const { rerender } = render(
       <VideoCard

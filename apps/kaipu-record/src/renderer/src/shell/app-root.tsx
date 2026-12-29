@@ -47,6 +47,11 @@ export function AppRoot(): React.JSX.Element {
   useEffect(() => {
     window.electronAPI.reportCloudUploads(cloudUploads);
   }, [cloudUploads]);
+  // Sweep (features/library-sweep): main refuses the Sweep session IPC while the flag is off.
+  const librarySweep = useFlag("library-sweep");
+  useEffect(() => {
+    window.electronAPI.reportLibrarySweep(librarySweep);
+  }, [librarySweep]);
   // Every switch remounts the pages (features/workspaces): no editor, list or filter of the old
   // workspace survives it. AppRoot itself stays, so the listeners below keep working.
   const epoch = useOptionalWorkspaces()?.epoch ?? 0;
