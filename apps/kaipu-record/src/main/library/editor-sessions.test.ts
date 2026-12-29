@@ -30,6 +30,19 @@ describe("EditorSessions", () => {
     expect(sessions.isOpen("clip", "asset-1", 1)).toBe(true);
   });
 
+  it("matches a screenshot hold by assetId, not by the freed path after a rename", () => {
+    const sessions = new EditorSessions();
+    sessions.open(1, "shot", "asset-A", "screenshot");
+    // The screenshot editor renames its item: the hold keeps only its release key and assetId.
+    expect(sessions.isOpen("shot", "asset-B")).toBe(false);
+    expect(sessions.isOpen("renamed", "asset-A")).toBe(true);
+    // The same window may still rename its own screenshot, while another window is blocked.
+    expect(sessions.isOpen("shot", "asset-A", 1)).toBe(false);
+    expect(sessions.isOpen("shot", "asset-A", 2)).toBe(true);
+    sessions.close(1, "shot");
+    expect(sessions.isOpen("renamed", "asset-A")).toBe(false);
+  });
+
   it("counts two windows on the same item separately", () => {
     const sessions = new EditorSessions();
     sessions.open(1, "clip", "asset-1");

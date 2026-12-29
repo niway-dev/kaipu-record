@@ -100,15 +100,16 @@ export class EditorSessions {
   /**
    * Open. `exceptOwner` exempts only that window's own screenshot-editor hold (the screenshot
    * editor follows a rename); a video-editor hold, even in the same window, still blocks.
+   * A screenshot hold keeps its original id only for release: after a rename it matches by
+   * assetId, never by the freed old path, so a new item there is not reported as open.
    */
   isOpen(id: string, assetId: string, exceptOwner?: number): boolean {
     for (const [owner, held] of this.byOwner) {
       if (
-        held.some(
-          (h) =>
-            (h.id === id || h.assetId === assetId) &&
-            !(owner === exceptOwner && h.kind === "screenshot"),
-        )
+        held.some((h) => {
+          const matches = h.assetId === assetId || (h.kind !== "screenshot" && h.id === id);
+          return matches && !(owner === exceptOwner && h.kind === "screenshot");
+        })
       ) {
         return true;
       }

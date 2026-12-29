@@ -94,8 +94,10 @@ async function runTrashSweep(
         });
         if (mode === "recover") {
           const recovered = await trash.recover();
+          changed = recovered.touched.length > 0;
+          if (recovered.failed.length > 0) completed = false;
           const purged = await trash.purgeImmediateDeletes(Date.now());
-          changed = recovered.length > 0 || purged.length > 0;
+          changed = purged.length > 0 || changed;
         } else {
           changed = (await trash.purgeExpired(Date.now())).length > 0;
         }
@@ -449,19 +451,29 @@ export function registerLibraryVaultHandlers(deps: {
   });
   handleVault(IPC_CHANNELS.trashDelete, async (entryId: unknown): Promise<unknown> => {
     if (!isTrashEntryId(entryId)) throw new Error("trash: invalid entry id");
-    const result = await (await trashForActive()).deleteEntry(entryId);
-    if (result.ok) broadcastLibraryChanged();
-    return result;
+    try {
+      const result = await (await trashForActive()).deleteEntry(entryId);
+      if (result.ok) broadcastLibraryChanged();
+      return result;
+    } catch (error) {
+      broadcastLibraryChanged();
+      throw error;
+    }
   });
   handleVault(IPC_CHANNELS.trashEmpty, async (): Promise<unknown> => {
-    const result = await (await trashForActive()).empty();
-    if (result.deleted > 0) broadcastLibraryChanged();
-    return result;
+    try {
+      const result = await (await trashForActive()).empty();
+      if (result.deleted > 0) broadcastLibraryChanged();
+      return result;
+    } catch (error) {
+      broadcastLibraryChanged();
+      throw error;
+    }
   });
   // Tags (features/library-tags). Every change re-lists the Library in every window, so cards,
   // filters and the drawer never disagree about a tag's name or color.
   let deviceId = "unknown";
-  void loadDeviceId(app.getPath("userData")).then((id) => (deviceId = id));
+  void trashDeviceId(app.getPath("userData")).then((id) => (deviceId = id));
   const tags: TagRepository = new VaultTagRepository(currentVault, () => deviceId);
   // A brand-new tag carries no item yet, so its summary needs no counting scan of the vault.
   const fresh = (tag: Omit<TagSummary, "count">): TagSummary => ({

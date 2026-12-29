@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   dir: "",
   handle: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
   sent: [] as Array<{ channel: string; args: unknown[] }>,
+  deviceIdLoads: 0,
 }));
 
 vi.mock("electron", () => ({
@@ -51,10 +52,14 @@ vi.mock("./vault-location", () => ({
 }));
 vi.mock("./tag-repository", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./tag-repository")>()),
-  loadDeviceId: async () => "test-device",
+  loadDeviceId: async () => {
+    state.deviceIdLoads += 1;
+    return "test-device";
+  },
 }));
 
 import { registerLibraryVaultHandlers } from "./index";
+import { VaultTrash } from "./vault-trash";
 
 async function exists(path: string): Promise<boolean> {
   try {
@@ -112,6 +117,11 @@ describe("library IPC — Trash handlers and entry-id validation", () => {
     ]) {
       expect(state.handle.has(channel), channel).toBe(true);
     }
+  });
+
+  it("shares one cached device-id load between Trash and tags", async () => {
+    await handler(IPC_CHANNELS.trashList)();
+    expect(state.deviceIdLoads).toBe(1);
   });
 
   it("round-trips through the handlers and broadcasts library changes", async () => {
@@ -242,6 +252,26 @@ describe("library IPC — Trash handlers and entry-id validation", () => {
     );
     expect(other).toMatchObject({ file: "kept-old-name", reason: "editing" });
     expect(await readFile(join(vault, "My Shot.png"), "utf-8")).toBe("png bytes");
+  });
+
+  it("broadcasts a library change when delete or empty throws part-way", async () => {
+    const del = vi
+      .spyOn(VaultTrash.prototype, "deleteEntry")
+      .mockRejectedValueOnce(new Error("EIO"));
+    const empty = vi.spyOn(VaultTrash.prototype, "empty").mockRejectedValueOnce(new Error("EIO"));
+    try {
+      state.sent.length = 0;
+      await expect(
+        handler(IPC_CHANNELS.trashDelete)("dddddddd-dddd-4ddd-8ddd-dddddddddddd"),
+      ).rejects.toThrow("EIO");
+      expect(state.sent.some((event) => event.channel === IPC_CHANNELS.libraryChanged)).toBe(true);
+      state.sent.length = 0;
+      await expect(handler(IPC_CHANNELS.trashEmpty)()).rejects.toThrow("EIO");
+      expect(state.sent.some((event) => event.channel === IPC_CHANNELS.libraryChanged)).toBe(true);
+    } finally {
+      del.mockRestore();
+      empty.mockRestore();
+    }
   });
 
   it("still blocks a same-window rename while that window holds the item in the video editor", async () => {

@@ -278,4 +278,46 @@ describe("VaultTrash — workspace changes and startup purge", () => {
       recover.mockRestore();
     }
   });
+
+  it("keeps retrying recovery when a sweep reports failed entries", async () => {
+    state.active = { id: "ws-b", path: dirB };
+    state.generation += 1;
+    const recover = vi
+      .spyOn(VaultTrash.prototype, "recover")
+      .mockResolvedValueOnce({ touched: [], failed: ["entry-x"] })
+      .mockResolvedValueOnce({ touched: [], failed: [] });
+    const purge = vi.spyOn(VaultTrash.prototype, "purgeImmediateDeletes").mockResolvedValue([]);
+    try {
+      const list = state.handle.get(IPC_CHANNELS.trashList)!;
+      const stamp = { workspaceId: "ws-b", generation: state.generation };
+      await list({}, stamp);
+      await list({}, stamp);
+      expect(recover).toHaveBeenCalledTimes(2);
+    } finally {
+      recover.mockRestore();
+      purge.mockRestore();
+    }
+  });
+
+  it("broadcasts a library change when recovery changed entries before purge throws", async () => {
+    state.active = { id: "ws-b", path: dirB };
+    state.generation += 1;
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const recover = vi
+      .spyOn(VaultTrash.prototype, "recover")
+      .mockResolvedValueOnce({ touched: ["entry-x"], failed: [] });
+    const purge = vi
+      .spyOn(VaultTrash.prototype, "purgeImmediateDeletes")
+      .mockRejectedValueOnce(new Error("readdir failed"));
+    try {
+      state.sent.length = 0;
+      const list = state.handle.get(IPC_CHANNELS.trashList)!;
+      await list({}, { workspaceId: "ws-b", generation: state.generation });
+      expect(state.sent).toContain(IPC_CHANNELS.libraryChanged);
+    } finally {
+      recover.mockRestore();
+      purge.mockRestore();
+      errorLog.mockRestore();
+    }
+  });
 });

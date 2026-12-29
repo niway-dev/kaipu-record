@@ -220,7 +220,10 @@ function parseManifest(value: unknown, vault: LibraryVault): TrashManifest | nul
   const mediaKind = v.mediaKind;
   if (mediaKind !== "recording" && mediaKind !== "screenshot" && mediaKind !== "gif") return null;
   const restoreId = v.restoreId;
-  if (restoreId !== undefined && (typeof restoreId !== "string" || !isPlainItemId(restoreId))) {
+  if (
+    restoreId !== undefined &&
+    (typeof restoreId !== "string" || !isPlainItemId(restoreId) || isReservedStem(restoreId))
+  ) {
     return null;
   }
   if (state === "restoring" && typeof restoreId !== "string") return null;
@@ -541,10 +544,8 @@ export class VaultTrash {
       } catch {
         return "used";
       }
-      const scene =
-        parsed && typeof parsed === "object" && !Array.isArray(parsed)
-          ? (parsed as Record<string, unknown>)["scene"]
-          : null;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "used";
+      const scene = (parsed as Record<string, unknown>)["scene"];
       const sources =
         scene && typeof scene === "object" && !Array.isArray(scene)
           ? (scene as Record<string, unknown>)["sources"]
@@ -630,6 +631,17 @@ export class VaultTrash {
     }
   }
 
+  private async hasMultipleMediaFiles(id: string): Promise<boolean> {
+    let count = 0;
+    for (const ext of MEDIA_EXTS) {
+      if (await this.lstat(join(this.directory, `${id}${ext}`))) {
+        count += 1;
+        if (count > 1) return true;
+      }
+    }
+    return false;
+  }
+
   private async trashLocked(
     id: string,
     assetId: string,
@@ -640,6 +652,7 @@ export class VaultTrash {
     if (!item || item.metadataIssue || item.assetId !== assetId) {
       return skip(id, assetId, "not-found");
     }
+    if (isReservedStem(id)) return skip(id, assetId, "not-found");
     if (this.deps.isOpenInEditor?.(id, assetId)) return skip(id, assetId, "open-in-editor");
     if (this.deps.isExporting?.()) return skip(id, assetId, "exporting");
     if (this.deps.isRecording?.()) return skip(id, assetId, "recording");
@@ -647,115 +660,124 @@ export class VaultTrash {
     if ((await this.vault.sharesCompanionsWith(id)) !== null) {
       return skip(id, assetId, "shared-companions");
     }
+    if (await this.hasMultipleMediaFiles(id)) {
+      return skip(id, assetId, "shared-companions");
+    }
     const project = await this.usedByProject(id, assetId);
     if (project === "evicted") return skip(id, assetId, "evicted");
     if (project === "used") return skip(id, assetId, "used-by-project");
 
-    const source = await this.sourcePathsFor(id, item.filePath);
-    if (this.vault.synced) {
-      const probes = await this.probePathsFor(
-        null,
-        source.paths.map((entry) => entry.rel),
-      );
-      if ((await this.vault.evictedAmong(probes)).size > 0) {
-        return skip(id, assetId, "evicted");
+    // Sidecar writers (tags, meta, identity) serialize on this lock. Hold it from the
+    // snapshot through the sidecar move so a write that read the old sidecar cannot land
+    // after the move and recreate an orphan at the old stem. NAMES_LOCK is already held
+    // (it is always taken before a sidecar lock), so the lock order has no cycle.
+    return withLock(this.vault.sidecarPath(id), async (): Promise<TrashItemOutcome> => {
+      const source = await this.sourcePathsFor(id, item.filePath);
+      if (this.vault.synced) {
+        const probes = await this.probePathsFor(
+          null,
+          source.paths.map((entry) => entry.rel),
+        );
+        if ((await this.vault.evictedAmong(probes)).size > 0) {
+          return skip(id, assetId, "evicted");
+        }
       }
-    }
 
-    const entryId = randomUUID();
-    const manifest: TrashManifest = {
-      version: 1,
-      state: "moving",
-      kind,
-      deviceId: this.deps.deviceId,
-      assetId,
-      originalId: id,
-      originalPaths: source.paths.map((entry) => entry.rel),
-      trashedAt: this.now(),
-      bytes: source.bytes,
-      title: item.title,
-      mediaKind: item.kind,
-    };
-    const existingTrash = await this.lstat(this.trashDir);
-    if (!existingTrash) await mkdir(this.trashDir, { recursive: true });
-    const trashInfo = await this.lstat(this.trashDir);
-    if (!trashInfo || !trashInfo.isDirectory()) {
-      throw new Error(`not a directory: ${this.trashDir}`);
-    }
-    const entryDir = this.entryDir(entryId);
-    await mkdir(entryDir);
-    const vaultInfo = await this.lstat(this.directory);
-    const entryInfo = await this.lstat(entryDir);
-    if (!vaultInfo || !entryInfo || vaultInfo.dev !== entryInfo.dev) {
-      await rm(entryDir, { recursive: true, force: true }).catch(() => {});
-      throw Object.assign(new Error(`the Trash folder is on another device than the vault`), {
-        code: "EXDEV",
-      });
-    }
-
-    const mediaRel = source.paths[0]!.rel;
-    let mediaMoved = false;
-    let manifestTrashed = false;
-    const trashed: TrashManifest = { ...manifest, state: "trashed" };
-    try {
-      await this.writeManifest(entryId, manifest);
-      await this.after("manifest-moving");
-      await this.renameMove(item.filePath, this.entryPath(entryId, mediaRel));
-      mediaMoved = true;
-      await this.after("media-moved", { path: mediaRel });
-      for (const entry of source.paths.slice(1)) {
-        await this.renameMove(entry.abs, this.entryPath(entryId, entry.rel));
-        await this.after("companion-moved", { path: entry.rel });
+      const entryId = randomUUID();
+      const manifest: TrashManifest = {
+        version: 1,
+        state: "moving",
+        kind,
+        deviceId: this.deps.deviceId,
+        assetId,
+        originalId: id,
+        originalPaths: source.paths.map((entry) => entry.rel),
+        trashedAt: this.now(),
+        bytes: source.bytes,
+        title: item.title,
+        mediaKind: item.kind,
+      };
+      const existingTrash = await this.lstat(this.trashDir);
+      if (!existingTrash) await mkdir(this.trashDir, { recursive: true });
+      const trashInfo = await this.lstat(this.trashDir);
+      if (!trashInfo || !trashInfo.isDirectory()) {
+        throw new Error(`not a directory: ${this.trashDir}`);
       }
-      await this.writeManifest(entryId, trashed);
-      manifestTrashed = true;
-      await this.after("manifest-trashed");
-    } catch (error) {
-      if (error instanceof SimulatedCrash) throw error;
-      if (manifestTrashed) throw error;
-      if (!mediaMoved) {
+      const entryDir = this.entryDir(entryId);
+      await mkdir(entryDir);
+      const vaultInfo = await this.lstat(this.directory);
+      const entryInfo = await this.lstat(entryDir);
+      if (!vaultInfo || !entryInfo || vaultInfo.dev !== entryInfo.dev) {
+        await rm(entryDir, { recursive: true, force: true }).catch(() => {});
+        throw Object.assign(new Error(`the Trash folder is on another device than the vault`), {
+          code: "EXDEV",
+        });
+      }
+
+      const mediaRel = source.paths[0]!.rel;
+      let mediaMoved = false;
+      let manifestTrashed = false;
+      const trashed: TrashManifest = { ...manifest, state: "trashed" };
+      try {
+        await this.writeManifest(entryId, manifest);
+        await this.after("manifest-moving");
+        await this.renameMove(item.filePath, this.entryPath(entryId, mediaRel));
+        mediaMoved = true;
+        await this.after("media-moved", { path: mediaRel });
+        for (const entry of source.paths.slice(1)) {
+          await this.renameMove(entry.abs, this.entryPath(entryId, entry.rel));
+          await this.after("companion-moved", { path: entry.rel });
+        }
+        await this.writeManifest(entryId, trashed);
+        manifestTrashed = true;
+        await this.after("manifest-trashed");
+      } catch (error) {
+        if (error instanceof SimulatedCrash) throw error;
+        if (manifestTrashed) throw error;
+        if (!mediaMoved) {
+          try {
+            await this.lstat(entryDir);
+            await rm(entryDir, { recursive: true, force: true });
+          } catch {
+            // Leave the manifest for startup recovery.
+          }
+          throw error;
+        }
+        let rolledBack = false;
         try {
-          await this.lstat(entryDir);
-          await rm(entryDir, { recursive: true, force: true });
-        } catch {
-          // Leave the manifest for startup recovery.
+          await this.rollbackMoving(entryId, manifest);
+          rolledBack = true;
+        } catch (rollbackError) {
+          console.error(`[trash] rollback of "${id}" failed`, rollbackError);
+        }
+        if (rolledBack) throw error;
+        const mediaInEntry = await this.entryMediaExists(entryId, mediaRel);
+        const mediaLive = (await this.lstat(vaultPath(this.directory, mediaRel))) !== null;
+        if (mediaInEntry && !mediaLive) {
+          try {
+            await this.finishMoving(entryId, manifest);
+          } catch (finishError) {
+            console.error(`[trash] could not finish trashing "${id}"`, finishError);
+            throw error;
+          }
+          if (kind === "immediate-delete") {
+            if (!(await this.removeTrashedEntry(entryId, trashed))) {
+              return { id, assetId, ok: false, reason: "failed" };
+            }
+            await this.after("entry-removed");
+          }
+          return { id, assetId, ok: true, entryId };
         }
         throw error;
       }
-      let rolledBack = false;
-      try {
-        await this.rollbackMoving(entryId, manifest);
-        rolledBack = true;
-      } catch (rollbackError) {
-        console.error(`[trash] rollback of "${id}" failed`, rollbackError);
-      }
-      if (rolledBack) throw error;
-      const mediaInEntry = await this.entryMediaExists(entryId, mediaRel);
-      const mediaLive = (await this.lstat(vaultPath(this.directory, mediaRel))) !== null;
-      if (mediaInEntry && !mediaLive) {
-        try {
-          await this.finishMoving(entryId, manifest);
-        } catch (finishError) {
-          console.error(`[trash] could not finish trashing "${id}"`, finishError);
-          throw error;
+      if (kind === "immediate-delete") {
+        if (!(await this.removeTrashedEntry(entryId, trashed))) {
+          return { id, assetId, ok: false, reason: "failed" };
         }
-        if (kind === "immediate-delete") {
-          if (!(await this.removeTrashedEntry(entryId, trashed))) {
-            return { id, assetId, ok: false, reason: "failed" };
-          }
-          await this.after("entry-removed");
-        }
-        return { id, assetId, ok: true, entryId };
+        await this.after("entry-removed");
       }
-      throw error;
-    }
-    if (kind === "immediate-delete") {
-      if (!(await this.removeTrashedEntry(entryId, trashed))) {
-        return { id, assetId, ok: false, reason: "failed" };
-      }
-      await this.after("entry-removed");
-    }
-    return { id, assetId, ok: true, entryId };
+      return { id, assetId, ok: true, entryId };
+    });
   }
 
   /**
@@ -767,8 +789,17 @@ export class VaultTrash {
     const dir = this.entryDir(entryId);
     const manifestFile = this.manifestPath(entryId);
     try {
+      const paths: string[] = [];
       for (const rel of manifest.originalPaths) {
-        await rm(this.entryPath(entryId, rel), { recursive: true, force: true });
+        const path = this.entryPath(entryId, rel);
+        // Validate every component below the vault root (including nested `.kaipu`):
+        // safeLstat throws on a symlink, so an entry cannot redirect rm outside.
+        await this.lstat(path);
+        paths.push(path);
+      }
+      await this.lstat(manifestFile);
+      for (const path of paths) {
+        await rm(path, { recursive: true, force: true });
       }
       const remaining = await filesInTree(dir);
       if (remaining.some((file) => file !== manifestFile)) {
@@ -872,6 +903,7 @@ export class VaultTrash {
         return removeIfSame(removePath, { dev: before.dev, ino: before.ino });
       }
       if (before.size !== keepBefore.size) return false;
+      if ((await this.vault.evictedAmong([removePath, keepPath])).size > 0) return false;
       const [removeHash, keepHash] = await Promise.all([
         sha256FileBase64(removePath),
         sha256FileBase64(keepPath),
@@ -1314,9 +1346,10 @@ export class VaultTrash {
     return this.purgeEntries(now, false);
   }
 
-  async recover(): Promise<string[]> {
-    if (!(await trashDirectoryExists(this.directory))) return [];
+  async recover(): Promise<{ touched: string[]; failed: string[] }> {
+    if (!(await trashDirectoryExists(this.directory))) return { touched: [], failed: [] };
     const touched: string[] = [];
+    const failed: string[] = [];
     for (const entryId of await this.entryIds()) {
       try {
         await withLock(this.entryLock(entryId), async () => {
@@ -1343,9 +1376,10 @@ export class VaultTrash {
         });
       } catch (error) {
         console.error(`[trash] recovery of entry "${entryId}" failed`, error);
+        failed.push(entryId);
       }
     }
-    return touched;
+    return { touched, failed };
   }
 
   private async recoverMoving(
@@ -1403,7 +1437,13 @@ export class VaultTrash {
       return false;
     }
     if (!info || !info.isDirectory()) return false;
-    const files = await filesInTree(dir).catch(() => [] as string[]);
+    let files: string[];
+    try {
+      files = await filesInTree(dir);
+    } catch (error) {
+      console.error(`[trash] could not enumerate entry "${entryId}"; kept`, error);
+      return false;
+    }
     const manifest = this.manifestPath(entryId);
     if (files.some((file) => file !== manifest)) return false;
     await rm(dir, { recursive: true, force: true });

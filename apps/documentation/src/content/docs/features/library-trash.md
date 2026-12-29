@@ -29,9 +29,11 @@ and IPC exist.
    `manifest.json`: state (`moving` / `trashed` / `restoring`), kind (`trash` /
    `immediate-delete`), deviceId, assetId, original id and paths, trashedAt, bytes, title, kind.
 2. Trash takes the item lock then the names lock and re-resolves `assetId` (one retry on a
-   rename). It marks `moving`, renames the **media first**, then companions, then marks
-   `trashed`. An immediate delete then removes only manifest paths, the manifest, then the empty
-   folder; a failure never rolls back and `purgeImmediateDeletes` retries it.
+   rename). It skips reserved stems and a stem with two media files before moving anything, then
+   holds the sidecar lock across its snapshot and companion moves so a concurrent tag/meta write
+   cannot recreate the old sidecar. It marks `moving`, renames the **media first**, then
+   companions, then marks `trashed`. An immediate delete then removes only manifest paths, the
+   manifest, then the empty folder; a failure never rolls back and `purgeImmediateDeletes` retries it.
 3. A skip is a typed result, never a thrown batch: `evicted`, `shared-companions`,
    `open-in-editor`, `exporting`, `recording`, `dragging`, `used-by-project`, `not-found`,
    `foreign-workspace`, `failed`. One item's failure does not stop the rest.
@@ -39,25 +41,32 @@ and IPC exist.
    a copy would change mtime). Restore places files without overwriting.
 5. Restore refuses `already-live`, picks the original stem or the next free ` (2)`, records
    `restoring`, moves companions first and the media last (the commit point), then removes the
-   entry. A failure rolls back to `trashed`, or stays listed and retryable.
+   entry. A failure rolls back to `trashed`, or stays listed and retryable. Duplicate
+   reconciliation checks both paths for eviction before hashing and keeps both if either is
+   evicted.
 6. Recovery settles only this device's `moving` / `restoring` entries, under the same locks, at
    start and on workspace switch before any Trash list or mutation. When source and target both
    exist, a copy is removed only if proven identical (same inode or bytes); a differing live file
-   is left alone and the entry returns to `trashed`.
+   is left alone and the entry returns to `trashed`. Recovery reports entries it could not settle
+   so the sweep is not cached as done; detection before `rm` refuses symlinked path components and
+   a failed directory enumeration keeps the entry.
 7. `purgeExpired(now)` deletes `trash` entries 30 days or older and this device's leftover
    `immediate-delete` entries, in the background at start and daily. A manifest-less folder is
    removed only when it holds no files.
 8. IPC `trash:list`, `trash:trash-many`, `trash:restore-many`, `trash:delete-one` and
-   `trash:empty` validate UUIDs in main and broadcast `library:changed`.
+   `trash:empty` validate UUIDs in main and broadcast `library:changed` (also when delete/empty
+   throws after partial work).
    `kaipu-media://trash-thumb/<entryId>` serves the poster without running a recovery sweep and
    refuses bad ids, foreign workspaces, symlinks and evicted files (409).
 
 ## Contracts
 
 - `.kaipu/trash/` is vault-private: the reconciler ignores it (`META_ALLOWLIST`). A manifest may
-  only name the exact media and companion paths of its stem; symlinks are rejected via `lstat`.
+  only name the exact media and companion paths of its stem; reserved `originalId`/`restoreId` and
+  symlinks are rejected via `lstat`.
 - A crash or I/O failure leaves the item live or in one entry. Nothing uncertain is deleted.
 - A corrupt manifest is never purged, listed, emptied or deleted.
+- The device id is loaded once and shared by Trash and tags.
 
 ## Modes & flags
 
@@ -79,8 +88,12 @@ and IPC exist.
 
 ## Gotchas
 
-- `used-by-project` treats an unreadable, invalid or evicted project file as used.
+- `used-by-project` treats an unreadable, invalid (including non-object JSON) or evicted project
+  file as used.
+- A stem with two media files is skipped as `shared-companions`; a reserved stem is skipped as
+  `not-found`.
 - A `moving` entry whose original name was taken restores as `failed` until the name is free.
 - Another Mac's `moving` / `restoring` entry is left for that Mac.
 - A window's own **screenshot** hold does not block its title rename; a video-editor hold always
-  does, so a stale Retry toast cannot move the file under that editor.
+  does, so a stale Retry toast cannot move the file under that editor. After a rename a screenshot
+  hold matches by `assetId`, not by its freed old path.
