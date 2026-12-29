@@ -685,14 +685,16 @@ describe("CloudTransferService — flag and enqueue validation", () => {
   it("does not create an intent when the intent key cannot be persisted", async () => {
     const h = await createHarness();
     const realSave = TransferStore.prototype.save;
-    const spy = vi
-      .spyOn(TransferStore.prototype, "save")
-      .mockImplementation(async function (this: TransferStore, userId, transfers) {
-        if (transfers.some((transfer) => transfer.intentKey !== null)) {
-          throw new Error("disk full");
-        }
-        return realSave.call(this, userId, transfers);
-      });
+    const spy = vi.spyOn(TransferStore.prototype, "save").mockImplementation(async function (
+      this: TransferStore,
+      userId,
+      transfers,
+    ) {
+      if (transfers.some((transfer) => transfer.intentKey !== null)) {
+        throw new Error("disk full");
+      }
+      return realSave.call(this, userId, transfers);
+    });
     try {
       const result = await h.service.enqueueUpload({
         workspaceId: WS,
@@ -737,15 +739,17 @@ describe("CloudTransferService — flag and enqueue validation", () => {
     let releaseSave!: () => void;
     const saveGate = new Promise<void>((resolve) => (releaseSave = resolve));
     let gated = false;
-    const spy = vi
-      .spyOn(TransferStore.prototype, "save")
-      .mockImplementation(async function (this: TransferStore, userId, transfers) {
-        if (!gated) {
-          gated = true;
-          await saveGate;
-        }
-        return realSave.call(this, userId, transfers);
-      });
+    const spy = vi.spyOn(TransferStore.prototype, "save").mockImplementation(async function (
+      this: TransferStore,
+      userId,
+      transfers,
+    ) {
+      if (!gated) {
+        gated = true;
+        await saveGate;
+      }
+      return realSave.call(this, userId, transfers);
+    });
     try {
       const signOut = h.setAccount(null);
       await waitUntil(async () => gated);
@@ -914,13 +918,15 @@ describe("CloudTransferService — flag and enqueue validation", () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     let calls = 0;
-    const spy = vi
-      .spyOn(TransferStore.prototype, "save")
-      .mockImplementation(async function (this: TransferStore, userId, transfers) {
-        calls += 1;
-        if (calls === 1) await gate;
-        return realSave.call(this, userId, transfers);
-      });
+    const spy = vi.spyOn(TransferStore.prototype, "save").mockImplementation(async function (
+      this: TransferStore,
+      userId,
+      transfers,
+    ) {
+      calls += 1;
+      if (calls === 1) await gate;
+      return realSave.call(this, userId, transfers);
+    });
     try {
       const enqueuing = h.service.enqueueUpload({
         workspaceId: WS,
@@ -948,16 +954,18 @@ describe("CloudTransferService — flag and enqueue validation", () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     let calls = 0;
-    const spy = vi
-      .spyOn(TransferStore.prototype, "save")
-      .mockImplementation(async function (this: TransferStore, userId, transfers) {
-        calls += 1;
-        if (calls === 1) {
-          await gate;
-          throw new Error("disk full");
-        }
-        return realSave.call(this, userId, transfers);
-      });
+    const spy = vi.spyOn(TransferStore.prototype, "save").mockImplementation(async function (
+      this: TransferStore,
+      userId,
+      transfers,
+    ) {
+      calls += 1;
+      if (calls === 1) {
+        await gate;
+        throw new Error("disk full");
+      }
+      return realSave.call(this, userId, transfers);
+    });
     try {
       const enqueuing = h.service.enqueueUpload({
         workspaceId: WS,
@@ -1053,15 +1061,17 @@ describe("CloudTransferService — flag and enqueue validation", () => {
     });
     const realSave = TransferStore.prototype.save;
     let intentKeySaves = 0;
-    const spy = vi
-      .spyOn(TransferStore.prototype, "save")
-      .mockImplementation(async function (this: TransferStore, userId, transfers) {
-        if (transfers.some((transfer) => transfer.intentKey !== null)) {
-          intentKeySaves += 1;
-          throw new Error("disk full");
-        }
-        return realSave.call(this, userId, transfers);
-      });
+    const spy = vi.spyOn(TransferStore.prototype, "save").mockImplementation(async function (
+      this: TransferStore,
+      userId,
+      transfers,
+    ) {
+      if (transfers.some((transfer) => transfer.intentKey !== null)) {
+        intentKeySaves += 1;
+        throw new Error("disk full");
+      }
+      return realSave.call(this, userId, transfers);
+    });
     try {
       const result = await h.service.enqueueUpload({
         workspaceId: WS,
@@ -1110,14 +1120,16 @@ describe("CloudTransferService — flag and enqueue validation", () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     let calls = 0;
-    const spy = vi
-      .spyOn(TransferStore.prototype, "save")
-      .mockImplementation(async function (this: TransferStore, userId, transfers) {
-        calls += 1;
-        if (calls === 1) await gate;
-        if (calls >= 2) throw new Error("disk full");
-        return realSave.call(this, userId, transfers);
-      });
+    const spy = vi.spyOn(TransferStore.prototype, "save").mockImplementation(async function (
+      this: TransferStore,
+      userId,
+      transfers,
+    ) {
+      calls += 1;
+      if (calls === 1) await gate;
+      if (calls >= 2) throw new Error("disk full");
+      return realSave.call(this, userId, transfers);
+    });
     try {
       const retrying = h.service.retry(failed.transferId);
       await waitUntil(async () => calls === 1);

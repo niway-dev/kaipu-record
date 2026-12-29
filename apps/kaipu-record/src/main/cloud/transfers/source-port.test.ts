@@ -43,11 +43,9 @@ describe("createSourcePort", () => {
   });
 
   it("refuses local-only workspaces before resolving the vault", async () => {
-    const resolveVault = vi.fn(
-      async (): Promise<SourceVaultResult> => ({
-        kind: "unavailable",
-      }),
-    );
+    const resolveVault = vi.fn(async (): Promise<SourceVaultResult> => ({
+      kind: "unavailable",
+    }));
     const port = createSourcePort({
       uploadMode: async () => "local-only",
       resolveVault,
