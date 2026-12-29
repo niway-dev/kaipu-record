@@ -52,6 +52,7 @@ import { MaintenanceError, vaultActivity, type ActivityKind } from "./vault-acti
 import { skipPaths } from "./vault-reconcile";
 import { EvictedDownloadService } from "./evicted-download-service";
 import { readSizes, spawnReader } from "./evicted-download";
+import { HiddenTrashScanTracker, type HiddenTrashFolder } from "./hidden-trash-scan";
 import { evictions } from "./eviction-gate";
 import { appShutdown } from "../app-shutdown";
 import { isTrashEntryId, type TrashItemRef, type TrashKind } from "@shared/types/library-trash";
@@ -87,52 +88,31 @@ let trashCloudDelete: NonNullable<TrashDeps["cloudDelete"]> | null = null;
 let cloudRetryTimer: NodeJS.Timeout | null = null;
 let cloudRetryAttempt = 0;
 const HIDDEN_TRASH_SCAN_TIMEOUT_MS = 1_500;
-const lastHiddenTrashByWorkspace = new Map<string, ReadonlySet<string>>();
-
-async function hiddenTrashIdsForFolder(folder: {
-  id: string;
-  path: string;
-}): Promise<ReadonlySet<string>> {
-  const cached = lastHiddenTrashByWorkspace.get(folder.id) ?? new Set<string>();
-  let timer: NodeJS.Timeout | undefined;
-  try {
-    const scan = (async (): Promise<ReadonlySet<string> | null> => {
-      try {
-        const info = await stat(folder.path);
-        if (!info.isDirectory()) return null;
-      } catch {
-        return null;
-      }
-      try {
-        const trashInfo = await lstat(join(folder.path, ".kaipu", "trash"));
-        if (!trashInfo.isDirectory() || trashInfo.isSymbolicLink()) return new Set<string>();
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException | null)?.code;
-        if (code === "ENOENT" || code === "ENOTDIR") return new Set<string>();
-        return null;
-      }
-      return hiddenTrashAssetIds(new LibraryVault(folder.path, folder.id));
-    })().catch(() => null);
-    const ids = await Promise.race<ReadonlySet<string> | null>([
-      scan,
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), HIDDEN_TRASH_SCAN_TIMEOUT_MS);
-        timer.unref?.();
-      }),
-    ]);
-    if (ids === null) return cached;
-    lastHiddenTrashByWorkspace.set(folder.id, ids);
-    return ids;
-  } catch {
-    return cached;
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
+const hiddenTrashTracker = new HiddenTrashScanTracker({
+  timeoutMs: HIDDEN_TRASH_SCAN_TIMEOUT_MS,
+  onChanged: () => broadcastLibraryChanged(),
+  scanFolder: async (folder: HiddenTrashFolder): Promise<ReadonlySet<string> | null> => {
+    try {
+      const info = await stat(folder.path);
+      if (!info.isDirectory()) return null;
+    } catch {
+      return null;
+    }
+    try {
+      const trashInfo = await lstat(join(folder.path, ".kaipu", "trash"));
+      if (!trashInfo.isDirectory() || trashInfo.isSymbolicLink()) return new Set<string>();
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | null)?.code;
+      if (code === "ENOENT" || code === "ENOTDIR") return new Set<string>();
+      return null;
+    }
+    return hiddenTrashAssetIds(new LibraryVault(folder.path, folder.id));
+  },
+});
 
 async function hiddenTrashAssetIdsAcrossRegistered(): Promise<ReadonlySet<string>> {
   const results = await Promise.all(
-    registeredFolders().map((folder) => hiddenTrashIdsForFolder(folder)),
+    registeredFolders().map((folder) => hiddenTrashTracker.hiddenIdsForFolder(folder)),
   );
   const hidden = new Set<string>();
   for (const ids of results) {
