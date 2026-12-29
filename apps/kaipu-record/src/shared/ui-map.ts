@@ -305,7 +305,6 @@ export const UI_MAP = {
       // DestinationsList: "heavy" adds the heavy-to-send line under the rows (over 25 MB).
       destinations: { states: ["ready", "heavy"] },
       // The ••• menu floats below its button, outside the actions box, so it is its own area.
-      // favorite: the item is starred, so the toggle reads Remove from favourites.
       itemMenu: { states: ["open", "favorite"] },
     },
   },

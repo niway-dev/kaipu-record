@@ -451,7 +451,6 @@ export const IPC_CHANNELS = {
   renameLocalRecording: "library:rename-local",
   // Editor home: stamp an item as opened in an editor (sidecar `editorOpenedAt`).
   markOpenedInEditor: "library:mark-opened-in-editor",
-  // Library favourites (features/library-sweep): sidecar `favorite`, toggled from the item menu.
   setFavorite: "library:set-favorite",
   // NIW2-560: the video editor holds an item while mounted; main refuses to move its file.
   editorSessionAcquire: "library:editor-session-acquire",
@@ -562,9 +561,7 @@ export const IPC_CHANNELS = {
   getStorageUsage: "cloud:get-storage-usage",
   // Renderer → main: the resolved `cloud-uploads` release flag; main starts no queue while off.
   cloudUploadsFlag: "cloud:uploads-flag",
-  // Renderer → main: the resolved `library-sweep` release flag; Sweep IPC refuses while off.
   librarySweepFlag: "library:sweep-flag",
-  // Sweep session (features/library-sweep): apply, undo, finalize and duplicate-candidate hashes.
   sweepBegin: "sweep:begin",
   sweepApply: "sweep:apply",
   sweepUndo: "sweep:undo",

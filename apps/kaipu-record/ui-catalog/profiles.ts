@@ -50,7 +50,6 @@ export interface Profile {
   readonly reconcile?: "fixable" | "attention";
   /** Seed three items in Kaipu's Trash (`seed-vault.ts`), with days left for the screen and badge. */
   readonly trash?: boolean;
-  /** Star two seeded items, for the favourites chip, card badge and item menu. */
   readonly favorites?: boolean;
   /** Tag the workspace's identity file so the app detects it as a synced folder (Drive xattr). */
   readonly synced?: boolean;

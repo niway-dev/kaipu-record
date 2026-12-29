@@ -1,12 +1,9 @@
-/** Sweep session contract (features/library-sweep.md). Pure: imported by main, preload and renderer. */
 import type { TrashSkipReason } from "./library-trash";
 import type { EnqueueUploadReason } from "./cloud-transfers";
 
-/** How long Keep hides an item from Sweep (D4). */
 export const SWEEP_KEEP_DAYS = 90;
 export const SWEEP_KEEP_MS = SWEEP_KEEP_DAYS * 24 * 60 * 60 * 1000;
 
-/** Decisions applied by `sweep-apply`; `later` never leaves the session. */
 export const SWEEP_APPLY_ACTIONS = ["trash", "keep", "cloud", "favoriteOnly", "deleteNow"] as const;
 export type SweepApplyAction = (typeof SWEEP_APPLY_ACTIONS)[number];
 
@@ -18,11 +15,8 @@ export interface SweepApplyDecision {
 export interface SweepAppliedItem {
   assetId: string;
   action: SweepApplyAction;
-  /** Trash or deferred immediate-delete entry created. */
   entryId?: string;
-  /** Upload queued in the transfer service. */
   transferId?: string;
-  /** Cloud was already present, or the upload could not be queued (favourite still saved). */
   favoriteOnly?: boolean;
   uploadError?: EnqueueUploadReason;
 }
@@ -47,7 +41,8 @@ export type SweepUndoFailureReason =
   | "evicted"
   | "failed"
   | "upload-cancel-failed"
-  | "cloud-delete-failed";
+  | "cloud-delete-failed"
+  | "cloud-origin-unproven";
 
 export interface SweepRestoredItem {
   assetId: string;

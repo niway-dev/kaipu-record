@@ -70,4 +70,42 @@ describe("useSweepSession", () => {
     ]);
     expect(result.current.state).toBeNull();
   });
+
+  it("refuses new decisions while an apply is in flight", async () => {
+    let resolveApply!: (value: Awaited<ReturnType<typeof window.electronAPI.applySweep>>) => void;
+    const applySweep = vi.fn(
+      () =>
+        new Promise<Awaited<ReturnType<typeof window.electronAPI.applySweep>>>((resolve) => {
+          resolveApply = resolve;
+        }),
+    );
+    window.electronAPI.applySweep = applySweep as typeof window.electronAPI.applySweep;
+    const { result } = renderHook(() => useSweepSession());
+    await act(async () => {
+      await result.current.open([video(), video({ id: "b", assetId: "asset-b" })]);
+    });
+    act(() => {
+      result.current.dispatch("trash");
+    });
+    let applying!: Promise<unknown>;
+    act(() => {
+      applying = result.current.applyAndClose();
+    });
+    let moved: unknown;
+    act(() => {
+      moved = result.current.dispatch("keep");
+    });
+    expect(moved).toBeNull();
+    expect(result.current.state?.items.map((item) => item.assetId)).toEqual(["asset-b"]);
+    expect(result.current.state?.history.map((entry) => entry.action)).toEqual(["trash"]);
+    await act(async () => {
+      resolveApply({
+        batchId: "00000000-0000-4000-8000-000000000001",
+        applied: [{ assetId: "asset-a", action: "trash" }],
+        failed: [],
+      });
+      await applying;
+    });
+    expect(result.current.state).toBeNull();
+  });
 });

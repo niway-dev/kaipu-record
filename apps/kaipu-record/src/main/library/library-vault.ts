@@ -149,9 +149,7 @@ export interface Sidecar {
    * frame. A future change to the composite bumps {@link WEBCAM_THUMBNAIL_REVISION}.
    */
   thumbnailWebcam?: number;
-  /** Starred in the Library (features/library-sweep); optional so older sidecars stay valid. */
   favorite?: boolean;
-  /** Epoch ms until which Sweep leaves the item out of its queue (Keep, 90 days). */
   sweepKeptUntil?: number;
 }
 
@@ -2400,11 +2398,6 @@ export class LibraryVault {
     return { path: target, file: await this.placeNewFile(target, png) };
   }
 
-  /**
-   * Patch the Sweep-owned sidecar fields (`favorite`, `sweepKeptUntil`) by identity and return
-   * the exact previous values: `undefined` means the field was absent, which undo restores.
-   * `null` clears the field. Locks item (caller) / names / sidecar like every writer.
-   */
   async patchSweepFields(
     assetId: string,
     patch: { favorite?: boolean | null; sweepKeptUntil?: number | null },
@@ -2435,7 +2428,6 @@ export class LibraryVault {
     });
   }
 
-  /** Star or unstar one local item by id + identity (the Library menu and Sweep undo). */
   async setFavorite(id: string, assetId: string, favorite: boolean): Promise<void> {
     await withLock(NAMES_LOCK, async () => {
       const resolved = await this.resolveIdentity(id, assetId);

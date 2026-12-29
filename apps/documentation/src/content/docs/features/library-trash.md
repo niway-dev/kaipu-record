@@ -37,7 +37,7 @@ A deleted local item moves with its media, sidecar, thumbnail, edit project, ass
    `immediate-delete` entries; a manifest-less folder only when it holds no files. Deferred
    immediate-delete entries survive timers and same-process recovery (workspace switch) and are
    purged only by explicit `finalizeImmediateDeletes` or fresh-process crash recovery. The Sweep
-   session finalizes or restores every deferred entry it abandons (see
+   session finalizes, restores or demotes every deferred entry it abandons (see
    [library sweep](/features/library-sweep/)); finalize clears the deferred mark first (so timers
    can finish a failure) and accepts unlisted files. `purgeExpired`
    runs for every available registered workspace, not only the active one. With a cloud

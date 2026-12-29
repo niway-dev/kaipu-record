@@ -103,6 +103,15 @@ async function waitUntil(condition: () => boolean | Promise<boolean>, timeoutMs 
   }
 }
 
+async function entryGone(entryId: string): Promise<boolean> {
+  try {
+    await readFile(join(state.dir, "vault", ".kaipu", "trash", entryId, "manifest.json"));
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 describe("Sweep IPC", () => {
   let vault: string;
 
@@ -170,48 +179,69 @@ describe("Sweep IPC", () => {
     expect(sidecar.favorite).toBe(false);
   });
 
+  it("keeps deferred Delete-now entries when library-sweep is reported off", async () => {
+    state.on.get(IPC_CHANNELS.librarySweepFlag)?.({}, true);
+    const result = (await handler(IPC_CHANNELS.sweepApply)([
+      { assetId: "asset-demo", action: "deleteNow" },
+    ])) as { batchId: string; applied: Array<{ entryId: string }> };
+    const entryId = result.applied[0]!.entryId!;
+    state.on.get(IPC_CHANNELS.librarySweepFlag)?.({}, false);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await entryGone(entryId)).toBe(false);
+    expect(await handler(IPC_CHANNELS.sweepUndo)(result.batchId)).toMatchObject({ ok: true });
+    expect(await entryGone(entryId)).toBe(true);
+  });
+
   it("finalizes deferred Delete-now entries on window close/reload, workspace switch, account switch or a new sweep", async () => {
     state.on.get(IPC_CHANNELS.librarySweepFlag)?.({}, true);
+    let seq = 0;
     const applyDeleteNow = async (sender = fakeSender()) => {
+      seq += 1;
+      const id = `Delete ${seq}`;
+      const assetId = `asset-delete-${seq}`;
+      await writeFile(join(vault, `${id}.mp4`), "video bytes");
+      await writeFile(
+        join(vault, ".kaipu", `${id}.json`),
+        JSON.stringify({ sidecarVersion: 2, assetId, title: id }),
+      );
       const result = (await handler(
         IPC_CHANNELS.sweepApply,
         sender,
-      )([{ assetId: "asset-demo", action: "deleteNow" }])) as {
+      )([{ assetId, action: "deleteNow" }])) as {
         batchId: string;
         applied: Array<{ entryId: string }>;
       };
       return result.applied[0]!.entryId;
     };
-    const restore = handler(IPC_CHANNELS.trashRestore) as unknown as (
-      ids: string[],
-    ) => Promise<Array<{ ok: boolean }>>;
 
-    // Window destroyed (close/reload cleanup listener).
     const sender = fakeSender(11);
     const entry1 = await applyDeleteNow(sender);
     sender.emit("destroyed");
-    await waitUntil(async () => !(await restore([entry1]))[0]!.ok);
+    await waitUntil(() => entryGone(entry1));
 
-    // Renderer reload navigation.
     const sender2 = fakeSender(12);
     const entry2 = await applyDeleteNow(sender2);
-    sender2.emit("did-start-navigation", {}, "file:///index.html", false, true);
-    await waitUntil(async () => !(await restore([entry2]))[0]!.ok);
+    sender2.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+    await waitUntil(() => entryGone(entry2));
 
-    // Workspace switch.
     const entry3 = await applyDeleteNow();
     for (const listener of state.committed) listener();
-    await waitUntil(async () => !(await restore([entry3]))[0]!.ok);
+    await waitUntil(() => entryGone(entry3));
 
-    // Account switch.
     const entry4 = await applyDeleteNow();
     state.accountChanged?.("someone");
-    await waitUntil(async () => !(await restore([entry4]))[0]!.ok);
+    await waitUntil(() => entryGone(entry4));
 
-    // New sweep opened in the same window.
     const sender5 = fakeSender(13);
     const entry5 = await applyDeleteNow(sender5);
     await handler(IPC_CHANNELS.sweepBegin, sender5)();
-    expect((await restore([entry5]))[0]!.ok).toBe(false);
+    expect(await entryGone(entry5)).toBe(true);
+  });
+
+  it("gates before-quit and update install on an in-flight sweep apply", async () => {
+    const { readFileSync } = await import("node:fs");
+    const index = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+    expect(index).toMatch(/if \(sweepApplyGate\?\.hasPending\(\)\) \{[\s\S]*?gate\.wait\(\)\.then/);
+    expect(index.match(/await sweepApplyGate\?\.wait\(\);/g)).toHaveLength(2);
   });
 });

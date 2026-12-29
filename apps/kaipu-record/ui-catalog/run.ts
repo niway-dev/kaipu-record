@@ -1259,6 +1259,7 @@ async function runProfile(name: ProfileName, entries: CatalogEntry[]): Promise<v
           transcripts: profile.transcripts,
           reconcile: profile.reconcile,
           trash: profile.trash,
+          favorites: profile.favorites,
           synced: profile.synced,
         }),
       env: {

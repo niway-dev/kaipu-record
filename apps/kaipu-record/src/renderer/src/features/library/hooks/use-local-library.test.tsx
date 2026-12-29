@@ -554,6 +554,22 @@ describe("useLocalLibrary", () => {
     await waitFor(() => expect(window.electronAPI.listLibraryItems).toHaveBeenCalledTimes(2));
   });
 
+  it("refreshes quietly when setFavorite targets a stale item", async () => {
+    window.electronAPI.setFavorite = vi.fn(async () => {
+      throw new Error(`Error invoking remote method: ${ITEM_NOT_FOUND_MARKER}: no media file`);
+    });
+    const { result } = renderHook(() => useLocalLibrary());
+    await waitFor(() => expect(result.current.videos).toHaveLength(2));
+    expect(window.electronAPI.listLibraryItems).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await result.current.setFavorite("a", ASSET_A, true);
+    });
+
+    expect(reportError).not.toHaveBeenCalled();
+    await waitFor(() => expect(window.electronAPI.listLibraryItems).toHaveBeenCalledTimes(2));
+  });
+
   it("says plainly when two files claim the item, instead of an error report", async () => {
     window.electronAPI.renameLocalRecording = vi.fn(async () => {
       throw new Error(`Error invoking remote method: ${AMBIGUOUS_IDENTITY_MARKER}: 2 local items`);

@@ -103,6 +103,15 @@ describe("Sweep queue", () => {
     expect(after.items.map((x) => x.assetId)).toEqual(["a", "b"]);
     expect(sweepProgress(after)).toEqual({ decided: 0, total: 2, fraction: 0 });
   });
+
+  it("does not bring a missing card back when undoing Later after it disappeared", () => {
+    let state = createSweepSession([item({ assetId: "a" }), item({ assetId: "b" })]);
+    state = sweepReducer(state, "later").state;
+    state = skipMissingSweepItems(state, new Set(["b"]));
+    expect(state.items.map((x) => x.assetId)).toEqual(["b"]);
+    const undone = sweepReducer(state, "undo");
+    expect(undone.state.items.map((x) => x.assetId)).toEqual(["b"]);
+  });
 });
 
 describe("Sweep reducer", () => {
@@ -139,7 +148,6 @@ describe("Sweep reducer", () => {
     state = first.state;
     expect(state.items.map((x) => x.assetId)).toEqual(["b", "c", "a"]);
     expect(sweepDecisions(state)).toEqual([]);
-    // Decide b and c so a comes back to the front: Later again is ignored.
     state = sweepReducer(state, "keep").state;
     state = sweepReducer(state, "trash").state;
     expect(state.items.map((x) => x.assetId)).toEqual(["a"]);
@@ -231,6 +239,18 @@ describe("Sweep hints", () => {
     expect(sweepHints(items, { hashes: different }).get("one") ?? []).not.toContain(
       "possibleDuplicate",
     );
+  });
+
+  it("skips zero, negative and non-finite sizes as duplicate candidates", () => {
+    const items = [
+      item({ assetId: "zero-a", sizeBytes: 0 }),
+      item({ assetId: "zero-b", sizeBytes: 0 }),
+      item({ assetId: "neg-a", sizeBytes: -1 }),
+      item({ assetId: "neg-b", sizeBytes: -1 }),
+      item({ assetId: "nan-a", sizeBytes: Number.NaN }),
+      item({ assetId: "nan-b", sizeBytes: Number.NaN }),
+    ];
+    expect(duplicateCandidates(items)).toEqual([]);
   });
 
   it("never offers or hashes an evicted file", () => {

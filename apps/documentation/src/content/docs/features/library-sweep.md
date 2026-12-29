@@ -24,11 +24,10 @@ paths:
 
 ## What it does
 
-Sweep walks old local captures one card at a time: left to Trash, right to Keep (hidden from
-Sweep for 90 days), up to Cloud (favourite and upload), down to Later, and Delete now as a
-button. Nothing changes until the session applies, and a batch can be undone. Library
-favourites also work without Sweep: a star badge on the card, one filter chip, and a toggle in
-the item menu.
+Sweep's session decides old local captures: Trash, Keep (hidden from Sweep for 90 days), Cloud
+(favourite and upload), Later or Delete now. Nothing changes until the session applies, and a
+batch can be undone. Library favourites also work without Sweep: a star badge on the card, one
+filter chip, and a toggle in the item menu. The Sweep screen and gestures arrive in step 8.
 
 ## How it works
 
@@ -45,31 +44,31 @@ the item menu.
    same card is ignored and leaves it undecided. Undo pops the last action, puts the card back in
    its old position and returns it with the direction it left by. Selectors count actions and
    sum bytes freed now (Delete now), in 30 days (Trash), to upload, and progress.
-4. `cloud` means favourite plus upload; an item already in the cloud only gets the favourite.
-   `sweepUploadFit` subtracts every upload already decided in the session from the remaining
-   quota, so a later item cannot pass a check earlier decisions used up.
+4. `cloud` means favourite plus upload; an item known to be in the cloud only gets the
+   favourite. A missing or unreadable catalog cache is unknown and fails closed: favourite saved,
+   no upload. `sweepUploadFit` subtracts every upload already decided in the session.
 5. Hints are pure: never opened, biggest file, already exported (an export in the lineage names
    the item as its source) and possible duplicate. Duplicate candidates are items of the same
    kind and exact byte size; only those are hashed, bounded, in the background and aborted when
-   Sweep closes, on workspace/account changes or a new Sweep. Never hash an evicted file; no
-   hash, no hint.
+   Sweep closes, on workspace/account changes or a new Sweep. Never hash an evicted file; no hash.
 6. `sweep-apply` takes `{ assetId, action }` decisions and returns `{ batchId, applied, failed }`.
    Trash and Delete now reuse step 2's `VaultTrash` (Delete now uses `immediate-delete` with
-   `deferFinalize`); one failed item never stops the batch and carries its skip reason. Uploads
-   are queued in the transfer service only after every local change, and the call never waits
-   for an upload to finish.
-7. `sweep-undo(batchId)` is bound to its workspace and account. It restores the batch's trash
-   entries, restores previous `favorite` and `sweepKeptUntil` values (absent stays absent),
-   cancels the batch's uploads still in the queue, and deletes cloud copies only for uploads
-   this batch finished (an older cloud copy is never touched).
+   `deferFinalize`); one failed item never stops the batch. Uploads are queued after every local
+   change, and the call never waits for an upload to finish.
+7. `sweep-undo(batchId)` is bound to its workspace and account. It restores trash entries and
+   previous `favorite` and `sweepKeptUntil` values (absent stays absent), cancels the batch's
+   uploads, and deletes a cloud copy only when this batch finished the upload and the reserve
+   response proved no previous current revision (`currentRevisionId === null`). Unproven copies
+   are kept and reported. A Delete-now entry that cannot be restored becomes a normal Trash
+   entry with its cloud reference dropped; undo never deletes. Partial undo prunes what
+   succeeded and keeps the batch for retry while anything failed.
 8. `sweep-finalize(batchId)` purges that batch's deferred Delete-now entries and nothing else.
-   A deferred entry is never left behind: closing the window, reloading the renderer, switching
-   workspace, switching account, turning the flag off or opening a new Sweep finalizes the
-   affected batches. If the app exits before finalize, the next start's purge covers it; main
-   has no short timer.
+   Closing the window, reloading the renderer, switching workspace, switching account or
+   opening a new Sweep finalizes affected batches; turning the flag off does not. Quit waits
+   while an apply is running but not for queued uploads. If the app exits before finalize, the
+   next start's purge covers it; main has no short timer.
 9. Closing the window, quitting or switching workspace with an open session applies it through
-   `registerSwitchFlush` (renderer side in `useSweepSession`). Quit waits for the apply, not for
-   queued uploads; the transfer queue survives a restart.
+   `registerSwitchFlush` (`useSweepSession`); the transfer queue survives a restart.
 10. Library favourites: `library:set-favorite` writes by `id` and `assetId`, following renames;
     the card shows a star badge, the detail item menu toggles it and the Library has a
     Favourites chip with a count.
@@ -78,10 +77,10 @@ the item menu.
 
 ## Contracts
 
-- Nothing is deleted or moved until apply; undo returns items, previous sidecar values and
-  cloud state (uploads cancelled, batch-uploaded copies deleted, older copies kept).
-- Deferred `immediate-delete` entries always end in one of two states: restored by undo or
-  finalized (purged). An app crash is the one exception and is settled by the next start purge.
+- Nothing is deleted or moved until apply; undo restores items and previous sidecar values,
+  cancels uploads, deletes only proven batch-created copies, and keeps failed work for retry.
+- A deferred `immediate-delete` entry ends restored, demoted to normal Trash, or finalized;
+  undo failure never deletes it. An app crash is settled by the next start purge.
 - The Sweep session never deletes a cloud copy that existed before the batch and never cancels
   another batch's upload. `shared/**` takes no value import from a workspace package; main
   validates every IPC payload.
@@ -90,7 +89,7 @@ the item menu.
 
 - `library-sweep` is a release flag, off by default. With it off only the Trash and favourites
   show. `sweep-apply`, `sweep-begin` and hashing refuse while off; undo and finalize still work
-  for already-applied batches so a flag change cannot strand entries.
+  for already-applied batches, and turning the flag off does not purge deferred entries.
 - Cloud uploads still require `cloud-uploads` and the workspace's Manual upload mode.
 
 ## Decisions
@@ -103,8 +102,9 @@ the item menu.
 - **Session quota counts planned uploads:** the sixth video cannot pass against space the first
   five already reserved. _Rejected:_ checking each item alone. _Reopen when:_ a server reservation
   replaces the client check.
-- **Undo deletes only copies this batch finished uploading:** an older cloud copy belongs to the
-  user. _Rejected:_ deleting any cloud copy on undo. _Reopen when:_ assets gain revision ownership.
+- **Undo deletes only copies proven created by the batch:** an older cloud copy belongs to the
+  user; unproven copies stay and are reported. _Rejected:_ trusting the local catalog cache.
+  _Reopen when:_ the server returns a per-batch creation id.
 - **Deferred Delete-now entries are finalized when abandoned, next-start purge as crash net:**
   no timer and no restorable orphan in the Trash. _Rejected:_ a short main-process timer.
   _Reopen when:_ undo must survive a restart.

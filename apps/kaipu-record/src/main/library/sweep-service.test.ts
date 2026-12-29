@@ -43,6 +43,7 @@ interface Harness {
   sweep: SweepService;
   transfers: FakeTransfers;
   deletes: Array<{ userId: string; assetId: string }>;
+  trashDeletes: Array<{ userId: string; assetId: string }>;
   inCloud: Set<string>;
   setActive(ws: string, dir: string): void;
   setAccount(userId: string | null): void;
@@ -58,7 +59,10 @@ interface Harness {
 
 async function setup(
   overrides: Partial<
-    Pick<SweepServiceDeps, "vaultFor" | "trashFor" | "hashFile" | "hashLimit" | "isInCloud">
+    Pick<
+      SweepServiceDeps,
+      "vaultFor" | "trashFor" | "hashFile" | "hashLimit" | "isInCloud" | "deleteCloudCopy"
+    >
   > = {},
 ): Promise<Harness> {
   const root = await mkdtemp(join(tmpdir(), "kaipu-sweep-"));
@@ -69,6 +73,7 @@ async function setup(
   const inCloud = new Set<string>();
   const transfers = new FakeTransfers();
   const deletes: Array<{ userId: string; assetId: string }> = [];
+  const trashDeletes: Array<{ userId: string; assetId: string }> = [];
   const makeTrash = () =>
     new VaultTrash(new LibraryVault(active.path, active.id), {
       workspaceId: active.id,
@@ -77,6 +82,10 @@ async function setup(
       cloudOwnerFor: (assetId) => {
         if (!account || account.userId !== USER || !inCloud.has(assetId)) return null;
         return account.userId;
+      },
+      cloudDelete: async (userId, assetId) => {
+        trashDeletes.push({ userId, assetId });
+        return "deleted" as const;
       },
     });
   const sweep = new SweepService({
@@ -100,6 +109,7 @@ async function setup(
     sweep,
     transfers,
     deletes,
+    trashDeletes,
     inCloud,
     setActive(ws, nextDir) {
       active = { id: ws, path: nextDir };
@@ -217,6 +227,7 @@ describe("SweepService — apply and undo", () => {
       transferId: finished,
       assetId: "asset-finished",
       workspaceId: WS,
+      createdCloudAsset: true,
     });
 
     const undone = await h.sweep.undo(result.batchId);
@@ -243,6 +254,88 @@ describe("SweepService — apply and undo", () => {
     expect(undone).toMatchObject({ ok: true, failed: [] });
     expect(h.deletes).toEqual([]);
     expect(await h.sidecar("Already")).not.toHaveProperty("favorite");
+  });
+
+  it("fails closed when the cloud presence is unknown or the cache is unreadable", async () => {
+    const h = await harness({ isInCloud: async () => null });
+    await h.seed("Unknown", "asset-unknown");
+    const result = await h.sweep.apply([{ assetId: "asset-unknown", action: "cloud" }]);
+    expect(result.applied).toEqual([
+      {
+        assetId: "asset-unknown",
+        action: "cloud",
+        favoriteOnly: true,
+        uploadError: "unknown",
+      },
+    ]);
+    expect(h.transfers.enqueued).toEqual([]);
+    expect((await h.sidecar("Unknown")).favorite).toBe(true);
+  });
+
+  it("leaves the cloud copy and reports it when undo cannot prove this batch created it", async () => {
+    const h = await harness({ isInCloud: async () => false });
+    await h.seed("Stale", "asset-stale");
+    const result = await h.sweep.apply([{ assetId: "asset-stale", action: "cloud" }]);
+    const transferId = result.applied[0]!.transferId!;
+    h.sweep.noteUploadCompleted({
+      userId: USER,
+      transferId,
+      assetId: "asset-stale",
+      workspaceId: WS,
+      createdCloudAsset: false,
+    });
+    const undone = await h.sweep.undo(result.batchId);
+    expect(undone).toEqual({
+      ok: true,
+      batchId: result.batchId,
+      restored: [{ assetId: "asset-stale", action: "cloud", id: "Stale" }],
+      failed: [{ assetId: "asset-stale", action: "cloud", reason: "cloud-origin-unproven" }],
+    });
+    expect(h.deletes).toEqual([]);
+    expect(await h.sidecar("Stale")).not.toHaveProperty("favorite");
+  });
+
+  it("prunes what succeeded and keeps the batch while anything failed for retry", async () => {
+    const calls: string[] = [];
+    const h = await harness({
+      deleteCloudCopy: async (_userId, assetId) => {
+        calls.push(assetId);
+        if (assetId === "asset-second" && calls.filter((id) => id === assetId).length === 1) {
+          return "retry";
+        }
+        return "deleted";
+      },
+    });
+    await h.seed("First", "asset-first", "first");
+    await h.seed("Second", "asset-second", "second");
+    const result = await h.sweep.apply([
+      { assetId: "asset-first", action: "cloud" },
+      { assetId: "asset-second", action: "cloud" },
+    ]);
+    for (const applied of result.applied) {
+      h.sweep.noteUploadCompleted({
+        userId: USER,
+        transferId: applied.transferId!,
+        assetId: applied.assetId,
+        workspaceId: WS,
+        createdCloudAsset: true,
+      });
+    }
+    const first = await h.sweep.undo(result.batchId);
+    expect(first).toMatchObject({
+      ok: true,
+      failed: [{ assetId: "asset-second", action: "cloud", reason: "cloud-delete-failed" }],
+    });
+    if (first.ok)
+      expect(first.restored.map((item) => item.assetId)).toEqual(["asset-first", "asset-second"]);
+    const second = await h.sweep.undo(result.batchId);
+    expect(second).toEqual({ ok: true, batchId: result.batchId, restored: [], failed: [] });
+    expect(calls).toEqual(["asset-first", "asset-second", "asset-second"]);
+    expect(await h.sweep.undo(result.batchId)).toEqual({
+      ok: false,
+      batchId: result.batchId,
+      reason: "not-found",
+    });
   });
 
   it("undo from another workspace or account is refused", async () => {
@@ -316,21 +409,86 @@ describe("SweepService — abandoned deferred entries", () => {
     }
   });
 
-  it("a failed undo restore finalizes that deferred immediate-delete entry instead of abandoning it", async () => {
+  it("a failed undo restore keeps the entry as a normal Trash entry instead of finalizing it", async () => {
     const h = await harness();
     await h.seed("Keep", "asset-keep", "keep");
+    h.inCloud.add("asset-keep");
     const result = await h.sweep.apply([{ assetId: "asset-keep", action: "deleteNow" }]);
     const entryId = result.applied[0]!.entryId!;
-    // Simulate a restore that cannot run: deleting the entry's media makes restore fail.
-    const media = join(h.dir, META_DIR, "trash", entryId, "Keep.mp4");
-    await rm(media);
+    await h.seed("Keep", "asset-keep", "live copy");
     const undone = await h.sweep.undo(result.batchId);
     expect(undone.ok).toBe(true);
     if (undone.ok) {
       expect(undone.failed).toEqual([
-        { assetId: "asset-keep", action: "deleteNow", reason: "not-found" },
+        { assetId: "asset-keep", action: "deleteNow", reason: "already-live" },
       ]);
     }
+    expect(await readFile(join(h.dir, "Keep.mp4"), "utf-8")).toBe("live copy");
+    expect(h.trashDeletes).toEqual([]);
+    expect(h.deletes).toEqual([]);
+    expect((await h.trash().list()).map((entry) => entry.entryId)).toContain(entryId);
+    const manifest = JSON.parse(
+      await readFile(join(h.dir, META_DIR, "trash", entryId, "manifest.json"), "utf-8"),
+    ) as { kind: string; cloud?: unknown };
+    expect(manifest.kind).toBe("trash");
+    expect(manifest.cloud).toBeUndefined();
+  });
+});
+
+describe("SweepService — apply gate and sender lifetime", () => {
+  beforeEach(() => resetTrashCloudStateForTest());
+
+  it("waitForApply tracks an in-flight apply and never waits on queued uploads", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let started!: () => void;
+    const entered = new Promise<void>((resolve) => (started = resolve));
+    let slowTrash: VaultTrash | null = null;
+    const h = await harness({ trashFor: async () => slowTrash! });
+    slowTrash = h.trash();
+    const original = slowTrash.trashItems.bind(slowTrash);
+    slowTrash.trashItems = async (...args) => {
+      started();
+      await gate;
+      return original(...args);
+    };
+    await h.seed("Slow", "asset-slow");
+    const apply = h.sweep.apply([{ assetId: "asset-slow", action: "trash" }]);
+    await entered;
+    expect(h.sweep.hasPendingApply()).toBe(true);
+    let waited = false;
+    const waiting = h.sweep.waitForApply().then(() => {
+      waited = true;
+    });
+    await Promise.resolve();
+    expect(waited).toBe(false);
+    release();
+    await apply;
+    await waiting;
+    expect(waited).toBe(true);
+    expect(h.sweep.hasPendingApply()).toBe(false);
+
+    const cloud = await harness();
+    await cloud.seed("Queued", "asset-queued");
+    await cloud.sweep.apply([{ assetId: "asset-queued", action: "cloud" }]);
+    expect(cloud.sweep.hasPendingApply()).toBe(false);
+    await cloud.sweep.waitForApply();
+    expect(cloud.transfers.states.size).toBe(1);
+  });
+
+  it("settles the batch when the sender is gone while apply was queued", async () => {
+    const h = await harness();
+    await h.seed("Gone", "asset-gone");
+    const result = await h.sweep.apply([{ assetId: "asset-gone", action: "deleteNow" }], {
+      windowId: 7,
+      isSenderAlive: () => false,
+    });
+    expect(await h.sweep.undo(result.batchId)).toEqual({
+      ok: false,
+      batchId: result.batchId,
+      reason: "not-found",
+    });
+    const entryId = result.applied[0]!.entryId!;
     expect(await h.trash().restoreEntry(entryId)).toMatchObject({
       ok: false,
       reason: "not-found",

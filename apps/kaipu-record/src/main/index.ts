@@ -194,6 +194,8 @@ let closingWithRecording = false;
 let quittingWithRecording = false;
 /** Mirrors the renderer's `exportActive` message: true while a video export is writing. */
 let exportActive = false;
+let sweepApplyGate: { hasPending(): boolean; wait(): Promise<void> } | null = null;
+let sweepApplyWait: Promise<void> | null = null;
 /**
  * The running export's vault lease (maintenance mode, NIW2-561), taken by the
  * acknowledged `export:begin` before the source is read; released on completion,
@@ -1283,6 +1285,10 @@ app.whenReady().then(async () => {
     cache: catalogCache,
   });
   refreshCloudCatalog = () => libraryHandlers.refreshCatalog(true);
+  sweepApplyGate = {
+    hasPending: () => libraryHandlers.hasPendingSweepApply(),
+    wait: () => libraryHandlers.waitForSweepApply(),
+  };
   // Recover any interrupted Trash move before the first list; the 30-day purge runs in background.
   await initializeVaultTrash().catch((error) => console.error("vault trash startup failed", error));
   registerCloudStorageHandlers({ auth, serverUrl: authServerUrl });
@@ -1481,6 +1487,7 @@ app.whenReady().then(async () => {
   ipcMain.on(IPC_CHANNELS.updateInstall, () => {
     // Save first, then let `quitAndInstall`'s own quit pass `before-quit` (features/image-editor-canvas).
     void (async () => {
+      await sweepApplyGate?.wait();
       const window = mainWindow;
       if (
         window &&
@@ -1490,6 +1497,7 @@ app.whenReady().then(async () => {
         await closeFlush.settle(window);
         closeFlushed = true;
       }
+      await sweepApplyGate?.wait();
       // No update was ready: nothing quit, so the flag must not outlive this (features/image-editor-canvas).
       if (!installDownloadedUpdate()) closeFlushed = false;
     })();
@@ -1598,6 +1606,17 @@ app.on("before-quit", (event) => {
   // A second copy quitting at start-up owns nothing: it must not clean up the drag
   // copies, shortcuts or analytics of the copy that is running.
   if (!hasSingleInstanceLock) return;
+  if (sweepApplyGate?.hasPending()) {
+    event.preventDefault();
+    if (!sweepApplyWait) {
+      const gate = sweepApplyGate;
+      sweepApplyWait = gate.wait().then(() => {
+        sweepApplyWait = null;
+        if (hasSingleInstanceLock) app.quit();
+      });
+    }
+    return;
+  }
   if (!quittingWithRecording && hub?.isActive()) {
     event.preventDefault();
     const t = createMainTranslator(getAppSettings().locale);

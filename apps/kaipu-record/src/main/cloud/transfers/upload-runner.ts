@@ -71,12 +71,14 @@ export interface UploadAttemptInput {
   assetId: string;
   intentKey: string | null;
   revisionId: string | null;
+  cloudAssetOrigin?: "new" | "existing" | null;
 }
 
 export interface UploadAttemptHooks {
   setPreparing(): void | Promise<void>;
   setIntentKey(key: string): void | Promise<void>;
   setRevisionId(revisionId: string | null): void | Promise<void>;
+  setCloudAssetOrigin?(origin: "new" | "existing"): void | Promise<void>;
   setUploading(totalBytes: number): void | Promise<void>;
   setProgress(sentBytes: number): void | Promise<void>;
   setVerifying(): void | Promise<void>;
@@ -186,6 +188,18 @@ export async function runUploadAttempt(
   let revisionId = input.revisionId;
   let hasReservation = revisionId !== null;
   let mediaAlreadyReady = false;
+  let cloudAssetOrigin = input.cloudAssetOrigin ?? null;
+
+  const noteCloudAssetOrigin = async (res: UploadIntentResult): Promise<void> => {
+    let next: "new" | "existing";
+    if (cloudAssetOrigin === "existing") next = "existing";
+    else if (res.status === "reserved") {
+      next = res.asset.currentRevisionId === null ? "new" : "existing";
+    } else next = cloudAssetOrigin ?? "existing";
+    if (next === cloudAssetOrigin) return;
+    cloudAssetOrigin = next;
+    await hooks.setCloudAssetOrigin?.(next);
+  };
 
   const commitIntentKey = async (key: string): Promise<void> => {
     intentKey = key;
@@ -422,6 +436,7 @@ export async function runUploadAttempt(
         }
         return { kind: "result", result: mapIntentError(error) };
       }
+      await noteCloudAssetOrigin(res);
       if (res.status === "ready") return { kind: "ready" };
       if (res.status !== "reserved" || !res.ticket) {
         return { kind: "result", result: { kind: "failed", error: "unknown", retryable: false } };

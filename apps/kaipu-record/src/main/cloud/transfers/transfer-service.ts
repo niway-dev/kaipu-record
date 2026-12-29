@@ -67,6 +67,7 @@ export interface UploadCompletionInfo {
   transferId: string;
   assetId: string;
   workspaceId: string;
+  createdCloudAsset: boolean;
 }
 
 export interface CloudTransferServiceDeps {
@@ -159,6 +160,7 @@ export class CloudTransferService {
   private readonly nextId: () => string;
   private readonly log: (message: string, error?: unknown) => void;
   private readonly uploadCompletionListeners = new Set<(info: UploadCompletionInfo) => void>();
+  private readonly cloudAssetOrigins = new Map<string, "new" | "existing">();
   private disposed = false;
 
   constructor(private readonly deps: CloudTransferServiceDeps) {
@@ -177,7 +179,6 @@ export class CloudTransferService {
     return this.readyPromise;
   }
 
-  /** Notified when an upload finishes for real (Sweep undo deletes only those copies). */
   onUploadCompleted(listener: (info: UploadCompletionInfo) => void): () => void {
     this.uploadCompletionListeners.add(listener);
     return () => this.uploadCompletionListeners.delete(listener);
@@ -618,6 +619,9 @@ export class CloudTransferService {
           throw new Error("transfers.persist.failed");
         }
       },
+      setCloudAssetOrigin: (origin) => {
+        this.cloudAssetOrigins.set(id, origin);
+      },
       setRevisionId: async (revisionId) => {
         if (!canWriteMetadata()) return;
         state.queue.setRevisionId(id, revisionId);
@@ -662,6 +666,7 @@ export class CloudTransferService {
           assetId: transfer.assetId,
           intentKey: transfer.intentKey,
           revisionId: transfer.revisionId,
+          cloudAssetOrigin: this.cloudAssetOrigins.get(id) ?? null,
         },
         hooks,
         runnerDeps,
@@ -690,7 +695,7 @@ export class CloudTransferService {
       this.finishContext(state, context);
       return;
     }
-    if (context.cancelRequested) {
+    if (context.cancelRequested && result.kind !== "done") {
       await this.persistNow(state);
       this.finishContext(state, context);
       if (this.activeUserId === state.userId) this.schedule(state);
@@ -698,16 +703,26 @@ export class CloudTransferService {
     }
 
     switch (result.kind) {
-      case "done":
+      case "done": {
         state.queue.remove(id);
+        const info: UploadCompletionInfo = {
+          userId: state.userId,
+          transferId: id,
+          assetId: transfer.assetId,
+          workspaceId: transfer.workspaceId,
+          createdCloudAsset: this.cloudAssetOrigins.get(id) === "new",
+        };
         for (const listener of this.uploadCompletionListeners) {
-          listener({
-            userId: state.userId,
-            transferId: id,
-            assetId: transfer.assetId,
-            workspaceId: transfer.workspaceId,
-          });
+          try {
+            listener(info);
+          } catch (error) {
+            this.log(
+              "transfers.completion.listener.failed",
+              error instanceof Error ? error.name : "unknown",
+            );
+          }
         }
+        this.cloudAssetOrigins.delete(id);
         await this.persistNow(state);
         this.emitChanged(state);
         try {
@@ -716,6 +731,7 @@ export class CloudTransferService {
           this.log("transfers.refresh.failed", error instanceof Error ? error.name : "unknown");
         }
         break;
+      }
       case "unauthorized":
         state.queue.markUnauthorized();
         await this.persistNow(state);
@@ -1042,6 +1058,7 @@ export class CloudTransferService {
   private async dropCancelling(state: AccountState, transferId: string): Promise<void> {
     if (!state.queue.get(transferId)) return;
     state.queue.remove(transferId);
+    this.cloudAssetOrigins.delete(transferId);
     this.clearCancelState(state, transferId);
     await this.persistNow(state);
     this.emitChanged(state);
@@ -1106,6 +1123,7 @@ export class CloudTransferService {
     }
     if (!state.queue.get(transferId)) return;
     state.queue.remove(transferId);
+    this.cloudAssetOrigins.delete(transferId);
     this.clearCancelState(state, transferId);
     await this.persistNow(state);
     if (this.deps.flagOn() && this.activeUserId === state.userId) {
@@ -1150,6 +1168,7 @@ export class CloudTransferService {
     if (!account || account.userId !== state.userId) return { ok: false, reason: "signed-out" };
     if (!current.revisionId) {
       state.queue.remove(transferId);
+      this.cloudAssetOrigins.delete(transferId);
       this.clearCancelState(state, transferId);
       await this.persistNow(state);
       this.emitChanged(state);
@@ -1159,6 +1178,7 @@ export class CloudTransferService {
     try {
       await this.deps.assets.cancelUpload(account.token, current.assetId, current.revisionId);
       state.queue.remove(transferId);
+      this.cloudAssetOrigins.delete(transferId);
       this.clearCancelState(state, transferId);
       await this.persistNow(state);
       this.emitChanged(state);

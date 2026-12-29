@@ -1,7 +1,6 @@
 import type { LibraryVideo } from "@renderer/features/library/types";
 import type { SweepItem } from "@shared/sweep-session";
 
-/** The renderer view model → the pure Sweep queue item (local items only). */
 export function sweepItemFromVideo(video: LibraryVideo): SweepItem | null {
   if (video.id === null) return null;
   return {

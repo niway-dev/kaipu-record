@@ -10,7 +10,7 @@ function abortError(): Error {
 /**
  * base64 sha256 of a file, streamed (a recording can be a gigabyte). base64 is the
  * encoding R2 stores in `x-amz-checksum-sha256`, so local and cloud compare as
- * plain strings. An optional AbortSignal stops a long read (Sweep duplicate hints).
+ * plain strings.
  */
 export function sha256FileBase64(path: string, signal?: AbortSignal): Promise<string> {
   if (signal?.aborted) return Promise.reject(abortError());

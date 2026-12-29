@@ -710,7 +710,6 @@ export interface SeedOptions {
    */
   reconcile?: "fixable" | "attention";
   trash?: boolean;
-  /** Star two seeded items, for the favourites chip, card badge and item menu. */
   favorites?: boolean;
   synced?: boolean;
   fixturesDir?: string;

@@ -1612,6 +1612,20 @@ export class VaultTrash {
     return { removed, pending, retryable };
   }
 
+  async demoteDeferredEntry(entryId: string): Promise<boolean> {
+    if (!isTrashEntryId(entryId)) return false;
+    return withLock(this.entryLock(entryId), async () => {
+      const read = await this.readManifest(entryId);
+      if (read.status !== "ok") return false;
+      const { manifest, raw } = read;
+      if (manifest.kind !== "immediate-delete" || manifest.state !== "trashed") return false;
+      if (!this.isDeferred(entryId)) return false;
+      await this.writeManifest(entryId, { ...manifest, kind: "trash", cloud: undefined }, raw);
+      this.clearDeferred(entryId);
+      return true;
+    });
+  }
+
   async finalizeImmediateDeletes(entryIds: readonly string[]): Promise<string[]> {
     const purged: string[] = [];
     for (const entryId of entryIds) {

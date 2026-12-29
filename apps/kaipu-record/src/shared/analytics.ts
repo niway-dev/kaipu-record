@@ -77,8 +77,6 @@ export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   // Manual cloud uploads and downloads (features/cloud-transfers): the queue does not start and
   // its IPC refuses while this is off. Release flag, off until the owner turns it on.
   "cloud-uploads": false,
-  // Sweep: swipe old captures to Trash, Keep, Cloud or Later, then apply and Undo (features/library-sweep).
-  // Off until the owner validates it; favourites may still be used without it.
   "library-sweep": false,
 };
 

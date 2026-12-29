@@ -31,21 +31,13 @@ export interface SweepSessionApi {
   sessionId: string | null;
   open(videos: readonly LibraryVideo[], options?: SweepSessionOptions): Promise<SweepBeginResult>;
   dispatch(action: SweepReducerAction): SweepHistoryEntry | null;
-  /** Drop cards that disappeared from a refreshed Library list, keeping the snapshot order. */
   reconcile(videos: readonly LibraryVideo[]): void;
-  /** Apply the open session's decisions (also called by the close/switch flush). */
   applyAndClose(): Promise<SweepApplyResult | null>;
   undoBatch(batchId: string): Promise<SweepUndoResult>;
   finalizeBatch(batchId: string): Promise<SweepFinalizeResult>;
   discard(): void;
 }
 
-/**
- * Headless Sweep session owner (step 8's screen stays thin): snapshot queue, pure reducer,
- * apply through IPC, and the `registerSwitchFlush` hook so closing the window, quitting or
- * switching workspace applies an open session before the page goes. Uploads are queued by
- * main after the local changes and never awaited here.
- */
 export function useSweepSession(): SweepSessionApi {
   const [state, setState] = useState<SweepSessionState | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -122,6 +114,7 @@ export function useSweepSession(): SweepSessionApi {
 
   const dispatch = useCallback(
     (action: SweepReducerAction): SweepHistoryEntry | null => {
+      if (applyingRef.current) return null;
       const current = stateRef.current;
       if (!current) return null;
       const result = sweepReducer(current, action);
@@ -135,7 +128,7 @@ export function useSweepSession(): SweepSessionApi {
   const reconcile = useCallback(
     (videos: readonly LibraryVideo[]) => {
       const current = stateRef.current;
-      if (!current) return;
+      if (!current || applyingRef.current) return;
       const live = new Set(videos.map((video) => video.assetId));
       const next = skipMissingSweepItems(current, live);
       if (next !== current) setBoth(next);

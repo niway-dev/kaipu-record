@@ -20,7 +20,6 @@ export interface FilterCriteria {
   tags: readonly string[];
   /** Names and slugs by tag id, so the search box also matches tags. */
   tagText?: ReadonlyMap<string, string>;
-  /** Show only items starred in the Library. */
   favoritesOnly?: boolean;
 }
 
@@ -91,7 +90,6 @@ function matches(video: LibraryVideo, criteria: FilterCriteria, skip?: Facet): b
 export interface FacetCounts {
   kind: KindCounts;
   storage: StorageCounts;
-  /** Items you would see with the Favourites chip on, under the other filters. */
   favorites: number;
   /** Per tag id: how many items you would see with that tag added to the filters. */
   tags: ReadonlyMap<string, number>;

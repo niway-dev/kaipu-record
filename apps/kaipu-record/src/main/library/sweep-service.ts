@@ -26,7 +26,6 @@ import {
 } from "@shared/types/library-sweep";
 import type { TrashRestoreOutcome } from "@shared/types/library-trash";
 
-/** Only the transfer-service calls Sweep needs; the real queue stays its single owner. */
 export interface SweepTransferBridge {
   enqueueUpload(input: {
     workspaceId: string;
@@ -42,7 +41,7 @@ export interface SweepServiceDeps {
   trashFor(workspaceId: string, path: string): Promise<VaultTrash>;
   account(): { userId: string; token: string } | null;
   transfers?: SweepTransferBridge;
-  isInCloud(userId: string, assetId: string): Promise<boolean>;
+  isInCloud(userId: string, assetId: string): Promise<boolean | null> | boolean | null;
   deleteCloudCopy(userId: string, assetId: string): Promise<"deleted" | "wait" | "retry">;
   hashLimit?: number;
   now?(): number;
@@ -67,6 +66,7 @@ interface BatchUpload {
   localId: string;
   transferId: string;
   completed: boolean;
+  createdCloudAsset: boolean;
 }
 
 interface PendingBatch {
@@ -85,6 +85,7 @@ export interface UploadCompletion {
   transferId: string;
   assetId: string;
   workspaceId: string;
+  createdCloudAsset?: boolean;
 }
 
 const SWEEP_LOCK = "sweep-session:service";
@@ -113,6 +114,7 @@ function parseDecisions(input: unknown): SweepApplyDecision[] {
 export class SweepService {
   private readonly batches = new Map<string, PendingBatch>();
   private readonly hashSessions = new Map<string, AbortController>();
+  private readonly applyOperations = new Set<Promise<void>>();
   private readonly now: () => number;
   private readonly newId: () => string;
   private readonly hashFile: (path: string, signal?: AbortSignal) => Promise<string>;
@@ -125,15 +127,25 @@ export class SweepService {
     this.log = deps.log ?? ((message, error) => console.error(message, error));
   }
 
-  /** Note an upload the transfer queue finished; undo uses it to delete that batch's copy. */
   noteUploadCompleted(info: UploadCompletion): void {
     for (const batch of this.batches.values()) {
       if (batch.workspaceId !== info.workspaceId || batch.userId !== info.userId) continue;
       for (const upload of batch.uploads) {
         if (upload.transferId === info.transferId && upload.assetId === info.assetId) {
           upload.completed = true;
+          upload.createdCloudAsset = info.createdCloudAsset === true;
         }
       }
+    }
+  }
+
+  hasPendingApply(): boolean {
+    return this.applyOperations.size > 0;
+  }
+
+  async waitForApply(): Promise<void> {
+    while (this.applyOperations.size > 0) {
+      await Promise.all(this.applyOperations);
     }
   }
 
@@ -150,10 +162,10 @@ export class SweepService {
 
   async apply(
     input: unknown,
-    options: { windowId?: number | null } = {},
+    options: { windowId?: number | null; isSenderAlive?: () => boolean } = {},
   ): Promise<SweepApplyResult> {
     const decisions = parseDecisions(input);
-    return withLock(SWEEP_LOCK, async () => {
+    const run = withLock(SWEEP_LOCK, async () => {
       const ws = this.deps.active();
       const vault = this.deps.vaultFor(ws.id, ws.path);
       const trash = await this.deps.trashFor(ws.id, ws.path);
@@ -233,18 +245,23 @@ export class SweepService {
             });
             continue;
           }
-          // favoriteOnly, or cloud = favourite + upload (D2).
-          const inCloud =
+          const cloudPresence =
             action === "cloud" && userId !== null
-              ? await this.deps.isInCloud(userId, assetId).catch(() => false)
-              : false;
+              ? await Promise.resolve(this.deps.isInCloud(userId, assetId)).catch(() => null)
+              : null;
           const result = await this.patchByAsset(vault, ws.id, assetId, { favorite: true });
           if (!result) {
             failed.push({ assetId, action, reason: "not-found" });
             continue;
           }
           const appliedItem: SweepAppliedItem = { assetId, action };
-          if (action === "cloud" && inCloud) appliedItem.favoriteOnly = true;
+          if (action === "cloud") {
+            if (cloudPresence === true) appliedItem.favoriteOnly = true;
+            else if (cloudPresence !== false) {
+              appliedItem.favoriteOnly = true;
+              appliedItem.uploadError = userId === null ? "signed-out" : "unknown";
+            }
+          }
           applied.push(appliedItem);
           batch.items.push({
             assetId,
@@ -253,7 +270,7 @@ export class SweepService {
             previous: result.previous,
             changedFavorite: true,
           });
-          if (action === "cloud" && !inCloud) {
+          if (action === "cloud" && cloudPresence === false) {
             uploadsToQueue.push({ assetId, localId: result.id, applied: appliedItem });
           }
         } catch (error) {
@@ -262,7 +279,6 @@ export class SweepService {
         }
       }
 
-      // Uploads are queued only after every local change; never wait for the upload itself.
       for (const item of uploadsToQueue) {
         if (!this.deps.transfers) {
           item.applied.favoriteOnly = true;
@@ -287,6 +303,7 @@ export class SweepService {
               localId: item.localId,
               transferId: result.transferId,
               completed: false,
+              createdCloudAsset: false,
             });
           } else {
             item.applied.favoriteOnly = true;
@@ -299,9 +316,22 @@ export class SweepService {
         }
       }
 
-      if (batch.items.length > 0) this.batches.set(batchId, batch);
+      if (batch.items.length > 0) {
+        if (options.isSenderAlive && !options.isSenderAlive()) {
+          await this.finalizeBatch(batch);
+        } else {
+          this.batches.set(batchId, batch);
+        }
+      }
       return { batchId, applied, failed };
     });
+    const tracked = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.applyOperations.add(tracked);
+    void tracked.finally(() => this.applyOperations.delete(tracked));
+    return run;
   }
 
   private boundRefusal(batch: PendingBatch): "foreign-workspace" | "foreign-account" | null {
@@ -323,8 +353,9 @@ export class SweepService {
       const restored: SweepRestoredItem[] = [];
       const failed: SweepUndoFailure[] = [];
 
-      // Stop this batch's uploads first; delete only copies this batch finished uploading.
+      const remainingUploads: BatchUpload[] = [];
       for (const upload of batch.uploads) {
+        let keep = false;
         if (!upload.completed && this.deps.transfers) {
           let result: TransferCommandResult | null = null;
           try {
@@ -338,22 +369,35 @@ export class SweepService {
               action: "cloud",
               reason: "upload-cancel-failed",
             });
+            keep = true;
           }
         }
-        if (upload.completed && batch.userId) {
-          const outcome = await this.deps
-            .deleteCloudCopy(batch.userId, upload.assetId)
-            .catch(() => "retry" as const);
-          if (outcome !== "deleted") {
+        if (!keep && upload.completed) {
+          if (!upload.createdCloudAsset || !batch.userId) {
             failed.push({
               assetId: upload.assetId,
               action: "cloud",
-              reason: "cloud-delete-failed",
+              reason: "cloud-origin-unproven",
             });
+          } else {
+            const outcome = await this.deps
+              .deleteCloudCopy(batch.userId, upload.assetId)
+              .catch(() => "retry" as const);
+            if (outcome !== "deleted") {
+              failed.push({
+                assetId: upload.assetId,
+                action: "cloud",
+                reason: "cloud-delete-failed",
+              });
+              keep = true;
+            }
           }
         }
+        if (keep) remainingUploads.push(upload);
       }
 
+      const remainingItems: BatchItem[] = [];
+      const settledImmediate = new Set<string>();
       for (const item of batch.items) {
         if (item.action === "trash" || item.action === "deleteNow") {
           if (!item.entryId) {
@@ -374,23 +418,30 @@ export class SweepService {
               entryId: item.entryId,
               ...(outcome.renamed !== undefined ? { renamed: outcome.renamed } : {}),
             });
-          } else {
-            failed.push({
-              assetId: item.assetId,
-              action: item.action,
-              reason:
-                outcome.reason === "already-live"
-                  ? "already-live"
-                  : outcome.reason === "evicted"
-                    ? "evicted"
-                    : outcome.reason === "not-found"
-                      ? "not-found"
-                      : "failed",
-            });
-            // Never leave an abandoned deferred immediate-delete restorable: finalize it.
-            if (item.action === "deleteNow") {
-              await trash.finalizeImmediateDeletes([item.entryId]).catch(() => []);
+            if (item.action === "deleteNow") settledImmediate.add(item.entryId);
+            continue;
+          }
+          failed.push({
+            assetId: item.assetId,
+            action: item.action,
+            reason:
+              outcome.reason === "already-live"
+                ? "already-live"
+                : outcome.reason === "evicted"
+                  ? "evicted"
+                  : outcome.reason === "not-found"
+                    ? "not-found"
+                    : "failed",
+          });
+          if (item.action === "deleteNow") {
+            const demoted = await trash.demoteDeferredEntry(item.entryId).catch(() => false);
+            if (demoted) {
+              settledImmediate.add(item.entryId);
+            } else {
+              remainingItems.push(item);
             }
+          } else {
+            remainingItems.push(item);
           }
           continue;
         }
@@ -413,10 +464,14 @@ export class SweepService {
           restored.push({ assetId: item.assetId, action: item.action, id: result.id });
         } else {
           failed.push({ assetId: item.assetId, action: item.action, reason: "not-found" });
+          remainingItems.push(item);
         }
       }
 
-      this.batches.delete(batchId);
+      batch.immediateEntryIds = batch.immediateEntryIds.filter((id) => !settledImmediate.has(id));
+      batch.items = remainingItems;
+      batch.uploads = remainingUploads;
+      if (batch.items.length === 0 && batch.uploads.length === 0) this.batches.delete(batchId);
       return { ok: true, batchId, restored, failed };
     });
   }
@@ -455,7 +510,6 @@ export class SweepService {
     return finalized;
   }
 
-  /** A new Sweep opened: finalize the previous session's deferred entries for that window. */
   async begin(options: { windowId?: number | null } = {}): Promise<SweepBeginResult> {
     return withLock(SWEEP_LOCK, async () => {
       this.cancelHashes();
@@ -474,7 +528,6 @@ export class SweepService {
     });
   }
 
-  /** Workspace/account/flag change: every pending batch belongs to the old context. */
   async abandonAll(_reason?: string): Promise<number> {
     return withLock(SWEEP_LOCK, async () => {
       this.cancelHashes();

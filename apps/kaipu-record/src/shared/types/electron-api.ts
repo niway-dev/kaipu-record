@@ -522,7 +522,6 @@ export interface KaipuElectronAPI {
   renameLocalRecording(id: string, assetId: string, title: string): Promise<RenameResult>;
   /** Stamp a vault item as opened in an editor now (orders the Editor home). */
   markOpenedInEditor(id: string): Promise<void>;
-  /** Star or unstar a local item (sidecar `favorite`; follows `assetId` across renames). */
   setFavorite(id: string, assetId: string, favorite: boolean): Promise<void>;
   /**
    * The editor holds this item while mounted (NIW2-560, features/library-file-names): a
@@ -637,17 +636,11 @@ export interface KaipuElectronAPI {
   getStorageUsage(): Promise<StorageUsageResult>;
   /** Report the renderer's resolved `cloud-uploads` flag to main (the queue stays off until on). */
   reportCloudUploads(enabled: boolean): void;
-  /** Report the renderer's resolved `library-sweep` flag to main. */
   reportLibrarySweep(enabled: boolean): void;
-  /** Start a new Sweep session; finalizes any abandoned deferred entries in this window. */
   beginSweep(): Promise<SweepBeginResult>;
-  /** Apply the session's decisions (asset ids only); returns the batch and per-item outcomes. */
   applySweep(decisions: readonly SweepApplyDecision[]): Promise<SweepApplyResult>;
-  /** Undo a batch: restore trash, previous sidecar values, cancel uploads and delete its copies. */
   undoSweep(batchId: string): Promise<SweepUndoResult>;
-  /** Purge a batch's deferred Delete-now entries (called when the summary toast closes). */
   finalizeSweep(batchId: string): Promise<SweepFinalizeResult>;
-  /** Hash duplicate candidates in the background; bounded and abortable per session. */
   hashSweepCandidates(request: SweepHashRequest): Promise<SweepHashResult>;
   cancelSweepHashes(sessionId: string): Promise<void>;
   /** The signed-in account's transfers now; refuses (`ok: false`) while the flag is off. */

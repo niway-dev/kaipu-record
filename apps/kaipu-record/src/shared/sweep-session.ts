@@ -1,7 +1,3 @@
-/**
- * Sweep session logic (features/library-sweep.md): queue snapshot, pure reducer with undo,
- * selectors, hints and the session upload quota. No DOM, no Node, no workspace values.
- */
 import { uploadFit, type UploadFit, type UploadFitItem } from "./cloud-transfers-selectors";
 import type { StorageUsage } from "./types/cloud-storage";
 import type { Availability, TransferState } from "./types/library-item";
@@ -9,7 +5,6 @@ import type { SweepApplyAction, SweepApplyDecision } from "./types/library-sweep
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** 30, 90 days or every age (D5: default 30+). */
 export type SweepAgeFilter = 30 | 90 | "all";
 
 export type SweepAction = SweepApplyAction | "later";
@@ -24,7 +19,6 @@ export const SWEEP_DIRECTION: Readonly<Record<SweepAction, SweepDirection>> = {
   deleteNow: "delete",
 };
 
-/** The snapshot main/renderer keeps per card; refreshed lists never reorder it. */
 export interface SweepItem {
   assetId: string;
   localId: string;
@@ -62,7 +56,6 @@ function busyUploading(transfer: SweepItem["transfer"]): boolean {
   return UPLOAD_BUSY.has(transfer.state);
 }
 
-/** Which items enter Sweep, oldest first (queue snapshot at open). */
 export function buildSweepQueue(
   items: readonly SweepItem[],
   options: { age: SweepAgeFilter; now: number },
@@ -81,7 +74,6 @@ export function buildSweepQueue(
     .sort((a, b) => a.createdAt - b.createdAt || a.assetId.localeCompare(b.assetId));
 }
 
-/** Drop items that disappeared since the snapshot, keeping the snapshot's order. */
 export function reconcileSweepQueue(
   snapshot: readonly SweepItem[],
   liveAssetIds: ReadonlySet<string>,
@@ -93,7 +85,6 @@ export interface SweepHistoryEntry {
   item: SweepItem;
   action: SweepAction;
   direction: SweepDirection;
-  /** Position in the queue before the card left, so Undo puts it back in order. */
   index: number;
 }
 
@@ -101,7 +92,6 @@ export interface SweepSessionState {
   items: SweepItem[];
   history: SweepHistoryEntry[];
   laterOnce: string[];
-  /** Cards in the session (decided + still waiting); skipped/disappeared ones leave it. */
   total: number;
 }
 
@@ -113,9 +103,7 @@ export type SweepReducerAction = SweepAction | "undo";
 
 export interface SweepReducerResult {
   state: SweepSessionState;
-  /** The card that left (decision/later) or came back (undo), with its direction. */
   moved: SweepHistoryEntry | null;
-  /** Suppose an action was ignored: empty queue, or a second Later on the same card. */
   ignored: boolean;
 }
 
@@ -142,7 +130,6 @@ function decide(state: SweepSessionState, action: SweepApplyAction): SweepReduce
 function later(state: SweepSessionState): SweepReducerResult {
   const item = state.items[0];
   if (!item) return { state, moved: null, ignored: true };
-  // A card goes to the end once; pressing Later again leaves it at the front, undecided.
   if (state.laterOnce.includes(item.assetId)) return { state, moved: null, ignored: true };
   const entry: SweepHistoryEntry = {
     item,
@@ -184,7 +171,6 @@ function undo(state: SweepSessionState): SweepReducerResult {
   };
 }
 
-/** Pure reducer for every card action and Undo. */
 export function sweepReducer(
   state: SweepSessionState,
   action: SweepReducerAction,
@@ -199,9 +185,17 @@ export function skipMissingSweepItems(
   liveAssetIds: ReadonlySet<string>,
 ): SweepSessionState {
   const items = reconcileSweepQueue(state.items, liveAssetIds);
-  if (items.length === state.items.length) return state;
-  const decisions = state.history.filter((entry) => entry.action !== "later").length;
-  return { ...state, items, total: decisions + items.length };
+  const history = state.history.filter(
+    (entry) => entry.action !== "later" || liveAssetIds.has(entry.item.assetId),
+  );
+  const laterOnce = state.laterOnce.filter((id) => liveAssetIds.has(id));
+  const changed =
+    items.length !== state.items.length ||
+    history.length !== state.history.length ||
+    laterOnce.length !== state.laterOnce.length;
+  if (!changed) return state;
+  const decisions = history.filter((entry) => entry.action !== "later").length;
+  return { ...state, items, history, laterOnce, total: decisions + items.length };
 }
 
 export type SweepCounts = Record<SweepApplyAction, number>;
@@ -230,7 +224,6 @@ export function sweepCounts(state: SweepSessionState): SweepCounts {
   return counts;
 }
 
-/** Bytes really deleted now by this session (Delete now only; D10). */
 export function sweepBytesFreedNow(state: SweepSessionState): number {
   return state.history.reduce(
     (sum, entry) => (entry.action === "deleteNow" ? sum + entry.item.sizeBytes : sum),
@@ -238,7 +231,6 @@ export function sweepBytesFreedNow(state: SweepSessionState): number {
   );
 }
 
-/** Bytes that leave the disk when the 30-day Trash retention ends. */
 export function sweepBytesIn30Days(state: SweepSessionState): number {
   return state.history.reduce(
     (sum, entry) => (entry.action === "trash" ? sum + entry.item.sizeBytes : sum),
@@ -246,7 +238,6 @@ export function sweepBytesIn30Days(state: SweepSessionState): number {
   );
 }
 
-/** Bytes this session will upload (not items that were already in the cloud). */
 export function sweepBytesToUpload(state: SweepSessionState): number {
   return state.history.reduce(
     (sum, entry) =>
@@ -285,7 +276,6 @@ export function sweepSummary(state: SweepSessionState): SweepSummary {
   };
 }
 
-/** Session upload quota: counts every upload already decided, not one check per item. */
 export function sweepUploadFit(
   item: UploadFitItem,
   usage: StorageUsage | null,
@@ -317,11 +307,11 @@ function isEvicted(item: Pick<SweepHintItem, "evicted">): boolean {
   return item.evicted !== undefined && item.evicted !== false;
 }
 
-/** Items worth hashing: same kind and exact byte size, never an evicted file. */
 export function duplicateCandidates<T extends SweepHintItem>(items: readonly T[]): T[] {
   const groups = new Map<string, T[]>();
   for (const item of items) {
     if (isEvicted(item)) continue;
+    if (!Number.isFinite(item.sizeBytes) || item.sizeBytes <= 0) continue;
     const key = `${item.kind}:${item.sizeBytes}`;
     const list = groups.get(key) ?? [];
     list.push(item);
@@ -334,7 +324,6 @@ export function duplicateCandidates<T extends SweepHintItem>(items: readonly T[]
   return out;
 }
 
-/** Pure hints: no hash in `hashes` means no duplicate hint. */
 export function sweepHints(
   items: readonly SweepHintItem[],
   options: {
@@ -373,6 +362,7 @@ export function sweepHints(
     const groups = new Map<string, SweepHintItem[]>();
     for (const item of items) {
       if (isEvicted(item)) continue;
+      if (!Number.isFinite(item.sizeBytes) || item.sizeBytes <= 0) continue;
       if (!hashes.has(item.assetId)) continue;
       const key = `${item.kind}:${item.sizeBytes}`;
       const list = groups.get(key) ?? [];
