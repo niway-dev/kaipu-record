@@ -98,6 +98,12 @@ function readStoredSession(): StoredSession | null {
   }
 }
 
+/** The account on disk, for the launch steps that run before `registerAuth`. Main only. */
+export function readStoredAccount(): { userId: string; token: string } | null {
+  const stored = readStoredSession();
+  return stored && { userId: stored.userId, token: stored.token };
+}
+
 function writeStoredSession(session: StoredSession): void {
   if (!safeStorage.isEncryptionAvailable()) {
     throw new Error("Cannot store the session: OS-level encryption is unavailable");

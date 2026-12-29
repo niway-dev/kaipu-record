@@ -6,6 +6,9 @@ import { atomicWriteFile } from "./library/atomic-write";
 const LAUNCH_WAIT_MS = 1_500;
 const REQUEST_TIMEOUT_MS = 10_000;
 
+/** The signed-in account at launch: "Manage people" in the panel decides per person. */
+type Account = { userId: string; token: string };
+
 let launchFlags: OpsFlags = {};
 
 /** What ops decided for this process: set once, before any window, and never changed after. */
@@ -18,8 +21,9 @@ export function setLaunchOpsFlags(flags: OpsFlags): void {
 }
 
 /** The current decisions, or null when ops could not be read. Rejects when the API did not answer. */
-async function fetchOpsFlags(serverUrl: string): Promise<OpsFlags | null> {
+async function fetchOpsFlags(serverUrl: string, account: Account | null): Promise<OpsFlags | null> {
   const res = await fetch(`${serverUrl.replace(/\/$/, "")}/api/v1/flags`, {
+    headers: account ? { Authorization: `Bearer ${account.token}` } : {},
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`flags failed: ${res.status}`);
@@ -28,9 +32,16 @@ async function fetchOpsFlags(serverUrl: string): Promise<OpsFlags | null> {
   return typeof flags === "object" && flags !== null ? parseOpsFlags(flags) : null;
 }
 
-async function readSaved(file: string): Promise<OpsFlags> {
+/**
+ * The last saved answer. One saved for another account may hold an "on" meant for that person
+ * alone, so only its "off" decisions count: ops turns a flag off for everyone or not at all.
+ */
+async function readSaved(file: string, userId: string | null): Promise<OpsFlags> {
   try {
-    return parseOpsFlags(JSON.parse(await readFile(file, "utf8")));
+    const saved = JSON.parse(await readFile(file, "utf8")) as { userId?: unknown; flags?: unknown };
+    const flags = parseOpsFlags(saved.flags);
+    if (saved.userId === userId) return flags;
+    return Object.fromEntries(Object.entries(flags).filter(([, decision]) => decision === "off"));
   } catch {
     return {};
   }
@@ -43,21 +54,25 @@ async function readSaved(file: string): Promise<OpsFlags> {
 export async function loadOpsFlags(options: {
   serverUrl: string;
   file: string;
+  account: Account | null;
   waitMs?: number;
 }): Promise<OpsFlags> {
-  const fresh = fetchOpsFlags(options.serverUrl).catch((error: unknown) => {
+  const userId = options.account?.userId ?? null;
+  const fresh = fetchOpsFlags(options.serverUrl, options.account).catch((error: unknown) => {
     console.warn("[flags] ops flags not refreshed:", error instanceof Error ? error.message : "");
     return null;
   });
   void fresh
-    .then((flags) => (flags ? atomicWriteFile(options.file, JSON.stringify(flags)) : undefined))
+    .then((flags) =>
+      flags ? atomicWriteFile(options.file, JSON.stringify({ userId, flags })) : undefined,
+    )
     .catch((error: unknown) => console.error("[flags] ops flags not saved", error));
 
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), options.waitMs ?? LAUNCH_WAIT_MS);
   });
-  const saved = await readSaved(options.file);
+  const saved = await readSaved(options.file, userId);
   const answer = await Promise.race([fresh, late]);
   clearTimeout(timer);
   return answer ?? saved;

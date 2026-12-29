@@ -41,7 +41,11 @@ vi.mock("electron", () => ({
 }));
 
 import * as authClient from "../services/auth-client";
-import { registerAuth as registerRealAuth, type AuthStoreDeps } from "./auth-store";
+import {
+  readStoredAccount,
+  registerAuth as registerRealAuth,
+  type AuthStoreDeps,
+} from "./auth-store";
 import type { AuthClientConfig } from "../services/auth-client";
 
 /** Stand-in for the plugin-backed browser hand-off (see services/browser-sign-in.ts). */
@@ -94,6 +98,12 @@ describe("auth-store", () => {
 
   afterEach(async () => {
     await rm(mockState.userDataDir, { recursive: true, force: true });
+  });
+
+  it("readStoredAccount names the stored account, or nobody", async () => {
+    expect(readStoredAccount()).toBeNull();
+    await writeFile(join(mockState.userDataDir, "auth.enc"), storedBlob("tok_1"));
+    expect(readStoredAccount()).toEqual({ userId: "user-1", token: "tok_1" });
   });
 
   it("authGetStatus returns signed-out when no token is stored", async () => {
