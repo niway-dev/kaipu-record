@@ -6,16 +6,19 @@
 export interface ToastAction {
   label: string;
   onClick(): void;
+  dismiss?: boolean;
 }
 
 export interface ToastSpec {
   id: string;
   message: string;
-  /** A second, muted line under the message. */
   detail?: string;
   action?: ToastAction;
+  secondAction?: ToastAction;
+  onDismiss?: () => void;
+  ui?: { readonly "data-ui-area"?: string };
+  sticky?: boolean;
   durationMs: number;
-  /** Optional tone; "success" puts a green check before the message. */
   tone?: "success";
 }
 
@@ -36,6 +39,10 @@ export function showToast(spec: {
   message: string;
   detail?: string;
   action?: ToastAction;
+  secondAction?: ToastAction;
+  onDismiss?: () => void;
+  ui?: { readonly "data-ui-area"?: string };
+  sticky?: boolean;
   durationMs?: number;
   tone?: "success";
 }): string {
@@ -48,14 +55,20 @@ export function showToast(spec: {
       message: spec.message,
       detail: spec.detail,
       action: spec.action,
+      secondAction: spec.secondAction,
+      onDismiss: spec.onDismiss,
+      ui: spec.ui,
+      sticky: spec.sticky,
       durationMs,
       tone: spec.tone,
     },
   ];
-  timers.set(
-    id,
-    setTimeout(() => dismissToast(id), durationMs),
-  );
+  if (spec.sticky !== true) {
+    timers.set(
+      id,
+      setTimeout(() => dismissToast(id), durationMs),
+    );
+  }
   if (toasts.length > MAX_TOASTS) {
     const dropped = toasts.slice(0, toasts.length - MAX_TOASTS);
     toasts = toasts.slice(toasts.length - MAX_TOASTS);
@@ -77,8 +90,11 @@ export function dismissToast(id: string): void {
     clearTimeout(timer);
     timers.delete(id);
   }
+  const dismissed = toasts.find((t) => t.id === id);
+  if (!dismissed) return;
   toasts = toasts.filter((t) => t.id !== id);
   emit();
+  dismissed.onDismiss?.();
 }
 
 export function getToasts(): ToastSpec[] {

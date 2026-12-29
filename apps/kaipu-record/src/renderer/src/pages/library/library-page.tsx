@@ -68,6 +68,8 @@ import { QuotaBar } from "@renderer/features/transfers/quota-bar";
 import { TransfersPanel } from "@renderer/features/transfers/transfers-panel";
 import { TransferAnnouncer } from "@renderer/features/transfers/transfer-announcer";
 import { isTransferBadgeState } from "@shared/cloud-transfers-selectors";
+import { useFlag } from "@renderer/features/analytics/use-flag";
+import { LibrarySweep } from "@renderer/features/sweep/library-sweep";
 import styles from "./library-page.module.css";
 import { uiArea } from "@renderer/lib/ui-area";
 import { SyncedLibraryNotice } from "@renderer/features/library/synced-library-notice";
@@ -93,6 +95,7 @@ export function LibraryPage(): React.JSX.Element {
   const tTransfers = useTranslations("transfers");
   const navigate = useNavigate();
   const { openItem } = useOpenInEditor();
+  const sweepFlag = useFlag("library-sweep");
   const {
     videos: localVideos,
     isLoading,
@@ -361,6 +364,7 @@ export function LibraryPage(): React.JSX.Element {
           </div>
         </div>
         <div className={styles.headerActions}>
+          {sweepFlag && <LibrarySweep videos={videos} cloud={cloud} refresh={refresh} />}
           {showCloudHeader && (
             <>
               <QuotaBar

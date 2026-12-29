@@ -51,6 +51,7 @@ export interface Profile {
   /** Seed three items in Kaipu's Trash (`seed-vault.ts`), with days left for the screen and badge. */
   readonly trash?: boolean;
   readonly favorites?: boolean;
+  readonly sweep?: boolean;
   /** Tag the workspace's identity file so the app detects it as a synced folder (Drive xattr). */
   readonly synced?: boolean;
   /** Forced feature flags, passed as `KAIPU_FLAG_OVERRIDES` (ignored by packaged builds). */
@@ -336,6 +337,26 @@ export const PROFILES = {
       "The demo workspace with “Release demo” and “Settings page” starred: the favourites chip, the card badge and the item menu toggle.",
     seed: "demo",
     favorites: true,
+  },
+  "library-sweep": {
+    description:
+      "Flag library-sweep forced on over the demo vault: no capture is older than 30 days, so the Sweep button shows its check at 0 and no nudge appears.",
+    seed: "demo",
+    flags: { "library-sweep": true },
+  },
+  "library-sweep-old": {
+    description:
+      "Flag library-sweep forced on and the vault adds three old captures (past 30 days), so Sweep offers them oldest first and the monthly nudge appears.",
+    seed: "demo",
+    flags: { "library-sweep": true },
+    sweep: true,
+  },
+  "library-sweep-cloud": {
+    description:
+      "Flags library-sweep and cloud-uploads forced on with three old captures: signed out, pressing ↑ opens the sign-in sheet.",
+    seed: "demo",
+    flags: { "library-sweep": true, "cloud-uploads": true },
+    sweep: true,
   },
   "trash-synced": {
     description:

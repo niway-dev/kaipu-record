@@ -19,6 +19,8 @@ export function ToastHost(): React.JSX.Element {
   const items = toasts.map((toast) => ({
     id: toast.id,
     action: toast.action,
+    secondAction: toast.secondAction,
+    ui: toast.ui,
     detail: toast.detail,
     message:
       toast.tone === "success" ? (

@@ -59,7 +59,11 @@ export const libraryCatalog = catalog(
         "library.grid:items",
         "library.videoCard:recording",
       ],
-      gates: [{ account: "cloud", side: "signed-out" }],
+      gates: [
+        { account: "cloud", side: "signed-out" },
+        { flag: "library-sweep", side: "off" },
+        { flag: "cloud-uploads", side: "off" },
+      ],
     },
     "grid@min": {
       profile: "default",
@@ -373,6 +377,198 @@ export const libraryCatalog = catalog(
       timeoutMs: 30_000,
       after: [{ action: "restoreVault" }, { waitMs: 8300 }],
     },
+    "sweep-nudge": {
+      profile: "library-sweep-old",
+      how: "With library-sweep on and three captures older than 30 days, open the Library: the Sweep button carries the count and the monthly nudge appears bottom right.",
+      steps: [library],
+      demonstrates: ["library.sweepButton:count", "library.sweepNudge:visible"],
+      gates: [
+        { flag: "library-sweep", side: "on" },
+        { flag: "cloud-uploads", side: "off" },
+      ],
+    },
+    "sweep-button-zero": {
+      profile: "library-sweep",
+      how: "With library-sweep on and no capture older than 30 days, the Sweep button shows its check and no nudge appears.",
+      steps: [library],
+      demonstrates: ["library.sweepButton:zero"],
+      gates: [{ flag: "library-sweep", side: "on" }],
+    },
+    "sweep-intro": {
+      profile: "library-sweep-old",
+      how: "Click Sweep in the Library toolbar: the intro card counts the captures by age filter and explains the four gestures.",
+      steps: [library, { click: { area: "library.sweepButton" } }],
+      demonstrates: [
+        "library.sweep:intro",
+        "library.sweepLeft:default",
+        "library.sweepRight:default",
+      ],
+      gates: [
+        { flag: "library-sweep", side: "on" },
+        { flag: "cloud-uploads", side: "off" },
+      ],
+      after: [{ press: "Escape", on: "main" }],
+    },
+    "sweep-deck": {
+      profile: "library-sweep-old",
+      how: "Open Sweep and press Start sweeping: the oldest of the three captures sits on top, with the side zones, progress, Cloud strip (off) and actions.",
+      steps: [
+        library,
+        { click: { area: "library.sweepButton" } },
+        { click: { area: "library.sweep", part: { role: "button", name: "Start sweeping" } } },
+        { waitFor: { area: "library.sweep", part: { role: "button", name: "Keep", exact: true } } },
+      ],
+      demonstrates: [
+        "library.sweep:deck",
+        "library.sweepLeft:default",
+        "library.sweepRight:default",
+      ],
+      gates: [
+        { flag: "library-sweep", side: "on" },
+        { flag: "cloud-uploads", side: "off" },
+      ],
+      after: [{ press: "Escape", on: "main" }],
+    },
+    "sweep-inspect": {
+      profile: "library-sweep-old",
+      how: "In the deck press Space: the top card opens Inspect with its preview and Type, Captured, Size, Workspace and From rows.",
+      steps: [
+        library,
+        { click: { area: "library.sweepButton" } },
+        { click: { area: "library.sweep", part: { role: "button", name: "Start sweeping" } } },
+        { waitFor: { area: "library.sweep", part: { role: "button", name: "Keep", exact: true } } },
+        { press: "Space", on: "main" },
+      ],
+      demonstrates: ["library.sweepInspect:open"],
+      gates: [{ flag: "library-sweep", side: "on" }],
+      after: [
+        { press: "Escape", on: "main" },
+        { press: "Escape", on: "main" },
+      ],
+    },
+    "sweep-cloud-sheet": {
+      profile: "library-sweep-cloud",
+      how: "With cloud-uploads on and signed out, press ↑ in Sweep: the sheet offers Sign in and upload or Just mark as favourite, and the session stays open.",
+      steps: [
+        library,
+        { click: { area: "library.sweepButton" } },
+        { click: { area: "library.sweep", part: { role: "button", name: "Start sweeping" } } },
+        { waitFor: { area: "library.sweep", part: { role: "button", name: "Keep", exact: true } } },
+        { press: "ArrowUp", on: "main" },
+      ],
+      demonstrates: ["library.sweepCloudSheet:signed-out"],
+      ready: { area: "library.sweepCloudSheet" },
+      gates: [
+        { flag: "library-sweep", side: "on" },
+        { flag: "cloud-uploads", side: "on" },
+        { account: "cloud", side: "signed-out" },
+      ],
+      after: [
+        { press: "Escape", on: "main" },
+        { press: "Escape", on: "main" },
+      ],
+    },
+    "sweep-summary": {
+      profile: "library-sweep-old",
+      how: "Keep all three captures in the deck: the summary shows Kai, the freed bytes, the four counts and Undo last / Done. Then undo every decision so nothing is applied.",
+      steps: [
+        library,
+        { click: { area: "library.sweepButton" } },
+        { click: { area: "library.sweep", part: { role: "button", name: "Start sweeping" } } },
+        { waitFor: { area: "library.sweep", part: { role: "button", name: "Keep", exact: true } } },
+        { press: "ArrowRight", on: "main" },
+        { waitFor: { area: "library.sweep", part: { text: "2 / 3" } } },
+        { press: "ArrowRight", on: "main" },
+        { waitFor: { area: "library.sweep", part: { text: "3 / 3" } } },
+        { press: "ArrowRight", on: "main" },
+        { waitFor: { area: "library.sweep", part: { text: "All swept!" } } },
+      ],
+      demonstrates: ["library.sweep:summary"],
+      gates: [
+        { flag: "library-sweep", side: "on" },
+        { flag: "cloud-uploads", side: "off" },
+      ],
+      after: [
+        {
+          click: {
+            area: "library.sweep",
+            part: { role: "button", name: "Undo last", exact: true },
+          },
+        },
+        { click: { area: "library.sweep", part: { role: "button", name: "Undo", exact: true } } },
+        { click: { area: "library.sweep", part: { role: "button", name: "Undo", exact: true } } },
+        { press: "Escape", on: "main" },
+      ],
+    },
+    "sweep-free-now": {
+      profile: "library-sweep-old",
+      how: "Trash one capture and keep the other two, then press Free it now on the summary: the confirmation names the batch's Trash items before deleting them now. The state cancels and undoes every decision.",
+      steps: [
+        library,
+        { click: { area: "library.sweepButton" } },
+        { click: { area: "library.sweep", part: { role: "button", name: "Start sweeping" } } },
+        { waitFor: { area: "library.sweep", part: { role: "button", name: "Keep", exact: true } } },
+        { press: "ArrowLeft", on: "main" },
+        { waitFor: { area: "library.sweep", part: { text: "2 / 3" } } },
+        { press: "ArrowRight", on: "main" },
+        { waitFor: { area: "library.sweep", part: { text: "3 / 3" } } },
+        { press: "ArrowRight", on: "main" },
+        { waitFor: { area: "library.sweep", part: { text: "All swept!" } } },
+        {
+          click: {
+            area: "library.sweep",
+            part: { role: "button", name: "Free it now", exact: true },
+          },
+        },
+      ],
+      demonstrates: ["library.sweepFreeNowDialog:confirm"],
+      ready: { area: "library.sweepFreeNowDialog" },
+      gates: [{ flag: "library-sweep", side: "on" }],
+      after: [
+        { press: "Escape", on: "main" },
+        {
+          click: {
+            area: "library.sweep",
+            part: { role: "button", name: "Undo last", exact: true },
+          },
+        },
+        { click: { area: "library.sweep", part: { role: "button", name: "Undo", exact: true } } },
+        { click: { area: "library.sweep", part: { role: "button", name: "Undo", exact: true } } },
+        { press: "Escape", on: "main" },
+      ],
+    },
+    "sweep-toast": {
+      profile: "library-sweep-old",
+      how: "Trash one capture and keep the other two, then press Done: Sweep applies, closes, and the Library toast reports the counts with Undo all and Open Trash. Closing it finalizes the batch and the vault is restored.",
+      steps: [
+        library,
+        { click: { area: "library.sweepButton" } },
+        { click: { area: "library.sweep", part: { role: "button", name: "Start sweeping" } } },
+        { waitFor: { area: "library.sweep", part: { role: "button", name: "Keep", exact: true } } },
+        { press: "ArrowLeft", on: "main" },
+        { waitFor: { area: "library.sweep", part: { text: "2 / 3" } } },
+        { press: "ArrowRight", on: "main" },
+        { waitFor: { area: "library.sweep", part: { text: "3 / 3" } } },
+        { press: "ArrowRight", on: "main" },
+        { waitFor: { area: "library.sweep", part: { text: "All swept!" } } },
+        { click: { area: "library.sweep", part: { role: "button", name: "Done", exact: true } } },
+      ],
+      demonstrates: ["library.sweepToast:finished"],
+      ready: { area: "library.sweepToast" },
+      keepToasts: true,
+      gates: [{ flag: "library-sweep", side: "on" }],
+      after: [
+        {
+          click: {
+            area: "library.sweepToast",
+            part: { role: "button", name: "Close", exact: true },
+          },
+        },
+        { waitFor: { area: "library.sweepToast", state: "hidden" } },
+        { action: "restoreVault" },
+        { action: "reloadMain" },
+      ],
+    },
   },
   {
     notCapturable: {
@@ -572,6 +768,26 @@ export const libraryCatalog = catalog(
       "library.switchToManualDialog:open": nc(
         "needsApi",
         `${OFFLINE}: the dialog needs a signed-in verified account in Local only mode`,
+      ),
+      "library.sweepCloudSheet:local-only": nc(
+        "needsApi",
+        `${OFFLINE}: the Local only sheet needs a signed-in verified account with Cloud off`,
+      ),
+      "library.sweepCloudSheet:email-unverified": nc(
+        "needsApi",
+        `${OFFLINE}: the verify sheet needs a signed-in account whose email is not verified`,
+      ),
+      "library.sweepCloudSheet:tooBig": nc(
+        "needsApi",
+        `${OFFLINE}: the too-big sheet needs a signed-in account and a file over the Cloud limit`,
+      ),
+      "library.sweepCloudSheet:overQuota": nc(
+        "needsApi",
+        `${OFFLINE}: the over-quota sheet needs a signed-in account whose quota is nearly full`,
+      ),
+      "library.sweepTrashNotice:shown": nc(
+        "needsApi",
+        `${OFFLINE}: the notice needs a local-and-cloud capture; the catalog runs offline`,
       ),
     },
     oneSided: {
