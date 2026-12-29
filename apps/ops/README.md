@@ -15,8 +15,9 @@ From `apps/ops`:
    for that email (which must be in `OPERATOR_EMAILS`). Paste the `ACCESS_JWKS_JSON` line into
    `.env`. The key lives in `.env.dev-access-key` (ignored by git), so the line stays valid.
 3. `bun run db:migrate:local`: applies `migrations/` to the local D1.
-4. `bun run build` (the panel's files), then `bun run dev`. The Worker is on
-   `http://localhost:3002`.
+4. `bun run dev`: it builds the panel's files into `dist/client` first, then starts the Worker on
+   `http://localhost:3002` with its inspector on port 9231 (`server-hono` holds 9229, `web-hono`
+   9230 and 9233).
 
 Send the JWT as the `Cf-Access-Jwt-Assertion` header on every request, including the page:
 
