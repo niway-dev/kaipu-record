@@ -8,15 +8,6 @@ brand decision. Other documents link to it; they do not redefine the origin.
 The execution sequence lives in
 `apps/documentation/src/content/docs/plans/2026-09-27-brand-and-website-rollout.md`.
 
-## Template Customization
-
-This is a multi-pattern template. Before starting development, customize it:
-
-- `bun run customize` — Interactive CLI: choose pattern, optional features, project name. Handles directory deletion, package.json cleanup, CI/CD generation, infra-env cleanup, lint config cleanup, and scope rename. Self-deletes after completion.
-- `bun run rename <scope>` — Standalone scope rename (`@kaipu` -> `@your-scope` across 60+ files). Use if you only need to rename.
-
-Always recommend `bun run customize` on a fresh clone. Do NOT do manual file-by-file customization.
-
 ## Development Workflow: MVP First, Then Refactor
 
 When building new features, follow a two-phase approach:
@@ -25,8 +16,8 @@ When building new features, follow a two-phase approach:
 
 Build the feature the simplest way possible. All logic can live inline in the frontend and backend:
 
-- Add routes with inline business logic directly in `apps/server/src/routes/`
-- Add serverFn with inline logic in `apps/web/src/functions/`
+- Add routes with inline business logic directly in `apps/server-hono/src/modules/`
+- Add serverFn with inline logic in `apps/web-hono/src/server-functions/`
 - Use `@kaipu/infra-db` repositories directly from route handlers
 - Focus on making it work end-to-end (UI -> API -> DB)
 - No need for use cases, domain interfaces, or mappers at this stage
@@ -105,39 +96,43 @@ packages/infra-auth/    Infrastructure. Server-only. Better Auth configuration.
 
 Infrastructure packages use the `infra-*` naming convention to make architectural intent explicit.
 
-## Client-Server Architecture (Web + Elysia API)
+## Client-Server Architecture (Web + Hono API)
 
-The web app (TanStack Start) proxies all API requests through itself to the Elysia backend. This solves cookie-based auth on Cloudflare Workers where cross-origin cookies don't work.
+The web app (`apps/web-hono`, TanStack Start) proxies all API requests through itself to the
+Hono backend (`apps/server-hono`, oRPC). This solves cookie-based auth on Cloudflare Workers
+where cross-origin cookies don't work.
 
 **How it works:**
 
 - Browser talks only to the web Worker domain (same-origin)
-- Web Worker proxies `/api/auth/*` and `/api/v1/*` to the Elysia API Worker
+- Web Worker proxies `/api/auth/*` and `/api/v1/*` to the API Worker
 - In production: Cloudflare Service Bindings (direct Worker-to-Worker, no public DNS)
 - In local dev: regular `fetch()` fallback (Service Bindings not available)
 - Set-Cookie headers are rewritten to strip `domain=` so cookies are assigned to the web domain
+- The API reads the operator's flag switches from `apps/ops` through its `OPS_FLAGS` binding
 
 **Key files:**
 
-- `apps/web/src/lib/api-fetch.ts` — Service Binding fetch wrapper with local dev fallback
-- `apps/web/src/routes/api/auth/$.ts` — Auth proxy (forwards x-forwarded-host/proto)
-- `apps/web/src/routes/api/v1/$.ts` — API proxy
-- `apps/web/wrangler.jsonc` — Service Binding declared in `services` array
-- `apps/web/src/lib/client-treaty.ts` — Eden Treaty uses `window.location.origin` (not server URL)
+- `apps/web-hono/src/lib/api-fetch.ts` — Service Binding fetch wrapper with local dev fallback
+- `apps/web-hono/src/routes/api/auth/$.ts` — Auth proxy (forwards x-forwarded-host/proto)
+- `apps/web-hono/src/routes/api/v1/$.ts` — API proxy
+- `packages/infra-cloudflare/src/proxy-handler.ts` — what both proxies forward and strip
+- `apps/web-hono/wrangler.jsonc` — Service Binding declared in `services` array
+- `apps/web-hono/src/lib/orpc-client.ts` — oRPC client, uses `window.location.origin` (not server URL)
+- `apps/server-hono/src/contract/` — the API contract shared with the web client
 
 **Important:**
 
 - Web app does NOT run Better Auth locally — it proxies to the backend's auth
 - `@kaipu/infra-auth` is NOT a dependency of the web app
-- CORS on the server is only for mobile (exp://, mobile://) — web is same-origin via proxy
-- After modifying wrangler.jsonc, run `wrangler types` to regenerate `worker-configuration.d.ts`
+- CORS on the server only allows `exp://` and `mobile://` — web is same-origin via proxy
+- After modifying a `wrangler.jsonc`, run `wrangler types` to regenerate `worker-configuration.d.ts`
 
 ## Package Import Rules
 
 - `domain` never imports from `application` or `infra-*`
 - `application` never imports from `infra-*` (uses domain interfaces)
 - `infra-*` never imports from `application`
-- Mobile app (`apps/mobile/`) only imports from `@kaipu/domain`
 - `apps/kaipu-record/src/shared/**` never takes a **value** import from a workspace
   package — type-only imports are fine. That directory is reachable from the
   preload bundle, which externalizes workspace packages and then cannot load
