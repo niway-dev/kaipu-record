@@ -856,6 +856,8 @@ export interface FixOptions {
   vault?: LibraryVault;
   /** The item is open in the video editor: its file keeps its name (C2). */
   isEditing?: (id: string, assetId: string) => boolean;
+  /** A cloud upload holds this item (features/cloud-transfers): its file keeps its name. */
+  isUploading?: (id: string, assetId: string) => boolean;
   /** An export may be streaming a file (never true in maintenance mode; kept for safety). */
   isBusy?: () => boolean;
   retry?: RetryPolicy;
@@ -1139,6 +1141,7 @@ async function runPlan(
         allowLeftover: false,
         refuseSharedCompanions: true,
         isEditing: options.isEditing,
+        isUploading: options.isUploading,
         isBusy: options.isBusy,
         retry: options.retry,
       });

@@ -43,6 +43,7 @@ import type {
   RecordingTick,
   UpdateStatus,
 } from "@shared/types/ipc";
+import type { TransferView } from "@shared/types/cloud-transfers";
 
 // ── Workspace stamp (features/workspaces) ────────────────────────────────────────────────
 // Every item-scoped call carries the stamp this window holds: main refuses it once the
@@ -304,6 +305,21 @@ const kaipuApi: KaipuElectronAPI = {
     },
   },
   getStorageUsage: () => ipcRenderer.invoke(IPC_CHANNELS.getStorageUsage),
+  reportCloudUploads: (enabled) =>
+    ipcRenderer.send(IPC_CHANNELS.cloudUploadsFlag, enabled === true),
+  subscribeTransfers: () => ipcRenderer.invoke(IPC_CHANNELS.transfersSubscribe),
+  enqueueUpload: (localId, assetId) =>
+    scopedInvoke(IPC_CHANNELS.transfersEnqueueUpload, localId, assetId),
+  cancelTransfer: (transferId) => ipcRenderer.invoke(IPC_CHANNELS.transfersCancel, transferId),
+  retryTransfer: (transferId) => ipcRenderer.invoke(IPC_CHANNELS.transfersRetry, transferId),
+  retryAllPendingTransfers: () => ipcRenderer.invoke(IPC_CHANNELS.transfersRetryAllPending),
+  clearFinishedTransfers: () => ipcRenderer.invoke(IPC_CHANNELS.transfersClearFinished),
+  onTransfersChanged: (callback) => {
+    const listener = (_e: IpcRendererEvent, transfers: TransferView[]): void =>
+      callback(Array.isArray(transfers) ? transfers : []);
+    ipcRenderer.on(IPC_CHANNELS.transfersChanged, listener);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.transfersChanged, listener);
+  },
   onLibraryChanged: (callback) => {
     const listener = (): void => callback();
     ipcRenderer.on(IPC_CHANNELS.libraryChanged, listener);

@@ -16,6 +16,8 @@ export interface ComposeInput {
   editSession: Record<string, EditSessionState>;
   /** Per local id, from `probeTranscribedAt`; an id with no transcript is absent. */
   transcribed: Record<string, number>;
+  /** The active upload transfer of an asset, from the transfer queue (features/cloud-transfers). */
+  transferFor?: (assetId: string) => LibraryItem["transfer"] | null;
 }
 
 export interface ComposeResult {
@@ -96,7 +98,7 @@ export function composeLibrary(input: ComposeInput): ComposeResult {
       local,
       cloud: entry,
       availability,
-      transfer: { state: "idle" },
+      transfer: input.transferFor?.(entry.assetId) ?? { state: "idle" },
       comparison: healthy ? compare(healthy, entry) : "pending",
       editing: local ? (input.editing[local.id] ?? "project-available") : "needs-source",
       sharing: "private",
@@ -124,7 +126,7 @@ export function composeLibrary(input: ComposeInput): ComposeResult {
       local: rec,
       cloud: null,
       availability: "local",
-      transfer: { state: "idle" },
+      transfer: input.transferFor?.(rec.assetId) ?? { state: "idle" },
       comparison: "pending",
       editing: input.editing[rec.id] ?? "project-available",
       sharing: "private",

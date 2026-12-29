@@ -245,6 +245,21 @@ describe("fixVault — kept, not forced", () => {
     expect(next.fixed).toBe(1);
     expect(await readdir(directory)).toContain("New.mp4");
   });
+
+  it("an item being uploaded keeps its name and reports uploading; the next press renames it", async () => {
+    directory = await makeVault({
+      "old.mp4": "v",
+      ".kaipu/old.json": sidecar({ assetId: "u1", title: "New" }),
+    });
+    const report = await fix("unknown", {
+      isUploading: (_id: string, assetId: string) => assetId === "u1",
+    });
+    expect(report.kept).toEqual([{ path: "old.mp4", reason: "uploading" }]);
+    expect(await readdir(directory)).toContain("old.mp4");
+    const next = await fix();
+    expect(next.fixed).toBe(1);
+    expect(await readdir(directory)).toContain("New.mp4");
+  });
 });
 
 describe("fixVault — unticked findings (NIW2-598)", () => {

@@ -1116,7 +1116,8 @@
     "downloadCancel": "Cancel",
     "downloadRetry": "Retry",
     "downloadFailed": "Download failed",
-    "downloadStalled": "Download stalled. The cloud folder may be busy uploading."
+    "downloadStalled": "Download stalled. The cloud folder may be busy uploading.",
+    "renameKeptUploading": "Name saved. The file keeps its old name while it is uploading to cloud."
   },
   "trash": {
     "title": "Trash",
@@ -1175,7 +1176,8 @@
     "confirmDeleteBody": "will be permanently removed. This can't be undone.",
     "confirmEmptyTitle": "Empty the Trash?",
     "confirmEmptyBody": "{count, plural, one {The # item in Trash will be permanently removed. This can't be undone.} other {All # items in Trash will be permanently removed. This can't be undone.}}",
-    "errorRestore": "We couldn't restore the item."
+    "errorRestore": "We couldn't restore the item.",
+    "skipUploading": "It's uploading to cloud. Cancel the upload first, then try again."
   },
   "prepare": {
     "pageTitle": "Where is it going?",
@@ -3755,7 +3757,8 @@
     "notMovableEvicted": "Not downloaded: download it in Finder first",
     "notMovableStillCopying": "Still copying: wait until it has arrived to move it",
     "reason_still-copying": "it is still being copied by your cloud folder: wait for it to arrive",
-    "reason_evicted": "it is not downloaded: download it in Finder first"
+    "reason_evicted": "it is not downloaded: download it in Finder first",
+    "reason_uploading": "it is uploading to cloud: cancel the upload first"
   },
   "settingsScope": {
     "selectorLabel": "Settings for",

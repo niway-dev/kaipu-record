@@ -1,0 +1,103 @@
+// Rationale and contracts: features/cloud-transfers.md
+import { app, ipcMain, net } from "electron";
+import { IPC_CHANNELS } from "@shared/types";
+import type { AuthHandle } from "../../infrastructure/auth-store";
+import { appShutdown } from "../../app-shutdown";
+import { activeWorkspace, effectiveUploadModeFor, uploadVaultForWorkspace } from "../../workspaces";
+import { broadcast, broadcastLibraryChanged, scopedAdmitted } from "../../library";
+import { CatalogCache } from "../catalog-cache";
+import { fetchStorageUsage } from "../storage-client";
+import { cancelUpload, confirmUpload, createUploadIntent } from "./cloud-assets-client";
+import { cloudUploadsEnabled, reportCloudUploadsFlag } from "./flag";
+import { setUploadHoldSource } from "./holds";
+import { createSourcePort } from "./source-port";
+import { CloudTransferService } from "./transfer-service";
+
+export interface CloudTransferRegistrationDeps {
+  auth: AuthHandle;
+  serverUrl: string;
+  refreshCatalog?: () => Promise<unknown>;
+}
+
+export interface CloudTransferRegistration {
+  service: CloudTransferService;
+}
+
+export function registerCloudTransferHandlers(
+  deps: CloudTransferRegistrationDeps,
+): CloudTransferRegistration {
+  const config = { serverUrl: deps.serverUrl };
+  const cache = new CatalogCache(app.getPath("userData"));
+  const service = new CloudTransferService({
+    account: deps.auth.getCurrentAccount,
+    onAccountChanged: deps.auth.onAccountChanged,
+    flagOn: () => cloudUploadsEnabled(),
+    userDataDir: app.getPath("userData"),
+    sources: createSourcePort({
+      uploadMode: effectiveUploadModeFor,
+      resolveVault: uploadVaultForWorkspace,
+    }),
+    fetchUsage: (token) => fetchStorageUsage(config, token),
+    assets: {
+      createUploadIntent: (token, input) => createUploadIntent(config, token, input),
+      confirmUpload: (token, assetId, revisionId) =>
+        confirmUpload(config, token, assetId, revisionId),
+      cancelUpload: (token, assetId, revisionId) =>
+        cancelUpload(config, token, assetId, revisionId),
+    },
+    isInCloud: async (userId, assetId) => {
+      const entries = await cache.read(userId);
+      return entries?.some((entry) => entry.assetId === assetId) ?? false;
+    },
+    isOnline: () => net.isOnline(),
+    onTransfersChanged: () => {
+      broadcast(IPC_CHANNELS.transfersChanged, service.snapshot());
+    },
+    onLibraryChanged: () => broadcastLibraryChanged(),
+    onUploadFinished: async () => {
+      try {
+        await deps.refreshCatalog?.();
+      } catch {}
+      broadcastLibraryChanged();
+    },
+    log: (message, error) => console.error(message, error),
+  });
+
+  setUploadHoldSource({
+    isUploading: (workspaceId, id, assetId) => service.isUploading(workspaceId, id, assetId),
+  });
+
+  ipcMain.on(IPC_CHANNELS.cloudUploadsFlag, (_event, enabled: unknown) => {
+    reportCloudUploadsFlag(enabled === true);
+    service.onFlagChanged();
+  });
+  ipcMain.handle(IPC_CHANNELS.transfersSubscribe, () => service.subscribe());
+  ipcMain.handle(
+    IPC_CHANNELS.transfersEnqueueUpload,
+    scopedAdmitted("library", (localId: unknown, assetId: unknown) =>
+      service.enqueueUpload({
+        workspaceId: activeWorkspace().id,
+        localId,
+        assetId,
+      }),
+    ),
+  );
+  ipcMain.handle(IPC_CHANNELS.transfersCancel, (_event, transferId: unknown) =>
+    service.cancel(transferId),
+  );
+  ipcMain.handle(IPC_CHANNELS.transfersRetry, (_event, transferId: unknown) =>
+    service.retry(transferId),
+  );
+  ipcMain.handle(IPC_CHANNELS.transfersRetryAllPending, () => service.retryAllPending());
+  ipcMain.handle(IPC_CHANNELS.transfersClearFinished, () => service.clearFinished());
+
+  appShutdown.register({
+    name: "cloud transfers",
+    dispose: () => {
+      service.dispose();
+      setUploadHoldSource(null);
+    },
+  });
+
+  return { service };
+}

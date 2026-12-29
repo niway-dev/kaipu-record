@@ -10,6 +10,7 @@ const KEPT_MESSAGE = {
   locked: "renameKeptLocked",
   busy: "renameKeptBusy",
   editing: "renameKeptEditing",
+  uploading: "renameKeptUploading",
   taken: "renameKeptTaken",
   evicted: "renameKeptEvicted",
   io: "renameKeptError",

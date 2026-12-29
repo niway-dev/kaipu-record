@@ -1,9 +1,11 @@
 import {
+  AssetConflictError,
   CloudAccessDeniedError,
   FileTooLargeError,
   QuotaExceededError,
   TooManyPendingUploadsError,
   UnsupportedContentTypeError,
+  UploadIntentExpiredError,
   UploadVerificationError,
   UploadsDisabledError,
 } from "@kaipu/domain/schemas";
@@ -24,7 +26,10 @@ export function toOrpcError(err: unknown): unknown {
     });
   }
   if (err instanceof UnsupportedContentTypeError) {
-    return new ORPCError("BAD_REQUEST", { message: "Unsupported content type" });
+    return new ORPCError("BAD_REQUEST", {
+      message: "Unsupported content type",
+      data: { kind: "unsupported-type" },
+    });
   }
   if (err instanceof TooManyPendingUploadsError) {
     return new ORPCError("TOO_MANY_REQUESTS", { message: "Too many uploads in progress" });
@@ -43,6 +48,18 @@ export function toOrpcError(err: unknown): unknown {
     return new ORPCError("CONFLICT", {
       message: "Uploaded object does not match the declared revision",
       data: { kind: "verification-failed", reason: err.reason },
+    });
+  }
+  if (err instanceof UploadIntentExpiredError) {
+    return new ORPCError("CONFLICT", {
+      message: "The upload intent expired; start a new one",
+      data: { kind: "intent-expired" },
+    });
+  }
+  if (err instanceof AssetConflictError) {
+    return new ORPCError("CONFLICT", {
+      message: "Asset state conflicts with this request",
+      data: { kind: "asset-conflict" },
     });
   }
   return err;

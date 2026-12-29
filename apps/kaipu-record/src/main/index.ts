@@ -63,7 +63,7 @@ import {
   cleanupLegacyDragCopies,
   cleanupScratchDragCopies,
 } from "./library/drag-copies";
-import { registerCloudStorageHandlers } from "./cloud";
+import { registerCloudStorageHandlers, registerCloudTransferHandlers } from "./cloud";
 import { registerMediaProtocol, registerMediaScheme } from "./media-protocol";
 import {
   recordingBlocksTrash,
@@ -1260,13 +1260,24 @@ app.whenReady().then(async () => {
   // Rebuild the native tray menu when the language (or a shortcut it labels) changes.
   onSettingsKeysChanged(["locale", "shortcuts"], (settings) => rebuildTrayMenu(settings.locale));
 
+  // Cloud transfers (features/cloud-transfers): the persistent upload queue and its IPC.
+  let refreshCloudCatalog: (() => Promise<unknown>) | null = null;
+  const cloudTransfers = registerCloudTransferHandlers({
+    auth,
+    serverUrl: authServerUrl,
+    refreshCatalog: async () => {
+      await refreshCloudCatalog?.();
+    },
+  });
   // Library: local recordings vault + cloud catalog.
-  registerLibraryVaultHandlers({
+  const libraryHandlers = registerLibraryVaultHandlers({
     auth,
     serverUrl: authServerUrl,
     isExportActive: () => exportActive,
     isRecordingActive: () => recordingBlocksTrash(hub),
+    transferFor: (assetId) => cloudTransfers.service.transferForAsset(assetId),
   });
+  refreshCloudCatalog = () => libraryHandlers.refreshCatalog(true);
   // Recover any interrupted Trash move before the first list; the 30-day purge runs in background.
   await initializeVaultTrash().catch((error) => console.error("vault trash startup failed", error));
   registerCloudStorageHandlers({ auth, serverUrl: authServerUrl });

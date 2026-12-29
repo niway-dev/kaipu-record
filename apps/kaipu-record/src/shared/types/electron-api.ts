@@ -95,6 +95,12 @@ import type {
   SettingsScope,
 } from "../settings-scope";
 import type { StorageUsageResult } from "./cloud-storage";
+import type {
+  EnqueueUploadResult,
+  TransferCommandResult,
+  TransferListResult,
+  TransferView,
+} from "./cloud-transfers";
 import type { ImportVideoResult } from "../import-video";
 import type {
   CatalogRefreshResult,
@@ -617,6 +623,19 @@ export interface KaipuElectronAPI {
   settingsScope: SettingsScopeBridge;
   /** The signed-in account's cloud capacity; never zeros for a failed query. */
   getStorageUsage(): Promise<StorageUsageResult>;
+  /** Report the renderer's resolved `cloud-uploads` flag to main (the queue stays off until on). */
+  reportCloudUploads(enabled: boolean): void;
+  /** The signed-in account's transfers now; refuses (`ok: false`) while the flag is off. */
+  subscribeTransfers(): Promise<TransferListResult>;
+  /** Queue an upload of a local item (workspace-stamped inside the preload). */
+  enqueueUpload(localId: string, assetId: string): Promise<EnqueueUploadResult>;
+  /** Cancel a transfer by UUID; waits for the server cancel when a revision exists. */
+  cancelTransfer(transferId: string): Promise<TransferCommandResult>;
+  retryTransfer(transferId: string): Promise<TransferCommandResult>;
+  retryAllPendingTransfers(): Promise<TransferCommandResult>;
+  clearFinishedTransfers(): Promise<TransferCommandResult>;
+  /** Subscribe to transfer changes: the safe list, with progress but no tokens or URLs. */
+  onTransfersChanged(callback: (transfers: TransferView[]) => void): () => void;
   /** Subscribe to vault-folder changes (so open library pages re-list). Returns an unsubscribe fn. */
   onLibraryChanged(callback: () => void): () => void;
   /** NIW2-561: scan the vault for drift ("Check and fix files"). Never writes. */

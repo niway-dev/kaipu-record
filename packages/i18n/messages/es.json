@@ -1116,7 +1116,8 @@
     "downloadCancel": "Cancelar",
     "downloadRetry": "Reintentar",
     "downloadFailed": "Falló la descarga",
-    "downloadStalled": "La descarga se detuvo. La carpeta en la nube puede estar ocupada subiendo archivos."
+    "downloadStalled": "La descarga se detuvo. La carpeta en la nube puede estar ocupada subiendo archivos.",
+    "renameKeptUploading": "Nombre guardado. El archivo conserva su nombre anterior mientras se sube a la nube."
   },
   "trash": {
     "title": "Papelera",
@@ -1175,7 +1176,8 @@
     "confirmDeleteBody": "se borrará definitivamente. Esto no se puede deshacer.",
     "confirmEmptyTitle": "¿Vaciar la Papelera?",
     "confirmEmptyBody": "{count, plural, one {El # elemento de la Papelera se borrará definitivamente. Esto no se puede deshacer.} other {Los # elementos de la Papelera se borrarán definitivamente. Esto no se puede deshacer.}}",
-    "errorRestore": "No pudimos restaurar el elemento."
+    "errorRestore": "No pudimos restaurar el elemento.",
+    "skipUploading": "Se está subiendo a la nube. Cancela la subida primero y vuelve a intentarlo."
   },
   "prepare": {
     "pageTitle": "¿A dónde va?",
@@ -3755,7 +3757,8 @@
     "notMovableEvicted": "Sin descargar: descárgalo primero en Finder",
     "notMovableStillCopying": "Copiándose: espera a que llegue para moverlo",
     "reason_still-copying": "tu carpeta en la nube todavía lo está copiando: espera a que llegue",
-    "reason_evicted": "no está descargado: descárgalo primero en Finder"
+    "reason_evicted": "no está descargado: descárgalo primero en Finder",
+    "reason_uploading": "se está subiendo a la nube: cancela la subida primero"
   },
   "settingsScope": {
     "selectorLabel": "Ajustes de",

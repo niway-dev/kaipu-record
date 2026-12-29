@@ -254,6 +254,8 @@ export type MoveRefusal =
   | "same-workspace"
   /** The item was dragged out less than 10 seconds ago: the drop may still be reading it. */
   | "dragged-just-now"
+  /** An upload of the item is queued or running: cancel it first, then move. */
+  | "uploading"
   /** The destination drive has no room for a copy. */
   | "no-room"
   /** The destination already holds this very item (a copied folder). */

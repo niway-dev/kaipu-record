@@ -20,6 +20,7 @@ export const FLAG_NAMES = [
   "zoom-filmstrip",
   "synced-workspaces",
   "workspace-directory",
+  "cloud-uploads",
 ] as const;
 export type FlagName = (typeof FLAG_NAMES)[number];
 
@@ -72,6 +73,9 @@ export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   // and everything that talks to the account's directory (publish, refresh, reconcile at sign-in).
   // With it off nothing is visible and nothing is sent. Off until the API layer is deployed.
   "workspace-directory": false,
+  // Manual cloud uploads and downloads (features/cloud-transfers): the queue does not start and
+  // its IPC refuses while this is off. Release flag, off until the owner turns it on.
+  "cloud-uploads": false,
 };
 
 /** The code default of `name` on `platform` (a `process.platform`-style string, or none). */

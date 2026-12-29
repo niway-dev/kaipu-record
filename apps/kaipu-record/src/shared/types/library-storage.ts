@@ -135,7 +135,14 @@ export type RenameFileOutcome = "renamed" | "unchanged" | "kept-old-name";
  * under the new name while the rename ran ("taken": never replaced), a companion file the
  * cloud provider has offloaded ("evicted": copying it would download it), or another I/O error.
  */
-export type RenameKeptReason = "locked" | "busy" | "editing" | "taken" | "evicted" | "io";
+export type RenameKeptReason =
+  | "locked"
+  | "busy"
+  | "editing"
+  | "uploading"
+  | "taken"
+  | "evicted"
+  | "io";
 
 export interface RenameResult {
   /** The item after the rename; `recording.id` is the id to use from now on. */

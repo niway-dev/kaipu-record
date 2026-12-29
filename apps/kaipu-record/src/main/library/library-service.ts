@@ -3,6 +3,7 @@ import type {
   CatalogRefreshResult,
   CloudCatalogEntry,
   EditingState,
+  LibraryItem,
   LibraryListResult,
   RemoveLocalCopyResult,
 } from "@shared/types/library-item";
@@ -58,6 +59,8 @@ export interface LibraryServiceDeps {
   now?: () => number;
   /** Maintenance mode; the process' instance unless a test injects one. */
   activity?: VaultActivity;
+  /** The active upload transfer of an asset, when the cloud-transfer queue is running. */
+  transferFor?: (assetId: string) => LibraryItem["transfer"] | null;
 }
 
 export interface ReconcileFixOptions {
@@ -65,6 +68,8 @@ export interface ReconcileFixOptions {
   onProgress?: (progress: ReconcileProgress) => void;
   /** The item is open in the video editor: its file keeps its name (C2). */
   isEditing?: (id: string, assetId: string) => boolean;
+  /** A cloud upload holds this item: its file keeps its name. */
+  isUploading?: (id: string, assetId: string) => boolean;
   /** Paths the user unticked: left as they are this run. */
   skip?: ReadonlySet<string>;
 }
@@ -165,6 +170,7 @@ export class LibraryService {
         vault: this.deps.vault(),
         cloud: await this.cloudIds(),
         isEditing: options.isEditing,
+        isUploading: options.isUploading,
         skip: options.skip,
         now: this.now,
         onProgress: (done, total) => options.onProgress?.({ phase: "fixing", done, total }),
@@ -233,6 +239,7 @@ export class LibraryService {
       editing,
       editSession,
       transcribed,
+      ...(this.deps.transferFor ? { transferFor: this.deps.transferFor } : {}),
     });
     if (
       owns &&

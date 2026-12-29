@@ -20,6 +20,7 @@ import type {
   WorkspaceSwitchResult,
   WorkspaceView,
 } from "@shared/types/workspaces";
+import type { UploadMode } from "@shared/types";
 import {
   getAllLevelSettings,
   getAppSettings,
@@ -29,6 +30,7 @@ import {
 } from "../infrastructure/settings-store";
 import { isOverridableKey, type OverridableKey } from "@shared/settings-scope";
 import { dragLedger } from "../library/drag-ledger";
+import { isItemUploading } from "../cloud/transfers/holds";
 import { LibraryVault } from "../library/library-vault";
 import { loadDeviceId } from "../library/tag-repository";
 import { vaultActivity } from "../library/vault-activity";
@@ -386,7 +388,13 @@ async function moveItems(
                 id: item.id,
                 expectedAssetId: item.assetId,
               },
-              { journalDir: movesJournalDir(), deviceId: () => device, dragLedger },
+              {
+                journalDir: movesJournalDir(),
+                deviceId: () => device,
+                dragLedger,
+                isUploading: (workspaceId, itemId, assetId) =>
+                  isItemUploading(workspaceId, itemId, assetId),
+              },
             );
             return outcome.ok
               ? {
@@ -421,6 +429,46 @@ async function moveItems(
 
 export function activeWorkspace(): WorkspaceEntry {
   return requireRegistry().active();
+}
+
+export type UploadVaultResult =
+  | { kind: "ok"; vault: LibraryVault }
+  | { kind: "unavailable" }
+  | { kind: "unverified" };
+
+/**
+ * A vault bound to a registered workspace after its availability and identity were checked,
+ * for upload attempts that may run for a workspace other than the active one.
+ */
+export async function uploadVaultForWorkspace(id: string): Promise<UploadVaultResult> {
+  const reg = registry;
+  if (!reg) return { kind: "unavailable" };
+  const entry = reg.get(id);
+  if (!entry) return { kind: "unavailable" };
+  const checked = await availabilityOf(id);
+  const verifiedPath = verifiedFolder(reg, syncStates, checked);
+  if (verifiedPath === null) {
+    return checked.availability.state === "available" && isUnverifiedCheck(checked, syncStates)
+      ? { kind: "unverified" }
+      : { kind: "unavailable" };
+  }
+  const current = reg.get(checked.id) ?? entry;
+  const synced = syncStates.of(current) !== null;
+  const vault = new LibraryVault(
+    verifiedPath,
+    current.id,
+    undefined,
+    synced ? probeDataless : null,
+    synced ? scratchTmp(app.getPath("userData"), current.id) : null,
+  );
+  return { kind: "ok", vault };
+}
+
+/** The effective cloud upload mode of a workspace (All level + machine and folder overrides). */
+export function effectiveUploadModeFor(id: string): Promise<UploadMode> {
+  return workspaceSettings
+    ? workspaceSettings.effectiveUploadMode(id)
+    : Promise.resolve(getAllLevelSettings().uploadMode);
 }
 
 /** Owns the cloud entries without a workspace id (spec decision 3): only it lists them. */

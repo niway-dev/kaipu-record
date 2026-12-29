@@ -1,9 +1,11 @@
 import {
+  AssetConflictError,
   CloudAccessDeniedError,
   FileTooLargeError,
   QuotaExceededError,
   TooManyPendingUploadsError,
   UnsupportedContentTypeError,
+  UploadIntentExpiredError,
   UploadVerificationError,
   UploadsDisabledError,
 } from "@kaipu/domain/schemas";
@@ -25,9 +27,9 @@ describe("toOrpcError", () => {
       kind: "file-too-large",
       limitBytes: 1000,
     });
-    expect(asOrpcError(toOrpcError(new UnsupportedContentTypeError("x/y"))).code).toBe(
-      "BAD_REQUEST",
-    );
+    const unsupported = asOrpcError(toOrpcError(new UnsupportedContentTypeError("x/y")));
+    expect(unsupported.code).toBe("BAD_REQUEST");
+    expect(unsupported.data).toEqual({ kind: "unsupported-type" });
     expect(asOrpcError(toOrpcError(new TooManyPendingUploadsError(3))).code).toBe(
       "TOO_MANY_REQUESTS",
     );
@@ -37,6 +39,14 @@ describe("toOrpcError", () => {
       kind: "verification-failed",
       reason: "size",
     });
+    const expired = asOrpcError(toOrpcError(new UploadIntentExpiredError()));
+    expect(expired).toBeInstanceOf(ORPCError);
+    expect(expired.code).toBe("CONFLICT");
+    expect(expired.data).toEqual({ kind: "intent-expired" });
+    const conflict = asOrpcError(toOrpcError(new AssetConflictError()));
+    expect(conflict).toBeInstanceOf(ORPCError);
+    expect(conflict.code).toBe("CONFLICT");
+    expect(conflict.data).toEqual({ kind: "asset-conflict" });
   });
 
   it("returns unknown errors untouched so the framework reports a 500 without details", () => {

@@ -40,8 +40,8 @@ with its thumbnail, size and days left. Library, detail and video-editor capture
    immediate delete removes only manifest paths, the manifest and the empty folder; failures
    never roll back and `purgeImmediateDeletes` retries them.
 3. A skip is a typed result, never a thrown batch: `evicted`, `shared-companions`,
-   `open-in-editor`, `exporting`, `recording`, `dragging`, `used-by-project`, `not-found`,
-   `foreign-workspace`, `failed`. One item's failure does not stop the rest.
+   `open-in-editor`, `exporting`, `recording`, `dragging`, `uploading`, `used-by-project`,
+   `not-found`, `foreign-workspace`, `failed`. One item's failure does not stop the rest.
 4. Synced workspaces probe every file for eviction first. Moves are `rename` only (`EXDEV` fails,
    a copy would change mtime). Restore places files without overwriting.
 5. Restore refuses `already-live`, picks the original stem or the next free ` (2)`, records
