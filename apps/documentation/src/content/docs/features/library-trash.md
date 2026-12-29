@@ -33,7 +33,10 @@ and IPC. Existing Delete callers still use `remove` until the Trash screen wires
    and re-verifies with the vault's identity resolver. A rename between resolve and lock releases
    both locks and retries once. It writes the manifest as `moving`, renames the **media first**,
    then every companion and the assets folder, then marks the manifest `trashed`. An immediate
-   delete uses the same move and removes the entry folder at the end.
+   delete uses the same move and removes the entry through its manifest: only paths the manifest
+   accounts for, then the manifest, then the now-empty folder. A failure there reports `failed`,
+   never rolls the files back, and keeps the manifest so `purgeImmediateDeletes` retries it; a
+   folder holding files the manifest does not account for is never deleted.
 3. A skip is a typed result, never a thrown batch: `evicted`, `shared-companions`,
    `open-in-editor`, `exporting`, `recording`, `dragging`, `used-by-project`, `not-found`,
    `foreign-workspace`, `failed`. One item's failure is caught per item and the rest continue.
@@ -47,20 +50,31 @@ and IPC. Existing Delete callers still use `remove` until the Trash screen wires
    manifest, moves companions back first and the media last (the commit point), then removes the
    entry. A changed name is returned as the new id with `renamed: true`. A mid-move failure rolls
    back into `trashed`; a failed rollback stays listed and retryable; a failed cleanup after commit
-   still reports success.
+   still reports success. When a restore crashes or fails with the source and target both present,
+   rollback, settle and recovery reconcile the pair: the target copy is removed only when it is
+   proven the same file (same device+inode, or byte-identical content). A differing target is left
+   alone, the entry keeps its copy and returns to `trashed`, and restore can pick another stem; the
+   final entry cleanup deletes only files accounted for by the restored manifest (and set-aside
+   copies whose live target exists), never an unrelated file.
 6. Recovery handles only this device's entries left in `moving` or `restoring`, taking the
    item lock then names lock (and before Trash use on a workspace switch): `moving` rolls back
    before its media moved or finishes into Trash after; `restoring` rolls back to `trashed` while
-   the media is still in the entry and finishes once it is back. Other devices' entries are untouched.
+   the media is still in the entry (including when both copies exist, reconciling as above) and
+   finishes once it is back, reconciling any duplicate companion the same way. Other devices'
+   entries are untouched.
 7. `purgeExpired(now)` deletes `trash` entries 30 days or older and leftover `immediate-delete`
    entries of this device. Recovery is awaited at start (and on workspace switch with the
    immediate-delete purge); the 30-day purge runs in the background and daily inside the workspace
    gate and vault lease, exiting immediately when no Trash folder exists. The timer is released by
-   `appShutdown`; a manifest that does not parse is never purged, listed, emptied or deleted.
+   `appShutdown`; a manifest that does not parse is never purged, listed, emptied or deleted. An
+   entry folder whose manifest is already gone is removed only when it holds no files; any file it
+   still holds is left because nothing can identify it.
 8. IPC `trash:list`, `trash:trash-many`, `trash:restore-many`, `trash:delete-one` and
    `trash:empty` validate every entry id as a UUID in main and broadcast `library:changed` after
    any change or failed move. `kaipu-media://trash-thumb/<entryId>` serves a trashed poster, or a
    screenshot's PNG when it has none, refusing bad UUIDs, foreign workspaces, symlinks and evicted files (409).
+   It resolves the path without running or awaiting a recovery sweep, so a grid of thumbnails
+   never repeats a failing sweep per row.
 
 ## Contracts
 
@@ -69,13 +83,15 @@ and IPC. Existing Delete callers still use `remove` until the Trash screen wires
   paths of its original stem; symlinks are rejected everywhere via `lstat` and a symlinked
   `.kaipu` is refused before any move or `rm`.
 - **One place at every instant:** a crash or I/O failure leaves the item either live or in one
-  entry; recovery decides from what is on disk, never by deleting an uncertain file.
+  entry; recovery decides from what is on disk, never by deleting an uncertain file. The only
+  duplicate it removes is a proven-identical copy (same device+inode or byte-identical content);
+  a differing live file and the entry's copy are both kept.
 - **A corrupt manifest is immutable input:** it may be left on disk indefinitely; nothing in
   the Trash API removes or rewrites it.
 
 ## Modes & flags
 
-- **The Trash is not behind a flag:** recovery and purge always run (D8). The
+- **The Trash is not behind a flag:** recovery and purge always run. The
   `library-sweep` and `cloud-uploads` flags belong to later Sweep/Cloud surfaces and never gate
   saving files from the Trash. There is no UI yet; the preload and `electronAPI` methods exist.
 
@@ -110,9 +126,11 @@ and IPC. Existing Delete callers still use `remove` until the Trash screen wires
 - Another Mac's `moving` / `restoring` entry is left for that Mac; only leftover
   `immediate-delete` entries of this device are purged here.
 - `used-by-project` scans other `.edit.json` files for `scene.sources[].assetId`; a project file
-  that cannot be read (or is evicted) is treated conservatively as used/evicted.
+  that cannot be read, is not valid JSON (or is evicted) is treated conservatively as used/evicted.
 - `trash-thumb` rejects a symlink anywhere below the vault, including the manifest or poster.
 - If an entry is left `moving` and another item has taken its original name meanwhile, restore
   reports `failed` and moves nothing; it works once the name is free.
-- A workspace switch runs recovery before any Trash call; a window's own editor hold never blocks
-  its own title rename, while another window's rename still sees it as open.
+- A workspace switch runs recovery before any Trash list/mutation call (not before a thumbnail
+  request). A window's own **screenshot** editor hold is exempt from its own title rename; a
+  video-editor hold always blocks a rename, even from the same window (so a stale Retry toast
+  cannot move the file under that editor). Another window's rename sees any hold as open.

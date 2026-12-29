@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   access,
   chmod,
+  copyFile,
+  link,
   lstat,
   mkdir,
   mkdtemp,
@@ -598,6 +600,23 @@ describe("VaultTrash — skip reasons", () => {
     for (const file of seeded.files) expect(await exists(file.path)).toBe(true);
   });
 
+  it("used-by-project: an edit project with invalid JSON is treated as used", async () => {
+    const dir = join(root, "skip-project-corrupt");
+    const seeded = await seedItem(dir);
+    const session = join(dir, META_DIR, "Other.edit.json");
+    await writeOld(session, "{ not valid json");
+    const [outcome] = await trashFor(seeded.vault).trashItems([
+      { id: seeded.id, assetId: seeded.assetId },
+    ]);
+    expect(outcome).toMatchObject({
+      id: seeded.id,
+      assetId: seeded.assetId,
+      ok: false,
+      reason: "used-by-project",
+    });
+    for (const file of seeded.files) expect(await exists(file.path)).toBe(true);
+  });
+
   it("not-found: an unknown asset id", async () => {
     await expectSkip(
       join(root, "skip-missing"),
@@ -718,6 +737,93 @@ describe("VaultTrash — purge, permanent delete and empty", () => {
     const purged = await trashFor(vault).purgeExpired(T0);
     expect(purged).toEqual(selfEntries);
     expect(await exists(foreignDir)).toBe(true);
+  });
+
+  it.skipIf(!enforcesPermissions)(
+    "a failed immediate-delete removal after the trashed manifest never rolls back and leaves the entry for purge",
+    async () => {
+      const dir = join(root, "immediate-rm-fails");
+      const { vault, id, assetId } = await seedItem(dir);
+      const trashRoot = join(dir, META_DIR, "trash");
+      let entryId = "";
+      const failing = trashFor(vault, {
+        hooks: {
+          async after(step) {
+            if (step !== "manifest-trashed") return;
+            const [entry] = await readdir(trashRoot);
+            entryId = entry!;
+            await chmod(join(trashRoot, entryId), 0o555);
+          },
+        },
+      });
+      try {
+        const [outcome] = await failing.trashItems([{ id, assetId }], "immediate-delete");
+        expect(outcome).toEqual({ id, assetId, ok: false, reason: "failed" });
+      } finally {
+        await chmod(join(trashRoot, entryId), 0o755);
+      }
+      expect(await exists(join(trashRoot, entryId, "manifest.json"))).toBe(true);
+      expect(await exists(join(trashRoot, entryId, "Demo.mp4"))).toBe(true);
+      expect(await exists(join(dir, "Demo.mp4"))).toBe(false);
+      expect(await exists(join(dir, META_DIR, "Demo.json"))).toBe(false);
+      const manifest = await readManifestOnDisk(dir, entryId);
+      expect(manifest).toMatchObject({ state: "trashed", kind: "immediate-delete" });
+      expect(await trashFor(vault).list()).toEqual([]);
+
+      expect(await trashFor(vault).purgeImmediateDeletes()).toEqual([entryId]);
+      expect(await exists(join(trashRoot, entryId))).toBe(false);
+      expect(await exists(join(dir, "Demo.mp4"))).toBe(false);
+    },
+  );
+
+  it.skipIf(!enforcesPermissions)(
+    "a partial immediate-delete removal keeps the manifest until the accounted files are gone",
+    async () => {
+      const dir = join(root, "immediate-rm-partial");
+      const { vault, id, assetId } = await seedItem(dir);
+      const trashRoot = join(dir, META_DIR, "trash");
+      let entryId = "";
+      const failing = trashFor(vault, {
+        hooks: {
+          async after(step) {
+            if (step !== "manifest-trashed") return;
+            const [entry] = await readdir(trashRoot);
+            entryId = entry!;
+            await chmod(join(trashRoot, entryId, META_DIR), 0o555);
+          },
+        },
+      });
+      try {
+        const [outcome] = await failing.trashItems([{ id, assetId }], "immediate-delete");
+        expect(outcome).toEqual({ id, assetId, ok: false, reason: "failed" });
+      } finally {
+        await chmod(join(trashRoot, entryId, META_DIR), 0o755);
+      }
+      expect(await exists(join(trashRoot, entryId, "Demo.mp4"))).toBe(false);
+      expect(await exists(join(trashRoot, entryId, "manifest.json"))).toBe(true);
+      const manifest = await readManifestOnDisk(dir, entryId);
+      expect(manifest).toMatchObject({ state: "trashed", kind: "immediate-delete" });
+
+      expect(await trashFor(vault).purgeImmediateDeletes()).toEqual([entryId]);
+      expect(await exists(join(trashRoot, entryId))).toBe(false);
+    },
+  );
+
+  it("purge cleans an empty manifest-less entry folder but leaves one with unidentified files", async () => {
+    const dir = join(root, "missing-manifest");
+    const trashRoot = join(dir, META_DIR, "trash");
+    const emptyId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const unknownId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    await mkdir(join(trashRoot, emptyId), { recursive: true });
+    await mkdir(join(trashRoot, unknownId), { recursive: true });
+    await writeFile(join(trashRoot, unknownId, "unknown.mp4"), "not in any manifest");
+
+    const purged = await trashFor(new LibraryVault(dir, WS)).purgeImmediateDeletes();
+    expect(purged).toEqual([emptyId]);
+    expect(await exists(join(trashRoot, emptyId))).toBe(false);
+    expect(await readFile(join(trashRoot, unknownId, "unknown.mp4"), "utf-8")).toBe(
+      "not in any manifest",
+    );
   });
 
   it("a corrupt manifest is never purged, listed, emptied or deleted", async () => {
@@ -1409,6 +1515,168 @@ describe("VaultTrash — review fixes: rollback cleanup, foreign states, restore
     const [outcome] = await trashFor(vault).restoreEntries([entryId]);
     expect(outcome).toEqual({ entryId, ok: false, reason: "already-live" });
     expect(await trashFor(vault).list()).toHaveLength(1);
+  });
+});
+
+describe("VaultTrash — restore with both copies present", () => {
+  type BothMode = "hardlink" | "identical" | "differing";
+  const MEDIA_BYTES = "media bytes of Demo";
+  const FOREIGN_BYTES = "x".repeat(MEDIA_BYTES.length);
+
+  async function makeBoth(target: string, source: string, mode: BothMode): Promise<void> {
+    await mkdir(dirname(target), { recursive: true });
+    if (mode === "hardlink") await link(source, target);
+    else if (mode === "identical") await copyFile(source, target);
+    else await writeFile(target, Buffer.alloc((await readFile(source)).length, 0x78));
+  }
+
+  async function seedRestoringBoth(
+    dir: string,
+    mode: BothMode,
+  ): Promise<{
+    vault: LibraryVault;
+    entryId: string;
+    entryMedia: string;
+    target: string;
+  }> {
+    const seeded = await seedItem(dir);
+    const vault = seeded.vault;
+    const entryId = (
+      await trashFor(vault).trashItems([{ id: seeded.id, assetId: seeded.assetId }])
+    )[0]!.entryId!;
+    const manifest = await readManifestOnDisk(dir, entryId);
+    await writeFile(
+      join(trashedAt(dir, entryId), "manifest.json"),
+      JSON.stringify({ ...manifest, state: "restoring", restoreId: seeded.id }),
+    );
+    const entryMedia = join(trashedAt(dir, entryId), "Demo.mp4");
+    const target = join(dir, "Demo.mp4");
+    await makeBoth(target, entryMedia, mode);
+    return { vault, entryId, entryMedia, target };
+  }
+
+  it.each(["hardlink", "identical", "differing"] as const)(
+    "recovery settles media present in both the entry and the vault (%s)",
+    async (mode) => {
+      const dir = join(root, `both-recovery-${mode}`);
+      const { vault, entryId, entryMedia, target } = await seedRestoringBoth(dir, mode);
+      const trash = trashFor(vault);
+
+      expect(await trash.recover()).toEqual([entryId]);
+      const manifest = await readManifestOnDisk(dir, entryId);
+      expect(manifest.state).toBe("trashed");
+      expect(manifest.restoreId).toBeUndefined();
+      expect(await readFile(entryMedia, "utf-8")).toBe(MEDIA_BYTES);
+      if (mode === "differing") {
+        expect(await readFile(target, "utf-8")).toBe(FOREIGN_BYTES);
+      } else {
+        expect(await exists(target)).toBe(false);
+      }
+      expect(await trash.list()).toHaveLength(1);
+    },
+  );
+
+  it.each(["hardlink", "identical", "differing"] as const)(
+    "restore of a restoring entry with both media copies settles (%s)",
+    async (mode) => {
+      const dir = join(root, `both-restore-${mode}`);
+      const { vault, entryId, entryMedia, target } = await seedRestoringBoth(dir, mode);
+      const trash = trashFor(vault);
+
+      const [outcome] = await trash.restoreEntries([entryId]);
+      if (mode === "differing") {
+        expect(outcome).toMatchObject({
+          entryId,
+          ok: true,
+          id: "Demo (2)",
+          assetId: "asset-Demo",
+          renamed: true,
+        });
+        expect(await readFile(target, "utf-8")).toBe(FOREIGN_BYTES);
+        expect(await readFile(join(dir, "Demo (2).mp4"), "utf-8")).toBe(MEDIA_BYTES);
+        const restoredSidecar = JSON.parse(
+          await readFile(join(dir, META_DIR, "Demo (2).json"), "utf-8"),
+        ) as { assetId: string };
+        expect(restoredSidecar.assetId).toBe("asset-Demo");
+      } else {
+        expect(outcome).toMatchObject({
+          entryId,
+          ok: true,
+          id: "Demo",
+          assetId: "asset-Demo",
+          renamed: false,
+        });
+        expect(await readFile(target, "utf-8")).toBe(MEDIA_BYTES);
+        expect(await exists(entryMedia)).toBe(false);
+      }
+      expect(await exists(trashedAt(dir, entryId))).toBe(false);
+      expect(await trash.list()).toEqual([]);
+    },
+  );
+
+  it.each(["hardlink", "identical", "differing"] as const)(
+    "in-process restore rollback settles both media copies (%s)",
+    async (mode) => {
+      const dir = join(root, `both-rollback-${mode}`);
+      const seeded = await seedItem(dir);
+      const entryId = (
+        await trashFor(seeded.vault).trashItems([{ id: seeded.id, assetId: seeded.assetId }])
+      )[0]!.entryId!;
+      const entryMedia = join(trashedAt(dir, entryId), "Demo.mp4");
+      const target = join(dir, "Demo.mp4");
+      const failing = trashFor(seeded.vault, {
+        hooks: {
+          async after(step) {
+            if (step !== "restore-file-moved") return;
+            await makeBoth(target, entryMedia, mode);
+            throw Object.assign(new Error("locked"), { code: "EACCES" });
+          },
+        },
+      });
+
+      const [failed] = await failing.restoreEntries([entryId]);
+      expect(failed).toEqual({ entryId, ok: false, reason: "failed" });
+      const manifest = await readManifestOnDisk(dir, entryId);
+      expect(manifest.state).toBe("trashed");
+      expect(manifest.restoreId).toBeUndefined();
+      expect(await readFile(entryMedia, "utf-8")).toBe(MEDIA_BYTES);
+      if (mode === "differing") {
+        expect(await readFile(target, "utf-8")).toBe(FOREIGN_BYTES);
+      } else {
+        expect(await exists(target)).toBe(false);
+      }
+
+      const [retried] = await trashFor(seeded.vault).restoreEntries([entryId]);
+      if (mode === "differing") {
+        expect(retried).toMatchObject({ entryId, ok: true, id: "Demo (2)", renamed: true });
+        expect(await readFile(target, "utf-8")).toBe(FOREIGN_BYTES);
+        expect(await readFile(join(dir, "Demo (2).mp4"), "utf-8")).toBe(MEDIA_BYTES);
+      } else {
+        expect(retried).toMatchObject({ entryId, ok: true, id: "Demo", renamed: false });
+        expect(await readFile(target, "utf-8")).toBe(MEDIA_BYTES);
+      }
+    },
+  );
+
+  it("final entry cleanup never deletes a file that was not restored", async () => {
+    const dir = join(root, "restore-stray-file");
+    const { vault, id, assetId } = await seedItem(dir);
+    const entryId = (await trashFor(vault).trashItems([{ id, assetId }]))[0]!.entryId!;
+    const restore = trashFor(vault, {
+      hooks: {
+        async after(step) {
+          if (step !== "restore-media-moved") return;
+          await writeFile(join(trashedAt(dir, entryId), "stray.txt"), "not part of the item");
+        },
+      },
+    });
+
+    const [outcome] = await restore.restoreEntries([entryId]);
+    expect(outcome).toMatchObject({ entryId, ok: true, id, assetId, renamed: false });
+    expect(await readFile(join(trashedAt(dir, entryId), "stray.txt"), "utf-8")).toBe(
+      "not part of the item",
+    );
+    expect(await readFile(join(dir, "Demo.mp4"), "utf-8")).toBe(MEDIA_BYTES);
   });
 });
 

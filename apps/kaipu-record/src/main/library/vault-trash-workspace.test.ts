@@ -72,7 +72,11 @@ vi.mock("./tag-repository", async (importOriginal) => ({
 
 import { LibraryVault } from "./library-vault";
 import { SimulatedCrash, VaultTrash } from "./vault-trash";
-import { initializeVaultTrash, registerLibraryVaultHandlers } from "./index";
+import {
+  initializeVaultTrash,
+  registerLibraryVaultHandlers,
+  trashThumbnailFilePath,
+} from "./index";
 
 async function exists(path: string): Promise<boolean> {
   try {
@@ -204,6 +208,31 @@ describe("VaultTrash — workspace changes and startup purge", () => {
     ) as { state: string };
     expect(manifestB.state).toBe("trashed");
     expect(state.sent).toContain(IPC_CHANNELS.libraryChanged);
+  });
+
+  it("does not start a recovery sweep from each trash thumbnail request while recovery fails", async () => {
+    state.active = { id: "ws-b", path: dirB };
+    state.generation += 1;
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const recover = vi
+      .spyOn(VaultTrash.prototype, "recover")
+      .mockRejectedValue(new Error("maintenance mode"));
+    try {
+      for (const listener of state.committed) listener();
+      for (let i = 0; i < 50 && recover.mock.calls.length === 0; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      expect(recover).toHaveBeenCalledTimes(1);
+
+      const unknown = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+      for (let i = 0; i < 3; i += 1) {
+        expect(await trashThumbnailFilePath(unknown)).toBeNull();
+      }
+      expect(recover).toHaveBeenCalledTimes(1);
+    } finally {
+      recover.mockRestore();
+      errorLog.mockRestore();
+    }
   });
 
   it("retries recovery after a swallowed sweep failure instead of caching it", async () => {

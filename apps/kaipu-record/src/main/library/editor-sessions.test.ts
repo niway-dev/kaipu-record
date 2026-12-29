@@ -13,12 +13,20 @@ describe("EditorSessions", () => {
     expect(sessions.isOpen("clip", "asset-1")).toBe(false);
   });
 
-  it("lets a window ignore its own hold while another window still sees it open", () => {
+  it("lets a window ignore its own screenshot hold while another window still sees it open", () => {
     const sessions = new EditorSessions();
-    sessions.open(1, "clip", "asset-1");
+    sessions.open(1, "clip", "asset-1", "screenshot");
     expect(sessions.isOpen("clip", "asset-1", 1)).toBe(false);
     expect(sessions.isOpen("clip", "asset-1", 2)).toBe(true);
-    sessions.open(2, "clip", "asset-1");
+    sessions.open(2, "clip", "asset-1", "screenshot");
+    expect(sessions.isOpen("clip", "asset-1", 1)).toBe(true);
+  });
+
+  it("still blocks the same window for a video-editor hold", () => {
+    const sessions = new EditorSessions();
+    sessions.open(1, "clip", "asset-1");
+    expect(sessions.isOpen("clip", "asset-1", 1)).toBe(true);
+    sessions.open(1, "clip", "asset-1", "screenshot");
     expect(sessions.isOpen("clip", "asset-1", 1)).toBe(true);
   });
 

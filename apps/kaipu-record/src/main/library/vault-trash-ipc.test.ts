@@ -56,6 +56,15 @@ vi.mock("./tag-repository", async (importOriginal) => ({
 
 import { registerLibraryVaultHandlers } from "./index";
 
+async function exists(path: string): Promise<boolean> {
+  try {
+    await readFile(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const STAMP = { workspaceId: "ws-test", generation: 1 };
 const EVENT = {};
 
@@ -208,7 +217,9 @@ describe("library IPC — Trash handlers and entry-id validation", () => {
     const acquire = state.handle.get(IPC_CHANNELS.editorSessionAcquire)!;
     const rename = state.handle.get(IPC_CHANNELS.renameLocalRecording)!;
 
-    expect(await acquire({ sender: sender1 }, STAMP, "asset-shot-rename")).toBe("ShotRename");
+    expect(await acquire({ sender: sender1 }, STAMP, "asset-shot-rename", "screenshot")).toBe(
+      "ShotRename",
+    );
 
     const own = await rename(
       { sender: sender1 },
@@ -231,5 +242,35 @@ describe("library IPC — Trash handlers and entry-id validation", () => {
     );
     expect(other).toMatchObject({ file: "kept-old-name", reason: "editing" });
     expect(await readFile(join(vault, "My Shot.png"), "utf-8")).toBe("png bytes");
+  });
+
+  it("still blocks a same-window rename while that window holds the item in the video editor", async () => {
+    await writeFile(join(vault, "ClipRename.mp4"), "video bytes");
+    await writeFile(
+      join(vault, ".kaipu", "ClipRename.json"),
+      JSON.stringify({
+        sidecarVersion: 2,
+        assetId: "asset-clip-rename",
+        title: "ClipRename",
+      }),
+    );
+    const sender = {
+      id: 11,
+      isDestroyed: () => false,
+      once: () => {},
+      on: () => {},
+    };
+    const acquire = state.handle.get(IPC_CHANNELS.editorSessionAcquire)!;
+    const rename = state.handle.get(IPC_CHANNELS.renameLocalRecording)!;
+
+    expect(await acquire({ sender }, STAMP, "asset-clip-rename")).toBe("ClipRename");
+    const result = await rename({ sender }, STAMP, "ClipRename", "asset-clip-rename", "My Clip");
+    expect(result).toMatchObject({ file: "kept-old-name", reason: "editing" });
+    expect(await readFile(join(vault, "ClipRename.mp4"), "utf-8")).toBe("video bytes");
+    expect(await exists(join(vault, "My Clip.mp4"))).toBe(false);
+    const sidecar = JSON.parse(
+      await readFile(join(vault, ".kaipu", "ClipRename.json"), "utf-8"),
+    ) as { title: string };
+    expect(sidecar.title).toBe("My Clip");
   });
 });

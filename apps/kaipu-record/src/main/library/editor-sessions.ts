@@ -1,5 +1,7 @@
+import type { EditorSessionKind } from "@shared/types/electron-api";
+
 /**
- * Which vault items are open in the video editor right now, by window (NIW2-560).
+ * Which vault items are open in an editor right now, by window (NIW2-560).
  *
  * The video editor holds its source id for its whole lifetime (edit-session autosave, cursor track,
  * `kaipu-media://` source URL), so a rename while it is open would send its next session save to
@@ -23,6 +25,7 @@ export interface EditorOwner {
 interface Held {
   id: string;
   assetId: string;
+  kind: EditorSessionKind;
 }
 
 export class EditorSessions {
@@ -62,15 +65,21 @@ export class EditorSessions {
   }
 
   /** `open`, unless the owner was released since `generation` was read. Resolves whether it held. */
-  openIfCurrent(owner: number, generation: number, id: string, assetId: string): boolean {
+  openIfCurrent(
+    owner: number,
+    generation: number,
+    id: string,
+    assetId: string,
+    kind: EditorSessionKind = "video",
+  ): boolean {
     if (generation !== this.generation(owner)) return false;
-    this.open(owner, id, assetId);
+    this.open(owner, id, assetId, kind);
     return true;
   }
 
-  open(owner: number, id: string, assetId: string): void {
+  open(owner: number, id: string, assetId: string, kind: EditorSessionKind = "video"): void {
     const held = this.byOwner.get(owner) ?? [];
-    held.push({ id, assetId });
+    held.push({ id, assetId, kind });
     this.byOwner.set(owner, held);
   }
 
@@ -88,11 +97,21 @@ export class EditorSessions {
     this.generations.set(owner, this.generation(owner) + 1);
   }
 
-  /** Open, ignoring `exceptOwner` when that window is the one asking. */
+  /**
+   * Open. `exceptOwner` exempts only that window's own screenshot-editor hold (the screenshot
+   * editor follows a rename); a video-editor hold, even in the same window, still blocks.
+   */
   isOpen(id: string, assetId: string, exceptOwner?: number): boolean {
     for (const [owner, held] of this.byOwner) {
-      if (owner === exceptOwner) continue;
-      if (held.some((h) => h.id === id || h.assetId === assetId)) return true;
+      if (
+        held.some(
+          (h) =>
+            (h.id === id || h.assetId === assetId) &&
+            !(owner === exceptOwner && h.kind === "screenshot"),
+        )
+      ) {
+        return true;
+      }
     }
     return false;
   }

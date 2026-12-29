@@ -221,7 +221,8 @@ export async function screenshotFilePath(id: string): Promise<string | null> {
 /** Target of `kaipu-media://trash-thumb/<entryId>`, or null when there is none (features/library-trash). */
 export async function trashThumbnailFilePath(entryId: string): Promise<string | null> {
   if (!isTrashEntryId(entryId)) return null;
-  await ensureTrashReady();
+  // A grid asks for one thumbnail per row: never make each request wait on recovery (a
+  // failing sweep would rerun once per row). Recovery runs at start and before Trash lists.
   return trashThumbnailPath(currentVault(), entryId);
 }
 
@@ -300,23 +301,27 @@ export function registerLibraryVaultHandlers(deps: {
   // Serialized with renames (names lock): an editor that opens while a rename is moving
   // the file waits, and loads under the id the rename produced. Item-scoped: it runs
   // inside the workspace gate like every other vault call, so a switch waits for it.
-  ipcMain.handle(IPC_CHANNELS.editorSessionAcquire, (event, stamp: unknown, assetId: unknown) =>
-    workspaceGate().run(stamp, () =>
-      vaultActivity.run("editor", async () => {
-        if (typeof assetId !== "string") return null;
-        const sender = event.sender;
-        const owner = sender.id;
-        editorSessions.watch(sender);
-        // Captured on arrival: if the window reloads or closes while the request waits for
-        // the names lock, the hold is refused instead of outliving the page that asked.
-        const generation = editorSessions.generation(owner);
-        return currentVault().acquireForEditor(
-          assetId,
-          (id) =>
-            !sender.isDestroyed() && editorSessions.openIfCurrent(owner, generation, id, assetId),
-        );
-      }),
-    ),
+  ipcMain.handle(
+    IPC_CHANNELS.editorSessionAcquire,
+    (event, stamp: unknown, assetId: unknown, kind?: unknown) =>
+      workspaceGate().run(stamp, () =>
+        vaultActivity.run("editor", async () => {
+          if (typeof assetId !== "string") return null;
+          const sender = event.sender;
+          const owner = sender.id;
+          const sessionKind = kind === "screenshot" ? "screenshot" : "video";
+          editorSessions.watch(sender);
+          // Captured on arrival: if the window reloads or closes while the request waits for
+          // the names lock, the hold is refused instead of outliving the page that asked.
+          const generation = editorSessions.generation(owner);
+          return currentVault().acquireForEditor(
+            assetId,
+            (id) =>
+              !sender.isDestroyed() &&
+              editorSessions.openIfCurrent(owner, generation, id, assetId, sessionKind),
+          );
+        }),
+      ),
   );
   ipcMain.on(IPC_CHANNELS.editorSessionClose, (event, id: unknown) => {
     if (typeof id === "string") editorSessions.close(event.sender.id, id);

@@ -214,7 +214,8 @@ const kaipuApi: KaipuElectronAPI = {
   renameLocalRecording: (id, assetId, title) =>
     scopedInvoke(IPC_CHANNELS.renameLocalRecording, id, assetId, title),
   markOpenedInEditor: (id) => scopedInvoke(IPC_CHANNELS.markOpenedInEditor, id),
-  acquireEditorSession: (assetId) => scopedInvoke(IPC_CHANNELS.editorSessionAcquire, assetId),
+  acquireEditorSession: (assetId, kind) =>
+    scopedInvoke(IPC_CHANNELS.editorSessionAcquire, assetId, kind),
   closeEditorSession: (id) => ipcRenderer.send(IPC_CHANNELS.editorSessionClose, id),
   listTags: () => scopedInvoke(IPC_CHANNELS.listTags),
   createTag: (name, color) => scopedInvoke(IPC_CHANNELS.createTag, name, color),

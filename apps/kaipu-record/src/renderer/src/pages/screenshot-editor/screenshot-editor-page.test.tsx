@@ -359,13 +359,34 @@ describe("ScreenshotEditorPage — rename moves the file (NIW2-560)", () => {
       };
       const { view } = mount(LOCAL);
       await loadImage();
-      expect(acquire).toHaveBeenCalledWith("a-shot-1");
+      expect(acquire).toHaveBeenCalledWith("a-shot-1", "screenshot");
       expect(close).not.toHaveBeenCalled();
       view.unmount();
       expect(close).toHaveBeenCalledWith("shot-1");
     } finally {
       window.electronAPI.acquireEditorSession = originalAcquire;
       window.electronAPI.closeEditorSession = originalClose;
+    }
+  });
+
+  it("shows the ambiguity message when two files claim a saved screenshot on open", async () => {
+    const { AMBIGUOUS_IDENTITY_MARKER } = await import("@shared/types/library-storage");
+    const originalAcquire = window.electronAPI.acquireEditorSession;
+    window.electronAPI.acquireEditorSession = vi.fn(async () => {
+      throw new Error(`${AMBIGUOUS_IDENTITY_MARKER}: 2 local items`);
+    }) as never;
+    try {
+      const LOCAL: ImageSource = {
+        kind: "local",
+        id: "shot-1",
+        assetId: "a-shot-1",
+        title: "Shot",
+      };
+      mount(LOCAL);
+      expect(await screen.findByText(/two files in your folder/i)).toBeInTheDocument();
+      expect(screen.queryByText(/image unavailable/i)).not.toBeInTheDocument();
+    } finally {
+      window.electronAPI.acquireEditorSession = originalAcquire;
     }
   });
 

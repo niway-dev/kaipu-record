@@ -356,21 +356,23 @@ function HeldLocalScreenshotEditor({
   fresh?: boolean;
 }): React.JSX.Element {
   const tLibrary = useTranslations("library");
-  const [held, setHeld] = useState<{ id: string } | "gone" | undefined>(undefined);
+  const [held, setHeld] = useState<{ id: string } | "gone" | "ambiguous" | undefined>(undefined);
   useEffect(() => {
     let cancelled = false;
     let heldId: string | null = null;
+    let ambiguous = false;
     void (async () => {
       try {
-        heldId = await window.electronAPI.acquireEditorSession(source.assetId);
-      } catch {
+        heldId = await window.electronAPI.acquireEditorSession(source.assetId, "screenshot");
+      } catch (error) {
         heldId = null;
+        ambiguous = isAmbiguousIdentityError(error);
       }
       if (cancelled) {
         if (heldId !== null) window.electronAPI.closeEditorSession(heldId);
         return;
       }
-      setHeld(heldId === null ? "gone" : { id: heldId });
+      setHeld(heldId === null ? (ambiguous ? "ambiguous" : "gone") : { id: heldId });
     })();
     return () => {
       cancelled = true;
@@ -378,14 +380,14 @@ function HeldLocalScreenshotEditor({
     };
   }, [source.assetId]);
   const activeSource = useMemo<ImageSource | null>(
-    () => (held && held !== "gone" ? { ...source, id: held.id } : null),
+    () => (held && held !== "gone" && held !== "ambiguous" ? { ...source, id: held.id } : null),
     [source, held],
   );
   if (held === undefined) return <></>;
-  if (held === "gone" || activeSource === null) {
+  if (held === "gone" || held === "ambiguous" || activeSource === null) {
     return (
       <div role="alert">
-        <p>{tLibrary("imageUnavailable")}</p>
+        <p>{tLibrary(held === "ambiguous" ? "itemAmbiguous" : "imageUnavailable")}</p>
       </div>
     );
   }

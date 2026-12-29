@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Stats } from "node:fs";
-import { lstat, mkdir, readdir, rename, rm, utimes } from "node:fs/promises";
+import { lstat, mkdir, readdir, rename, rm, rmdir, utimes } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import {
   TRASH_RETENTION_MS,
@@ -18,8 +18,9 @@ import { withLock } from "./atomic-write";
 import { EvictedFileError } from "./dataless";
 import { isReservedStem } from "./file-stem";
 import { withItemLock } from "./item-lock";
+import { sha256FileBase64 } from "./content-hash";
 import { isPlainItemId, LibraryVault, MEDIA_EXTS, META_DIR, NAMES_LOCK } from "./library-vault";
-import { placeByRename, placeNoReplace, takenError } from "./safe-place";
+import { placeByRename, placeNoReplace, removeIfSame, takenError } from "./safe-place";
 
 export type TrashManifestState = "moving" | "trashed" | "restoring";
 
@@ -101,6 +102,26 @@ export async function trashDirectoryExists(directory: string): Promise<boolean> 
     return trashInfo.isDirectory() && !trashInfo.isSymbolicLink();
   } catch {
     return false;
+  }
+}
+
+/** Remove a directory tree only if it holds no files; returns whether it is gone. */
+async function removeEmptyTree(dir: string): Promise<boolean> {
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch (error) {
+    return errorCode(error) === "ENOENT";
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+    if (!(await removeEmptyTree(join(dir, entry.name)))) return false;
+  }
+  try {
+    await rmdir(dir);
+    return true;
+  } catch (error) {
+    return errorCode(error) === "ENOENT";
   }
 }
 
@@ -518,7 +539,7 @@ export class VaultTrash {
       try {
         parsed = JSON.parse(raw);
       } catch {
-        continue;
+        return "used";
       }
       const scene =
         parsed && typeof parsed === "object" && !Array.isArray(parsed)
@@ -674,6 +695,8 @@ export class VaultTrash {
 
     const mediaRel = source.paths[0]!.rel;
     let mediaMoved = false;
+    let manifestTrashed = false;
+    const trashed: TrashManifest = { ...manifest, state: "trashed" };
     try {
       await this.writeManifest(entryId, manifest);
       await this.after("manifest-moving");
@@ -684,16 +707,12 @@ export class VaultTrash {
         await this.renameMove(entry.abs, this.entryPath(entryId, entry.rel));
         await this.after("companion-moved", { path: entry.rel });
       }
-      const trashed: TrashManifest = { ...manifest, state: "trashed" };
       await this.writeManifest(entryId, trashed);
+      manifestTrashed = true;
       await this.after("manifest-trashed");
-      if (kind === "immediate-delete") {
-        await rm(entryDir, { recursive: true, force: true });
-        await this.after("entry-removed");
-      }
-      return { id, assetId, ok: true, entryId };
     } catch (error) {
       if (error instanceof SimulatedCrash) throw error;
+      if (manifestTrashed) throw error;
       if (!mediaMoved) {
         try {
           await this.lstat(entryDir);
@@ -716,17 +735,74 @@ export class VaultTrash {
       if (mediaInEntry && !mediaLive) {
         try {
           await this.finishMoving(entryId, manifest);
-          if (kind === "immediate-delete") {
-            if (await this.entryMediaExists(entryId, mediaRel)) {
-              await rm(entryDir, { recursive: true, force: true }).catch(() => {});
-            }
-          }
-          return { id, assetId, ok: true, entryId };
         } catch (finishError) {
           console.error(`[trash] could not finish trashing "${id}"`, finishError);
+          throw error;
         }
+        if (kind === "immediate-delete") {
+          if (!(await this.removeTrashedEntry(entryId, trashed))) {
+            return { id, assetId, ok: false, reason: "failed" };
+          }
+          await this.after("entry-removed");
+        }
+        return { id, assetId, ok: true, entryId };
       }
       throw error;
+    }
+    if (kind === "immediate-delete") {
+      if (!(await this.removeTrashedEntry(entryId, trashed))) {
+        return { id, assetId, ok: false, reason: "failed" };
+      }
+      await this.after("entry-removed");
+    }
+    return { id, assetId, ok: true, entryId };
+  }
+
+  /**
+   * Remove a trashed entry in an order that can be retried: only paths the manifest names,
+   * then the manifest, then the now-empty folder. The manifest stays until every accounted
+   * path is gone, so a partial failure leaves it for purge; unknown files are never deleted.
+   */
+  private async removeTrashedEntry(entryId: string, manifest: TrashManifest): Promise<boolean> {
+    const dir = this.entryDir(entryId);
+    const manifestFile = this.manifestPath(entryId);
+    try {
+      for (const rel of manifest.originalPaths) {
+        await rm(this.entryPath(entryId, rel), { recursive: true, force: true });
+      }
+      const remaining = await filesInTree(dir);
+      if (remaining.some((file) => file !== manifestFile)) {
+        console.error(
+          `[trash] entry "${entryId}" holds files its manifest does not account for; kept`,
+        );
+        return false;
+      }
+      await rm(manifestFile, { force: true });
+      if (!(await removeEmptyTree(dir))) {
+        console.error(`[trash] could not remove entry folder "${entryId}"`);
+        return false;
+      }
+      return true;
+    } catch (error) {
+      console.error(`[trash] could not remove entry "${entryId}"`, error);
+      return false;
+    }
+  }
+
+  /** Remove an entry folder whose manifest is gone, only when it holds no files at all. */
+  private async removeEmptyEntryDir(entryId: string): Promise<boolean> {
+    const dir = this.entryDir(entryId);
+    try {
+      const info = await this.lstat(dir);
+      if (!info || !info.isDirectory()) return false;
+      const files = await filesInTree(dir);
+      if (files.length > 0) {
+        console.error(`[trash] entry "${entryId}" has no manifest and holds files; kept`);
+        return false;
+      }
+      return await removeEmptyTree(dir);
+    } catch {
+      return false;
     }
   }
 
@@ -780,6 +856,49 @@ export class VaultTrash {
     }
   }
 
+  /**
+   * Remove `removePath` only when it is proven to be the same file as `keepPath`: same
+   * device + inode, or byte-identical content with both files unchanged while hashed. Any
+   * uncertainty (different bytes, unreadable, a directory, a failed unlink) keeps both.
+   */
+  private async removeCopyIfSame(removePath: string, keepPath: string): Promise<boolean> {
+    try {
+      const [before, keepBefore] = await Promise.all([
+        lstat(removePath, { bigint: true }),
+        lstat(keepPath, { bigint: true }),
+      ]);
+      if (!before.isFile() || !keepBefore.isFile()) return false;
+      if (before.dev === keepBefore.dev && before.ino === keepBefore.ino) {
+        return removeIfSame(removePath, { dev: before.dev, ino: before.ino });
+      }
+      if (before.size !== keepBefore.size) return false;
+      const [removeHash, keepHash] = await Promise.all([
+        sha256FileBase64(removePath),
+        sha256FileBase64(keepPath),
+      ]);
+      if (removeHash !== keepHash) return false;
+      const [after, keepAfter] = await Promise.all([
+        lstat(removePath, { bigint: true }),
+        lstat(keepPath, { bigint: true }),
+      ]);
+      if (
+        after.dev !== before.dev ||
+        after.ino !== before.ino ||
+        after.size !== before.size ||
+        after.mtimeNs !== before.mtimeNs ||
+        keepAfter.dev !== keepBefore.dev ||
+        keepAfter.ino !== keepBefore.ino ||
+        keepAfter.size !== keepBefore.size ||
+        keepAfter.mtimeNs !== keepBefore.mtimeNs
+      ) {
+        return false;
+      }
+      return removeIfSame(removePath, { dev: before.dev, ino: before.ino });
+    } catch {
+      return false;
+    }
+  }
+
   private async rollbackRestoring(
     entryId: string,
     manifest: TrashManifest,
@@ -797,7 +916,11 @@ export class VaultTrash {
       const entry = this.entryPath(entryId, rel);
       const [targetInfo, entryInfo] = await Promise.all([this.lstat(target), this.lstat(entry)]);
       if (targetInfo && entryInfo) {
-        throw new Error(`cannot roll back "${rel}": both copies exist`);
+        // Both copies exist (crash or failed placement): roll back keeps the entry copy and
+        // removes the target copy only when it is proven identical. A differing file is left
+        // alone; the entry still returns to `trashed` and restore can pick another stem.
+        await this.removeCopyIfSame(target, entry);
+        continue;
       }
       if (targetInfo && !entryInfo) moves.push({ target, entry });
     }
@@ -810,21 +933,85 @@ export class VaultTrash {
     entryId: string,
     manifest: TrashManifest,
     restoreId: string,
+    raw: Record<string, unknown>,
   ): Promise<void> {
     const mediaRel = mediaPathOf(manifest);
     if (mediaRel === null) throw new Error("trash manifest has no media path");
     // The media is live: only move forward, never pull it back into Trash or overwrite.
+    let conflict = false;
     for (const rel of manifest.originalPaths) {
       if (rel === mediaRel) continue;
       const source = this.entryPath(entryId, rel);
-      if (!(await this.lstat(source))) continue;
+      const sourceInfo = await this.lstat(source);
+      if (!sourceInfo) continue;
       const target = vaultPath(this.directory, mapPathForId(rel, manifest.originalId, restoreId));
-      if (!(await this.lstat(target))) await this.placeBack(source, target);
+      const targetInfo = await this.lstat(target);
+      if (!targetInfo) {
+        await this.placeBack(source, target);
+        continue;
+      }
+      // Both copies exist: keep the live target, remove the entry copy only when identical.
+      if (!sourceInfo.isFile() || !targetInfo.isFile()) {
+        conflict = true;
+        continue;
+      }
+      if (!(await this.removeCopyIfSame(source, target))) conflict = true;
+    }
+    if (conflict) {
+      const { restoreId: _restoreId, ...rest } = manifest;
+      await this.writeManifest(entryId, { ...rest, state: "trashed" }, raw);
+      return;
     }
     try {
       await this.removeEntryIfOnlyManifest(entryId);
     } catch (error) {
       console.error(`[trash] could not remove restored entry "${entryId}"`, error);
+    }
+  }
+
+  /**
+   * Remove the entry after a completed restore, deleting only files that belong to the
+   * restored manifest (or set-aside copies of them whose live target exists). Anything else
+   * is left on disk.
+   */
+  private async removeRestoredEntry(
+    entryId: string,
+    manifest: TrashManifest,
+    restoreId: string,
+  ): Promise<boolean> {
+    const dir = this.entryDir(entryId);
+    const manifestFile = this.manifestPath(entryId);
+    try {
+      const info = await this.lstat(dir);
+      if (!info || !info.isDirectory()) return false;
+      const files = await filesInTree(dir);
+      const allowed: { entry: string; targetExists: boolean }[] = [];
+      for (const rel of manifest.originalPaths) {
+        const entry = this.entryPath(entryId, rel);
+        const target = vaultPath(this.directory, mapPathForId(rel, manifest.originalId, restoreId));
+        const targetExists = (await this.lstat(target).catch(() => null)) !== null;
+        allowed.push({ entry, targetExists });
+      }
+      const ok = files.every((file) => {
+        if (file === manifestFile) return true;
+        return allowed.some(({ entry, targetExists }) => {
+          if (!targetExists) return false;
+          return (
+            file === entry ||
+            file.startsWith(`${entry}${sep}`) ||
+            file === `${entry}.placed.json` ||
+            (file.startsWith(`${entry}-`) && file.endsWith(".placed"))
+          );
+        });
+      });
+      if (!ok) {
+        console.error(`[trash] restored entry "${entryId}" holds a file outside the restore; kept`);
+        return false;
+      }
+      await rm(dir, { recursive: true, force: true });
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -847,13 +1034,12 @@ export class VaultTrash {
     const entryMedia = await this.entryMediaExists(entryId, mediaRel);
     const targetRel = mapPathForId(mediaRel, manifest.originalId, restoreId);
     const targetMedia = await this.lstat(vaultPath(this.directory, targetRel));
-    if (entryMedia && targetMedia) throw new Error("restoring entry has media in both places");
     if (entryMedia) {
       await this.rollbackRestoring(entryId, manifest, raw);
       return { kind: "trashed" };
     }
     if (targetMedia) {
-      await this.finishRestoringCommitted(entryId, manifest, restoreId);
+      await this.finishRestoringCommitted(entryId, manifest, restoreId, raw);
       return { kind: "live", id: restoreId };
     }
     throw new Error("restoring entry has no media");
@@ -1028,10 +1214,9 @@ export class VaultTrash {
           }
           return { entryId, ok: false, reason: "failed" };
         }
-        try {
-          await rm(this.entryDir(entryId), { recursive: true, force: true });
-        } catch (error) {
-          console.error(`[trash] could not remove restored entry "${entryId}"`, error);
+        const removed = await this.removeRestoredEntry(entryId, manifest, newId);
+        if (!removed) {
+          console.error(`[trash] could not remove restored entry "${entryId}"`);
         }
         await this.after("entry-removed");
         return {
@@ -1101,6 +1286,12 @@ export class VaultTrash {
     for (const entryId of await this.entryIds()) {
       await withLock(this.entryLock(entryId), async () => {
         const read = await this.readManifest(entryId);
+        if (read.status === "missing") {
+          // A crash can leave an entry folder behind without its manifest (the manifest is
+          // removed last). Clean it only when it holds no files; otherwise it is not ours.
+          if (await this.removeEmptyEntryDir(entryId)) purged.push(entryId);
+          return;
+        }
         if (read.status !== "ok") return;
         const { manifest } = read;
         if (manifest.state !== "trashed") return;
@@ -1109,8 +1300,7 @@ export class VaultTrash {
             ? includeTrash && now - manifest.trashedAt >= TRASH_RETENTION_MS
             : manifest.deviceId === this.deps.deviceId;
         if (!expired) return;
-        await rm(this.entryDir(entryId), { recursive: true, force: true });
-        purged.push(entryId);
+        if (await this.removeTrashedEntry(entryId, manifest)) purged.push(entryId);
       });
     }
     return purged;
@@ -1191,12 +1381,15 @@ export class VaultTrash {
     const targetMedia = vaultPath(this.directory, targetMediaRel);
     const entryInfo = await this.lstat(entryMedia);
     const targetInfo = await this.lstat(targetMedia);
-    if (!entryInfo && targetInfo) {
-      await this.finishRestoringCommitted(entryId, manifest, restoreId);
+    if (entryInfo) {
+      // Either still in the entry or in both places: roll back, reconciling any identical
+      // duplicate and returning a differing pair's entry copy to `trashed`.
+      await this.rollbackRestoring(entryId, manifest, raw);
       return;
     }
-    if (entryInfo && !targetInfo) {
-      await this.rollbackRestoring(entryId, manifest, raw);
+    if (targetInfo) {
+      await this.finishRestoringCommitted(entryId, manifest, restoreId, raw);
+      return;
     }
   }
 
