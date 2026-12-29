@@ -132,6 +132,7 @@ export function CapturesPanel({
       {pendingDelete && (
         <TrashConfirmDialog
           title={pendingDelete.title}
+          hasCloudCopy={pendingDelete.availability === "local-and-cloud"}
           onCancel={() => setPendingDelete(null)}
           onMoveToTrash={() => runDelete(onTrash)}
           onDeleteNow={() => runDelete(onDeleteNow)}

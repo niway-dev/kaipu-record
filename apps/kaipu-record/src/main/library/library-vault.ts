@@ -216,6 +216,13 @@ export class SyncedLocalCopyError extends Error {
   }
 }
 
+export class CloudAssetAlreadyLocalError extends Error {
+  constructor(readonly assetId: string) {
+    super(`asset "${assetId}" already has a local copy`);
+    this.name = "CloudAssetAlreadyLocalError";
+  }
+}
+
 /** A sidecar write for an id with neither a sidecar nor a media file (it was renamed or removed). */
 export class ItemGoneError extends Error {
   constructor(readonly id: string) {
@@ -278,6 +285,22 @@ export async function readSidecarStrict(
 export interface Reservation {
   id: string;
   assetId: string;
+}
+
+export interface MaterialiseCloudInput {
+  partPath: string;
+  assetId: string;
+  title: string;
+  kind: "recording" | "screenshot";
+  ext: string;
+  durationSeconds: number;
+  derivedFromAssetId: string | null;
+  createdAt: number;
+}
+
+export interface MaterialisedCloudItem {
+  id: string;
+  filePath: string;
 }
 
 /** A media file a new item placed: where, and which file (for `discardCreated`). */
@@ -900,6 +923,47 @@ export class LibraryVault {
         this.copyState.forgetOwn(id);
         throw error;
       }
+    });
+  }
+
+  async materialiseFromCloud(input: MaterialiseCloudInput): Promise<MaterialisedCloudItem> {
+    const fallback = defaultCaptureName(input.kind, new Date(input.createdAt));
+    const base = fileStemFromTitle(input.title) ?? fallback;
+    return withLock(NAMES_LOCK, async () => {
+      if ((await this.resolveAssetId(input.assetId)) !== null) {
+        throw new CloudAssetAlreadyLocalError(input.assetId);
+      }
+      const { id } = await this.firstCandidate(base, async (candidate) => {
+        if ((await this.stemState(candidate)) !== "free") return null;
+        this.noteOwnFile(candidate);
+        const sidecar: Sidecar = {
+          sidecarVersion: 2,
+          assetId: input.assetId,
+          title: input.title,
+          createdAt: input.createdAt,
+          durationSeconds: Math.max(0, Math.floor(input.durationSeconds || 0)),
+          derivedFromAssetId: input.derivedFromAssetId,
+        };
+        await mkdir(this.metaDirectory(), { recursive: true });
+        await this.writeAtomic(this.sidecarPath(candidate), JSON.stringify(sidecar, null, 2));
+        const filePath = join(this.directory, `${candidate}${input.ext}`);
+        try {
+          const placed = await placeByRename(
+            input.partPath,
+            filePath,
+            this.synced ? { intoSynced: true } : {},
+          );
+          if (placed === "taken") {
+            await this.releaseReservation({ id: candidate, assetId: input.assetId });
+            return null;
+          }
+          return { id: candidate, mode: "free" as const };
+        } catch (error) {
+          await this.releaseReservation({ id: candidate, assetId: input.assetId }).catch(() => {});
+          throw error;
+        }
+      });
+      return { id, filePath: await this.filePath(id) };
     });
   }
 

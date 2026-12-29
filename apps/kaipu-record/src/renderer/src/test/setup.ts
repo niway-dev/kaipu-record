@@ -343,6 +343,7 @@ window.electronAPI = {
   reportCloudUploads: () => {},
   subscribeTransfers: async () => ({ ok: true, transfers: [] }),
   enqueueUpload: async () => ({ ok: false, reason: "flag-off" }),
+  enqueueDownload: async () => ({ ok: false, reason: "flag-off" }),
   cancelTransfer: async () => ({ ok: false, reason: "flag-off" }),
   retryTransfer: async () => ({ ok: false, reason: "flag-off" }),
   retryAllPendingTransfers: async () => ({ ok: false, reason: "flag-off" }),

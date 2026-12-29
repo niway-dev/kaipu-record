@@ -310,6 +310,7 @@ const kaipuApi: KaipuElectronAPI = {
   subscribeTransfers: () => ipcRenderer.invoke(IPC_CHANNELS.transfersSubscribe),
   enqueueUpload: (localId, assetId) =>
     scopedInvoke(IPC_CHANNELS.transfersEnqueueUpload, localId, assetId),
+  enqueueDownload: (assetId) => scopedInvoke(IPC_CHANNELS.transfersEnqueueDownload, assetId),
   cancelTransfer: (transferId) => ipcRenderer.invoke(IPC_CHANNELS.transfersCancel, transferId),
   retryTransfer: (transferId) => ipcRenderer.invoke(IPC_CHANNELS.transfersRetry, transferId),
   retryAllPendingTransfers: () => ipcRenderer.invoke(IPC_CHANNELS.transfersRetryAllPending),

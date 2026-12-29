@@ -7,7 +7,7 @@ import {
   RotateCcw,
   Trash2,
 } from "lucide-react";
-import { useTranslations } from "@kaipu/i18n";
+import { useLocale, useTranslations } from "@kaipu/i18n";
 import {
   Button,
   ModalActions,
@@ -19,7 +19,7 @@ import {
   ModalTitle,
 } from "@kaipu/ui";
 import type { TrashEntry } from "@shared/types/library-trash";
-import { formatSize } from "@renderer/features/library/format";
+import { calendarDate, formatSize } from "@renderer/features/library/format";
 import { useTrashActions } from "@renderer/features/library/use-trash-actions";
 import { mediaUrl } from "@renderer/lib/media-url";
 import { uiArea } from "@renderer/lib/ui-area";
@@ -39,6 +39,7 @@ function TrashCard({
   onDeleteNow: () => void;
 }): React.JSX.Element {
   const t = useTranslations("trash");
+  const locale = useLocale();
   const [imageFailed, setImageFailed] = useState(false);
   const days = Math.max(0, Math.ceil((entry.expiresAt - Date.now()) / DAY_MS));
   const kind =
@@ -78,6 +79,11 @@ function TrashCard({
         <p className={styles.expires} data-urgent={days <= 3 || undefined}>
           {days === 0 ? t("expiresToday") : t("expiresIn", { count: days })}
         </p>
+        {entry.hasCloudCopy && (
+          <p className={styles.cloud}>
+            {t("cloudCopyDeletedOn", { date: calendarDate(entry.expiresAt, locale) })}
+          </p>
+        )}
         <div className={styles.actions}>
           <button type="button" className={styles.restore} onClick={onRestore} disabled={busy}>
             <RotateCcw size={14} strokeWidth={1.8} aria-hidden />

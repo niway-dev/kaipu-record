@@ -39,6 +39,11 @@ export function relativeDate(epochMs: number): string {
   return new Date(epochMs).toLocaleDateString();
 }
 
+/** "January 27, 2027" in the app's locale — a calendar date without time. */
+export function calendarDate(epochMs: number, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(new Date(epochMs));
+}
+
 /** "Nov 5, 2026 · 17:49" in the app's locale — the detail page's absolute date. */
 export function absoluteDate(epochMs: number, locale: string): string {
   const date = new Date(epochMs);

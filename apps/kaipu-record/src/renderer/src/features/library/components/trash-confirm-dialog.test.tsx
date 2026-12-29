@@ -100,4 +100,16 @@ describe("TrashConfirmDialog", () => {
     renderDialog();
     expect(screen.queryByText(/leaves the Library on every Mac/i)).toBeNull();
   });
+
+  it("says the cloud copy is deleted too, with a date, for a local-and-cloud item", () => {
+    renderDialog({ hasCloudCopy: true });
+    expect(screen.getByText(/The cloud copy is deleted too on .+/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete now" }));
+    expect(screen.getByText(/The cloud copy is deleted too on .+/)).toBeInTheDocument();
+  });
+
+  it("omits the cloud copy line when there is no cloud copy", () => {
+    renderDialog();
+    expect(screen.queryByText(/The cloud copy is deleted too/)).toBeNull();
+  });
 });

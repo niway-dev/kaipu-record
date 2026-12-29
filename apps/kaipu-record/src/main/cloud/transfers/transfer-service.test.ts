@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CreateUploadIntent } from "@kaipu/domain/schemas";
 import type { StorageUsage } from "@shared/types/cloud-storage";
-import type { UploadIntentResult, UploadTicket } from "./cloud-assets-client";
+import type { CloudCatalogEntry } from "@shared/types/library-item";
+import type { DownloadUrlResult, UploadIntentResult, UploadTicket } from "./cloud-assets-client";
+import { createDownloadSourcePort } from "./download-source-port";
+import type { DownloadRunnerFs, DownloadSourcePort } from "./download-runner";
+import { LibraryVault } from "../../library/library-vault";
 import { withItemLock } from "../../library/item-lock";
 import { TransferStore } from "./transfer-store";
 import type { PersistedTransfer } from "./transfer-queue";
@@ -116,6 +120,10 @@ interface HarnessOptions {
     assetId: string,
     revisionId: string,
   ) => Promise<{ released: boolean }>;
+  downloadUrl?: (token: string, assetId: string) => Promise<DownloadUrlResult>;
+  downloads?: DownloadSourcePort | ((dir: string) => DownloadSourcePort);
+  downloadFs?: Partial<DownloadRunnerFs>;
+  prepare?: (dir: string) => Promise<void>;
   fetchHandler?: FetchHandler;
   fetchUsage?: () => Promise<StorageUsage>;
   sha256?: (path: string) => Promise<string>;
@@ -220,11 +228,28 @@ async function createHarness(options: HarnessOptions = {}) {
   );
   const confirmMock = vi.fn(options.confirm ?? (async () => ({})));
   const cancelMock = vi.fn(options.cancelUpload ?? (async () => ({ released: true })));
+  const downloadUrlMock = vi.fn(
+    options.downloadUrl ??
+      (async (): Promise<DownloadUrlResult> => {
+        throw new Error("download-url not configured in this test");
+      }),
+  );
   const assets: CloudAssetsPort = {
     createUploadIntent: createIntentMock,
     confirmUpload: confirmMock,
     cancelUpload: cancelMock,
+    downloadUrl: downloadUrlMock,
   };
+  const downloads: DownloadSourcePort =
+    typeof options.downloads === "function"
+      ? options.downloads(dir)
+      : (options.downloads ?? {
+          catalogEntry: async () => null,
+          location: async () => ({ kind: "cloud" }),
+          resolve: async () => ({ kind: "not-in-cloud" }),
+          cleanupPart: async () => {},
+        });
+  await options.prepare?.(dir);
 
   let idCount = 0;
   const onUploadFinished = vi.fn(options.onUploadFinished ?? (async () => {}));
@@ -237,6 +262,7 @@ async function createHarness(options: HarnessOptions = {}) {
     flagOn: () => flag,
     userDataDir: dir,
     sources,
+    downloads,
     fetchUsage: options.fetchUsage ?? (async () => usage()),
     assets,
     isInCloud: async () => options.isInCloud ?? false,
@@ -250,6 +276,7 @@ async function createHarness(options: HarnessOptions = {}) {
     fetch: fetchMock as unknown as typeof fetch,
     ...(options.sha256 ? { sha256: options.sha256 } : {}),
     ...(options.fs ? { fs: options.fs } : {}),
+    ...(options.downloadFs ? { downloadFs: options.downloadFs } : {}),
     onTransfersChanged,
     onLibraryChanged,
     onUploadFinished,
@@ -272,6 +299,8 @@ async function createHarness(options: HarnessOptions = {}) {
     createIntent: createIntentMock,
     confirm: confirmMock,
     cancelUpload: cancelMock,
+    downloadUrl: downloadUrlMock,
+    downloads,
     fetchCalls,
     fetchMock,
     onUploadFinished,
@@ -2397,5 +2426,362 @@ describe("CloudTransferService — retries and finished list", () => {
     await expect(other.service.clearFinished()).resolves.toEqual({ ok: true });
     expect(await other.service.subscribe()).toEqual({ ok: true, transfers: [] });
     expect(await other.store.load("u1")).toEqual([]);
+  });
+});
+
+const ASSET_D = "44444444-4444-4444-8444-444444444444";
+
+function cloudEntry(bytes: Buffer, overrides: Partial<CloudCatalogEntry> = {}): CloudCatalogEntry {
+  return {
+    assetId: ASSET_D,
+    kind: "recording",
+    title: "Downloaded clip",
+    revisionId: "rev-d",
+    contentType: "video/mp4",
+    sizeBytes: bytes.length,
+    contentSha256: shaOf(bytes),
+    durationSeconds: 2,
+    hasThumbnail: false,
+    derivedFromAssetId: null,
+    autoUploadExcluded: false,
+    createdAt: 1,
+    lastVerifiedAt: 1,
+    lastSeenLocalId: null,
+    ...overrides,
+  };
+}
+
+describe("CloudTransferService — download", () => {
+  it("refuses enqueue while the flag is off, signed out or with a bad id", async () => {
+    const off = await createHarness({ flag: false });
+    expect(await off.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D })).toEqual({
+      ok: false,
+      reason: "flag-off",
+    });
+    expect(off.fetchCalls).toHaveLength(0);
+
+    const out = await createHarness({ account: null });
+    expect(await out.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D })).toEqual({
+      ok: false,
+      reason: "signed-out",
+    });
+
+    const bad = await createHarness();
+    expect(await bad.service.enqueueDownload({ workspaceId: WS, assetId: "nope" })).toEqual({
+      ok: false,
+      reason: "invalid-id",
+    });
+    expect(await bad.service.enqueueDownload({ workspaceId: "", assetId: ASSET_D })).toEqual({
+      ok: false,
+      reason: "invalid-id",
+    });
+  });
+
+  it("refuses not-in-cloud, already-local, in-trash and duplicates", async () => {
+    const bytes = Buffer.from("download bytes");
+    const entry = cloudEntry(bytes);
+    const missing = await createHarness({
+      downloads: {
+        catalogEntry: async () => null,
+        location: async () => ({ kind: "cloud" }),
+        resolve: async () => ({ kind: "not-in-cloud" }),
+        cleanupPart: async () => {},
+      },
+    });
+    expect(await missing.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D })).toEqual({
+      ok: false,
+      reason: "not-in-cloud",
+    });
+
+    const local = await createHarness({
+      downloads: {
+        catalogEntry: async () => entry,
+        location: async () => ({ kind: "local" }),
+        resolve: async () => ({ kind: "already-local" }),
+        cleanupPart: async () => {},
+      },
+    });
+    expect(await local.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D })).toEqual({
+      ok: false,
+      reason: "already-local",
+    });
+
+    const trashed = await createHarness({
+      downloads: {
+        catalogEntry: async () => entry,
+        location: async () => ({ kind: "trashed", entryId: "trash-entry", restorable: true }),
+        resolve: async () => ({ kind: "in-trash", entryId: "trash-entry", restorable: true }),
+        cleanupPart: async () => {},
+      },
+    });
+    expect(await trashed.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D })).toEqual({
+      ok: false,
+      reason: "in-trash",
+      entryId: "trash-entry",
+    });
+    expect(trashed.fetchCalls).toHaveLength(0);
+
+    const offline = await createHarness({
+      online: false,
+      downloads: {
+        catalogEntry: async () => entry,
+        location: async () => ({ kind: "cloud" }),
+        resolve: async () => ({ kind: "ok", asset: entry, vault: fakeVault() }),
+        cleanupPart: async () => {},
+      },
+    });
+    const first = await offline.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D });
+    expect(first.ok).toBe(true);
+    expect(await offline.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D })).toEqual({
+      ok: false,
+      reason: "already-downloading",
+    });
+    expect(offline.fetchCalls).toHaveLength(0);
+  });
+
+  function fakeVault() {
+    return {
+      directory: "/tmp/none",
+      synced: false,
+      stagingDirectory: null,
+      materialiseFromCloud: async () => ({ id: "x", filePath: "/tmp/none/x.mp4" }),
+    };
+  }
+
+  it("downloads a cloud item into the vault and merges the catalog assetId", async () => {
+    const bytes = Buffer.from("downloaded video bytes");
+    const entry = cloudEntry(bytes);
+    const h = await createHarness({
+      fetchHandler: async (call) => {
+        if (call.url.startsWith("https://download.test/")) {
+          return new Response(new Uint8Array(bytes), { status: 200 });
+        }
+        return new Response(null, { status: 500 });
+      },
+      downloadUrl: async () => ({
+        asset: entry as unknown as DownloadUrlResult["asset"],
+        downloadUrl: "https://download.test/clip",
+        expiresAt: Date.now() + 60_000,
+      }),
+      downloads: (dir) =>
+        createDownloadSourcePort({
+          resolveVault: async () => ({
+            kind: "ok",
+            vault: new LibraryVault(join(dir, "vault"), WS),
+          }),
+          catalog: () => ({
+            read: async () => [entry],
+          }),
+        }),
+      downloadFs: {
+        statfs: async () => ({ bavail: 10_000_000, bsize: 4096 }),
+      },
+    });
+    const queued = await h.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D });
+    expect(queued).toMatchObject({ ok: true });
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers.length === 0;
+    });
+    expect(h.onLibraryChanged).toHaveBeenCalled();
+    const file = await readFile(join(h.vault, "Downloaded clip.mp4"));
+    expect(file).toEqual(bytes);
+    const sidecar = JSON.parse(
+      await readFile(join(h.vault, ".kaipu", "Downloaded clip.json"), "utf-8"),
+    ) as { assetId: string };
+    expect(sidecar.assetId).toBe(ASSET_D);
+  });
+
+  it("reloads an interrupted download as interrupted and removes its stale .part", async () => {
+    const transferId = "00000000-0000-4000-8000-0000000000d1";
+    const stale = {
+      transferId,
+      direction: "download" as const,
+      assetId: ASSET_D,
+      localId: null,
+      workspaceId: WS,
+      state: "downloading" as const,
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: null,
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({
+      initial: { u1: [stale] },
+      prepare: async (dir) => {
+        const partDir = join(dir, "vault", ".kaipu", "tmp");
+        await mkdir(partDir, { recursive: true });
+        await writeFile(join(partDir, `${transferId}.part`), "stale partial");
+      },
+      downloads: (dir) =>
+        createDownloadSourcePort({
+          resolveVault: async () => ({
+            kind: "ok",
+            vault: new LibraryVault(join(dir, "vault"), WS),
+          }),
+          catalog: () => ({ read: async () => [] }),
+        }),
+    });
+    const sub = await h.service.subscribe();
+    expect(sub.ok).toBe(true);
+    if (sub.ok) expect(sub.transfers[0]?.state).toBe("interrupted");
+    await expect(
+      readFile(join(h.vault, ".kaipu", "tmp", `${transferId}.part`)),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("allows a new download after a failed one and refuses an unavailable vault or pending delete", async () => {
+    const bytes = Buffer.from("download bytes");
+    const entry = cloudEntry(bytes);
+    const failed = {
+      transferId: "00000000-0000-4000-8000-0000000000d3",
+      direction: "download" as const,
+      assetId: ASSET_D,
+      localId: null,
+      workspaceId: WS,
+      state: "failed" as const,
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: "network" as const,
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({
+      online: false,
+      initial: { u1: [failed] },
+      downloads: {
+        catalogEntry: async () => entry,
+        location: async () => ({ kind: "cloud" }),
+        resolve: async () => ({ kind: "ok", asset: entry, vault: fakeVault() }),
+        cleanupPart: async () => {},
+      },
+    });
+    expect(await h.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D })).toMatchObject({
+      ok: true,
+    });
+
+    const noVault = await createHarness({
+      downloads: {
+        catalogEntry: async () => entry,
+        location: async () => ({ kind: "no-vault" }),
+        resolve: async () => ({ kind: "vault-unavailable" }),
+        cleanupPart: async () => {},
+      },
+    });
+    expect(await noVault.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D })).toEqual({
+      ok: false,
+      reason: "workspace-unavailable",
+    });
+
+    const pendingDelete = await createHarness({
+      downloads: {
+        catalogEntry: async () => entry,
+        location: async () => ({
+          kind: "trashed",
+          entryId: "trash-entry",
+          restorable: false,
+        }),
+        resolve: async () => ({
+          kind: "in-trash",
+          entryId: "trash-entry",
+          restorable: false,
+        }),
+        cleanupPart: async () => {},
+      },
+    });
+    expect(
+      await pendingDelete.service.enqueueDownload({ workspaceId: WS, assetId: ASSET_D }),
+    ).toEqual({ ok: false, reason: "in-trash" });
+  });
+
+  it("persists cancellation of a stored upload while the flag is off", async () => {
+    const upload = {
+      transferId: "00000000-0000-4000-8000-0000000000d5",
+      direction: "upload" as const,
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "queued" as const,
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: null,
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({ flag: false, initial: { u1: [upload] } });
+    expect(await h.service.cancelUploadForAsset(WS, "Demo", ASSET_A)).toBe(true);
+    expect(await h.store.load("u1")).toEqual([]);
+    h.setFlag(true);
+    h.service.onFlagChanged();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(h.createIntent).not.toHaveBeenCalled();
+  });
+
+  it("clears a held queued upload while the flag is off", async () => {
+    const upload = {
+      transferId: "00000000-0000-4000-8000-0000000000d4",
+      direction: "upload" as const,
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "queued" as const,
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: null,
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({ online: false, initial: { u1: [upload] } });
+    expect(h.service.isUploading(WS, "Demo", ASSET_A)).toBe(true);
+    h.setFlag(false);
+    h.service.onFlagChanged();
+    expect(await h.service.cancelUploadForAsset(WS, "Demo", ASSET_A)).toBe(true);
+    h.setFlag(true);
+    h.service.onFlagChanged();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(h.createIntent).not.toHaveBeenCalled();
+    expect(h.service.isUploading(WS, "Demo", ASSET_A)).toBe(false);
+  });
+
+  it("cancels every upload holding an item before it moves to Trash", async () => {
+    const upload = {
+      transferId: "00000000-0000-4000-8000-0000000000d2",
+      direction: "upload" as const,
+      assetId: ASSET_A,
+      localId: "Demo",
+      workspaceId: WS,
+      state: "queued" as const,
+      intentKey: null,
+      revisionId: null,
+      attempts: 0,
+      bytesTotal: null,
+      bytesDone: null,
+      error: null,
+      missingBytes: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const h = await createHarness({ online: false, initial: { u1: [upload] } });
+    expect(h.service.isUploading(WS, "Demo", ASSET_A)).toBe(true);
+    await expect(h.service.cancelUploadForAsset(WS, "Demo", ASSET_A)).resolves.toBe(true);
+    expect(h.service.isUploading(WS, "Demo", ASSET_A)).toBe(false);
+    expect(await h.service.subscribe()).toEqual({ ok: true, transfers: [] });
   });
 });

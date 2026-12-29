@@ -61,7 +61,11 @@ export interface LibraryServiceDeps {
   activity?: VaultActivity;
   /** The active upload transfer of an asset, when the cloud-transfer queue is running. */
   transferFor?: (assetId: string) => LibraryItem["transfer"] | null;
+  trashedAssetIds?: () => Promise<ReadonlySet<string>>;
+  trashedAssetIdsTimeoutMs?: number;
 }
+
+export const TRASHED_ASSET_IDS_TIMEOUT_MS = 2_000;
 
 export interface ReconcileFixOptions {
   signal?: AbortSignal;
@@ -98,12 +102,36 @@ export class LibraryService {
   /** The last successful cloud fetch, for the per-user throttle. */
   private lastRefresh: { userId: string; at: number } | null = null;
   private readonly now: () => number;
+  private lastTrashedAssetIds: ReadonlySet<string> = new Set();
 
   private readonly activity: VaultActivity;
 
   constructor(private readonly deps: LibraryServiceDeps) {
     this.now = deps.now ?? (() => Date.now());
     this.activity = deps.activity ?? vaultActivity;
+  }
+
+  private async readTrashedAssetIds(): Promise<ReadonlySet<string>> {
+    const scan = this.deps.trashedAssetIds;
+    if (!scan) return this.lastTrashedAssetIds;
+    const timeoutMs = this.deps.trashedAssetIdsTimeoutMs ?? TRASHED_ASSET_IDS_TIMEOUT_MS;
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const result = await Promise.race<ReadonlySet<string> | null>([
+        scan().catch(() => null),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), timeoutMs);
+          timer.unref?.();
+        }),
+      ]);
+      if (result === null) return this.lastTrashedAssetIds;
+      this.lastTrashedAssetIds = new Set(result);
+      return this.lastTrashedAssetIds;
+    } catch {
+      return this.lastTrashedAssetIds;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   /** Identities of the cached cloud catalog; "unknown" when signed out or never fetched. */
@@ -196,8 +224,9 @@ export class LibraryService {
     const cached = account ? await this.deps.cache.read(account.userId) : null;
     const owns = this.deps.ownsLegacyCloud?.() ?? true;
     const localAssets = new Set((local ?? []).map((rec) => rec.assetId));
-    // Hiding is a view: the cache keeps every entry (it is rewritten only by the owner).
-    const catalog = owns || !cached ? cached : cached.filter((e) => localAssets.has(e.assetId));
+    const baseCatalog = owns || !cached ? cached : cached.filter((e) => localAssets.has(e.assetId));
+    const trashed = await this.readTrashedAssetIds();
+    const catalog = baseCatalog ? baseCatalog.filter((e) => !trashed.has(e.assetId)) : null;
 
     const editing: Record<string, EditingState> = {};
     const editSession: Record<string, EditSessionState> = {};
@@ -248,10 +277,9 @@ export class LibraryService {
       local &&
       JSON.stringify(catalogUpdates) !== JSON.stringify(catalog)
     ) {
-      // Best-effort: remembering which cloud items were also local is what lets an
-      // unplugged drive read as "local unavailable" instead of "cloud only". Skipped
-      // when nothing changed so a plain `list()` doesn't keep rewriting the cache file.
-      await this.deps.cache.write(account.userId, catalogUpdates).catch(() => undefined);
+      const updates = new Map(catalogUpdates.map((entry) => [entry.assetId, entry] as const));
+      const merged = baseCatalog!.map((entry) => updates.get(entry.assetId) ?? entry);
+      await this.deps.cache.write(account.userId, merged).catch(() => undefined);
     }
     const catalogVerifiedAt = account
       ? (cached ?? []).reduce((max, e) => Math.max(max, e.lastVerifiedAt), 0)

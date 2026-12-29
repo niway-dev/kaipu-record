@@ -3,6 +3,7 @@ import {
   cancelUpload,
   confirmUpload,
   createUploadIntent,
+  deleteCloudCopy,
   downloadUrl,
   type CloudAssetsError,
 } from "./cloud-assets-client";
@@ -152,6 +153,24 @@ describe("cloud-assets-client", () => {
     for (const [, init] of calls) {
       expect(init.headers).toMatchObject({ Authorization: "Bearer tok" });
     }
+  });
+
+  it("deletes a cloud copy and distinguishes 404 from 403", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(ok({ deleted: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(deleteCloudCopy(config, "tok", ASSET_ID)).resolves.toEqual({ deleted: true });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe(`http://localhost:3000/api/v1/assets/${ASSET_ID}/cloud`);
+    expect((init as RequestInit).method).toBe("DELETE");
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 404 })));
+    await expect(deleteCloudCopy(config, "tok", ASSET_ID)).rejects.toEqual({
+      kind: "not-available",
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 403 })));
+    await expect(deleteCloudCopy(config, "tok", ASSET_ID)).rejects.toEqual({
+      kind: "forbidden",
+    });
   });
 
   it("maps every HTTP failure to its typed kind", async () => {

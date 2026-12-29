@@ -96,6 +96,7 @@ import type {
 } from "../settings-scope";
 import type { StorageUsageResult } from "./cloud-storage";
 import type {
+  EnqueueDownloadResult,
   EnqueueUploadResult,
   TransferCommandResult,
   TransferListResult,
@@ -629,6 +630,8 @@ export interface KaipuElectronAPI {
   subscribeTransfers(): Promise<TransferListResult>;
   /** Queue an upload of a local item (workspace-stamped inside the preload). */
   enqueueUpload(localId: string, assetId: string): Promise<EnqueueUploadResult>;
+  /** Queue a download of a cloud-only item into the active workspace. */
+  enqueueDownload(assetId: string): Promise<EnqueueDownloadResult>;
   /** Cancel a transfer by UUID; waits for the server cancel when a revision exists. */
   cancelTransfer(transferId: string): Promise<TransferCommandResult>;
   retryTransfer(transferId: string): Promise<TransferCommandResult>;

@@ -35,6 +35,7 @@ vi.mock("electron", () => ({
 }));
 vi.mock("../infrastructure/settings-store", () => ({ getAppSettings: () => ({ locale: "en" }) }));
 vi.mock("../workspaces", () => ({
+  workspaceFolders: () => [],
   activeWorkspace: () => ({ id: "ws-test", path: join(state.dir, "vault") }),
   onActiveWorkspaceCommitted: () => {},
   activeEvictionProbe: () => null,
@@ -328,6 +329,25 @@ describe("library IPC — Trash handlers and entry-id validation", () => {
       recording: { id: "StemSame", title: "StemSame?" },
     });
     expect(state.sent.some((event) => event.channel === IPC_CHANNELS.libraryChanged)).toBe(true);
+  });
+
+  it("schedules the cloud-delete retry check after trash items, delete and empty", async () => {
+    const spy = vi.spyOn(VaultTrash.prototype, "pendingCloudRetryCount").mockResolvedValue(0);
+    try {
+      spy.mockClear();
+      await handler(IPC_CHANNELS.trashItems)([], undefined);
+      expect(spy).toHaveBeenCalled();
+
+      spy.mockClear();
+      await handler(IPC_CHANNELS.trashDelete)("33333333-3333-4333-8333-333333333333");
+      expect(spy).toHaveBeenCalled();
+
+      spy.mockClear();
+      await handler(IPC_CHANNELS.trashEmpty)();
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("broadcasts a saved title when an upload keeps the old file name", async () => {

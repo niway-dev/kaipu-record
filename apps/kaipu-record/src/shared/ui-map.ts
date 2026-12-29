@@ -1001,8 +1001,8 @@ export const UI_MAP = {
       // Decision 4: what a delete or a move out of a synced workspace says it does.
       moveSyncedDialog: { states: ["confirm"] },
       // Move to Trash: `move` offers Move to Trash and Delete now; `deleteNow` is the second
-      // confirmation before a permanent delete.
-      trashDialog: { states: ["move", "deleteNow"] },
+      // confirmation before a permanent delete; `cloudCopy` names the cloud copy's delete date.
+      trashDialog: { states: ["move", "deleteNow", "cloudCopy"] },
       deleteSyncedWarning: { states: ["shown"] },
       notFound: { states: ["default"] },
       routeError: { states: ["default"] },
