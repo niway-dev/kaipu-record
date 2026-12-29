@@ -50,6 +50,7 @@ describe("loadOpsFlags", () => {
     ["an older API has no such route", () => Promise.resolve(new Response("", { status: 404 }))],
     ["the answer is not JSON", () => Promise.resolve(new Response("<html>"))],
     ["the answer has no data", () => Promise.resolve(answer(null))],
+    ["the answer has no flags", () => Promise.resolve(answer({ available: true }))],
   ])("keeps the last saved answer when %s", async (_case, respond) => {
     await save({ "synced-workspaces": "on" });
     fetchMock.mockImplementation(respond);

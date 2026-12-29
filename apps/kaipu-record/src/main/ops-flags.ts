@@ -24,7 +24,8 @@ async function fetchOpsFlags(serverUrl: string): Promise<OpsFlags | null> {
   });
   if (!res.ok) throw new Error(`flags failed: ${res.status}`);
   const body = (await res.json()) as { data?: { available?: unknown; flags?: unknown } } | null;
-  return body?.data?.available === true ? parseOpsFlags(body.data.flags) : null;
+  const flags = body?.data?.available === true ? body.data.flags : null;
+  return typeof flags === "object" && flags !== null ? parseOpsFlags(flags) : null;
 }
 
 async function readSaved(file: string): Promise<OpsFlags> {
