@@ -28,6 +28,7 @@ const noDecision = { status: 200, body: { data: { available: false, flags: {} },
 describe("GET /flags", () => {
   beforeEach(() => {
     state.binding = undefined;
+    vi.restoreAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
@@ -64,6 +65,8 @@ describe("GET /flags", () => {
       },
     };
     expect(await getFlags()).toEqual(noDecision);
+    // The name only: an internal error message must not reach the logs.
+    expect(vi.mocked(console.error).mock.calls).toEqual([["flags: ops read failed", "Error"]]);
   });
 
   it("answers no decision when ops sends a value it should not", async () => {
