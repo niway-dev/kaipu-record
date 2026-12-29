@@ -21,7 +21,7 @@ export function useFlag(name: FlagName): boolean {
 
 /**
  * Like `useFlag`, plus whether the value was decided by something other than the code default
- * (an override, Admin mode or PostHog). Before that, `value` is only the default.
+ * (an override, Admin mode, the ops panel or PostHog). Before that, `value` is only the default.
  */
 export function useFlagState(name: FlagName): { value: boolean; resolved: boolean } {
   const platform = window.electronAPI?.platform;

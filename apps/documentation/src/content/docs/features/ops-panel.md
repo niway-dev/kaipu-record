@@ -17,8 +17,8 @@ paths:
 `https://ops.kaipu.app` is Kaipu's operator panel: `kaipu-ops` signs the owner in through Cloudflare
 Access alone and mounts `niway-admin-kit` 1.1.1's `features` add-on as an `AdminPanel`, listing
 `synced-workspaces` and `workspace-directory` (both off by default). The API publishes the switches
-at `GET /api/v1/flags`. **The desktop does not read them yet:** it still uses PostHog, so switches
-change nothing for users until that reader ships.
+at `GET /api/v1/flags`; the desktop app reads them at launch, before PostHog
+([analytics and flags](/desktop/analytics-and-flags/)).
 
 ## How it works
 
@@ -50,7 +50,7 @@ change nothing for users until that reader ships.
 - **`synced-workspaces`** and **`workspace-directory`**: the only entries, both `default: false`. Labs is
   [designed](/specs/2026-11-05-console-on-admin-kit-and-labs-design/), not built.
 - **Modes:** On and Off apply to everyone. Targeted, or never saved, means ops does not decide.
-  "Manage people" reaches no Kaipu user: the ops `user` table holds only the operator.
+  A change arrives at the app's next launch. "Manage people" reaches no Kaipu user, only the operator.
 
 ## Contracts
 
@@ -102,7 +102,7 @@ change nothing for users until that reader ships.
 
 ## Gotchas
 
-- **Release ops before the API.** Cloudflare refuses to deploy a Worker bound to one that does not
+- **Release ops, then the API, then the desktop.** Cloudflare refuses to deploy a Worker bound to one that does not
   exist, and an API ahead of the `FlagDecisions` entrypoint has nothing to read.
 - **Never set `ACCESS_JWKS_JSON` in production.** It replaces Access's real keys; the Worker ignores
   it (with one warning) unless `BETTER_AUTH_URL` is a loopback http origin. It belongs only in `.env`.

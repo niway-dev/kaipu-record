@@ -77,7 +77,6 @@ function App() {
           </button>
         </div>
       </header>
-      <p className="ops-note">These switches do not reach the desktop app yet.</p>
       <Suspense
         fallback={
           <p className="muted ops-loading" role="status">

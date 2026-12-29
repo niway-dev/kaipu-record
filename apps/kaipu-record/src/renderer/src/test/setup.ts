@@ -91,6 +91,7 @@ window.electronAPI = {
   getFlagOverrides: () => new Promise(() => {}),
   setFlagOverride: async () => ({}),
   onFlagOverridesChanged: stubOnFlagOverridesChanged,
+  opsFlags: {},
   adminMode: false,
   getAdminModeState: async () => ({
     isAdmin: false,

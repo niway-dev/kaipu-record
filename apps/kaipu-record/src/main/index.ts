@@ -22,6 +22,7 @@ import { join } from "path";
 import { captureWhileRecordingEnabled } from "./screenshots/capture-while-recording";
 import { setActiveFlagOverrides, withFlagOverrides } from "./flag-overrides";
 import { registerFlagOverridesIpc } from "./flag-overrides-ipc";
+import { loadOpsFlags, setLaunchOpsFlags } from "./ops-flags";
 import { isLaunchAdminModeSet, launchAdminMode, setLaunchAdminMode } from "./admin-mode";
 import { registerAdminModeIpc } from "./admin-mode-ipc";
 import { cancelRelaunchRequest, relaunchIfRequested, requestRelaunchOnQuit } from "./relaunch";
@@ -1013,9 +1014,22 @@ app.whenReady().then(async () => {
     return;
   }
 
+  // Checked explicitly rather than asserted non-null: an unset value would otherwise reach
+  // auth-client as `undefined` in the request URL and surface much later as a generic "network"
+  // error the user cannot act on. Fail loudly at startup, naming the variable.
+  const authServerUrl = import.meta.env.MAIN_VITE_SERVER_URL;
+  if (!authServerUrl) throw new Error("MAIN_VITE_SERVER_URL is not set — check .env");
+  // The ops panel's switches (features/ops-panel): asked now, so the wait overlaps the registry's.
+  const opsFlags = loadOpsFlags({
+    serverUrl: authServerUrl,
+    file: join(app.getPath("userData"), "ops-flags.json"),
+  });
+
   // The workspace registry first (features/workspaces): the first launch after the upgrade migrates
   // the library into "Default workspace", and every window's preload reads the stamp.
   await initWorkspaces();
+  // Before any window exists: each one gets the decisions as a launch argument.
+  setLaunchOpsFlags(await opsFlags);
 
   // Set app user model id for windows
   electronApp.setAppUserModelId("com.niway.kaipu-record");
@@ -1072,11 +1086,6 @@ app.whenReady().then(async () => {
 
   // Persisted app settings (+ apply the Dock/switcher policy and launch-at-login).
   registerSettings();
-  // Checked explicitly rather than asserted non-null: an unset value would otherwise reach
-  // auth-client as `undefined` in the request URL and surface much later as a generic "network"
-  // error the user cannot act on. Fail loudly at startup, naming the variable.
-  const authServerUrl = import.meta.env.MAIN_VITE_SERVER_URL;
-  if (!authServerUrl) throw new Error("MAIN_VITE_SERVER_URL is not set — check .env");
   // The website origin that hosts the browser sign-in page. Not fatal when missing: the app
   // still runs, and starting a sign-in reports "not configured" instead of failing silently.
   const webUrl = import.meta.env.MAIN_VITE_WEB_URL;
