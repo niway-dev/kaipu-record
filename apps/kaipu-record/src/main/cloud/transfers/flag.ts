@@ -10,9 +10,7 @@ export function setReportedCloudUploads(enabled: boolean | null): void {
 }
 
 export function reportCloudUploadsFlag(enabled: boolean): void {
-  if (activeFlagOverrides()["cloud-uploads"] === undefined || reported === null) {
-    reported = enabled;
-  }
+  reported = enabled;
 }
 
 export function resolveCloudUploadsEnabled(input: {

@@ -44,6 +44,11 @@ export interface UploadRunnerFs {
   createReadStream(path: string): Readable;
 }
 
+export interface UploadRunnerTimers {
+  setTimeout(callback: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+}
+
 export interface UploadRunnerDeps {
   resolveSource(workspaceId: string, assetId: string): Promise<UploadSourceResolution>;
   fetchUsage(): Promise<StorageUsage>;
@@ -55,6 +60,9 @@ export interface UploadRunnerDeps {
   isOnline?: () => boolean;
   now?: () => number;
   progressThrottleMs?: number;
+  stallTimeoutMs?: number;
+  responseTimeoutMs?: number;
+  timers?: UploadRunnerTimers;
 }
 
 export interface UploadAttemptInput {
@@ -83,7 +91,10 @@ export type UploadAttemptResult =
   | { kind: "offline" }
   | { kind: "failed"; error: TransferErrorKind; retryable: boolean; missingBytes?: number };
 
-type PutOutcome = "ok" | "forbidden" | "not-ok" | "aborted";
+type PutOutcome = "ok" | "forbidden" | "not-ok" | "aborted" | "stalled";
+
+export const DEFAULT_UPLOAD_STALL_TIMEOUT_MS = 30_000;
+export const DEFAULT_UPLOAD_RESPONSE_TIMEOUT_MS = 30_000;
 
 const CONTENT_TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
@@ -128,6 +139,47 @@ export async function runUploadAttempt(
   const isOnline = deps.isOnline ?? (() => true);
   const now = deps.now ?? Date.now;
   const throttleMs = deps.progressThrottleMs ?? 100;
+  const stallTimeoutMs = deps.stallTimeoutMs ?? DEFAULT_UPLOAD_STALL_TIMEOUT_MS;
+  const responseTimeoutMs = deps.responseTimeoutMs ?? DEFAULT_UPLOAD_RESPONSE_TIMEOUT_MS;
+  const timers: UploadRunnerTimers = deps.timers ?? {
+    setTimeout: (callback, ms) => setTimeout(callback, ms),
+    clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  };
+
+  const createPutWatchdog = () => {
+    const controller = new AbortController();
+    let timer: unknown = null;
+    let stalled = false;
+    let stopped = false;
+    const clear = (): void => {
+      if (timer === null) return;
+      timers.clearTimeout(timer);
+      timer = null;
+    };
+    const arm = (ms: number): void => {
+      clear();
+      if (stopped) return;
+      timer = timers.setTimeout(() => {
+        timer = null;
+        if (stopped) return;
+        stalled = true;
+        controller.abort();
+      }, ms);
+    };
+    const onParentAbort = (): void => controller.abort();
+    if (hooks.signal.aborted) controller.abort();
+    else hooks.signal.addEventListener("abort", onParentAbort, { once: true });
+    return {
+      signal: controller.signal,
+      isStalled: () => stalled,
+      arm,
+      stop: () => {
+        stopped = true;
+        clear();
+        hooks.signal.removeEventListener("abort", onParentAbort);
+      },
+    };
+  };
 
   let intentKey = input.intentKey;
   let revisionId = input.revisionId;
@@ -184,7 +236,7 @@ export async function runUploadAttempt(
       return { kind: "failed", error: "local-only", retryable: false };
     }
     if (resolution.kind === "workspace-unavailable") {
-      return { kind: "failed", error: "workspace-unavailable", retryable: false };
+      return { kind: "failed", error: "workspace-unavailable", retryable: true };
     }
     if (resolution.kind === "evicted") {
       return { kind: "failed", error: "evicted", retryable: false };
@@ -380,9 +432,11 @@ export async function runUploadAttempt(
   const putMedia = async (ticketToUse: UploadTicket): Promise<PutOutcome> => {
     sent = 0;
     const sourceStream = streamFn(source.filePath);
+    const watchdog = createPutWatchdog();
     const counter = new Transform({
       transform(chunk: Buffer, _encoding, callback) {
         sent += chunk.length;
+        watchdog.arm(stallTimeoutMs);
         const at = now();
         if (at - lastReported >= throttleMs) {
           lastReported = at;
@@ -390,28 +444,40 @@ export async function runUploadAttempt(
         }
         callback(null, chunk);
       },
+      flush(callback) {
+        watchdog.arm(responseTimeoutMs);
+        callback();
+      },
     });
-    sourceStream.on("error", (error) => counter.destroy(error));
-    sourceStream.pipe(counter);
-    const body = Readable.toWeb(counter) as unknown as BodyInit;
-    let res: Response;
     try {
-      res = await fetchFn(ticketToUse.url, {
-        method: "PUT",
-        headers: ticketToUse.headers,
-        body,
-        duplex: "half",
-        signal: hooks.signal,
-      } as RequestInit & { duplex: "half" });
-    } catch (error) {
+      sourceStream.on("error", (error) => counter.destroy(error));
+      sourceStream.pipe(counter);
+      const body = Readable.toWeb(counter) as unknown as BodyInit;
+      let res: Response;
+      try {
+        watchdog.arm(stallTimeoutMs);
+        res = await fetchFn(ticketToUse.url, {
+          method: "PUT",
+          headers: ticketToUse.headers,
+          body,
+          duplex: "half",
+          signal: watchdog.signal,
+        } as RequestInit & { duplex: "half" });
+        await res.arrayBuffer().catch(() => undefined);
+      } catch (error) {
+        if (hooks.isCancelRequested()) return "aborted";
+        if (watchdog.isStalled()) return "stalled";
+        if ((error as Error).name === "AbortError") return "aborted";
+        return "not-ok";
+      }
+      if (res.status === 403) return "forbidden";
+      if (!res.ok) return "not-ok";
+      return "ok";
+    } finally {
+      watchdog.stop();
       sourceStream.destroy();
-      if (hooks.isCancelRequested() || (error as Error).name === "AbortError") return "aborted";
-      return "not-ok";
+      counter.destroy();
     }
-    await res.arrayBuffer().catch(() => undefined);
-    if (res.status === 403) return "forbidden";
-    if (!res.ok) return "not-ok";
-    return "ok";
   };
 
   const putThumbnail = async (
@@ -419,22 +485,30 @@ export async function runUploadAttempt(
     thumb: PreparedThumbnail,
   ): Promise<PutOutcome> => {
     if (!ticketToUse.thumbnail) return "not-ok";
-    let res: Response;
+    const watchdog = createPutWatchdog();
     try {
-      res = await fetchFn(ticketToUse.thumbnail.url, {
-        method: "PUT",
-        headers: ticketToUse.thumbnail.headers,
-        body: new Uint8Array(thumb.bytes),
-        signal: hooks.signal,
-      });
-    } catch (error) {
-      if (hooks.isCancelRequested() || (error as Error).name === "AbortError") return "aborted";
-      return "not-ok";
+      let res: Response;
+      try {
+        watchdog.arm(responseTimeoutMs);
+        res = await fetchFn(ticketToUse.thumbnail.url, {
+          method: "PUT",
+          headers: ticketToUse.thumbnail.headers,
+          body: new Uint8Array(thumb.bytes),
+          signal: watchdog.signal,
+        });
+        await res.arrayBuffer().catch(() => undefined);
+      } catch (error) {
+        if (hooks.isCancelRequested()) return "aborted";
+        if (watchdog.isStalled()) return "stalled";
+        if ((error as Error).name === "AbortError") return "aborted";
+        return "not-ok";
+      }
+      if (res.status === 403) return "forbidden";
+      if (!res.ok) return "not-ok";
+      return "ok";
+    } finally {
+      watchdog.stop();
     }
-    await res.arrayBuffer().catch(() => undefined);
-    if (res.status === 403) return "forbidden";
-    if (!res.ok) return "not-ok";
-    return "ok";
   };
 
   for (let cycle = 0; ; cycle += 1) {
@@ -473,6 +547,9 @@ export async function runUploadAttempt(
         if (!mediaDone) {
           const outcome = await putMedia(ticket);
           if (outcome === "aborted") return cancelled() ?? networkFailure();
+          if (outcome === "stalled") {
+            return { kind: "failed", error: "network", retryable: true };
+          }
           if (outcome === "forbidden") {
             const renewed = await renewTicket();
             if ("ready" in renewed) return { kind: "done" };
@@ -495,6 +572,9 @@ export async function runUploadAttempt(
         if (!thumbnailDone && thumbnail) {
           const outcome = await putThumbnail(ticket, thumbnail);
           if (outcome === "aborted") return cancelled() ?? networkFailure();
+          if (outcome === "stalled") {
+            return { kind: "failed", error: "network", retryable: true };
+          }
           if (outcome === "forbidden") {
             const renewed = await renewTicket();
             if ("ready" in renewed) return { kind: "done" };

@@ -431,21 +431,37 @@ export function activeWorkspace(): WorkspaceEntry {
   return requireRegistry().active();
 }
 
+export type UploadVaultResult =
+  | { kind: "ok"; vault: LibraryVault }
+  | { kind: "unavailable" }
+  | { kind: "unverified" };
+
 /**
- * A vault bound to any registered workspace, for background work (upload attempts) that reads
- * an item in a workspace other than the active one. Null when the workspace is not registered.
+ * A vault bound to a registered workspace after its availability and identity were checked,
+ * for upload attempts that may run for a workspace other than the active one.
  */
-export function vaultForWorkspace(id: string): LibraryVault | null {
-  const entry = registry?.get(id);
-  if (!entry) return null;
-  const synced = syncStates.of(entry) !== null;
-  return new LibraryVault(
-    entry.path,
-    entry.id,
+export async function uploadVaultForWorkspace(id: string): Promise<UploadVaultResult> {
+  const reg = registry;
+  if (!reg) return { kind: "unavailable" };
+  const entry = reg.get(id);
+  if (!entry) return { kind: "unavailable" };
+  const checked = await availabilityOf(id);
+  const verifiedPath = verifiedFolder(reg, syncStates, checked);
+  if (verifiedPath === null) {
+    return checked.availability.state === "available" && isUnverifiedCheck(checked, syncStates)
+      ? { kind: "unverified" }
+      : { kind: "unavailable" };
+  }
+  const current = reg.get(checked.id) ?? entry;
+  const synced = syncStates.of(current) !== null;
+  const vault = new LibraryVault(
+    verifiedPath,
+    current.id,
     undefined,
     synced ? probeDataless : null,
-    synced ? scratchTmp(app.getPath("userData"), entry.id) : null,
+    synced ? scratchTmp(app.getPath("userData"), current.id) : null,
   );
+  return { kind: "ok", vault };
 }
 
 /** The effective cloud upload mode of a workspace (All level + machine and folder overrides). */

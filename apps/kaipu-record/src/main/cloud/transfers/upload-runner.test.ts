@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { PassThrough, Readable } from "node:stream";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CreateUploadIntent } from "@kaipu/domain/schemas";
@@ -361,7 +362,7 @@ describe("runUploadAttempt", () => {
     ["evicted", { error: "evicted", retryable: false }],
     ["gif", { error: "gif", retryable: false }],
     ["metadata-issue", { error: "metadata-issue", retryable: false }],
-    ["workspace-unavailable", { error: "workspace-unavailable", retryable: false }],
+    ["workspace-unavailable", { error: "workspace-unavailable", retryable: true }],
     ["local-only", { error: "local-only", retryable: false }],
     ["still-copying", { error: "still-copying", retryable: true }],
     ["not-found", { error: "file-missing", retryable: false }],
@@ -623,6 +624,186 @@ describe("runUploadAttempt", () => {
         .update(await readFile(mediaPath))
         .digest("base64"),
     ).toBe(shaBefore);
+  });
+
+  it("bounds a stalled media PUT as retryable and never reports offline or cancelled", async () => {
+    const sourceStream = new Readable({ read() {} });
+    const seen: { signal: AbortSignal | null } = { signal: null };
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const { hooks, deps } = setup({
+      stallTimeoutMs: 20,
+      responseTimeoutMs: 500,
+      isOnline: () => false,
+      resolveSource: async () => ({
+        kind: "ok",
+        source: source({ thumbnailPath: null }),
+      }),
+      fs: {
+        stat: async () => ({ size: mediaBytes.length }),
+        readFile: async () => thumbBytes,
+        createReadStream: () => sourceStream,
+      },
+      fetch: vi.fn((_url: RequestInfo | URL, init?: RequestInit) => {
+        seen.signal = init?.signal ?? null;
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+          );
+          timers.push(setTimeout(() => reject(new Error("no stall watchdog")), 180));
+        });
+      }) as unknown as typeof fetch,
+    });
+    try {
+      await expect(run(deps, hooks)).resolves.toEqual({
+        kind: "failed",
+        error: "network",
+        retryable: true,
+      });
+      expect(seen.signal?.aborted).toBe(true);
+      expect(hooks.signal.aborted).toBe(false);
+      expect(sourceStream.destroyed).toBe(true);
+    } finally {
+      for (const timer of timers) clearTimeout(timer);
+      sourceStream.destroy();
+    }
+  });
+
+  it("bounds waiting for the response after the body is sent", async () => {
+    const delays: number[] = [];
+    const timers = {
+      setTimeout: (callback: () => void, ms: number) => {
+        delays.push(ms);
+        return setTimeout(callback, ms);
+      },
+      clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    };
+    const fallback: ReturnType<typeof setTimeout>[] = [];
+    const { hooks, deps } = setup({
+      stallTimeoutMs: 500,
+      responseTimeoutMs: 20,
+      timers,
+      isOnline: () => false,
+      resolveSource: async () => ({
+        kind: "ok",
+        source: source({ thumbnailPath: null }),
+      }),
+      fs: {
+        stat: async () => ({ size: mediaBytes.length }),
+        readFile: async () => thumbBytes,
+        createReadStream: () => Readable.from([mediaBytes]),
+      },
+      fetch: vi.fn((_url: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.body) void new Response(init.body as BodyInit).arrayBuffer();
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+          );
+          fallback.push(setTimeout(() => reject(new Error("hung response")), 180));
+        });
+      }) as unknown as typeof fetch,
+    });
+    try {
+      await expect(run(deps, hooks)).resolves.toEqual({
+        kind: "failed",
+        error: "network",
+        retryable: true,
+      });
+      expect(delays).toContain(20);
+    } finally {
+      for (const timer of fallback) clearTimeout(timer);
+    }
+  });
+
+  it("bounds a stalled thumbnail PUT", async () => {
+    const fallback: ReturnType<typeof setTimeout>[] = [];
+    const { hooks, deps } = setup({
+      stallTimeoutMs: 500,
+      responseTimeoutMs: 20,
+      isOnline: () => false,
+      fetch: vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        if (String(url).includes("/main")) {
+          if (init?.body) await new Response(init.body as BodyInit).arrayBuffer();
+          return new Response(null, { status: 200 });
+        }
+        return await new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+          );
+          fallback.push(setTimeout(() => reject(new Error("hung thumbnail")), 180));
+        });
+      }) as unknown as typeof fetch,
+    });
+    try {
+      await expect(run(deps, hooks)).resolves.toEqual({
+        kind: "failed",
+        error: "network",
+        retryable: true,
+      });
+    } finally {
+      for (const timer of fallback) clearTimeout(timer);
+    }
+  });
+
+  it("does not impose a total timeout while progress keeps arriving", async () => {
+    const chunks = [0, 1, 2, 3].map((index) => Buffer.from(`chunk-${index}`));
+    let index = 0;
+    let scheduled = false;
+    const stream = new Readable({
+      read() {
+        if (scheduled) return;
+        if (index >= chunks.length) {
+          this.push(null);
+          return;
+        }
+        const chunk = chunks[index++]!;
+        scheduled = true;
+        setTimeout(() => {
+          scheduled = false;
+          this.push(chunk);
+        }, 15);
+      },
+    });
+    const { hooks, deps } = setup({
+      stallTimeoutMs: 25,
+      responseTimeoutMs: 100,
+      resolveSource: async () => ({
+        kind: "ok",
+        source: source({ thumbnailPath: null }),
+      }),
+      fs: {
+        stat: async () => ({ size: mediaBytes.length }),
+        readFile: async () => thumbBytes,
+        createReadStream: () => stream,
+      },
+    });
+    await expect(run(deps, hooks)).resolves.toEqual({ kind: "done" });
+  });
+
+  it("destroys the source stream on an early non-2xx response", async () => {
+    const stream = new PassThrough();
+    stream.write(mediaBytes);
+    const { hooks, deps } = setup({
+      resolveSource: async () => ({
+        kind: "ok",
+        source: source({ thumbnailPath: null }),
+      }),
+      fs: {
+        stat: async () => ({ size: mediaBytes.length }),
+        readFile: async () => thumbBytes,
+        createReadStream: () => stream,
+      },
+      fetch: vi.fn(async () => new Response(null, { status: 500 })) as unknown as typeof fetch,
+    });
+    try {
+      await expect(run(deps, hooks)).resolves.toEqual({
+        kind: "failed",
+        error: "network",
+        retryable: true,
+      });
+      expect(stream.destroyed).toBe(true);
+    } finally {
+      stream.destroy();
+    }
   });
 
   it("reports offline instead of spending an attempt when the network is down", async () => {

@@ -10,6 +10,7 @@ import type {
 } from "@shared/types/cloud-transfers";
 import { isUuid } from "@shared/types/cloud-transfers";
 import type { LibraryItem } from "@shared/types/library-item";
+import { withItemLock } from "../../library/item-lock";
 import { isPlainItemId } from "../../library/library-vault";
 import { isCloudAssetsError, type UploadIntentResult } from "./cloud-assets-client";
 import { TransferStore } from "./transfer-store";
@@ -79,6 +80,7 @@ interface AttemptContext {
   done: Promise<void>;
   resolveDone: () => void;
   settled: boolean;
+  epoch: number;
 }
 
 interface AccountState {
@@ -86,6 +88,9 @@ interface AccountState {
   queue: TransferQueue;
   saveTail: Promise<void>;
   active: AttemptContext | null;
+  draining: Set<AttemptContext>;
+  epochs: Map<string, number>;
+  admissionMuted: boolean;
   timer: NodeJS.Timeout | null;
   cancelling: Map<string, Promise<TransferCommandResult>>;
   finalizing: Map<string, Promise<void>>;
@@ -184,6 +189,9 @@ export class CloudTransferService {
       queue,
       saveTail: Promise.resolve(),
       active: null,
+      draining: new Set(),
+      epochs: new Map(),
+      admissionMuted: false,
       timer: null,
       cancelling: new Map(),
       finalizing: new Map(),
@@ -203,9 +211,11 @@ export class CloudTransferService {
       if (previous && previous !== userId) {
         const old = this.states.get(previous);
         if (old?.active) {
-          old.active.abortKind = "account";
-          old.active.controller.abort();
+          const context = old.active;
           old.active = null;
+          old.draining.add(context);
+          context.abortKind = "account";
+          context.controller.abort();
         }
       }
       return;
@@ -214,14 +224,17 @@ export class CloudTransferService {
       const old = this.states.get(previous);
       if (old) {
         this.clearTimer(old);
-        if (old.queue.markUnauthorized()) {
+        const changed = old.queue.markUnauthorized();
+        if (old.active) {
+          const context = old.active;
+          old.active = null;
+          old.draining.add(context);
+          context.abortKind = "account";
+          context.controller.abort();
+        }
+        if (changed) {
           await this.persistNow(old);
           this.emitChanged(old);
-        }
-        if (old.active) {
-          old.active.abortKind = "account";
-          old.active.controller.abort();
-          old.active = null;
         }
       }
     }
@@ -268,9 +281,11 @@ export class CloudTransferService {
       for (const state of this.states.values()) {
         this.clearTimer(state);
         if (state.active) {
-          state.active.abortKind = "flag-off";
-          state.active.controller.abort();
+          const context = state.active;
           state.active = null;
+          state.draining.add(context);
+          context.abortKind = "flag-off";
+          context.controller.abort();
         }
         let changed = false;
         for (const transfer of state.queue.list()) {
@@ -303,11 +318,12 @@ export class CloudTransferService {
   }
 
   private queueChanged(state: AccountState): void {
+    if (state.admissionMuted) return;
     void this.persistNow(state);
     this.emitChanged(state);
   }
 
-  private persistNow(state: AccountState): Promise<void> {
+  private persistRun(state: AccountState): Promise<void> {
     const run = state.saveTail.then(() => this.store.save(state.userId, state.queue.list()));
     state.saveTail = run.then(
       () => undefined,
@@ -315,7 +331,23 @@ export class CloudTransferService {
         this.log("transfers.persist.failed", error instanceof Error ? error.name : "unknown");
       },
     );
-    return state.saveTail;
+    return run;
+  }
+
+  private persistNow(state: AccountState): Promise<void> {
+    return this.persistRun(state).then(
+      () => undefined,
+      () => undefined,
+    );
+  }
+
+  private async persistCheckpoint(state: AccountState): Promise<boolean> {
+    try {
+      await this.persistRun(state);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private emitChanged(state: AccountState): void {
@@ -376,7 +408,7 @@ export class CloudTransferService {
     if (!this.effectiveOnline()) {
       if (this.hasWaitingItems(state)) consider(now + (this.deps.offlinePollMs ?? 5_000));
     } else {
-      if (!state.active && !state.queue.laneBusy("upload")) {
+      if (!state.active && state.draining.size === 0 && !state.queue.laneBusy("upload")) {
         consider(state.queue.nextWakeAt());
       }
       for (const transfer of state.queue.list()) {
@@ -414,7 +446,7 @@ export class CloudTransferService {
       if ((state.cancelRetryAt.get(id) ?? 0) > now) continue;
       this.startCancelCleanup(state, id);
     }
-    if (!state.active) {
+    if (!state.active && state.draining.size === 0) {
       const next = state.queue.nextRunnable("upload", now);
       if (next) void this.runUpload(state, next);
     }
@@ -423,6 +455,13 @@ export class CloudTransferService {
 
   private finishContext(state: AccountState, context: AttemptContext): void {
     if (state.active === context) state.active = null;
+    state.draining.delete(context);
+    if (
+      state.epochs.get(context.transferId) === context.epoch &&
+      !state.queue.get(context.transferId)
+    ) {
+      state.epochs.delete(context.transferId);
+    }
     if (!context.settled) {
       context.settled = true;
       context.resolveDone();
@@ -433,38 +472,45 @@ export class CloudTransferService {
     const account = this.deps.account();
     if (!account || account.userId !== state.userId) return;
     const token = account.token;
+    const id = transfer.transferId;
+    const epoch = (state.epochs.get(id) ?? 0) + 1;
+    state.epochs.set(id, epoch);
     const controller = new AbortController();
     let resolveDone!: () => void;
     const done = new Promise<void>((resolve) => (resolveDone = resolve));
     const context: AttemptContext = {
-      transferId: transfer.transferId,
+      transferId: id,
       controller,
       cancelRequested: false,
       abortKind: null,
       done,
       resolveDone,
       settled: false,
+      epoch,
     };
     state.active = context;
 
-    const id = transfer.transferId;
     const live = () =>
       state.active === context && !context.cancelRequested && context.abortKind === null;
+    const canWriteMetadata = () =>
+      state.epochs.get(id) === context.epoch && state.queue.get(id) !== null;
     const hooks: UploadAttemptHooks = {
       setPreparing: () => {
         if (!live()) return;
         state.queue.beginPreparing(id);
         void this.persistNow(state);
       },
-      setIntentKey: (key) => {
-        if (state.active !== context) return Promise.resolve();
+      setIntentKey: async (key) => {
+        if (!canWriteMetadata()) return;
         state.queue.setIntentKey(id, key);
-        return this.persistNow(state);
+        if (!(await this.persistCheckpoint(state))) {
+          throw new Error("transfers.persist.failed");
+        }
       },
-      setRevisionId: (revisionId) => {
-        if (state.active !== context) return Promise.resolve();
+      setRevisionId: async (revisionId) => {
+        if (!canWriteMetadata()) return;
         state.queue.setRevisionId(id, revisionId);
-        return this.persistNow(state);
+        await this.persistNow(state);
       },
       setUploading: (totalBytes) => {
         if (!live()) return;
@@ -516,11 +562,12 @@ export class CloudTransferService {
 
     if (state.active !== context) {
       this.finishContext(state, context);
+      if (this.deps.flagOn() && this.activeUserId === state.userId) this.schedule(state);
       return;
     }
     if (context.abortKind === "account") {
       this.finishContext(state, context);
-      if (this.activeUserId === state.userId) this.schedule(state);
+      if (this.deps.flagOn() && this.activeUserId === state.userId) this.schedule(state);
       return;
     }
     if (context.abortKind === "offline") {
@@ -595,42 +642,71 @@ export class CloudTransferService {
     ) {
       return { ok: false, reason: "invalid-id" };
     }
+    const workspaceId = input.workspaceId;
+    const localId = input.localId;
+    const assetId = input.assetId;
     const state = await this.getState(account.userId);
     if (this.activeUserId !== account.userId) return { ok: false, reason: "signed-out" };
-    if (state.queue.hasUploadFor(input.assetId)) {
-      return { ok: false, reason: "already-uploading" };
-    }
-    if (await this.deps.isInCloud?.(account.userId, input.assetId)) {
-      return { ok: false, reason: "already-in-cloud" };
-    }
-    const inspection = await this.deps.sources.inspect(input.workspaceId, input.localId);
-    if (inspection.kind !== "ok") {
-      return {
-        ok: false,
-        reason: inspection.kind === "local-only" ? "local-only" : inspection.kind,
-      };
-    }
-    if (inspection.assetId !== input.assetId) return { ok: false, reason: "asset-mismatch" };
-    if (!this.deps.flagOn()) return { ok: false, reason: "flag-off" };
-    const live = this.deps.account();
-    if (!live || live.userId !== account.userId || this.activeUserId !== account.userId) {
-      return { ok: false, reason: "signed-out" };
-    }
-    if (state.queue.hasUploadFor(input.assetId)) {
-      return { ok: false, reason: "already-uploading" };
-    }
+    return withItemLock(workspaceId, localId, async () => {
+      if (!this.deps.flagOn()) return { ok: false, reason: "flag-off" };
+      const live = this.deps.account();
+      if (!live || live.userId !== account.userId || this.activeUserId !== account.userId) {
+        return { ok: false, reason: "signed-out" };
+      }
+      if (this.store.isBlocked(account.userId)) {
+        return { ok: false, reason: "store-unavailable" };
+      }
+      if (state.queue.hasUploadFor(assetId)) {
+        return { ok: false, reason: "already-uploading" };
+      }
+      if (await this.deps.isInCloud?.(account.userId, assetId)) {
+        return { ok: false, reason: "already-in-cloud" };
+      }
+      const inspection = await this.deps.sources.inspect(workspaceId, localId);
+      if (inspection.kind !== "ok") {
+        return {
+          ok: false,
+          reason: inspection.kind === "local-only" ? "local-only" : inspection.kind,
+        };
+      }
+      if (inspection.assetId !== assetId) return { ok: false, reason: "asset-mismatch" };
+      if (!this.deps.flagOn()) return { ok: false, reason: "flag-off" };
+      const current = this.deps.account();
+      if (!current || current.userId !== account.userId || this.activeUserId !== account.userId) {
+        return { ok: false, reason: "signed-out" };
+      }
+      if (this.store.isBlocked(account.userId)) {
+        return { ok: false, reason: "store-unavailable" };
+      }
+      if (state.queue.hasUploadFor(assetId)) {
+        return { ok: false, reason: "already-uploading" };
+      }
 
-    const transferId = this.nextId();
-    state.queue.addUpload({
-      transferId,
-      assetId: input.assetId,
-      localId: input.localId,
-      workspaceId: input.workspaceId,
+      const transferId = this.nextId();
+      state.admissionMuted = true;
+      try {
+        state.queue.addUpload({
+          transferId,
+          assetId,
+          localId,
+          workspaceId,
+        });
+      } finally {
+        state.admissionMuted = false;
+      }
+      if (!(await this.persistCheckpoint(state))) {
+        state.admissionMuted = true;
+        try {
+          state.queue.remove(transferId);
+        } finally {
+          state.admissionMuted = false;
+        }
+        return { ok: false, reason: "store-unavailable" };
+      }
+      this.emitChanged(state);
+      if (this.activeUserId === state.userId) this.schedule(state);
+      return { ok: true, transferId };
     });
-    await this.persistNow(state);
-    this.emitChanged(state);
-    if (this.activeUserId === state.userId) this.schedule(state);
-    return { ok: true, transferId };
   }
 
   async cancel(transferId: unknown): Promise<TransferCommandResult> {
@@ -794,12 +870,21 @@ export class CloudTransferService {
     if (!isUuid(transferId)) return { ok: false, reason: "invalid-id" };
     const state = await this.getState(account.userId);
     if (this.activeUserId !== account.userId) return { ok: false, reason: "signed-out" };
-    if (!state.queue.get(transferId)) return { ok: false, reason: "not-found" };
-    if (!state.queue.retry(transferId)) return { ok: false, reason: "not-retryable" };
-    await this.persistNow(state);
-    this.emitChanged(state);
-    this.schedule(state);
-    return { ok: true };
+    const transfer = state.queue.get(transferId);
+    if (!transfer) return { ok: false, reason: "not-found" };
+    return withItemLock(transfer.workspaceId, transfer.localId ?? transferId, async () => {
+      if (!this.deps.flagOn()) return { ok: false, reason: "flag-off" };
+      const live = this.deps.account();
+      if (!live || live.userId !== account.userId || this.activeUserId !== account.userId) {
+        return { ok: false, reason: "signed-out" };
+      }
+      if (!state.queue.get(transferId)) return { ok: false, reason: "not-found" };
+      if (!state.queue.retry(transferId)) return { ok: false, reason: "not-retryable" };
+      await this.persistNow(state);
+      this.emitChanged(state);
+      this.schedule(state);
+      return { ok: true };
+    });
   }
 
   async retryAllPending(): Promise<TransferCommandResult> {
@@ -808,7 +893,39 @@ export class CloudTransferService {
     if (!account) return { ok: false, reason: "signed-out" };
     const state = await this.getState(account.userId);
     if (this.activeUserId !== account.userId) return { ok: false, reason: "signed-out" };
-    if (state.queue.retryAllPending() > 0) {
+    const pending = state.queue
+      .list()
+      .filter(
+        (transfer) =>
+          transfer.state === "failed" ||
+          transfer.state === "interrupted" ||
+          transfer.state === "paused-offline",
+      );
+    let retried = 0;
+    for (const transfer of pending) {
+      if (!this.deps.flagOn()) return { ok: false, reason: "flag-off" };
+      const live = this.deps.account();
+      if (!live || live.userId !== account.userId || this.activeUserId !== account.userId) {
+        return { ok: false, reason: "signed-out" };
+      }
+      await withItemLock(
+        transfer.workspaceId,
+        transfer.localId ?? transfer.transferId,
+        async () => {
+          const current = state.queue.get(transfer.transferId);
+          if (!current) return;
+          if (
+            current.state !== "failed" &&
+            current.state !== "interrupted" &&
+            current.state !== "paused-offline"
+          ) {
+            return;
+          }
+          if (state.queue.retry(transfer.transferId)) retried += 1;
+        },
+      );
+    }
+    if (retried > 0) {
       await this.persistNow(state);
       this.emitChanged(state);
       this.schedule(state);

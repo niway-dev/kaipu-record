@@ -367,7 +367,8 @@ export class TransferQueue {
       if (
         transfer.state === "failed" ||
         transfer.state === "paused-auth" ||
-        transfer.state === "cancelling"
+        transfer.state === "cancelling" ||
+        transfer.state === "interrupted"
       )
         continue;
       this.retryAt.delete(transfer.transferId);

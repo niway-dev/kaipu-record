@@ -242,13 +242,16 @@ describe("TransferQueue", () => {
   it("never holds a failed upload and matches the asset, not a reused localId", () => {
     const { queue } = makeQueue();
     upload(queue, "t1", "asset-1");
-    upload(queue, "t2", "asset-2");
     queue.attemptFailed("t1", "conflict", { retryable: false });
     expect(queue.get("t1")?.state).toBe("failed");
     expect(queue.isUploading("ws1", "local-t1", "asset-1")).toBe(false);
-    // t2 has the same local id pattern but another asset: it does not hold asset-1.
+    queue.addUpload({
+      transferId: "t2",
+      assetId: "asset-2",
+      localId: "local-t1",
+      workspaceId: "ws1",
+    });
     expect(queue.isUploading("ws1", "local-t1", "asset-1")).toBe(false);
-    expect(queue.isUploading("ws1", "local-t2", "asset-2")).toBe(true);
     expect(queue.isUploading("ws1", "local-t1", "asset-2")).toBe(true);
   });
 
@@ -276,6 +279,35 @@ describe("TransferQueue", () => {
     expect(queue.get("t2")?.state).toBe("paused-auth");
     expect(queue.resumeAfterAuth()).toBe(true);
     expect(queue.get("t1")?.state).toBe("cancelling");
+    expect(queue.get("t2")?.state).toBe("queued");
+  });
+
+  it("keeps interrupted items interrupted across auth changes", () => {
+    const { queue } = makeQueue(1_000, 0.5, [
+      {
+        transferId: "i1",
+        direction: "upload",
+        assetId: "asset-i",
+        localId: "local-i",
+        workspaceId: "ws1",
+        state: "interrupted",
+        intentKey: "key-i",
+        revisionId: "rev-i",
+        attempts: 1,
+        bytesTotal: 10,
+        bytesDone: null,
+        error: null,
+        missingBytes: null,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+    upload(queue, "t2", "asset-2");
+    expect(queue.markUnauthorized()).toBe(true);
+    expect(queue.get("i1")?.state).toBe("interrupted");
+    expect(queue.get("t2")?.state).toBe("paused-auth");
+    expect(queue.resumeAfterAuth()).toBe(true);
+    expect(queue.get("i1")?.state).toBe("interrupted");
     expect(queue.get("t2")?.state).toBe("queued");
   });
 
@@ -323,6 +355,32 @@ describe("TransferQueue", () => {
     queue.beginPreparing("t1");
     queue.markOffline();
     expect(queue.retry("t1")).toBe(true);
+    const interrupted = makeQueue(1_000, 0.5, [
+      {
+        transferId: "t9",
+        direction: "upload",
+        assetId: "asset-9",
+        localId: "local-t9",
+        workspaceId: "ws1",
+        state: "interrupted",
+        intentKey: "key-9",
+        revisionId: "rev-9",
+        attempts: 1,
+        bytesTotal: 10,
+        bytesDone: null,
+        error: null,
+        missingBytes: null,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+    expect(interrupted.queue.retry("t9")).toBe(true);
+    expect(interrupted.queue.get("t9")).toMatchObject({
+      state: "queued",
+      attempts: 0,
+      intentKey: "key-9",
+      revisionId: "rev-9",
+    });
   });
 
   it("retries all pending items and clears finished (failed) ones", () => {
@@ -346,9 +404,11 @@ describe("TransferQueue", () => {
     upload(queue, "t1", "asset-1");
     advance(5);
     queue.attemptFailed("t1", "conflict", { retryable: false });
-    expect(queue.transferForAsset("asset-1")?.transferId).toBe("t1");
+    advance(5);
+    upload(queue, "t2", "asset-1");
+    expect(queue.transferForAsset("asset-1")?.transferId).toBe("t2");
     expect(queue.transferForAsset("nope")).toBeNull();
-    expect(queue.list()).toHaveLength(1);
+    expect(queue.list()).toHaveLength(2);
     expect(queue.get("nope")).toBeNull();
   });
 });

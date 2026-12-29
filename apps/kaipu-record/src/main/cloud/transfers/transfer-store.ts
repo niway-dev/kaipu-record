@@ -27,6 +27,10 @@ export class TransferStore {
     return join(this.accountDir(userId), `${userId}.json`);
   }
 
+  isBlocked(userId: string): boolean {
+    return this.blocked.has(userId);
+  }
+
   async load(userId: string): Promise<PersistedTransfer[]> {
     const path = this.path(userId);
     let text: string;

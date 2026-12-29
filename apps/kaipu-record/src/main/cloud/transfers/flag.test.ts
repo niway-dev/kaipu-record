@@ -1,5 +1,32 @@
-import { describe, expect, it } from "vitest";
-import { resolveCloudUploadsEnabled } from "./flag";
+import { afterEach, describe, expect, it } from "vitest";
+import { setActiveFlagOverrides } from "../../flag-overrides";
+import {
+  cloudUploadsEnabled,
+  reportCloudUploadsFlag,
+  resetCloudUploadsFlagForTest,
+  resolveCloudUploadsEnabled,
+} from "./flag";
+
+afterEach(() => {
+  setActiveFlagOverrides({});
+  resetCloudUploadsFlagForTest();
+});
+
+describe("reportCloudUploadsFlag", () => {
+  it("keeps the latest renderer report while an override is active", () => {
+    resetCloudUploadsFlagForTest();
+    setActiveFlagOverrides({ "cloud-uploads": true });
+    reportCloudUploadsFlag(true);
+    expect(cloudUploadsEnabled("linux")).toBe(true);
+    setActiveFlagOverrides({ "cloud-uploads": false });
+    reportCloudUploadsFlag(false);
+    expect(cloudUploadsEnabled("linux")).toBe(false);
+    setActiveFlagOverrides({});
+    expect(cloudUploadsEnabled("linux")).toBe(false);
+    reportCloudUploadsFlag(true);
+    expect(cloudUploadsEnabled("linux")).toBe(true);
+  });
+});
 
 describe("resolveCloudUploadsEnabled", () => {
   it("is off by default on every OS and platform", () => {

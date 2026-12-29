@@ -55,6 +55,7 @@ export type EnqueueUploadReason =
   | "already-uploading"
   | "already-in-cloud"
   | "workspace-unavailable"
+  | "store-unavailable"
   | "unknown";
 
 export type EnqueueUploadResult =
