@@ -143,7 +143,7 @@ describe("image-text warm-up state", () => {
 
     overrides.setActiveFlagOverrides({});
     service.applyImageTextOverride(undefined);
-    expect(setEnabled).toHaveBeenLastCalledWith(false);
+    expect(setEnabled).toHaveBeenLastCalledWith(process.platform === "darwin");
   });
 
   it("honors Admin mode at startup before the renderer reports", async () => {
