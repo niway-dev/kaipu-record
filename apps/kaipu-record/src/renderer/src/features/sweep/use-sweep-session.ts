@@ -104,11 +104,15 @@ export function useSweepSession(): SweepSessionApi {
       videos: readonly LibraryVideo[],
       options: SweepSessionOptions = {},
     ): Promise<SweepBeginResult> => {
-      if (applyingRef.current) return { ok: false, reason: "busy" };
+      const hasPendingDecisions = (): boolean => {
+        const current = stateRef.current;
+        return current !== null && sweepDecisions(current).length > 0;
+      };
+      if (applyingRef.current || hasPendingDecisions()) return { ok: false, reason: "busy" };
       const id = crypto.randomUUID();
       const result = await window.electronAPI.beginSweep();
       if (!result.ok) return result;
-      if (applyingRef.current) {
+      if (applyingRef.current || hasPendingDecisions()) {
         void window.electronAPI.cancelSweepHashes(id);
         return { ok: false, reason: "busy" };
       }

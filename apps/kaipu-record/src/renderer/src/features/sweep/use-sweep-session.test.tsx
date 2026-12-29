@@ -190,4 +190,60 @@ describe("useSweepSession", () => {
     });
     expect(result.current.state).toBeNull();
   });
+  it("refuses to overwrite a session with pending decisions, before and after beginSweep", async () => {
+    let resolveBegin!: (value: { ok: true; finalized: number }) => void;
+    const beginSweep = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true as const, finalized: 0 })
+      .mockResolvedValueOnce({ ok: true as const, finalized: 0 })
+      .mockResolvedValueOnce({ ok: true as const, finalized: 0 })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveBegin = resolve;
+          }),
+      );
+    window.electronAPI.beginSweep = beginSweep as typeof window.electronAPI.beginSweep;
+    const { result } = renderHook(() => useSweepSession());
+    await act(async () => {
+      await result.current.open([video(), video({ id: "b", assetId: "asset-b" })]);
+    });
+    await act(async () => {
+      const replaced = await result.current.open([video({ id: "c", assetId: "asset-c" })]);
+      expect(replaced).toEqual({ ok: true, finalized: 0 });
+    });
+    expect(result.current.state?.items.map((item) => item.assetId)).toEqual(["asset-c"]);
+    act(() => {
+      result.current.dispatch("trash");
+    });
+    const before = result.current.sessionId;
+    let refused: unknown;
+    await act(async () => {
+      refused = await result.current.open([video({ id: "d", assetId: "asset-d" })]);
+    });
+    expect(refused).toEqual({ ok: false, reason: "busy" });
+    expect(result.current.sessionId).toBe(before);
+    expect(beginSweep).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      result.current.discard();
+    });
+    await act(async () => {
+      await result.current.open([video()]);
+    });
+    expect(result.current.state?.items.map((item) => item.assetId)).toEqual(["asset-a"]);
+    let pendingOpen!: Promise<unknown>;
+    act(() => {
+      pendingOpen = result.current.open([video({ id: "e", assetId: "asset-e" })]);
+    });
+    act(() => {
+      result.current.dispatch("trash");
+    });
+    await act(async () => {
+      resolveBegin({ ok: true, finalized: 0 });
+      expect(await pendingOpen).toEqual({ ok: false, reason: "busy" });
+    });
+    expect(result.current.state?.history.map((entry) => entry.action)).toEqual(["trash"]);
+    expect(result.current.state?.items).toEqual([]);
+  });
 });
