@@ -711,16 +711,22 @@ export class VaultTrash {
         console.error(`[trash] rollback of "${id}" failed`, rollbackError);
       }
       if (rolledBack) throw error;
-      try {
-        await this.finishMoving(entryId, manifest);
-        if (kind === "immediate-delete") {
-          await rm(entryDir, { recursive: true, force: true }).catch(() => {});
+      const mediaInEntry = await this.entryMediaExists(entryId, mediaRel);
+      const mediaLive = (await this.lstat(vaultPath(this.directory, mediaRel))) !== null;
+      if (mediaInEntry && !mediaLive) {
+        try {
+          await this.finishMoving(entryId, manifest);
+          if (kind === "immediate-delete") {
+            if (await this.entryMediaExists(entryId, mediaRel)) {
+              await rm(entryDir, { recursive: true, force: true }).catch(() => {});
+            }
+          }
+          return { id, assetId, ok: true, entryId };
+        } catch (finishError) {
+          console.error(`[trash] could not finish trashing "${id}"`, finishError);
         }
-        return { id, assetId, ok: true, entryId };
-      } catch (finishError) {
-        console.error(`[trash] could not finish trashing "${id}"`, finishError);
-        throw error;
       }
+      throw error;
     }
   }
 
@@ -739,7 +745,9 @@ export class VaultTrash {
     raw?: Record<string, unknown>,
   ): Promise<void> {
     const mediaRel = mediaPathOf(manifest);
-    if (mediaRel === null) throw new Error("trash manifest has no media path");
+    if (mediaRel === null || !(await this.entryMediaExists(entryId, mediaRel))) {
+      throw new Error(`cannot finish trashing "${manifest.originalId}": media is not in the entry`);
+    }
     for (const rel of manifest.originalPaths) {
       if (rel === mediaRel) continue;
       const original = vaultPath(this.directory, rel);
@@ -754,6 +762,7 @@ export class VaultTrash {
     const mediaRel = mediaPathOf(manifest);
     if (mediaRel === null) throw new Error("trash manifest has no media path");
     const rels = [...manifest.originalPaths.filter((rel) => rel !== mediaRel), mediaRel];
+    const moves: { entry: string; original: string }[] = [];
     for (const rel of rels) {
       const entry = this.entryPath(entryId, rel);
       const original = vaultPath(this.directory, rel);
@@ -761,10 +770,13 @@ export class VaultTrash {
       if (entryInfo && origInfo) {
         throw new Error(`cannot roll back "${rel}": both copies exist`);
       }
-      if (entryInfo && !origInfo) await this.renameMove(entry, original);
+      if (entryInfo && !origInfo) moves.push({ entry, original });
     }
-    if (!(await this.removeEntryIfOnlyManifest(entryId))) {
-      throw new Error(`trash entry "${entryId}" still holds files after rollback`);
+    for (const move of moves) await this.renameMove(move.entry, move.original);
+    try {
+      await this.removeEntryIfOnlyManifest(entryId);
+    } catch (error) {
+      console.error(`[trash] could not remove rolled-back entry "${entryId}"`, error);
     }
   }
 
@@ -777,22 +789,101 @@ export class VaultTrash {
     if (!restoreId) throw new Error("restoring manifest has no restoreId");
     const mediaRel = mediaPathOf(manifest);
     if (mediaRel === null) throw new Error("trash manifest has no media path");
-    const rels = [...manifest.originalPaths.filter((rel) => rel !== mediaRel), mediaRel];
+    const rels = [mediaRel, ...manifest.originalPaths.filter((rel) => rel !== mediaRel)];
+    const moves: { target: string; entry: string }[] = [];
     for (const rel of rels) {
       const targetRel = mapPathForId(rel, manifest.originalId, restoreId);
-      const targetSrc = vaultPath(this.directory, targetRel);
-      const entryDest = this.entryPath(entryId, rel);
-      const [targetInfo, entryInfo] = await Promise.all([
-        this.lstat(targetSrc),
-        this.lstat(entryDest),
-      ]);
+      const target = vaultPath(this.directory, targetRel);
+      const entry = this.entryPath(entryId, rel);
+      const [targetInfo, entryInfo] = await Promise.all([this.lstat(target), this.lstat(entry)]);
       if (targetInfo && entryInfo) {
         throw new Error(`cannot roll back "${rel}": both copies exist`);
       }
-      if (targetInfo && !entryInfo) await this.renameMove(targetSrc, entryDest);
+      if (targetInfo && !entryInfo) moves.push({ target, entry });
     }
+    for (const move of moves) await this.renameMove(move.target, move.entry);
     const { restoreId: _restoreId, ...rest } = manifest;
     await this.writeManifest(entryId, { ...rest, state: "trashed" }, raw);
+  }
+
+  private async finishRestoringCommitted(
+    entryId: string,
+    manifest: TrashManifest,
+    restoreId: string,
+  ): Promise<void> {
+    const mediaRel = mediaPathOf(manifest);
+    if (mediaRel === null) throw new Error("trash manifest has no media path");
+    const moved: { source: string; target: string }[] = [];
+    try {
+      for (const rel of manifest.originalPaths) {
+        if (rel === mediaRel) continue;
+        const source = this.entryPath(entryId, rel);
+        const sourceInfo = await this.lstat(source);
+        if (!sourceInfo) continue;
+        const targetRel = mapPathForId(rel, manifest.originalId, restoreId);
+        const target = vaultPath(this.directory, targetRel);
+        if (await this.lstat(target)) {
+          throw new Error(`cannot finish restore: "${rel}" already exists`);
+        }
+        await this.placeBack(source, target);
+        moved.push({ source, target });
+      }
+    } catch (error) {
+      for (const move of moved.reverse()) {
+        try {
+          if (!(await this.lstat(move.source))) await this.renameMove(move.target, move.source);
+        } catch (rollbackError) {
+          console.error(`[trash] could not roll back "${move.target}"`, rollbackError);
+        }
+      }
+      const targetRel = mapPathForId(mediaRel, manifest.originalId, restoreId);
+      const targetMedia = vaultPath(this.directory, targetRel);
+      const entryMedia = this.entryPath(entryId, mediaRel);
+      try {
+        if (!(await this.lstat(entryMedia)) && (await this.lstat(targetMedia))) {
+          await this.renameMove(targetMedia, entryMedia);
+        }
+      } catch (rollbackError) {
+        console.error(`[trash] could not roll back media "${targetMedia}"`, rollbackError);
+      }
+      throw error;
+    }
+    try {
+      await this.removeEntryIfOnlyManifest(entryId);
+    } catch (error) {
+      console.error(`[trash] could not remove restored entry "${entryId}"`, error);
+    }
+  }
+
+  private async settleNonTrashed(
+    entryId: string,
+    manifest: TrashManifest,
+    raw: Record<string, unknown>,
+  ): Promise<{ kind: "trashed" } | { kind: "live"; id: string }> {
+    const mediaRel = mediaPathOf(manifest);
+    if (mediaRel === null) throw new Error("trash manifest has no media path");
+    if (manifest.state === "moving") {
+      const entryMedia = await this.entryMediaExists(entryId, mediaRel);
+      const originalMedia = await this.lstat(vaultPath(this.directory, mediaRel));
+      if (!entryMedia && !originalMedia) throw new Error("moving entry has no media");
+      await this.rollbackMoving(entryId, manifest);
+      return { kind: "live", id: manifest.originalId };
+    }
+    const restoreId = manifest.restoreId;
+    if (!restoreId) throw new Error("restoring entry has no restoreId");
+    const entryMedia = await this.entryMediaExists(entryId, mediaRel);
+    const targetRel = mapPathForId(mediaRel, manifest.originalId, restoreId);
+    const targetMedia = await this.lstat(vaultPath(this.directory, targetRel));
+    if (entryMedia && targetMedia) throw new Error("restoring entry has media in both places");
+    if (entryMedia) {
+      await this.rollbackRestoring(entryId, manifest, raw);
+      return { kind: "trashed" };
+    }
+    if (targetMedia) {
+      await this.finishRestoringCommitted(entryId, manifest, restoreId);
+      return { kind: "live", id: restoreId };
+    }
+    throw new Error("restoring entry has no media");
   }
 
   private async moveRestoredFiles(
@@ -830,6 +921,7 @@ export class VaultTrash {
       if (manifest.kind !== "trash") continue;
       let visible = manifest.state === "trashed";
       if (!visible && (manifest.state === "restoring" || manifest.state === "moving")) {
+        if (manifest.deviceId !== this.deps.deviceId) continue;
         const mediaRel = mediaPathOf(manifest);
         visible = mediaRel !== null && (await this.entryMediaExists(entryId, mediaRel));
       }
@@ -873,41 +965,44 @@ export class VaultTrash {
       if (read.status !== "ok") return { entryId, ok: false, reason: "not-found" };
       let { manifest, raw } = read;
       if (manifest.kind !== "trash") return { entryId, ok: false, reason: "not-found" };
-      const mediaRel = mediaPathOf(manifest);
-      if (mediaRel === null) return { entryId, ok: false, reason: "not-found" };
 
-      if (manifest.state === "moving") {
-        if (!(await this.entryMediaExists(entryId, mediaRel))) {
+      if (manifest.state !== "trashed") {
+        if (manifest.deviceId !== this.deps.deviceId) {
           return { entryId, ok: false, reason: "not-found" };
         }
+        const itemId = manifest.state === "moving" ? manifest.originalId : manifest.restoreId;
+        if (!itemId) return { entryId, ok: false, reason: "not-found" };
+        let settled: { kind: "trashed" } | { kind: "live"; id: string };
         try {
-          await withLock(NAMES_LOCK, () => this.rollbackMoving(entryId, manifest));
+          settled = await withItemLock(this.workspaceId, itemId, () =>
+            withLock(NAMES_LOCK, async () => {
+              const fresh = await this.readManifest(entryId);
+              if (fresh.status !== "ok" || fresh.manifest.kind !== "trash") {
+                throw new Error("entry changed while settling");
+              }
+              if (fresh.manifest.deviceId !== this.deps.deviceId) {
+                throw new Error("entry belongs to another device");
+              }
+              if (fresh.manifest.state === "trashed") return { kind: "trashed" as const };
+              return this.settleNonTrashed(entryId, fresh.manifest, fresh.raw);
+            }),
+          );
         } catch (error) {
           if (error instanceof SimulatedCrash) throw error;
-          console.error(`[trash] rollback of entry "${entryId}" failed`, error);
+          console.error(`[trash] settling entry "${entryId}" failed`, error);
           return { entryId, ok: false, reason: "failed" };
         }
-        return {
-          entryId,
-          ok: true,
-          id: manifest.originalId,
-          assetId: manifest.assetId,
-          renamed: false,
-        };
-      }
-
-      if (manifest.state === "restoring") {
-        if (!(await this.entryMediaExists(entryId, mediaRel))) {
-          return { entryId, ok: false, reason: "not-found" };
-        }
-        try {
-          await withLock(NAMES_LOCK, () => this.rollbackRestoring(entryId, manifest, raw));
-        } catch (error) {
-          if (error instanceof SimulatedCrash) throw error;
-          console.error(`[trash] rollback of entry "${entryId}" failed`, error);
-          return { entryId, ok: false, reason: "failed" };
+        if (settled.kind === "live") {
+          return {
+            entryId,
+            ok: true,
+            id: settled.id,
+            assetId: manifest.assetId,
+            renamed: settled.id !== manifest.originalId,
+          };
         }
         read = await this.readManifest(entryId);
+        if (read.status === "evicted") return { entryId, ok: false, reason: "evicted" };
         if (
           read.status !== "ok" ||
           read.manifest.kind !== "trash" ||
@@ -920,6 +1015,8 @@ export class VaultTrash {
       }
 
       if (manifest.state !== "trashed") return { entryId, ok: false, reason: "not-found" };
+      const mediaRel = mediaPathOf(manifest);
+      if (mediaRel === null) return { entryId, ok: false, reason: "not-found" };
       if (await this.assetIsLive(manifest.assetId)) {
         return { entryId, ok: false, reason: "already-live" };
       }
@@ -1122,18 +1219,7 @@ export class VaultTrash {
     const entryInfo = await this.lstat(entryMedia);
     const targetInfo = await this.lstat(targetMedia);
     if (!entryInfo && targetInfo) {
-      for (const rel of manifest.originalPaths) {
-        if (rel === mediaRel) continue;
-        const source = this.entryPath(entryId, rel);
-        const sourceInfo = await this.lstat(source);
-        if (!sourceInfo) continue;
-        const targetRel = mapPathForId(rel, manifest.originalId, restoreId);
-        const target = vaultPath(this.directory, targetRel);
-        if (!(await this.lstat(target))) await this.placeBack(source, target);
-      }
-      if (!(await this.removeEntryIfOnlyManifest(entryId))) {
-        throw new Error(`restored entry "${entryId}" still holds files`);
-      }
+      await this.finishRestoringCommitted(entryId, manifest, restoreId);
       return;
     }
     if (entryInfo && !targetInfo) {

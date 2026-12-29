@@ -81,8 +81,9 @@ function activeTrashKey(): string {
 async function runTrashSweep(
   active: ReturnType<typeof activeWorkspace>,
   mode: "recover" | "aged",
-): Promise<void> {
+): Promise<boolean> {
   let changed = false;
+  let completed = true;
   try {
     await workspaceGate().runActive(active.id, () =>
       vaultActivity.run("library", async () => {
@@ -101,15 +102,23 @@ async function runTrashSweep(
       }),
     );
   } catch (error) {
+    completed = false;
     console.error(`[trash] ${mode} sweep failed`, error);
   }
   if (changed) broadcastLibraryChanged();
+  return completed;
 }
 
 function beginTrashRecovery(): Promise<void> {
   const active = activeWorkspace();
   const key = `${active.id}:${workspaceGate().stamp.generation}`;
-  const promise = runTrashSweep(active, "recover");
+  let promise!: Promise<void>;
+  promise = runTrashSweep(active, "recover").then((completed) => {
+    if (!completed && trashRecoveryPromise === promise) {
+      trashRecoveryKey = null;
+      trashRecoveryPromise = null;
+    }
+  });
   trashRecoveryKey = key;
   trashRecoveryPromise = promise;
   return promise;

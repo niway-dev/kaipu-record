@@ -205,4 +205,48 @@ describe("VaultTrash — workspace changes and startup purge", () => {
     expect(manifestB.state).toBe("trashed");
     expect(state.sent).toContain(IPC_CHANNELS.libraryChanged);
   });
+
+  it("retries recovery after a swallowed sweep failure instead of caching it", async () => {
+    state.active = { id: "ws-b", path: dirB };
+    await seedItem(dirB, "Retry", "asset-retry");
+    const crash = new VaultTrash(new LibraryVault(dirB, "ws-b"), {
+      deviceId: "test-device",
+      workspaceId: "ws-b",
+      hooks: {
+        after(step) {
+          if (step === "media-moved") throw new SimulatedCrash(step);
+        },
+      },
+    });
+    await expect(
+      crash.trashItems([{ id: "Retry", assetId: "asset-retry" }]),
+    ).rejects.toBeInstanceOf(SimulatedCrash);
+    const retryEntry = (await readdir(join(dirB, ".kaipu", "trash"))).find(
+      (name) => name !== movingB,
+    )!;
+
+    state.generation += 1;
+    const recover = vi
+      .spyOn(VaultTrash.prototype, "recover")
+      .mockRejectedValueOnce(new Error("maintenance mode"));
+    try {
+      for (const listener of state.committed) listener();
+      const list = state.handle.get(IPC_CHANNELS.trashList)!;
+      const stamp = { workspaceId: "ws-b", generation: state.generation };
+      await list({}, stamp);
+      const afterFailure = JSON.parse(
+        await readFile(join(dirB, ".kaipu", "trash", retryEntry, "manifest.json"), "utf-8"),
+      ) as { state: string };
+      expect(afterFailure.state).toBe("moving");
+
+      await list({}, stamp);
+      const afterRetry = JSON.parse(
+        await readFile(join(dirB, ".kaipu", "trash", retryEntry, "manifest.json"), "utf-8"),
+      ) as { state: string };
+      expect(afterRetry.state).toBe("trashed");
+      expect(recover).toHaveBeenCalledTimes(2);
+    } finally {
+      recover.mockRestore();
+    }
+  });
 });
