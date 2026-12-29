@@ -59,7 +59,7 @@ nothing until a follow-up; that desktop reader also needs a way to read the ops 
   Access JWT for that same email. `Cf-Access-Authenticated-User-Email` is never read.
 - **`OPERATOR_EMAILS` is a comma list; empty means nobody.** Missing `ACCESS_TEAM_DOMAIN`/`ACCESS_AUD`
   or short `BETTER_AUTH_SECRET` return 503 (`access_not_configured`/`not_configured`); never logged.
-- **`database_id` is a placeholder until the owner creates the D1.** `release-ops.yml` refuses the
+- **`database_id` points at the `kaipu-ops` D1.** `release-ops.yml` refuses an all-zero
   placeholder, `REPLACE_ME`, `ACCESS_JWKS_JSON`, a missing route/`database_id`, empty secret,
   `workers_dev`/`preview_urls` not false, or `BETTER_AUTH_URL` not `https://ops.kaipu.app`.
 
@@ -111,7 +111,7 @@ nothing until a follow-up; that desktop reader also needs a way to read the ops 
 
 1. Cloudflare Access: create a self-hosted app for host `ops.kaipu.app` only (never `*.kaipu.app`),
    policy allowing only the owner's email. Copy its AUD tag.
-2. D1: `wrangler d1 create kaipu-ops`, then put its `database_id` in `apps/ops/wrangler.jsonc`.
+2. D1: `kaipu-ops` is created and its `database_id` is in `apps/ops/wrangler.jsonc`.
 3. GitHub `production`: allow tag `ops-v*`; `CLOUDFLARE_API_TOKEN` needs Workers and D1 edit
    permissions (plus `CLOUDFLARE_ACCOUNT_ID`); add secrets `OPS_BETTER_AUTH_SECRET` (random 32+
    characters, never the API's), `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `OPERATOR_EMAILS`.

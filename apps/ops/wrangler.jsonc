@@ -16,7 +16,7 @@
     {
       "binding": "DB",
       "database_name": "kaipu-ops",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "c18179b9-a779-4349-a727-60db3aba806c",
       "migrations_dir": "migrations",
     },
   ],

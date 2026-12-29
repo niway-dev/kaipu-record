@@ -60,9 +60,8 @@ Run from `apps/ops`, logged in to the Cloudflare account that owns `kaipu.app`.
 
 1. Cloudflare Access: create a self-hosted application for host `ops.kaipu.app` only (never
    `*.kaipu.app`), with a policy allowing only the owner's email. Copy its AUD tag.
-2. D1: `npx wrangler d1 create kaipu-ops`, then copy the `database_id` it prints into
-   `d1_databases[0].database_id` in `wrangler.jsonc` (it holds a placeholder now). A release with
-   the placeholder fails in `release-ops.yml` before deploying.
+2. D1: `kaipu-ops` exists and its `database_id` is in `wrangler.jsonc`. To move to another account,
+   run `npx wrangler d1 create kaipu-ops` and replace the id.
 3. GitHub `production` environment: allow tag `ops-v*` in the deployment policy; `CLOUDFLARE_API_TOKEN`
    needs Workers deploy and D1 edit permissions, and `CLOUDFLARE_ACCOUNT_ID` is required too. Add
    `OPS_BETTER_AUTH_SECRET` (a random 32+ character string; never the API's `BETTER_AUTH_SECRET`),
