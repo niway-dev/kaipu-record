@@ -1,4 +1,4 @@
-import { CloudDownload, CloudUpload, Film, PenLine, Tag, Trash2, Upload } from "lucide-react";
+import { CloudDownload, CloudUpload, Film, PenLine, Star, Tag, Trash2, Upload } from "lucide-react";
 import { useTranslations } from "@kaipu/i18n";
 import { formatDuration, formatSize } from "@renderer/features/library/format";
 import type { TagSummary } from "@shared/types";
@@ -116,6 +116,16 @@ export function VideoRow({
           {/* An original reads as the master (NIW2-585); a screenshot also keeps its kind badge. */}
           {isMaster(video) && <MasterTag size="sm" screenshot={video.kind === "screenshot"} />}
           {(!isMaster(video) || video.kind === "screenshot") && <KindBadge kind={video.kind} />}
+          {video.favorite === true && (
+            <span
+              className={styles.favoriteBadge}
+              title={t("favoriteBadge")}
+              aria-label={t("favoriteBadge")}
+              data-favorite="true"
+            >
+              <Star size={13} strokeWidth={1.8} fill="currentColor" aria-hidden />
+            </span>
+          )}
           <StorageMeta video={video} />
           <EditBadge state={badge} />
           <span className={styles.specs}>

@@ -54,6 +54,7 @@ export const libraryCatalog = catalog(
         "library.sortMenu:closed",
         "library.kindFilter:all",
         "library.storageFilter:all",
+        "library.favoriteFilter:all",
         "library.tagFilter:tags",
         "library.grid:items",
         "library.videoCard:recording",
@@ -75,6 +76,27 @@ export const libraryCatalog = catalog(
         { flag: "cloud-uploads", side: "off" },
         { account: "cloud", side: "signed-out" },
       ],
+    },
+    "favorite-card": {
+      profile: "favorites",
+      how: "With “Release demo” starred, open the Library: its card carries the star badge and the Favourites chip is available.",
+      steps: [library],
+      demonstrates: ["library.videoCard:favorite", "library.favoriteFilter:all"],
+      crops: { "library.videoCard": { hasText: "Release demo" } },
+    },
+    "favorite-filter": {
+      profile: "favorites",
+      how: "With two items starred, click the Favourites chip: only those items remain.",
+      steps: [
+        library,
+        {
+          click: {
+            area: "library.favoriteFilter",
+            part: { text: "Favourites (" },
+          },
+        },
+      ],
+      demonstrates: ["library.favoriteFilter:favorites", "library.grid:items"],
     },
     "card-screenshot": {
       profile: "default",

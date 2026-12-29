@@ -1393,6 +1393,8 @@ describe("CloudTransferService — upload lifecycle", () => {
         return gate.promise;
       },
     });
+    const completed = vi.fn();
+    const unsubscribe = h.service.onUploadCompleted(completed);
     const bytesBefore = await readFile(h.fileByAsset[ASSET_A]!);
     const result = await h.service.enqueueUpload({
       workspaceId: WS,
@@ -1434,9 +1436,73 @@ describe("CloudTransferService — upload lifecycle", () => {
     });
     expect(h.confirm).toHaveBeenCalledWith("tok-1", ASSET_A, REVISION);
     expect(h.onUploadFinished).toHaveBeenCalledTimes(1);
+    expect(completed).toHaveBeenCalledWith({
+      userId: "u1",
+      transferId,
+      assetId: ASSET_A,
+      workspaceId: WS,
+      createdCloudAsset: false,
+      revisionId: REVISION,
+    });
+    unsubscribe();
     expect(h.service.isUploading(WS, "Demo", ASSET_A)).toBe(false);
     expect(h.service.transferForAsset(ASSET_A)).toBeNull();
     expect(await readFile(h.fileByAsset[ASSET_A]!)).toEqual(bytesBefore);
+  });
+
+  it("notifies completion listeners when the server commits while undo cancels", async () => {
+    let confirmStarted!: () => void;
+    const confirming = new Promise<void>((resolve) => (confirmStarted = resolve));
+    const confirmGate = deferred<unknown>();
+    const h = await createHarness({
+      createIntent: async (_token, input) => {
+        const base = intentFor(input, 1);
+        return { ...base, asset: { ...base.asset, currentRevisionId: null } };
+      },
+      confirm: async () => {
+        confirmStarted();
+        return confirmGate.promise;
+      },
+    });
+    const completed = vi.fn();
+    h.service.onUploadCompleted(completed);
+    const enqueued = await h.service.enqueueUpload({
+      workspaceId: WS,
+      localId: "Demo",
+      assetId: ASSET_A,
+    });
+    expect(enqueued.ok).toBe(true);
+    const transferId = enqueued.ok ? enqueued.transferId : "";
+    await confirming;
+    const cancelling = h.service.cancel(transferId);
+    confirmGate.resolve({});
+    expect(await cancelling).toEqual({ ok: true });
+    await waitUntil(() => completed.mock.calls.length === 1);
+    expect(completed).toHaveBeenCalledWith({
+      userId: "u1",
+      transferId,
+      assetId: ASSET_A,
+      workspaceId: WS,
+      createdCloudAsset: true,
+      revisionId: REVISION,
+    });
+    expect((await h.service.subscribe()).ok).toBe(true);
+  });
+
+  it("isolates a throwing upload-completion listener", async () => {
+    const h = await createHarness();
+    const second = vi.fn();
+    h.service.onUploadCompleted(() => {
+      throw new Error("listener boom");
+    });
+    h.service.onUploadCompleted(second);
+    await h.service.enqueueUpload({ workspaceId: WS, localId: "Demo", assetId: ASSET_A });
+    await waitUntil(async () => {
+      const sub = await h.service.subscribe();
+      return sub.ok && sub.transfers.length === 0 && h.onUploadFinished.mock.calls.length === 1;
+    });
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(h.onUploadFinished).toHaveBeenCalledTimes(1);
   });
 
   it("fails an evicted file with its own reason and never reads it or calls the server", async () => {

@@ -20,6 +20,7 @@ export interface FilterCriteria {
   tags: readonly string[];
   /** Names and slugs by tag id, so the search box also matches tags. */
   tagText?: ReadonlyMap<string, string>;
+  favoritesOnly?: boolean;
 }
 
 export interface StorageCounts {
@@ -53,13 +54,14 @@ export function selectVisibleVideos(
 }
 
 /** A filter group whose own selection a facet count leaves out. */
-type Facet = "kind" | "storage";
+type Facet = "kind" | "storage" | "favorites";
 
 /**
  * Whether `video` passes the criteria, optionally ignoring one group's own
  * selection — the rule behind facet counts (see {@link facetCounts}).
  */
 function matches(video: LibraryVideo, criteria: FilterCriteria, skip?: Facet): boolean {
+  if (skip !== "favorites" && criteria.favoritesOnly && video.favorite !== true) return false;
   if (
     skip !== "kind" &&
     criteria.kindFilter !== "all" &&
@@ -88,6 +90,7 @@ function matches(video: LibraryVideo, criteria: FilterCriteria, skip?: Facet): b
 export interface FacetCounts {
   kind: KindCounts;
   storage: StorageCounts;
+  favorites: number;
   /** Per tag id: how many items you would see with that tag added to the filters. */
   tags: ReadonlyMap<string, number>;
 }
@@ -102,12 +105,15 @@ export interface FacetCounts {
 export function facetCounts(videos: LibraryVideo[], criteria: FilterCriteria): FacetCounts {
   const kind = countByKind(videos.filter((v) => matches(v, criteria, "kind")));
   const storage = countByStorage(videos.filter((v) => matches(v, criteria, "storage")));
+  const favorites = videos.filter(
+    (v) => v.favorite === true && matches(v, criteria, "favorites"),
+  ).length;
   const tags = new Map<string, number>();
   for (const video of videos) {
     if (!matches(video, criteria)) continue;
     for (const id of video.tagIds ?? []) tags.set(id, (tags.get(id) ?? 0) + 1);
   }
-  return { kind, storage, tags };
+  return { kind, storage, favorites, tags };
 }
 
 /** Tally items by location for the filter chips. Overlapping: an item with

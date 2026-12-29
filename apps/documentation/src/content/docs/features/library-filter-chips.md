@@ -1,7 +1,7 @@
 ---
 title: Library filter chips
 description: How the Library narrows, sorts and shows captures with type, location and tag chips, search and two layouts.
-lastVerified: 2026-12-28
+lastVerified: 2026-12-29
 paths:
   - apps/kaipu-record/src/renderer/src/pages/library
   - apps/kaipu-record/src/renderer/src/features/library/library-filters.ts
@@ -24,7 +24,8 @@ click would show. Opening an item and coming back keeps the same view and scroll
 
 1. Type chips are All, Recordings and Screenshots; GIFs count as recordings. Location chips are All,
    Local and Cloud. Each group picks one value, and an item with both copies matches both Local and
-   Cloud.
+   Cloud. A Favourites chip toggles only starred items; the star badge on a card and the item menu
+   toggle write the sidecar ([library sweep](/features/library-sweep/)).
 2. Tag chips list every tag some item carries, most used first. Several can be picked, and an item
    must carry all of them. A button beside them opens the tag panel ([library tags](/features/library-tags/)).
 3. Search matches the title or a tag name, with or without a leading `#`. Groups combine with AND.
@@ -66,6 +67,8 @@ click would show. Opening an item and coming back keeps the same view and scroll
   already holds, and a cloud-only item cannot be edited, moved or deleted here.
 - A picked tag that no item carries any more is ignored, so it cannot hide everything with no chip
   left to unpick.
+- The Favourites chip is not gated by `library-sweep`; its count ignores its own selection like the
+  other chips.
 - Scroll is restored only after the list and the tags have loaded. Restoring or recording earlier
   lets the browser's clamp on an empty list overwrite the saved position.
 - The view memory is module-level, so a test that renders the Library must call

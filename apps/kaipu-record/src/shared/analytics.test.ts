@@ -316,6 +316,7 @@ describe("flagDefault", () => {
       "synced-workspaces",
       "workspace-directory",
       "cloud-uploads",
+      "library-sweep",
     ]);
     for (const name of FLAG_NAMES) {
       for (const platform of PLATFORMS) {
@@ -379,6 +380,7 @@ describe("isReleaseFlag and releaseFlagsFor", () => {
     const offElsewhere = [
       "capture-while-recording",
       "cloud-uploads",
+      "library-sweep",
       "image-canvas",
       "image-inspect",
       "image-text",
@@ -390,7 +392,7 @@ describe("isReleaseFlag and releaseFlagsFor", () => {
     for (const platform of PLATFORMS) {
       expect([...releaseFlagsFor(platform)].sort()).toEqual(
         platform === "darwin"
-          ? ["cloud-uploads", "synced-workspaces", "workspace-directory"]
+          ? ["cloud-uploads", "library-sweep", "synced-workspaces", "workspace-directory"]
           : offElsewhere,
       );
       expect(isReleaseFlag("native-cursor-capture", platform)).toBe(false);
@@ -404,12 +406,14 @@ describe("FLAG_PLATFORM_DEFAULTS", () => {
     expect(FLAG_PLATFORM_DEFAULTS["synced-workspaces"]).toBe(false);
     expect(FLAG_PLATFORM_DEFAULTS["workspace-directory"]).toBe(false);
     expect(FLAG_PLATFORM_DEFAULTS["cloud-uploads"]).toBe(false);
+    expect(FLAG_PLATFORM_DEFAULTS["library-sweep"]).toBe(false);
     for (const name of FLAG_NAMES) {
       if (
         name !== "native-cursor-capture" &&
         name !== "synced-workspaces" &&
         name !== "workspace-directory" &&
-        name !== "cloud-uploads"
+        name !== "cloud-uploads" &&
+        name !== "library-sweep"
       ) {
         expect(FLAG_PLATFORM_DEFAULTS[name]).toEqual({ default: false, darwin: true });
       }

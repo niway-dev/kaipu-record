@@ -264,3 +264,32 @@ describe("GIF exports (NIW2-217)", () => {
     expect(countByKind(all)).toEqual({ all: 3, recording: 2, screenshot: 1 });
   });
 });
+
+describe("favourites filter", () => {
+  it("shows only favourites when on, and counts them disjunctively under the other filters", () => {
+    const starred = video({ id: "star", title: "Starred", favorite: true, createdAt: 10 });
+    const plain = video({ id: "plain", title: "Plain", createdAt: 20 });
+    const shot = video({
+      id: "shot",
+      title: "Shot",
+      kind: "screenshot",
+      favorite: true,
+      createdAt: 30,
+    });
+    const all = [starred, plain, shot];
+    expect(selectVisibleVideos(all, { ...base, favoritesOnly: true }).map((v) => v.id)).toEqual([
+      "shot",
+      "star",
+    ]);
+    expect(facetCounts(all, { ...base, favoritesOnly: true }).favorites).toBe(2);
+    expect(
+      facetCounts(all, { ...base, kindFilter: "recording", favoritesOnly: true }).favorites,
+    ).toBe(1);
+    expect(
+      selectVisibleVideos(all, { ...base, kindFilter: "screenshot", favoritesOnly: true }).map(
+        (v) => v.id,
+      ),
+    ).toEqual(["shot"]);
+    expect(selectVisibleVideos(all, { ...base, favoritesOnly: false })).toHaveLength(3);
+  });
+});

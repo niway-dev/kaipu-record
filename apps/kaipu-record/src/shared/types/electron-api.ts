@@ -46,6 +46,15 @@ import type {
   TrashKind,
   TrashRestoreOutcome,
 } from "./library-trash";
+import type {
+  SweepApplyDecision,
+  SweepApplyResult,
+  SweepBeginResult,
+  SweepFinalizeResult,
+  SweepHashRequest,
+  SweepHashResult,
+  SweepUndoResult,
+} from "./library-sweep";
 import type { CanvasReadResult, CanvasSavePayload } from "./screenshot-canvas";
 import type {
   TranscriptFreshnessResult,
@@ -513,6 +522,7 @@ export interface KaipuElectronAPI {
   renameLocalRecording(id: string, assetId: string, title: string): Promise<RenameResult>;
   /** Stamp a vault item as opened in an editor now (orders the Editor home). */
   markOpenedInEditor(id: string): Promise<void>;
+  setFavorite(id: string, assetId: string, favorite: boolean): Promise<void>;
   /**
    * The editor holds this item while mounted (NIW2-560, features/library-file-names): a
    * rename keeps the file's name ("editing") until `closeEditorSession`, or until the window goes
@@ -626,6 +636,13 @@ export interface KaipuElectronAPI {
   getStorageUsage(): Promise<StorageUsageResult>;
   /** Report the renderer's resolved `cloud-uploads` flag to main (the queue stays off until on). */
   reportCloudUploads(enabled: boolean): void;
+  reportLibrarySweep(enabled: boolean): void;
+  beginSweep(): Promise<SweepBeginResult>;
+  applySweep(decisions: readonly SweepApplyDecision[]): Promise<SweepApplyResult>;
+  undoSweep(batchId: string): Promise<SweepUndoResult>;
+  finalizeSweep(batchId: string): Promise<SweepFinalizeResult>;
+  hashSweepCandidates(request: SweepHashRequest): Promise<SweepHashResult>;
+  cancelSweepHashes(sessionId: string): Promise<void>;
   /** The signed-in account's transfers now; refuses (`ok: false`) while the flag is off. */
   subscribeTransfers(): Promise<TransferListResult>;
   /** Queue an upload of a local item (workspace-stamped inside the preload). */

@@ -21,6 +21,7 @@ export const FLAG_NAMES = [
   "synced-workspaces",
   "workspace-directory",
   "cloud-uploads",
+  "library-sweep",
 ] as const;
 export type FlagName = (typeof FLAG_NAMES)[number];
 
@@ -76,6 +77,7 @@ export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   // Manual cloud uploads and downloads (features/cloud-transfers): the queue does not start and
   // its IPC refuses while this is off. Release flag, off until the owner turns it on.
   "cloud-uploads": false,
+  "library-sweep": false,
 };
 
 /** The code default of `name` on `platform` (a `process.platform`-style string, or none). */

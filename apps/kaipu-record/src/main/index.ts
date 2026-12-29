@@ -53,6 +53,7 @@ import {
   initializeVaultTrash,
   registerLibraryVaultHandlers,
 } from "./library";
+import { SweepApplyQuitGate, type SweepApplyGate } from "./library/sweep-apply-gate";
 import { resolveTranscriptionOverride } from "./transcription/dev-override";
 import { registerTranscriptionIpc } from "./transcription/transcription-ipc";
 import { registerSaveTextFileIpc } from "./save-text-file-ipc";
@@ -194,6 +195,7 @@ let closingWithRecording = false;
 let quittingWithRecording = false;
 /** Mirrors the renderer's `exportActive` message: true while a video export is writing. */
 let exportActive = false;
+let sweepApplyGate: SweepApplyGate | null = null;
 /**
  * The running export's vault lease (maintenance mode, NIW2-561), taken by the
  * acknowledged `export:begin` before the source is read; released on completion,
@@ -318,6 +320,12 @@ const cursorDiagnosticRun = process.argv.includes(CURSOR_CAPTURE_DIAGNOSTIC_FLAG
 }
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
+const sweepQuitGate = new SweepApplyQuitGate({
+  gate: () => sweepApplyGate,
+  proceed: () => {
+    if (hasSingleInstanceLock) app.quit();
+  },
+});
 
 // `kaipu://` links (browser sign-in hand-back, later billing) reach the app three ways, and all
 // of them go through this one router: macOS `open-url`, the argv of a cold start (Windows and
@@ -1279,9 +1287,14 @@ app.whenReady().then(async () => {
     isExportActive: () => exportActive,
     isRecordingActive: () => recordingBlocksTrash(hub),
     transferFor: (assetId) => cloudTransfers.service.transferForAsset(assetId),
+    transfers: cloudTransfers.service,
     cache: catalogCache,
   });
   refreshCloudCatalog = () => libraryHandlers.refreshCatalog(true);
+  sweepApplyGate = {
+    hasPending: () => libraryHandlers.hasPendingSweepApply(),
+    wait: () => libraryHandlers.waitForSweepApply(),
+  };
   // Recover any interrupted Trash move before the first list; the 30-day purge runs in background.
   await initializeVaultTrash().catch((error) => console.error("vault trash startup failed", error));
   registerCloudStorageHandlers({ auth, serverUrl: authServerUrl });
@@ -1480,6 +1493,7 @@ app.whenReady().then(async () => {
   ipcMain.on(IPC_CHANNELS.updateInstall, () => {
     // Save first, then let `quitAndInstall`'s own quit pass `before-quit` (features/image-editor-canvas).
     void (async () => {
+      await sweepQuitGate.waitBeforeUpdateInstall();
       const window = mainWindow;
       if (
         window &&
@@ -1489,6 +1503,7 @@ app.whenReady().then(async () => {
         await closeFlush.settle(window);
         closeFlushed = true;
       }
+      await sweepQuitGate.waitBeforeUpdateInstall();
       // No update was ready: nothing quit, so the flag must not outlive this (features/image-editor-canvas).
       if (!installDownloadedUpdate()) closeFlushed = false;
     })();
@@ -1597,6 +1612,10 @@ app.on("before-quit", (event) => {
   // A second copy quitting at start-up owns nothing: it must not clean up the drag
   // copies, shortcuts or analytics of the copy that is running.
   if (!hasSingleInstanceLock) return;
+  if (sweepQuitGate.holdIfPending()) {
+    event.preventDefault();
+    return;
+  }
   if (!quittingWithRecording && hub?.isActive()) {
     event.preventDefault();
     const t = createMainTranslator(getAppSettings().locale);

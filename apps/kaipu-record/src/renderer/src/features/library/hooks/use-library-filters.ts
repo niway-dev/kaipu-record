@@ -22,8 +22,10 @@ export interface LibraryFilters {
   storageFilter: StorageFilter;
   sortKey: SortKey;
   searchTerm: string;
+  favoritesOnly: boolean;
   setKindFilter(filter: KindFilter): void;
   setStorageFilter(filter: StorageFilter): void;
+  setFavoritesOnly(value: boolean): void;
   setSortKey(key: SortKey): void;
   setSearchTerm(term: string): void;
   /** Selected tag ids (AND), in the order they were picked. */
@@ -35,6 +37,7 @@ export interface LibraryFilters {
   visibleItems: LibraryVideo[];
   counts: StorageCounts;
   kindCounts: KindCounts;
+  favoriteCount: number;
   /** Tags carried by at least one item, most used first — the tag chips. Their
    *  order is fixed by library-wide use, so chips never jump under the pointer. */
   tagsInUse: TagSummary[];
@@ -62,7 +65,15 @@ export function useLibraryFilters(
   // Workspace switch while mounted: see "Failures" in
   // apps/documentation/src/content/docs/specs/2026-12-03-library-remembers-its-view-design.md
   if (state.scope !== scope) setState({ scope, ...recallLibraryView(scope) });
-  const { kindFilter, storageFilter, sortKey, searchTerm, tags: tagFilter, layout } = state;
+  const {
+    kindFilter,
+    storageFilter,
+    sortKey,
+    searchTerm,
+    tags: tagFilter,
+    favoritesOnly,
+    layout,
+  } = state;
 
   useEffect(() => {
     rememberLibraryView(state.scope, {
@@ -71,6 +82,7 @@ export function useLibraryFilters(
       sortKey: state.sortKey,
       searchTerm: state.searchTerm,
       tags: state.tags,
+      favoritesOnly: state.favoritesOnly,
       layout: state.layout,
     });
   }, [state]);
@@ -90,8 +102,16 @@ export function useLibraryFilters(
     [tagFilter, tagsInUse],
   );
   const criteria = useMemo<FilterCriteria>(
-    () => ({ kindFilter, storageFilter, sortKey, searchTerm, tags: selectedTags, tagText }),
-    [kindFilter, storageFilter, sortKey, searchTerm, selectedTags, tagText],
+    () => ({
+      kindFilter,
+      storageFilter,
+      sortKey,
+      searchTerm,
+      tags: selectedTags,
+      tagText,
+      favoritesOnly,
+    }),
+    [kindFilter, storageFilter, sortKey, searchTerm, selectedTags, tagText, favoritesOnly],
   );
   const visibleItems = useMemo(() => selectVisibleVideos(videos, criteria), [videos, criteria]);
   // Counts follow the other filters (disjunctive faceting), so they say what a
@@ -102,15 +122,18 @@ export function useLibraryFilters(
     kindFilter !== "all" ||
     storageFilter !== "all" ||
     searchTerm.trim().length > 0 ||
-    selectedTags.length > 0;
+    selectedTags.length > 0 ||
+    favoritesOnly;
 
   return {
     kindFilter,
     storageFilter,
     sortKey,
     searchTerm,
+    favoritesOnly,
     setKindFilter: (filter) => patch({ kindFilter: filter }),
     setStorageFilter: (filter) => patch({ storageFilter: filter }),
+    setFavoritesOnly: (value) => patch({ favoritesOnly: value }),
     setSortKey: (key) => patch({ sortKey: key }),
     setSearchTerm: (term) => patch({ searchTerm: term }),
     selectedTags,
@@ -124,13 +147,28 @@ export function useLibraryFilters(
     visibleItems,
     counts: facets.storage,
     kindCounts: facets.kind,
+    favoriteCount: facets.favorites,
     tagsInUse,
     tagFacetCounts: facets.tags,
     hasActiveFilters,
     clearFilters: () =>
-      patch({ kindFilter: "all", storageFilter: "all", searchTerm: "", tags: [] }),
+      patch({
+        kindFilter: "all",
+        storageFilter: "all",
+        searchTerm: "",
+        tags: [],
+        favoritesOnly: false,
+      }),
     layout,
     setLayout: (next) => patch({ layout: next }),
-    viewKey: JSON.stringify([kindFilter, storageFilter, sortKey, searchTerm, tagFilter, layout]),
+    viewKey: JSON.stringify([
+      kindFilter,
+      storageFilter,
+      sortKey,
+      searchTerm,
+      tagFilter,
+      favoritesOnly,
+      layout,
+    ]),
   };
 }

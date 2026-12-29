@@ -149,6 +149,8 @@ export interface Sidecar {
    * frame. A future change to the composite bumps {@link WEBCAM_THUMBNAIL_REVISION}.
    */
   thumbnailWebcam?: number;
+  favorite?: boolean;
+  sweepKeptUntil?: number;
 }
 
 /**
@@ -251,7 +253,10 @@ function isSidecarShape(value: unknown): value is Sidecar {
     isOptional(v.createdAt, "number") &&
     isOptional(v.localRemovedAt, "number") &&
     (v.assetId === undefined || (typeof v.assetId === "string" && v.assetId.length > 0)) &&
-    (v.tagIds === undefined || Array.isArray(v.tagIds))
+    (v.tagIds === undefined || Array.isArray(v.tagIds)) &&
+    (v.favorite === undefined || typeof v.favorite === "boolean") &&
+    (v.sweepKeptUntil === undefined ||
+      (typeof v.sweepKeptUntil === "number" && Number.isFinite(v.sweepKeptUntil)))
   );
 }
 
@@ -1805,6 +1810,10 @@ export class LibraryVault {
       export: describeExport(meta),
       editorOpenedAt: typeof meta.editorOpenedAt === "number" ? meta.editorOpenedAt : null,
       editorSavedAt: typeof meta.editorSavedAt === "number" ? meta.editorSavedAt : null,
+      ...(typeof meta.favorite === "boolean" ? { favorite: meta.favorite } : {}),
+      ...(typeof meta.sweepKeptUntil === "number" && Number.isFinite(meta.sweepKeptUntil)
+        ? { sweepKeptUntil: meta.sweepKeptUntil }
+        : {}),
       capture: isImage || isGif ? null : sanitizeRecordingCapture(meta.capture),
       webcam,
       thumbnailUrl:
@@ -2387,6 +2396,46 @@ export class LibraryVault {
     const target = join(this.directory, `${id}.png`);
     if (options.replace) return atomicWriteFile(target, png, "part", this.stagingDir ?? undefined);
     return { path: target, file: await this.placeNewFile(target, png) };
+  }
+
+  async patchSweepFields(
+    assetId: string,
+    patch: { favorite?: boolean | null; sweepKeptUntil?: number | null },
+  ): Promise<{
+    id: string;
+    previous: { favorite?: boolean; sweepKeptUntil?: number };
+  } | null> {
+    return withLock(NAMES_LOCK, async () => {
+      const resolved = await this.resolveIdentity(null, assetId);
+      if (resolved === null) return null;
+      return withLock(this.sidecarPath(resolved), async () => {
+        const current = await this.writableSidecar(resolved);
+        const previous: { favorite?: boolean; sweepKeptUntil?: number } = {};
+        if (typeof current.favorite === "boolean") previous.favorite = current.favorite;
+        if (typeof current.sweepKeptUntil === "number" && Number.isFinite(current.sweepKeptUntil)) {
+          previous.sweepKeptUntil = current.sweepKeptUntil;
+        }
+        const meta: Sidecar = {};
+        if (Object.prototype.hasOwnProperty.call(patch, "favorite")) {
+          meta.favorite = patch.favorite === null ? undefined : patch.favorite;
+        }
+        if (Object.prototype.hasOwnProperty.call(patch, "sweepKeptUntil")) {
+          meta.sweepKeptUntil = patch.sweepKeptUntil === null ? undefined : patch.sweepKeptUntil;
+        }
+        await this.writeMetaLocked(resolved, meta);
+        return { id: resolved, previous };
+      });
+    });
+  }
+
+  async setFavorite(id: string, assetId: string, favorite: boolean): Promise<void> {
+    await withLock(NAMES_LOCK, async () => {
+      const resolved = await this.resolveIdentity(id, assetId);
+      if (resolved === null) throw new ItemNotFoundError(id);
+      await withLock(this.sidecarPath(resolved), async () => {
+        await this.writeMetaLocked(resolved, { favorite });
+      });
+    });
   }
 
   /** Stamp "opened in an editor now" — what the Editor home's Continue list orders by. */

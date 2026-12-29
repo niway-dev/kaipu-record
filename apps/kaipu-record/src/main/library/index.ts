@@ -66,8 +66,12 @@ import {
   type TrashDeps,
 } from "./vault-trash";
 import { cancelItemUpload, isItemUploading } from "../cloud/transfers/holds";
-import { deleteCloudCopy } from "../cloud/transfers/cloud-assets-client";
+import { deleteCloudCopy, getCloudAsset } from "../cloud/transfers/cloud-assets-client";
+import type { CloudTransferService } from "../cloud/transfers/transfer-service";
 import { TrashCloudDeleter } from "../cloud/trash-cloud-delete";
+import { SweepService } from "./sweep-service";
+import { librarySweepEnabled, reportLibrarySweepFlag } from "./sweep-flag";
+import { onPageGone } from "../renderer-lifetime";
 
 const TRASH_PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const deviceIdPromises = new Map<string, Promise<string>>();
@@ -473,8 +477,13 @@ export function registerLibraryVaultHandlers(deps: {
   isRecordingActive?: () => boolean;
   /** The active upload transfer of an asset, from the cloud transfer queue. */
   transferFor?: (assetId: string) => LibraryItem["transfer"] | null;
+  transfers?: CloudTransferService;
   cache?: CatalogCache;
-}): { refreshCatalog: (force?: boolean) => Promise<CatalogRefreshResult> } {
+}): {
+  refreshCatalog: (force?: boolean) => Promise<CatalogRefreshResult>;
+  waitForSweepApply: () => Promise<void>;
+  hasPendingSweepApply: () => boolean;
+} {
   const cache = deps.cache ?? new CatalogCache(app.getPath("userData"));
   configureTrashCloud(deps.auth, deps.serverUrl, cache);
   const service = new LibraryService({
@@ -509,9 +518,13 @@ export function registerLibraryVaultHandlers(deps: {
       return result;
     }),
   );
+  let sweep!: SweepService;
   // Account changes (sign-in, sign-out, switch) re-list so the previous account's cloud
   // items disappear at once, and kick a refresh for the new one.
   deps.auth.onAccountChanged((userId) => {
+    void sweep
+      .abandonAll("account")
+      .catch((error) => console.error("[sweep] abandon failed", error));
     broadcastLibraryChanged();
     if (userId) {
       // A new account must not wait out the throttle of the previous one.
@@ -640,6 +653,18 @@ export function registerLibraryVaultHandlers(deps: {
   // Every vault handler below enters under one lease (maintenance mode).
   const handleVault = <A extends unknown[]>(channel: string, fn: (...args: A) => unknown): void =>
     ipcMain.handle(channel, scopedAdmitted("library", fn));
+  handleVault(
+    IPC_CHANNELS.setFavorite,
+    async (id: unknown, assetId: unknown, favorite: unknown): Promise<void> => {
+      if (typeof id !== "string" || typeof assetId !== "string" || typeof favorite !== "boolean") {
+        throw new Error("favorite: invalid arguments");
+      }
+      await withItemLock(activeWorkspace().id, id, () =>
+        currentVault().setFavorite(id, assetId, favorite),
+      );
+      broadcastLibraryChanged();
+    },
+  );
   // Trash entry points wait for the active workspace's recovery before using the Trash.
   const trashForActive = async (): Promise<VaultTrash> => {
     await ensureTrashReady();
@@ -655,6 +680,148 @@ export function registerLibraryVaultHandlers(deps: {
       ...cloudTrashDeps(),
     });
   };
+  sweep = new SweepService({
+    active: () => {
+      const active = activeWorkspace();
+      return { id: active.id, path: active.path };
+    },
+    vaultFor: (workspaceId, path) =>
+      workspaceId === activeWorkspace().id && path === activeWorkspace().path
+        ? currentVault()
+        : new LibraryVault(path, workspaceId),
+    trashFor: async (workspaceId, path) => {
+      if (workspaceId === activeWorkspace().id && path === activeWorkspace().path) {
+        return trashForActive();
+      }
+      return new VaultTrash(new LibraryVault(path, workspaceId), {
+        workspaceId,
+        deviceId: await trashDeviceId(app.getPath("userData")),
+        ...cloudTrashDeps(),
+      });
+    },
+    account: deps.auth.getCurrentAccount,
+    ...(deps.transfers
+      ? {
+          transfers: {
+            enqueueUpload: (input) => deps.transfers!.enqueueUpload(input),
+            cancel: (transferId) => deps.transfers!.cancel(transferId),
+          },
+        }
+      : {}),
+    isInCloud: async (userId, assetId) => {
+      const entries = await cache.read(userId).catch(() => null);
+      if (entries === null) return null;
+      return entries.some((entry) => entry.assetId === assetId);
+    },
+    currentCloudRevision: async (userId, assetId) => {
+      const account = deps.auth.getCurrentAccount();
+      if (!account || account.userId !== userId) throw new Error("sweep: account changed");
+      const asset = await getCloudAsset({ serverUrl: deps.serverUrl }, account.token, assetId);
+      return asset?.currentRevisionId ?? null;
+    },
+    deleteCloudCopy: async (userId, assetId) =>
+      trashCloudDelete ? trashCloudDelete(userId, assetId) : "wait",
+  });
+  const unsubscribeSweepUploads = deps.transfers?.onUploadCompleted((info) =>
+    sweep.noteUploadCompleted(info),
+  );
+  appShutdown.register({
+    name: "sweep sessions",
+    dispose: () => {
+      sweep.dispose();
+      unsubscribeSweepUploads?.();
+    },
+  });
+  onActiveWorkspaceCommitted(() => {
+    void sweep
+      .abandonAll("workspace")
+      .catch((error) => console.error("[sweep] abandon failed", error));
+  });
+  ipcMain.on(IPC_CHANNELS.librarySweepFlag, (_event, enabled: unknown) => {
+    reportLibrarySweepFlag(enabled === true);
+  });
+  const trackedSweepSenders = new WeakSet<object>();
+  const sweepSenderGenerations = new WeakMap<object, number>();
+  const senderGeneration = (sender: object): number => sweepSenderGenerations.get(sender) ?? 0;
+  const trackSweepSender = (sender: IpcMainInvokeEvent["sender"] | undefined): void => {
+    if (!sender || trackedSweepSenders.has(sender)) return;
+    trackedSweepSenders.add(sender);
+    if (typeof sender.on !== "function" || typeof sender.once !== "function") return;
+    onPageGone(sender, () => {
+      sweepSenderGenerations.set(sender, senderGeneration(sender) + 1);
+      void sweep
+        .abandonWindow(sender.id)
+        .catch((error) => console.error("[sweep] abandon window failed", error));
+    });
+  };
+  const sweepSenderAlive = (
+    sender: IpcMainInvokeEvent["sender"] | undefined,
+    generation: number,
+  ): boolean =>
+    Boolean(
+      sender &&
+      senderGeneration(sender) === generation &&
+      (typeof sender.isDestroyed !== "function" || !sender.isDestroyed()),
+    );
+  const sweepArrivalGenerations = new WeakMap<object, number>();
+  const handleSweep = <A extends unknown[], R>(
+    channel: string,
+    fn: (event: IpcMainInvokeEvent, ...args: A) => R | Promise<R>,
+    trackSender = false,
+  ): void => {
+    ipcMain.handle(channel, (event, stamp: unknown, ...args: A) => {
+      if (trackSender) trackSweepSender(event.sender);
+      if (event && typeof event === "object") {
+        sweepArrivalGenerations.set(event, event.sender ? senderGeneration(event.sender) : 0);
+      }
+      return workspaceGate().run(stamp, () =>
+        vaultActivity.run("library", () => fn(event, ...args)),
+      );
+    });
+  };
+  handleSweep(
+    IPC_CHANNELS.sweepBegin,
+    async (event): Promise<unknown> => {
+      if (!librarySweepEnabled()) return { ok: false, reason: "flag-off" };
+      return sweep.begin({ windowId: event.sender?.id ?? null });
+    },
+    true,
+  );
+  handleSweep(
+    IPC_CHANNELS.sweepApply,
+    async (event, decisions: unknown): Promise<unknown> => {
+      if (!librarySweepEnabled()) throw new Error("sweep: disabled");
+      const sender = event.sender;
+      const generation = sweepArrivalGenerations.get(event) ?? 0;
+      const result = await sweep.apply(decisions, {
+        windowId: sender?.id ?? null,
+        isSenderAlive: () => sweepSenderAlive(sender, generation),
+      });
+      if (result.applied.length > 0 || result.failed.length > 0) broadcastLibraryChanged();
+      return result;
+    },
+    true,
+  );
+  handleSweep(IPC_CHANNELS.sweepUndo, async (_event, batchId: unknown): Promise<unknown> => {
+    const result = await sweep.undo(batchId);
+    if (result.ok) broadcastLibraryChanged();
+    return result;
+  });
+  handleSweep(IPC_CHANNELS.sweepFinalize, async (_event, batchId: unknown): Promise<unknown> => {
+    const result = await sweep.finalize(batchId);
+    if (result.ok && result.purged.length > 0) broadcastLibraryChanged();
+    return result;
+  });
+  handleSweep(
+    IPC_CHANNELS.sweepHashCandidates,
+    async (_event, request: unknown): Promise<unknown> => {
+      if (!librarySweepEnabled()) return { ok: false, reason: "flag-off" };
+      return sweep.hashCandidates(request);
+    },
+  );
+  ipcMain.handle(IPC_CHANNELS.sweepCancelHashes, (_event, sessionId: unknown): void => {
+    if (typeof sessionId === "string" && sessionId.length > 0) sweep.cancelHashes(sessionId);
+  });
   handleVault(IPC_CHANNELS.trashList, async () => (await trashForActive()).list());
   handleVault(IPC_CHANNELS.trashItems, async (items: unknown, kind: unknown): Promise<unknown> => {
     if (!Array.isArray(items)) throw new Error("trash: items must be an array");
@@ -939,6 +1106,8 @@ export function registerLibraryVaultHandlers(deps: {
   registerVideoEditSessionHandlers(currentVault);
   return {
     refreshCatalog: (force?: boolean) => service.refreshCatalog(force ? { force: true } : {}),
+    waitForSweepApply: () => sweep.waitForApply(),
+    hasPendingSweepApply: () => sweep.hasPendingApply(),
   };
 }
 

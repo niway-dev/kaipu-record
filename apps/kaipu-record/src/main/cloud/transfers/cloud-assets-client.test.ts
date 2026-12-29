@@ -5,6 +5,7 @@ import {
   createUploadIntent,
   deleteCloudCopy,
   downloadUrl,
+  getCloudAsset,
   type CloudAssetsError,
 } from "./cloud-assets-client";
 
@@ -244,5 +245,20 @@ describe("cloud-assets-client", () => {
     await expect(confirmUpload(config, "tok", ASSET_ID, REVISION_ID)).rejects.toEqual({
       kind: "network",
     });
+  });
+  it("reads the current revision of one asset and returns null when it is gone", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(ok(summary));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(getCloudAsset(config, "tok", ASSET_ID)).resolves.toMatchObject({
+      assetId: ASSET_ID,
+      currentRevisionId: REVISION_ID,
+    });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe(`http://localhost:3000/api/v1/assets/${ASSET_ID}`);
+    expect((init as RequestInit).method).toBe("GET");
+    expect((init as RequestInit).headers).toMatchObject({ Authorization: "Bearer tok" });
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(orpcError(404, {})));
+    await expect(getCloudAsset(config, "tok", ASSET_ID)).resolves.toBeNull();
   });
 });

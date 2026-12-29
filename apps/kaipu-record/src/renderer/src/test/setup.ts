@@ -150,6 +150,7 @@ window.electronAPI = {
     },
   }),
   markOpenedInEditor: async () => {},
+  setFavorite: async () => {},
   // Screenshot fixtures name a local item's identity `a-<id>`: return the live id, as main does.
   acquireEditorSession: async (assetId) =>
     typeof assetId === "string" ? assetId.replace(/^a-/, "") : null,
@@ -341,6 +342,22 @@ window.electronAPI = {
   reportCaptureWhileRecording: () => {},
   reportImageText: () => {},
   reportCloudUploads: () => {},
+  reportLibrarySweep: () => {},
+  beginSweep: async () => ({ ok: true as const, finalized: 0 }),
+  applySweep: async () => ({
+    batchId: "00000000-0000-4000-8000-000000000000",
+    applied: [],
+    failed: [],
+  }),
+  undoSweep: async () => ({
+    ok: true as const,
+    batchId: "00000000-0000-4000-8000-000000000000",
+    restored: [],
+    failed: [],
+  }),
+  finalizeSweep: async () => ({ ok: true as const, purged: [] }),
+  hashSweepCandidates: async () => ({ ok: true as const, hashes: [], cancelled: false }),
+  cancelSweepHashes: async () => {},
   subscribeTransfers: async () => ({ ok: true, transfers: [] }),
   enqueueUpload: async () => ({ ok: false, reason: "flag-off" }),
   enqueueDownload: async () => ({ ok: false, reason: "flag-off" }),

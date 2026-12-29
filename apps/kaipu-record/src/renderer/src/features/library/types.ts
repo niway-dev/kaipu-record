@@ -55,6 +55,8 @@ export interface LibraryVideo {
   /** Editor home stamps (sidecar): last opened in an editor; last manual image Save. */
   editorOpenedAt?: number | null;
   editorSavedAt?: number | null;
+  favorite?: boolean;
+  sweepKeptUntil?: number | null;
   /** Ids of the tags this item carries (features/library-tags); resolve with `useTags`. */
   tagIds?: string[];
   /** GIF exports only: output size and frame rate (NIW2-217). */

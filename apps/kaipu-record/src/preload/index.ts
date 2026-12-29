@@ -215,6 +215,8 @@ const kaipuApi: KaipuElectronAPI = {
   renameLocalRecording: (id, assetId, title) =>
     scopedInvoke(IPC_CHANNELS.renameLocalRecording, id, assetId, title),
   markOpenedInEditor: (id) => scopedInvoke(IPC_CHANNELS.markOpenedInEditor, id),
+  setFavorite: (id, assetId, favorite) =>
+    scopedInvoke(IPC_CHANNELS.setFavorite, id, assetId, favorite),
   acquireEditorSession: (assetId, kind) =>
     scopedInvoke(IPC_CHANNELS.editorSessionAcquire, assetId, kind),
   closeEditorSession: (id) => ipcRenderer.send(IPC_CHANNELS.editorSessionClose, id),
@@ -307,6 +309,14 @@ const kaipuApi: KaipuElectronAPI = {
   getStorageUsage: () => ipcRenderer.invoke(IPC_CHANNELS.getStorageUsage),
   reportCloudUploads: (enabled) =>
     ipcRenderer.send(IPC_CHANNELS.cloudUploadsFlag, enabled === true),
+  reportLibrarySweep: (enabled) =>
+    ipcRenderer.send(IPC_CHANNELS.librarySweepFlag, enabled === true),
+  beginSweep: () => scopedInvoke(IPC_CHANNELS.sweepBegin),
+  applySweep: (decisions) => scopedInvoke(IPC_CHANNELS.sweepApply, decisions),
+  undoSweep: (batchId) => scopedInvoke(IPC_CHANNELS.sweepUndo, batchId),
+  finalizeSweep: (batchId) => scopedInvoke(IPC_CHANNELS.sweepFinalize, batchId),
+  hashSweepCandidates: (request) => scopedInvoke(IPC_CHANNELS.sweepHashCandidates, request),
+  cancelSweepHashes: (sessionId) => ipcRenderer.invoke(IPC_CHANNELS.sweepCancelHashes, sessionId),
   subscribeTransfers: () => ipcRenderer.invoke(IPC_CHANNELS.transfersSubscribe),
   enqueueUpload: (localId, assetId) =>
     scopedInvoke(IPC_CHANNELS.transfersEnqueueUpload, localId, assetId),

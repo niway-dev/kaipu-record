@@ -881,6 +881,12 @@
     "filterTags": "Etiquetas",
     "filterTagsHint": "Muestra lo que tiene todas las etiquetas que elijas",
     "filterTagsEmpty": "Aún no hay etiquetas",
+    "filterFavorites": "Favoritos",
+    "favoritesChip": "Favoritos ({count})",
+    "favoriteBadge": "Favorito",
+    "favoriteAdd": "Añadir a favoritos",
+    "favoriteRemove": "Quitar de favoritos",
+    "errorFavorite": "No se pudo actualizar el favorito.",
     "filterNameRecordings": "Grabaciones",
     "filterNameScreenshots": "Capturas",
     "fileCountOf": "{shown} de {total, plural, one {# archivo} other {# archivos}}",
@@ -1118,7 +1124,8 @@
     "downloadRetry": "Reintentar",
     "downloadFailed": "Falló la descarga",
     "downloadStalled": "La descarga se detuvo. La carpeta en la nube puede estar ocupada subiendo archivos.",
-    "renameKeptUploading": "Nombre guardado. El archivo conserva su nombre anterior mientras se sube a la nube."
+    "renameKeptUploading": "Nombre guardado. El archivo conserva su nombre anterior mientras se sube a la nube.",
+    "errorSweepApply": "No se pudieron aplicar las decisiones de Sweep."
   },
   "trash": {
     "title": "Papelera",

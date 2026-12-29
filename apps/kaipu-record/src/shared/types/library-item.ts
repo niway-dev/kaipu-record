@@ -106,6 +106,8 @@ export interface LibraryItem {
    * as does any recording made before this metadata existed.
    */
   capture: RecordingCapture | null;
+  favorite?: boolean;
+  sweepKeptUntil?: number;
   /** The local copy, when the file is present and readable. */
   local: LocalRecording | null;
   /** The cloud copy as last seen in the catalog cache. */

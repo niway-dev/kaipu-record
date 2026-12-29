@@ -100,6 +100,21 @@
   display: none;
 }
 
+.favoriteBadge {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffd166;
+}
+
 .duration {
   position: absolute;
   bottom: 9px;

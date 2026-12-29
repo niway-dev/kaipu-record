@@ -1657,7 +1657,7 @@ describe("LibraryDetailPage — header, menu, navigation and tabs (NIW2-669)", (
     const items = within(screen.getByRole("menu"))
       .getAllByRole("menuitem")
       .map((item) => item.textContent);
-    expect(items).toEqual(["Copy path", "Remove local download", "Delete…"]);
+    expect(items).toEqual(["Copy path", "Add to favourites", "Remove local download", "Delete…"]);
   });
 
   it("a screenshot copies from the button over its preview, not from the ••• menu", async () => {
@@ -1670,7 +1670,7 @@ describe("LibraryDetailPage — header, menu, navigation and tabs (NIW2-669)", (
       within(screen.getByRole("menu"))
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual(["Copy path", "Delete…"]);
+    ).toEqual(["Copy path", "Add to favourites", "Delete…"]);
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Copy image" }));

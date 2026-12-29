@@ -61,6 +61,7 @@ export interface LocalLibrary {
   rename(id: string, assetId: string, title: string): Promise<void>;
   /** Replace a local item's tags by id (main drops unknown ids before writing). */
   setTags(id: string, tagIds: readonly string[]): Promise<void>;
+  setFavorite(id: string, assetId: string, favorite: boolean): Promise<void>;
   /** Move a local item to Kaipu's Trash; resolves true when it left the Library. */
   remove(target: TrashTarget): Promise<boolean>;
   /** Permanently delete a local item now (the dialog has already confirmed it). */
@@ -255,6 +256,25 @@ export function useLocalLibrary({
     }
   }, []);
 
+  const setFavorite = useCallback(
+    async (id: string, assetId: string, favorite: boolean): Promise<void> => {
+      try {
+        await window.electronAPI.setFavorite(id, assetId, favorite);
+        setVideos((prev) =>
+          prev.map((video) => (video.assetId === assetId ? { ...video, favorite } : video)),
+        );
+      } catch (error) {
+        if (isItemNotFoundError(error)) {
+          void refresh();
+          return;
+        }
+        if (notifyVaultRefusal(error, t)) return;
+        reportError(t("errorFavorite"), error, { context: { id, phase: "set-favorite" } });
+      }
+    },
+    [refresh, t],
+  );
+
   const remove = useCallback(
     async (target: TrashTarget): Promise<boolean> => {
       const [outcome] = await moveToTrash([target]);
@@ -421,6 +441,7 @@ export function useLocalLibrary({
     sync,
     rename,
     setTags,
+    setFavorite,
     remove,
     removeNow,
     reveal,

@@ -881,6 +881,12 @@
     "filterTags": "Tags",
     "filterTagsHint": "Shows what carries every tag you pick",
     "filterTagsEmpty": "No tags yet",
+    "filterFavorites": "Favourites",
+    "favoritesChip": "Favourites ({count})",
+    "favoriteBadge": "Favourite",
+    "favoriteAdd": "Add to favourites",
+    "favoriteRemove": "Remove from favourites",
+    "errorFavorite": "We couldn't update the favourite.",
     "filterNameRecordings": "Recordings",
     "filterNameScreenshots": "Screenshots",
     "fileCountOf": "{shown} of {total, plural, one {# file} other {# files}}",
@@ -1118,7 +1124,8 @@
     "downloadRetry": "Retry",
     "downloadFailed": "Download failed",
     "downloadStalled": "Download stalled. The cloud folder may be busy uploading.",
-    "renameKeptUploading": "Name saved. The file keeps its old name while it is uploading to cloud."
+    "renameKeptUploading": "Name saved. The file keeps its old name while it is uploading to cloud.",
+    "errorSweepApply": "We couldn't apply the Sweep decisions."
   },
   "trash": {
     "title": "Trash",
