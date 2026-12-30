@@ -24,6 +24,8 @@ import { getStorage, withoutRecentObjects } from "../lib/storage";
 export const SWEEP_LIMIT = 100;
 /** A purge that keeps failing is left pending for an operator. */
 export const PURGE_MAX_ATTEMPTS = 10;
+/** Longer than an action may run, shorter than the cron's interval. */
+export const PURGE_LEASE_MS = 15 * 60_000;
 
 type Counts = { more: boolean; [count: string]: number | boolean };
 
@@ -81,40 +83,59 @@ export const retryPendingDeletes = internalAction({
     }),
 });
 
-/** One account per run, and one list page under each of its prefixes. */
+/**
+ * One account and at most `SWEEP_LIMIT` deletes per run. The run holds a lease on its job and
+ * passes it to its continuation, so the cron cannot start a second chain on the same account.
+ */
 export const purgeAccountObjects = internalAction({
-  args: {},
+  args: { held: v.optional(v.object({ id: v.string(), leasedUntil: v.number() })) },
   returns: v.null(),
-  handler: (ctx): Promise<null> =>
+  handler: (ctx, { held }): Promise<null> =>
     runJob("purge-account-objects", async (storage) => {
       let truncated = false;
-      const onePage: IStorageService = {
+      let budget = SWEEP_LIMIT;
+      const bounded: IStorageService = {
         ...storage,
         async listObjectKeys(prefix, cursor) {
           const page = await storage.listObjectKeys(prefix, cursor);
-          truncated ||= page.nextCursor !== null;
-          return { keys: page.keys, nextCursor: null };
+          const keys = page.keys.slice(0, budget);
+          budget -= keys.length;
+          truncated ||= keys.length < page.keys.length || page.nextCursor !== null;
+          return { keys, nextCursor: null };
         },
       };
       const queue = new ConvexCloudPurgeRepository(ctx, PURGE_MAX_ATTEMPTS);
+      let leasedUntil = 0;
       const result = await purgeUseCase({
         purge: {
           enqueue: (userId) => queue.enqueue(userId),
-          nextPending: (limit) => queue.nextPending(limit),
+          nextPending: async () => {
+            const job = await queue.claim(PURGE_LEASE_MS, held);
+            if (!job) return [];
+            leasedUntil = job.leasedUntil;
+            held = { id: job.id, leasedUntil };
+            return [job];
+          },
           markAttempt: (id, error) => queue.markAttempt(id, error),
-          // Objects remain past this page: the job stays pending and the next run takes it.
+          // Objects remain: the job stays pending, leased to the continuation.
           markDone: async (id) => {
             if (!truncated) await queue.markDone(id);
           },
         },
-        storage: onePage,
+        storage: bounded,
         limit: 1,
         maxAttempts: PURGE_MAX_ATTEMPTS,
       });
       const done = truncated ? 0 : result.done;
       // After a failure, wait for the cron instead of spending the attempts back to back.
       const more = result.failed === 0 && result.done > 0;
-      if (more) await ctx.scheduler.runAfter(0, internal.cloud.sweeps.purgeAccountObjects, {});
+      if (more) {
+        await ctx.scheduler.runAfter(
+          0,
+          internal.cloud.sweeps.purgeAccountObjects,
+          truncated ? { held } : {},
+        );
+      }
       return { done, failed: result.failed, more };
     }),
 });
@@ -165,7 +186,8 @@ export const sweepOrphanObjects = internalAction({
         failure = err;
       }
 
-      // A page that fails is skipped until tomorrow, so it cannot hold back the accounts after it.
+      // `nextCursor` is the following page's. So a page that fails after it was listed is skipped
+      // until tomorrow, not run again, and cannot hold back the accounts after it.
       let next: { userId: string; prefixIndex: number; cursor?: string } | null = null;
       if (nextCursor !== null) {
         next = { userId, prefixIndex, cursor: nextCursor };

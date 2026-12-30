@@ -26,6 +26,19 @@ export class ConvexCloudPurgeRepository implements ICloudPurgeRepository {
     return jobs.map((job) => ({ ...job, createdAt: new Date(job.createdAt) }));
   }
 
+  /** One job, leased to the caller: see `claim` in `cloud/purge.ts`. */
+  async claim(
+    leaseMs: number,
+    held?: { id: string; leasedUntil: number },
+  ): Promise<(PurgeJob & { leasedUntil: number }) | null> {
+    const job = await this.ctx.runMutation(internal.cloud.purge.claim, {
+      maxAttempts: this.maxAttempts ?? Number.MAX_SAFE_INTEGER,
+      leaseMs,
+      held,
+    });
+    return job ? { ...job, createdAt: new Date(job.createdAt) } : null;
+  }
+
   async markAttempt(id: string, error: string | null): Promise<void> {
     await this.ctx.runMutation(internal.cloud.purge.markAttempt, { id, error });
   }
