@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import { createAuth } from "../convex/auth";
-import { browser, deployment, signUp, setupTestDeployment, userByEmail } from "./helpers";
+import {
+  browser,
+  deployment,
+  events,
+  network,
+  signUp,
+  setupTestDeployment,
+  userByEmail,
+} from "./helpers";
 
 setupTestDeployment();
 
@@ -78,6 +86,7 @@ describe("deleting a user", () => {
       }
     });
 
+    network.logs = [];
     await t.run(async (ctx) => {
       const context = await createAuth(ctx).$context;
       await context.internalAdapter.deleteUser(ada);
@@ -99,5 +108,14 @@ describe("deleting a user", () => {
         { userId: ada, status: "pending", attempts: 0 },
       ]);
     });
+
+    // Ids and counts only: no email, name or title.
+    expect(events()).toContainEqual({
+      name: "user.deleted",
+      userId: ada,
+      rows: 6,
+      ts: expect.any(String),
+    });
+    expect(network.logs.join("\n")).not.toContain("ada@example.com");
   });
 });
