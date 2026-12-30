@@ -1,7 +1,8 @@
 # @kaipu/cloud
 
-The Kaipu server as one [Convex](https://www.convex.dev) deployment: database and Better Auth.
-Storage, `/api/v1` and the web app are not here yet; `apps/server-hono` still serves production.
+The Kaipu server as one [Convex](https://www.convex.dev) deployment: database, Better Auth and
+cloud storage on R2. `/api/v1` and the web app are not here yet; `apps/server-hono` still serves
+production.
 
 ## Run it locally
 
@@ -25,6 +26,34 @@ npx convex env set SIGNUP_ALLOWED_EMAILS you@example.com
 
 Without `BETTER_AUTH_SECRET`, or with half of a pair such as the Google client, every auth request
 answers `503 SERVER_NOT_CONFIGURED` and the deployment's logs name the variable.
+
+## Storage
+
+Set `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, all four or none.
+With none, uploads are unavailable and the cleanup jobs log that they skipped. With some, they
+fail and name the missing ones. Give each deployment its own bucket.
+
+Until `/api/v1` exists, the upload path is a set of internal functions:
+
+```bash
+npx convex run cloud/operations:createIntent '{"userId":"…","input":{…}}'  # returns the ticket
+npx convex run cloud/operations:confirm '{"userId":"…","assetId":"…","revisionId":"…"}'
+npx convex run cloud/operations:downloadUrl '{"userId":"…","assetId":"…"}'
+npx convex run cloud/operations:remove '{"userId":"…","assetId":"…"}'
+npx convex run cloud/access:setUploadsEnabled '{"enabled":false}'  # stop new uploads
+```
+
+`input` follows `createUploadIntentSchema` in `@kaipu/domain`. Every account has the free
+capacity: plans are not read yet.
+
+| Job (`cloud/sweeps`)         | Every      | What it does                                            |
+| ---------------------------- | ---------- | ------------------------------------------------------- |
+| `releaseExpiredReservations` | 15 minutes | Frees the space of uploads that were never confirmed    |
+| `retryPendingDeletes`        | 15 minutes | Finishes deletes that were deferred or failed           |
+| `purgeAccountObjects`        | hour       | Removes the objects of deleted accounts                 |
+| `sweepOrphanObjects`         | day        | Removes objects that no revision names, after 3 h 5 min |
+
+A purge that fails 10 times stays `pending` in `cloudPurge` with its last error.
 
 ## Operating it
 
