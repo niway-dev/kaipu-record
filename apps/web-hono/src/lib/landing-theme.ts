@@ -23,9 +23,12 @@ export function isLandingTheme(value: unknown): value is LandingTheme {
   return value === "dark" || value === "light";
 }
 
-/** Browser-only: the saved choice from `document.cookie`, or the default. */
+/**
+ * Browser-only: the saved choice from `document.cookie`, or the default. The raw value is compared
+ * without decoding: no theme name needs escaping, and `decodeURIComponent` throws on a bad escape.
+ */
 export function readLandingThemeCookie(): LandingTheme {
   const match = document.cookie.match(new RegExp(`(?:^|; )${LANDING_THEME_COOKIE}=([^;]*)`));
-  const saved = match ? decodeURIComponent(match[1] ?? "") : undefined;
+  const saved = match?.[1];
   return isLandingTheme(saved) ? saved : DEFAULT_LANDING_THEME;
 }
