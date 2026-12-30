@@ -20,6 +20,8 @@ Leave one backend in the repository, and documentation that describes it. This i
 - `packages/infra-storage/scripts/r2-{expiry,ticket}-spike.ts`; the `accountId` option kept for the old server
 - Workflow `ci-api.yml` and its checks. The `api` release component and `release-api.yml` are removed earlier, by
   `chore/retire-api-release` in the address plan (see step 12); confirm that nothing of them is left
+- Every `package.json` entry that still depends on a deleted package. `apps/web-hono/package.json` lists `@kaipu/infra-db` and
+  `server-hono`; the address plan should have removed both
 - Root `package.json`: `dev:server-hono`, `db:*`, `plan`, `test:integration`, and catalog entries nobody uses (Drizzle, Neon). Then
   `bun install` to update the lockfile
 - `turbo.json` database tasks; the old targets in `scripts/{env-pull,require-env,setup-dev}.sh`; the old schemas in `packages/infra-env`

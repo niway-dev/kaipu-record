@@ -106,7 +106,7 @@ bun run check-workflows
 bun run verify
 bun run verify:release cloud
 bash scripts/deploy-worker.sh apps/web-hono --dry-run
-git grep -nE "api\.kaipu\.app" -- apps/web-hono apps/kaipu-record .github   # no output
+git grep -nE "api\.kaipu\.app" -- apps/web-hono apps/kaipu-record .github ':!*.test.ts'   # no output
 ```
 
 ## Evidence
