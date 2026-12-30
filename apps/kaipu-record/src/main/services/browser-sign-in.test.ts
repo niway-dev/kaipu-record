@@ -104,11 +104,23 @@ describe("createBrowserSignInClient", () => {
     const client = createBrowserSignInClient(config);
 
     const begun = client.begin("sign-in", noCode);
+    await vi.waitFor(() => expect(listen).toHaveBeenCalled());
     client.close();
     opens(listener);
     await begun;
 
     expect(listener.close).toHaveBeenCalledOnce();
+    expect(plugin.requestAuth).not.toHaveBeenCalled();
+  });
+
+  it("opens no listener when the app quits before it starts to", async () => {
+    const client = createBrowserSignInClient(config);
+
+    const begun = client.begin("sign-in", noCode);
+    client.close();
+    await begun;
+
+    expect(listen).not.toHaveBeenCalled();
     expect(plugin.requestAuth).not.toHaveBeenCalled();
   });
 

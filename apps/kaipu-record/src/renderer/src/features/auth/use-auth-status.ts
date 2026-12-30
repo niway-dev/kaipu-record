@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AuthError,
   AuthStatus,
@@ -54,6 +54,9 @@ export function useAuthStatus(): AuthStatusStore {
   const [phase, setPhase] = useState<BrowserSignInPhase>("idle");
   const [submittingCode, setSubmittingCode] = useState(false);
   const [submittingEmail, setSubmittingEmail] = useState(false);
+  // Cancel and a newer try make an older answer stale: it must not change the screen. Main drops
+  // the attempt itself.
+  const attempt = useRef(0);
 
   const refresh = useCallback(async (): Promise<void> => {
     const next = await window.electronAPI.getAuthStatus();
@@ -114,17 +117,20 @@ export function useAuthStatus(): AuthStatusStore {
   }, []);
 
   const startBrowserSignIn = useCallback(async (intent: BrowserSignInIntent): Promise<void> => {
+    const mine = ++attempt.current;
     setError(null);
     try {
       const result = await window.electronAPI.beginBrowserSignIn(intent);
+      if (mine !== attempt.current) return;
       if (result.ok) setPhase("waiting");
       else setError(result.error);
     } catch (err) {
-      setError(unknownError(err));
+      if (mine === attempt.current) setError(unknownError(err));
     }
   }, []);
 
   const cancelBrowserSignIn = useCallback(async (): Promise<void> => {
+    attempt.current++;
     setPhase("idle");
     setError(null);
     try {
@@ -135,31 +141,35 @@ export function useAuthStatus(): AuthStatusStore {
   }, []);
 
   const submitCode = useCallback(async (code: string): Promise<void> => {
+    const mine = attempt.current;
     setSubmittingCode(true);
     setError(null);
     try {
       const result: AuthAttemptResult = await window.electronAPI.submitSignInCode(code);
+      if (mine !== attempt.current) return;
       if (result.ok) {
         setStatus(result.status);
         setPhase("idle");
       } else setError(result.error);
     } catch (err) {
-      setError(unknownError(err));
+      if (mine === attempt.current) setError(unknownError(err));
     } finally {
       setSubmittingCode(false);
     }
   }, []);
 
   const signInWithEmail = useCallback(async (credentials: EmailCredentials): Promise<boolean> => {
+    const mine = ++attempt.current;
     setSubmittingEmail(true);
     setError(null);
     try {
       const result: AuthAttemptResult = await window.electronAPI.signInWithEmail(credentials);
+      if (mine !== attempt.current) return false;
       if (result.ok) setStatus(result.status);
       else setError(result.error);
       return result.ok;
     } catch (err) {
-      setError(unknownError(err));
+      if (mine === attempt.current) setError(unknownError(err));
       return false;
     } finally {
       setSubmittingEmail(false);

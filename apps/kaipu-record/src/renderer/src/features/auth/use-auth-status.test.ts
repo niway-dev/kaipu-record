@@ -328,4 +328,39 @@ describe("useAuthStatus", () => {
     expect(result.current.status).toMatchObject({ kind: "signed-in" });
     expect(submit).toHaveBeenCalledWith(credentials);
   });
+
+  it("Cancel while the browser is still opening keeps the first screen", async () => {
+    let opened!: (value: { ok: true }) => void;
+    vi.spyOn(window.electronAPI, "beginBrowserSignIn").mockReturnValue(
+      new Promise((resolve) => (opened = resolve)),
+    );
+    const { result } = renderHook(() => useAuthStatus());
+
+    await act(async () => {
+      const started = result.current.startBrowserSignIn("sign-in");
+      await result.current.cancelBrowserSignIn();
+      opened({ ok: true });
+      await started;
+    });
+
+    expect(result.current.phase).toBe("idle");
+  });
+
+  it("an answer that arrives after Cancel shows no error", async () => {
+    let answer!: (value: { ok: false; error: AuthError }) => void;
+    vi.spyOn(window.electronAPI, "submitSignInCode").mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    const { result } = renderHook(() => useAuthStatus());
+
+    await act(async () => {
+      const submitted = result.current.submitCode("code");
+      await result.current.cancelBrowserSignIn();
+      answer({ ok: false, error: { kind: "state-mismatch" } });
+      await submitted;
+    });
+
+    expect(result.current.error).toBeNull();
+    expect(result.current.submittingCode).toBe(false);
+  });
 });

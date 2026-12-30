@@ -1029,8 +1029,10 @@ app.whenReady().then(async () => {
   // Checked explicitly rather than asserted non-null: an unset value would otherwise reach
   // auth-client as `undefined` in the request URL and surface much later as a generic "network"
   // error the user cannot act on. Fail loudly at startup, naming the variable.
-  const authServerUrl = import.meta.env.MAIN_VITE_SERVER_URL;
-  if (!authServerUrl) throw new Error("MAIN_VITE_SERVER_URL is not set — check .env");
+  if (!import.meta.env.MAIN_VITE_SERVER_URL)
+    throw new Error("MAIN_VITE_SERVER_URL is not set — check .env");
+  // Every consumer appends a path, so the trailing slash goes once, here.
+  const authServerUrl = import.meta.env.MAIN_VITE_SERVER_URL.replace(/\/+$/, "");
   // The ops panel's switches (features/ops-panel): the saved answer; the API is asked behind it.
   const opsFlags = loadOpsFlags({
     serverUrl: authServerUrl,
@@ -1109,7 +1111,7 @@ app.whenReady().then(async () => {
     if (!webUrl) throw new Error("MAIN_VITE_WEB_URL is not set — check .env");
     webOrigin = new URL(webUrl).origin;
     browserSignIn = createBrowserSignInClient(
-      { serverUrl: authServerUrl.replace(/\/$/, ""), webUrl: webOrigin },
+      { serverUrl: authServerUrl, webUrl: webOrigin },
       {
         // The page the browser gets back, in the app's language at that moment.
         pages: () => {
@@ -1360,7 +1362,7 @@ app.whenReady().then(async () => {
   // A bounded wait, before the window: its IPC handlers must exist when the renderer asks. A
   // failure leaves the directory off this session.
   try {
-    await startWorkspaceDirectory({ auth, serverUrl: authServerUrl.replace(/\/$/, "") });
+    await startWorkspaceDirectory({ auth, serverUrl: authServerUrl });
   } catch (error) {
     console.error("[directory] could not start; it stays off this session", error);
   }

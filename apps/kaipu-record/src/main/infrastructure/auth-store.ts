@@ -330,7 +330,11 @@ export function registerAuth(
   // running process's in-memory state "signed in" even though nothing was saved and the call
   // rejected to the renderer — an inconsistent state a later authGetStatus in the same session
   // could act on.
-  async function commitSignIn(result: SignInResult): Promise<AuthStatus> {
+  // `stillWanted` is asked after the last await: a sign-in given up on meanwhile writes nothing.
+  async function commitSignIn(
+    result: SignInResult,
+    stillWanted: () => boolean,
+  ): Promise<AuthStatus | null> {
     // A fresh credential means a fresh account: never carry a previous user's plan across.
     // Best-effort fetch — a sign-in must not fail because billing was unreachable.
     let entitlements = FREE_ENTITLEMENTS;
@@ -342,6 +346,8 @@ export function registerAuth(
     } catch {
       // stays free (and not admin) until the next successful status check
     }
+    if (!stillWanted()) return null;
+    const replaced = token;
     writeStoredSession({ ...result, entitlements, admin });
     token = result.token;
     cachedIdentity = { userId: result.userId, email: result.email, name: result.name };
@@ -360,55 +366,82 @@ export function registerAuth(
     broadcast(status);
     notifyAccountChanged(result.userId);
     notifyAdminChanged();
+    // One session per device: the account this one replaces is released on the server too.
+    if (replaced && replaced !== result.token) release(replaced);
     return status;
   }
 
-  // The browser hand-off. `awaiting` is true between opening the browser and either a completed
-  // exchange or Cancel: a code arriving outside that window is refused, so pressing Cancel really
-  // cancels. The PKCE verifier itself lives in the plugin (main process memory only) and is
-  // consumed by the first exchange attempt.
+  function release(session: string): void {
+    void signOutRemote(config, session).catch(() => {});
+  }
+
+  // Every browser try, Cancel, sign-out and email sign-in starts a new attempt. Work begun for an
+  // older one is dropped however late it answers.
+  let attempt = 0;
+  // True while the current attempt takes a code, so pressing Cancel really cancels. The PKCE
+  // verifier itself lives in the plugin (main process memory only) and is consumed by the first
+  // exchange attempt.
   let awaiting = false;
-  let exchanging = false;
+  /** The attempt whose browser code is being exchanged. */
+  let exchangingAttempt: number | null = null;
+  /** The attempt that is an email sign-in waiting for the server. */
+  let emailAttempt: number | null = null;
+
+  function abandonAttempt(): number {
+    awaiting = false;
+    return ++attempt;
+  }
 
   // Handlers RETURN their failure instead of throwing it: Electron serializes anything thrown
   // out of `ipcMain.handle` down to its `.message`, which would strip the structured `kind` the
   // renderer needs to pick the right error copy. `requireMainWindow` deliberately still throws:
   // that is a programming/security error, not a user-facing auth outcome.
 
-  /** Get a session, store it, and release the one it replaces. One at a time. */
-  async function finishSignIn(obtain: () => Promise<SignInResult>): Promise<AuthAttemptResult> {
-    exchanging = true;
+  /** Get a session and store it, unless the attempt `mine` was given up on meanwhile. */
+  async function finishSignIn(
+    mine: number,
+    obtain: () => Promise<SignInResult>,
+  ): Promise<AuthAttemptResult> {
     try {
-      const previousToken = token;
-      const status = await commitSignIn(await obtain());
+      const result = await obtain();
+      const status = await commitSignIn(result, () => mine === attempt);
+      if (!status) {
+        // The server made a session nobody will hold.
+        release(result.token);
+        return { ok: false, error: { kind: "state-mismatch" } };
+      }
       awaiting = false;
       // However the sign-in ended, nothing is left to come back from the browser.
       deps.browser?.close();
-      // One session per device: the account this one replaces is released on the server too.
-      if (previousToken && previousToken !== token)
-        void signOutRemote(config, previousToken).catch(() => {});
       return { ok: true, status };
     } catch (err) {
       return { ok: false, error: toAuthError(err) };
-    } finally {
-      exchanging = false;
     }
   }
 
   async function finishBrowserSignIn(code: string): Promise<AuthAttemptResult> {
     const browser = deps.browser;
     if (!browser) return { ok: false, error: { kind: "not-configured" } };
-    if (exchanging || !awaiting) return { ok: false, error: { kind: "state-mismatch" } };
-    return finishSignIn(() => browser.exchange(code.trim()));
+    const mine = attempt;
+    if (!awaiting || exchangingAttempt === mine)
+      return { ok: false, error: { kind: "state-mismatch" } };
+    exchangingAttempt = mine;
+    try {
+      return await finishSignIn(mine, () => browser.exchange(code.trim()));
+    } finally {
+      if (exchangingAttempt === mine) exchangingAttempt = null;
+    }
   }
 
-  /** The browser came back to the listener. Nobody awaits this on screen, so a failure is pushed
-   *  to the renderer. */
-  async function completeFromBrowser(code: string): Promise<boolean> {
+  /** The browser came back to the listener of attempt `mine`. Nobody awaits this on screen, so a
+   *  failure is pushed to the renderer. */
+  async function completeFromBrowser(mine: number, code: string): Promise<boolean> {
     // A second return while the first is still exchanging must not paint an error over it.
-    if (exchanging) return false;
+    if (mine !== attempt || exchangingAttempt === mine) return false;
     const result = await finishBrowserSignIn(code);
-    if (!result.ok) sendToRenderer(IPC_CHANNELS.authBrowserSignInFailed, result.error);
+    // The failure of an attempt given up on since then is not news.
+    if (!result.ok && mine === attempt)
+      sendToRenderer(IPC_CHANNELS.authBrowserSignInFailed, result.error);
     return result.ok;
   }
 
@@ -427,11 +460,16 @@ export function registerAuth(
     ): Promise<{ ok: true } | { ok: false; error: AuthError }> => {
       requireMainWindow(event);
       if (!deps.browser) return { ok: false, error: { kind: "not-configured" } };
+      const mine = abandonAttempt();
+      // Armed before `begin` resolves: the browser can be back before the call returns.
+      awaiting = true;
       try {
-        await deps.browser.begin(intent === "sign-up" ? "sign-up" : "sign-in", completeFromBrowser);
-        awaiting = true;
+        await deps.browser.begin(intent === "sign-up" ? "sign-up" : "sign-in", (code) =>
+          completeFromBrowser(mine, code),
+        );
         return { ok: true };
       } catch (err) {
+        if (mine === attempt) awaiting = false;
         return { ok: false, error: toAuthError(err) };
       }
     },
@@ -439,7 +477,7 @@ export function registerAuth(
 
   ipcMain.handle(IPC_CHANNELS.authCancelBrowserSignIn, async (event): Promise<void> => {
     requireMainWindow(event);
-    awaiting = false;
+    abandonAttempt();
     deps.browser?.close();
   });
 
@@ -464,11 +502,17 @@ export function registerAuth(
       requireMainWindow(event);
       const credentials = readCredentials(input);
       if (!credentials) return { ok: false, error: { kind: "invalid-credentials" } };
-      if (exchanging) return { ok: false, error: { kind: "state-mismatch" } };
+      // A second submit while the first is still wanted would open a second session.
+      if (emailAttempt === attempt) return { ok: false, error: { kind: "state-mismatch" } };
       // Typing a password gives up on whatever the browser was asked for.
-      awaiting = false;
+      const mine = abandonAttempt();
       deps.browser?.close();
-      return finishSignIn(() => signInWithEmail(config, credentials));
+      emailAttempt = mine;
+      try {
+        return await finishSignIn(mine, () => signInWithEmail(config, credentials));
+      } finally {
+        if (emailAttempt === mine) emailAttempt = null;
+      }
     },
   );
 
@@ -516,7 +560,7 @@ export function registerAuth(
     cachedAdmin = false;
     verificationEmailSentAt = undefined;
     clearStoredSession();
-    awaiting = false;
+    abandonAttempt();
     deps.browser?.close();
     broadcast({ kind: "signed-out" });
     notifyAccountChanged(null);
