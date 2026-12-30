@@ -14,6 +14,7 @@ import {
   toolProblems,
   variable,
 } from "./lib/state";
+import { applyChanges, describeRetired, RETIRED_VARIABLES } from "./lib/variables";
 import { checkServer } from "./status";
 
 /**
@@ -91,7 +92,13 @@ export async function runUpgrade(context: Context): Promise<boolean> {
   if (risk && !context.flags.force) {
     throw new Error(`${risk} Pass --force to deploy this checkout anyway.`);
   }
-  await deploy(context, names);
+  const retired = RETIRED_VARIABLES.filter((name) => names.has(name));
+  await deploy(context, names, async () => {
+    if (retired.length === 0) return;
+    await applyChanges(context, { set: {}, remove: retired });
+    for (const name of retired) names.delete(name);
+    describeRetired(context, retired, context.flags.dev ? "" : " --prod");
+  });
   return checkServer(context, true);
 }
 

@@ -86,6 +86,9 @@ describe("release", () => {
     expect(world.variables.has("SIGNUP_ALLOWED_EMAILS")).toBe(false);
     expect(printed()).not.toContain("leftover@example.com");
     expect(commands()).not.toContain("leftover@example.com");
+    expect(world.output.filter((line) => line.includes("not carried over"))).toHaveLength(1);
+    expect(printed()).toContain("SIGNUP_ALLOWED_EMAILS was removed");
+    expect(printed()).toContain("npx convex run --prod accessRules:invite");
   });
 
   it("never leaves the server with half of a pair while it removes both", async () => {
@@ -193,6 +196,9 @@ describe("env:push dev", () => {
 
     expect(world.variables.has("SIGNUP_ALLOWED_EMAILS")).toBe(false);
     expect(printed()).not.toContain("leftover@example.com");
+    expect(world.output.filter((line) => line.includes("not carried over"))).toHaveLength(1);
+    expect(printed()).toContain("npx convex run accessRules:invite");
+    expect(printed()).not.toContain("--prod");
   });
 });
 
@@ -223,6 +229,9 @@ describe("env:push prod", () => {
     expect(world.changes()).toEqual([]);
     expect(printed()).not.toContain("leftover@example.com");
     expect(commands()).not.toContain("leftover@example.com");
+    expect(world.output.filter((line) => line.includes("not carried over"))).toHaveLength(1);
+    expect(printed()).toContain("SIGNUP_ALLOWED_EMAILS was removed");
+    expect(printed()).toContain("npx convex run --prod accessRules:invite");
     expectNoSecret();
   });
 

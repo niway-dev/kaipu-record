@@ -101,7 +101,6 @@ export class ConvexCli {
     return { site: parsed.site.replace(/\/+$/, ""), cloud: parsed.cloud };
   }
 
-  /** Whether the deployment already has an account or a pending invitation. */
   async hasAnyone(): Promise<boolean> {
     const out = await this.checked("Reading the sign-up state", [
       "run",
@@ -115,7 +114,6 @@ export class ConvexCli {
     return parsed;
   }
 
-  /** Invites addresses to create accounts; each answer says what happened to it. */
   async invite(emails: string[]): Promise<InviteResult[]> {
     const out = await this.checked("Inviting addresses", [
       "run",

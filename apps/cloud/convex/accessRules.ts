@@ -155,7 +155,6 @@ export const pending = internalQuery({
   },
 });
 
-/** For `server:init`: whether the server already has an account or a pending invitation. */
 export const hasAnyone = internalQuery({
   args: {},
   returns: v.boolean(),

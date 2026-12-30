@@ -126,3 +126,15 @@ export function describeValues(context: Context, values: Values, remove: string[
   const absent = Object.keys(CLOUD_VARIABLES).filter((name) => !values[name]);
   if (absent.length > 0) context.log(`Not set, so off or at their default: ${absent.join(", ")}`);
 }
+
+export const inviteCommand = (convexFlag: string): string =>
+  `cd apps/cloud && npx convex run${convexFlag} accessRules:invite '{"emails":["a@example.com"]}'`;
+
+/** Tells the operator a removed retired name's addresses do not follow, and where to invite. */
+export function describeRetired(context: Context, remove: string[], convexFlag: string): void {
+  for (const name of remove.filter((name) => RETIRED_VARIABLES.includes(name))) {
+    context.log(
+      `${name} was removed: its addresses are not carried over. Invite them: ${inviteCommand(convexFlag)}`,
+    );
+  }
+}

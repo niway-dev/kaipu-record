@@ -90,6 +90,7 @@ describe("server:init", () => {
       "static-hosting upload --prod",
     ]);
     expect(asked.join("\n")).not.toContain("Key");
+    expect(asked.join("\n")).not.toContain("Email addresses");
     expect(world.calls.map((call) => call.command.join(" ")).join("\n")).not.toContain(
       "accessRules:invite",
     );
@@ -121,6 +122,32 @@ describe("server:init", () => {
     expect(world.calls.map((call) => call.command.join(" ")).join("\n")).not.toContain(
       "accessRules:invite",
     );
+  });
+
+  it("refuses an invalid address or a batch over 50 before inviting", async () => {
+    const tooMany = Array.from({ length: 51 }, (_, i) => `person-${i}@example.com`).join(", ");
+    const answers = {
+      ...FIRST_RUN,
+      "Email addresses": ["a@b.c", tooMany, "owner@example.com"],
+    };
+
+    expect(await runInit(world.context({}, answers).context)).toBe(true);
+
+    expect(world.invites).toEqual(new Set(["owner@example.com"]));
+    const screen = world.output.join("\n");
+    expect(screen).toContain("Not an email address: a@b.c");
+    expect(screen).toContain("at most 50");
+  });
+
+  it("refuses an invalid address on the follow-up invitation prompt", async () => {
+    await runInit(world.context({}, FIRST_RUN).context);
+    const before = new Set(world.invites);
+    const answers = { "More email addresses": ["a@b.c", ""] };
+
+    expect(await runInit(world.context({}, answers).context)).toBe(true);
+
+    expect(world.invites).toEqual(before);
+    expect(world.output.join("\n")).toContain("Not an email address: a@b.c");
   });
 
   it("asks nothing in open mode, even with no account or invitation", async () => {
@@ -322,7 +349,35 @@ describe("server:init", () => {
 
     expect(world.deployed).toBe(true);
     expect(failure).toContain("The server is deployed");
+    expect(failure).toContain("bun run server:init in a terminal");
     expect(failure).toContain("accessRules:invite");
+  });
+
+  it("names --dev in the post-deploy invite error on a development run", async () => {
+    await runInit(world.context({ dev: true }, FIRST_RUN).context);
+    world.invites.clear();
+    world.deployed = false;
+    world.uploaded = false;
+
+    const failure = await runInit(world.context({ dev: true, yes: true }, {}, false).context).catch(
+      (error: Error) => error.message,
+    );
+
+    expect(failure).toContain("bun run server:init --dev");
+    expect(failure).toContain("npx convex run accessRules:invite");
+    expect(failure).not.toContain("--prod");
+  });
+
+  it("says the server is deployed and prints the invite command when the invite call fails", async () => {
+    world.failAt = "accessRules:invite";
+
+    const failure = await runInit(world.context({}, FIRST_RUN).context).catch(
+      (error: Error) => error.message,
+    );
+
+    expect(world.deployed).toBe(true);
+    expect(failure).toContain("The server is deployed");
+    expect(failure).toContain("npx convex run --prod accessRules:invite");
   });
 
   it("signs in to Convex, links a project and signs in to Cloudflare when needed", async () => {

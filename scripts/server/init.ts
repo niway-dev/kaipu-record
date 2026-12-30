@@ -8,6 +8,8 @@
  */
 import { randomBytes } from "node:crypto";
 
+import { z } from "zod";
+
 import { announceTarget, type Context, main, refuseRedirect } from "./lib/context";
 import type { InviteResult } from "./lib/convex";
 import { MissingAnswerError } from "./lib/prompts";
@@ -24,6 +26,7 @@ import {
   toolProblems,
   variable,
 } from "./lib/state";
+import { inviteCommand } from "./lib/variables";
 import { deploy } from "./upgrade";
 
 const PLAN = [
@@ -158,10 +161,14 @@ async function askName(context: Context, names: Set<string>, save: Save): Promis
   );
 }
 
+const MAX_INVITES = 50;
+const inviteEmail = z.email();
+
 function emailProblem(answer: string): string | null {
   const emails = splitEmails(answer);
   if (emails.length === 0) return "Give at least one email, or nobody can create an account.";
-  const wrong = emails.filter((email) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email));
+  if (emails.length > MAX_INVITES) return `Give at most ${MAX_INVITES} email addresses at a time.`;
+  const wrong = emails.filter((email) => !inviteEmail.safeParse(email.toLowerCase()).success);
   return wrong.length > 0 ? `Not an email address: ${wrong.join(", ")}` : null;
 }
 
@@ -183,10 +190,6 @@ async function setSignupMode(context: Context, names: Set<string>, save: Save): 
   return true;
 }
 
-function inviteCommand(convexFlag: string): string {
-  return `cd apps/cloud && npx convex run${convexFlag} accessRules:invite '{"emails":["a@example.com"]}'`;
-}
-
 async function inviteAddresses(context: Context, convexFlag: string): Promise<InviteResult[]> {
   const anyone = await context.convex.hasAnyone();
   let answer: string;
@@ -197,8 +200,9 @@ async function inviteAddresses(context: Context, convexFlag: string): Promise<In
     });
   } else {
     if (!context.prompter.interactive) {
+      const devFlag = context.flags.dev ? " --dev" : "";
       throw new Error(
-        `The server is deployed, but nobody can sign up yet. Run: bun run server:init in a terminal, or invite an address: ${inviteCommand(convexFlag)}`,
+        `The server is deployed, but nobody can sign up yet. Run: bun run server:init${devFlag} in a terminal, or invite an address: ${inviteCommand(convexFlag)}`,
       );
     }
     answer = await context.prompter.text("Email addresses that can sign up, comma separated", {
@@ -210,7 +214,15 @@ async function inviteAddresses(context: Context, convexFlag: string): Promise<In
     context.log("No new addresses to invite.");
     return [];
   }
-  const results = await context.convex.invite(emails);
+  let results: InviteResult[];
+  try {
+    results = await context.convex.invite(emails);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `The server is deployed, but inviting failed: ${detail}\nInvite an address: ${inviteCommand(convexFlag)}`,
+    );
+  }
   for (const { email, result } of results) {
     const text = {
       invited: "Invited",

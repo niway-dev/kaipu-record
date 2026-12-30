@@ -15,6 +15,7 @@ import {
   CLOUD_VARIABLES,
   cloudValues,
   deploymentChanges,
+  describeRetired,
   describeValues,
   githubName,
   RETIRED_VARIABLES,
@@ -57,6 +58,7 @@ export async function pushDev(context: Context): Promise<boolean> {
   describeValues(context, values, changes.remove);
   if (!(await accepted(context))) return true;
   await applyChanges(context, changes);
+  describeRetired(context, changes.remove, "");
   context.log("Done. Check it with: bun run server:status --dev");
   return true;
 }
@@ -135,6 +137,7 @@ export async function pushProd(context: Context): Promise<boolean> {
   for (const name of remove) {
     await gh(context, `Removing ${name}`, [storeOf(name), "delete", githubName(name)]);
   }
+  describeRetired(context, remove, " --prod");
   context.log("Done. The next cloud and desktop releases use these values.");
   return true;
 }

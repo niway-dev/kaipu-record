@@ -98,6 +98,22 @@ describe("server:upgrade", () => {
     );
   });
 
+  it("removes a retired variable, says so, and never prints its value", async () => {
+    world.variables.set("SIGNUP_ALLOWED_EMAILS", "leftover@example.com");
+
+    expect(await runUpgrade(world.context().context)).toBe(true);
+
+    expect(world.variables.has("SIGNUP_ALLOWED_EMAILS")).toBe(false);
+    expect(world.changes().some((line) => line.includes("env remove SIGNUP_ALLOWED_EMAILS"))).toBe(
+      true,
+    );
+    const screen = world.output.join("\n");
+    expect(world.output.filter((line) => line.includes("not carried over"))).toHaveLength(1);
+    expect(screen).toContain("SIGNUP_ALLOWED_EMAILS was removed");
+    expect(screen).toContain("npx convex run --prod accessRules:invite");
+    expect(screen).not.toContain("leftover@example.com");
+  });
+
   it("refuses a deployment that has no server yet", async () => {
     world.variables.clear();
 

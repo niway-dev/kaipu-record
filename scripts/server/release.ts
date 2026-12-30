@@ -16,6 +16,7 @@ import {
   applyChanges,
   cloudValues,
   deploymentChanges,
+  describeRetired,
   describeValues,
   type Values,
   valuesProblem,
@@ -72,6 +73,7 @@ export async function runRelease(base: Context): Promise<boolean> {
   await deploy(context, names, async () => {
     context.log("Setting the variables…");
     await applyChanges(context, changes);
+    describeRetired(context, changes.remove, context.flags.dev ? "" : " --prod");
     for (const name of Object.keys(changes.set)) names.add(name);
     for (const name of changes.remove) names.delete(name);
   });

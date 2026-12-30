@@ -28,7 +28,6 @@ export class FakeWorld {
   readonly output: string[] = [];
 
   variables = new Map<string, string>();
-  /** Invitations stored on the deployment, and account emails that consumed theirs. */
   invites = new Set<string>();
   userEmails = new Set<string>();
   convexLoggedIn = true;
