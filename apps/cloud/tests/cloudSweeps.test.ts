@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { internal } from "../convex/_generated/api";
 import crons from "../convex/crons";
+import { ConvexCloudAssetRepository } from "../convex/lib/cloudAssetRepository";
 import { bucket, R2_ENV, stubBucket } from "./cloudBucket";
 import { deployment, events, network, setupTestDeployment, type Deployment } from "./helpers";
 
@@ -194,6 +195,61 @@ describe("deleted accounts", () => {
     expect(await scheduled(t)).toEqual([]);
   });
 
+  it("deletes a bounded number of objects in one run", async () => {
+    const t = deployment();
+    for (let n = 0; n < 80; n += 1) {
+      bucket.put(`videos/gone/a/${n}.mp4`);
+      bucket.put(`img/gone/b/${n}.png`);
+    }
+    await purgeJob(t, "gone");
+
+    await t.action(internal.cloud.sweeps.purgeAccountObjects, {});
+    expect(bucket.objects.size).toBe(60);
+    await drain(t);
+
+    expect(bucket.objects.size).toBe(0);
+    expect(await purgeJobs(t)).toMatchObject([{ status: "done" }]);
+  });
+
+  it("does not start a second chain on a job whose chain is still running", async () => {
+    const t = deployment();
+    bucket.pageSize = 2;
+    for (const n of [1, 2, 3, 4, 5]) bucket.put(`videos/gone/a/${n}.mp4`);
+    await purgeJob(t, "gone");
+
+    await t.action(internal.cloud.sweeps.purgeAccountObjects, {});
+    await t.action(internal.cloud.sweeps.purgeAccountObjects, {}); // the cron, mid-chain
+
+    expect(bucket.objects.size).toBe(3);
+    expect(await scheduled(t)).toHaveLength(1);
+    await drain(t);
+    expect(await purgeJobs(t)).toMatchObject([{ status: "done" }]);
+  });
+
+  it("takes over a job whose lease ran out, and the old chain then does nothing", async () => {
+    const t = deployment();
+    bucket.put("videos/gone/a/1.mp4");
+    const id = await purgeJob(t, "gone");
+    const leasedUntil = Date.now() - 1;
+    await t.run((ctx) => ctx.db.patch(id, { leasedUntil }));
+
+    await t.action(internal.cloud.sweeps.purgeAccountObjects, {
+      held: { id, leasedUntil: leasedUntil - 1 },
+    });
+    expect(bucket.objects.size).toBe(1);
+    await t.action(internal.cloud.sweeps.purgeAccountObjects, {});
+
+    expect(bucket.objects.size).toBe(0);
+  });
+
+  it("ignores marking a job that no longer exists", async () => {
+    const t = deployment();
+    const id = await purgeJob(t, "gone");
+    await t.run((ctx) => ctx.db.delete(id));
+
+    await expect(t.mutation(internal.cloud.purge.markDone, { id })).resolves.toBeNull();
+  });
+
   it("is not held back by jobs that used up their attempts", async () => {
     const t = deployment();
     await purgeJob(t, "stuck", 10);
@@ -260,6 +316,45 @@ describe("orphan objects", () => {
     await drain(t);
 
     expect(bucket.objects.size).toBe(2);
+  });
+
+  it("skips past a page whose lookup fails, instead of running it again", async () => {
+    const t = deployment();
+    bucket.pageSize = 1;
+    await storageAccount(t, "u1");
+    for (const name of ["a", "b", "c"]) {
+      bucket.put(`videos/u1/asset/${name}.mp4`, { lastModified: settled() });
+    }
+    const lookup = vi
+      .spyOn(ConvexCloudAssetRepository.prototype, "findRevisionsByStorageKeys")
+      .mockRejectedValueOnce(new Error("lookup failed"));
+
+    await t.action(internal.cloud.sweeps.sweepOrphanObjects, {});
+    await drain(t);
+
+    // One lookup per page: the failed page keeps its object until the next walk.
+    expect(lookup).toHaveBeenCalledTimes(3);
+    expect([...bucket.objects.keys()]).toEqual(["videos/u1/asset/a.mp4"]);
+    lookup.mockRestore();
+  });
+
+  it("ends the walk when every lookup fails", async () => {
+    const t = deployment();
+    bucket.pageSize = 1;
+    await storageAccount(t, "u1");
+    for (const name of ["a", "b"]) {
+      bucket.put(`videos/u1/asset/${name}.mp4`, { lastModified: settled() });
+    }
+    const lookup = vi
+      .spyOn(ConvexCloudAssetRepository.prototype, "findRevisionsByStorageKeys")
+      .mockRejectedValue(new Error("lookup failed"));
+
+    await t.action(internal.cloud.sweeps.sweepOrphanObjects, {});
+    await drain(t);
+
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(bucket.objects.size).toBe(2);
+    lookup.mockRestore();
   });
 
   it("moves on to the next account when a listing fails", async () => {
