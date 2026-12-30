@@ -90,6 +90,8 @@ openssl rand -base64 32 | npx convex env set OPS_API_SECRET
 npx convex env set OPS_URL https://ops.example.com
 ```
 
+The panel needs the same secret: read it back with `npx convex env get OPS_API_SECRET`.
+
 A server with no panel sets neither.
 
 ## Operating it
