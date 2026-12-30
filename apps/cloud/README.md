@@ -36,8 +36,8 @@ answers `503 SERVER_NOT_CONFIGURED` and the deployment's logs name the variable.
 - **The caller address comes from `X-Forwarded-For`.** Convex Cloud sets it. If you host the
   backend yourself, put it behind a proxy that sets or appends that header. Without one, every
   caller shares a single rate limit bucket, and a caller who sends the header picks their own.
-- **Sign-in and email routes are also limited per email address.** Someone who knows your address
-  can use up its window: 60 seconds for sign-in, an hour for password reset.
+- **Rate limits are per route and caller address**, never per email address, so nobody can lock
+  an account out by knowing its address.
 
 ## Develop
 

@@ -2,19 +2,18 @@
  * Rate limits for the auth routes. Better Auth's own limiter keeps counters in memory, and a
  * Convex function has none to keep, so the counters live in the `rateLimits` table.
  *
- * The caller's address comes from `x-forwarded-for`, which Convex's edge sets and does not let a
- * client choose. A self-hosted backend must sit behind a proxy that does the same. Because an
- * attacker can still rotate addresses, the routes that name an account are limited by it too.
+ * A window belongs to one route and one caller address, as in `apps/server-hono`. Nothing is
+ * counted by email or account: that would let anyone lock a known address out of sign-in and
+ * password reset.
+ *
+ * The address comes from `x-forwarded-for`, which Convex's edge sets and does not let a client
+ * choose. A self-hosted backend must sit behind a proxy that does the same.
  */
 import { sha256Hex } from "./hash";
 
 export interface RateLimit {
   windowMs: number;
   max: number;
-  /** Also count by the `email` in the body, so rotating addresses does not reset the limit. */
-  byEmail?: boolean;
-  /** Also count by the signed-in user. */
-  byAccount?: boolean;
 }
 
 const MINUTE = 60_000;
@@ -24,13 +23,13 @@ export const DEFAULT_RATE_LIMIT: RateLimit = { windowMs: 10_000, max: 100 };
 
 /** Paths are relative to `/api/auth`. `null`: no limit (every page load reads the session). */
 export const AUTH_RATE_LIMITS: Readonly<Record<string, RateLimit | null>> = {
-  "/sign-in/email": { windowMs: MINUTE, max: 5, byEmail: true },
-  "/sign-up/email": { windowMs: HOUR, max: 10, byEmail: true },
-  "/request-password-reset": { windowMs: HOUR, max: 5, byEmail: true },
-  "/send-verification-email": { windowMs: HOUR, max: 5, byEmail: true },
+  "/sign-in/email": { windowMs: MINUTE, max: 5 },
+  "/sign-up/email": { windowMs: HOUR, max: 10 },
+  "/request-password-reset": { windowMs: HOUR, max: 5 },
+  "/send-verification-email": { windowMs: HOUR, max: 5 },
   "/reset-password": { windowMs: 15 * MINUTE, max: 10 },
   "/electron/token": { windowMs: MINUTE, max: 10 },
-  "/electron/transfer-user": { windowMs: MINUTE, max: 10, byAccount: true },
+  "/electron/transfer-user": { windowMs: MINUTE, max: 10 },
   "/get-session": null,
 };
 
@@ -54,37 +53,9 @@ export function clientAddress(headers: Headers): string {
   return (headers.get("x-forwarded-for") ?? "").split(",").at(-1)?.trim() || "unknown";
 }
 
-/** The `email` of a JSON or form body, or null. Reads a clone: the handler still needs the body. */
-async function bodyEmail(request: Request): Promise<string | null> {
-  if (request.method !== "POST") return null;
-  const text = await request.clone().text();
-  let email: unknown;
-  try {
-    email = (JSON.parse(text) as { email?: unknown } | null)?.email;
-  } catch {
-    email = new URLSearchParams(text).get("email");
-  }
-  return typeof email === "string" && email.trim() !== "" ? email.trim().toLowerCase() : null;
-}
-
-/** The buckets one request counts against. `path` is bounded: it comes from the caller. */
-export async function rateLimitKeys(
-  request: Request,
-  path: string,
-  limit: RateLimit,
-  accountId: () => Promise<string | null>,
-): Promise<string[]> {
-  const route = path.slice(0, 64);
-  const keys = [`${route}|ip|${await sha256Hex(clientAddress(request.headers))}`];
-  if (limit.byEmail) {
-    const email = await bodyEmail(request);
-    if (email) keys.push(`${route}|email|${await sha256Hex(email)}`);
-  }
-  if (limit.byAccount) {
-    const id = await accountId();
-    if (id) keys.push(`${route}|account|${await sha256Hex(id)}`);
-  }
-  return keys;
+/** `path` is cut short because it comes from the caller. */
+export async function rateLimitKey(headers: Headers, path: string): Promise<string> {
+  return `${path.slice(0, 64)}|${await sha256Hex(clientAddress(headers))}`;
 }
 
 export function tooManyRequests(retryAfterMs: number): Response {

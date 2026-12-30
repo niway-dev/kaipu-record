@@ -9,6 +9,7 @@ import {
   limitFor,
 } from "../convex/lib/authRateLimit";
 import {
+  authRows,
   browser,
   deployment,
   PASSWORD,
@@ -20,7 +21,7 @@ import {
 
 setupTestDeployment();
 
-/** The plan's numbers. A change here is a decision, not a refactor. */
+/** A change to these numbers is a decision, not a refactor. */
 const LIMITS = [
   ["/sign-in/email", 5, 60],
   ["/sign-up/email", 10, 3600],
@@ -48,7 +49,7 @@ async function statuses(
 }
 
 describe("rate limits", () => {
-  it("matches the plan's table", () => {
+  it("limits each route by these numbers", () => {
     for (const [path, max, seconds] of LIMITS) {
       expect(limitFor(path), path).toMatchObject({ max, windowMs: seconds * 1000 });
     }
@@ -68,7 +69,6 @@ describe("rate limits", () => {
     expect(refused.headers.get("retry-after")).toBe(String(seconds));
     expect(refused.headers.get("x-retry-after")).toBe(String(seconds));
 
-    // Another address has its own window, and this one reopens when the window ends.
     expect(await statuses(t, path, 1, {}, "203.0.113.11")).not.toContain(429);
     vi.setSystemTime(Date.now() + seconds * 1000);
     expect(await statuses(t, path, 1)).not.toContain(429);
@@ -102,53 +102,42 @@ describe("rate limits", () => {
     expect(clientAddress(new Headers({ "cf-connecting-ip": "9.9.9.9" }))).toBe("unknown");
   });
 
-  it("limits sign-in by email, whatever the address or the spelling", async () => {
+  it.each([
+    ["/sign-in/email", 5],
+    ["/request-password-reset", 5],
+  ])("using up %s for an address does not lock its owner out", async (path, max) => {
     const t = deployment();
-    const attempt = (i: number, email: string) =>
-      browser(t, `192.0.2.${i}`).call("/sign-in/email", { body: { email, password: PASSWORD } });
+    await signUp(browser(t), "ada@example.com");
+    const from = (ip: string, password: string) =>
+      browser(t, ip).call(path, { body: { email: "ada@example.com", password } });
 
-    for (let i = 0; i < 5; i++) expect((await attempt(i, "ada@example.com")).status).toBe(401);
-    expect((await attempt(20, " ADA@Example.com ")).status).toBe(429);
-    expect((await attempt(21, "grace@example.com")).status).toBe(401);
+    for (let i = 0; i < max; i++) await from("192.0.2.1", "not-the-password");
+    expect((await from("192.0.2.1", PASSWORD)).status).toBe(429);
+    expect((await from("192.0.2.2", PASSWORD)).status).toBe(200);
   });
 
-  it("counts the email of a form-encoded body too", async () => {
-    const t = deployment();
-    const attempt = (i: number) =>
-      t.fetch("/api/auth/sign-in/email", {
-        method: "POST",
-        headers: {
-          "content-type": "application/x-www-form-urlencoded",
-          "x-forwarded-for": `192.0.2.${i}`,
-          origin: "https://kaipu.test",
-        },
-        body: `email=ada%40example.com&password=${PASSWORD}`,
+  it.each(["/sign-in/EMAIL", "/Sign-In/email", "/sign-in/%65mail", "/api/auth/sign-in/email"])(
+    "%s does not reach sign-in under the default limit",
+    async (path) => {
+      const t = deployment();
+      await signUp(browser(t), "ada@example.com");
+      const sessions = (await authRows(t, "session")).length;
+
+      const response = await browser(t).call(path, {
+        body: { email: "ada@example.com", password: PASSWORD },
       });
 
-    for (let i = 0; i < 5; i++) expect((await attempt(i)).status).toBe(401);
-    expect((await attempt(9)).status).toBe(429);
-  });
-
-  it("limits a signed-in user's code transfers across addresses", async () => {
-    const t = deployment();
-    const client = browser(t);
-    await signUp(client, "ada@example.com");
-    const transfer = (i: number) =>
-      client.call("/electron/transfer-user", {
-        body: {},
-        headers: { "x-forwarded-for": `192.0.2.${i}` },
-      });
-
-    for (let i = 0; i < 10; i++) expect((await transfer(i)).status).not.toBe(429);
-    expect((await transfer(99)).status).toBe(429);
-  });
+      expect(response.status).toBe(404);
+      expect(await authRows(t, "session")).toHaveLength(sessions);
+    },
+  );
 
   it("a doubled or trailing slash does not leave the strict limit", async () => {
     expect(authPath("https://kaipu.test/api/auth//sign-in//email/")).toBe("/sign-in/email");
     expect(authPath("https://kaipu.test/api/auth/sign-in/email?x=1")).toBe("/sign-in/email");
   });
 
-  it("stores hashes, never an address or an email, and prunes them when they expire", async () => {
+  it("stores a hash of the address, never the address or the email, and prunes it", async () => {
     const t = deployment();
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-19T12:00:00Z") });
     await browser(t).call("/sign-in/email", {
@@ -157,12 +146,12 @@ describe("rate limits", () => {
     const rows = () => t.run((ctx) => ctx.db.query("rateLimits").collect());
 
     const stored = await rows();
-    expect(stored).toHaveLength(2);
+    expect(stored).toHaveLength(1);
     expect(JSON.stringify(stored)).not.toContain("203.0.113.10");
     expect(JSON.stringify(stored)).not.toContain("ada@example.com");
 
     await t.mutation(internal.maintenance.pruneExpired, {});
-    expect(await rows()).toHaveLength(2);
+    expect(await rows()).toHaveLength(1);
     vi.setSystemTime(Date.now() + 61_000);
     await t.mutation(internal.maintenance.pruneExpired, {});
     expect(await rows()).toHaveLength(0);
