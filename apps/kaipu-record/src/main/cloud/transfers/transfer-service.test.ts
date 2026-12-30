@@ -2933,7 +2933,9 @@ describe("CloudTransferService — download", () => {
 describe("CloudTransferService — one queue per server", () => {
   const folders: string[] = [];
   afterEach(async () => {
-    await Promise.all(folders.splice(0).map((f) => rm(f, { recursive: true, force: true })));
+    // A queue can still be writing as its folder goes, so the removal retries.
+    const options = { recursive: true, force: true, maxRetries: 10, retryDelay: 20 };
+    await Promise.all(folders.splice(0).map((f) => rm(f, options)));
   });
   const serverFolder = async () => {
     const folder = await mkdtemp(join(tmpdir(), "kaipu-server-queue-"));
