@@ -76,6 +76,31 @@ describe("GoogleButton", () => {
     );
   });
 
+  const button = (name = "Continue with Google") =>
+    screen.getByRole("button", { name }) as HTMLButtonElement;
+
+  it("frees the button and says why when the server gives no answer", async () => {
+    social.mockRejectedValue(new TypeError("Failed to fetch"));
+    renderWithProviders(<GoogleButton mode="sign-in" />);
+    fireEvent.click(button());
+    expect(
+      await screen.findByText("Couldn't reach the server — check your connection."),
+    ).toBeTruthy();
+    expect(button().disabled).toBe(false);
+  });
+
+  it("is usable again after Back from Google restores the page", async () => {
+    renderWithProviders(<GoogleButton mode="sign-in" />);
+    fireEvent.click(button());
+    const restore = (persisted: boolean) =>
+      fireEvent(window, Object.assign(new Event("pageshow"), { persisted }));
+
+    restore(false);
+    expect(button("Waiting for Google…").disabled).toBe(true);
+    restore(true);
+    expect(button().disabled).toBe(false);
+  });
+
   it("says Google is unavailable when the server has no Google provider", async () => {
     social.mockResolvedValue({
       data: null,

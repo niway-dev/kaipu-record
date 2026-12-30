@@ -10,6 +10,7 @@ import {
   HeroBody,
   HeroHeader,
   InfoPanel,
+  PrimaryLink,
   Strong,
 } from "@/components/auth/auth-ui";
 import { loopbackCallbackUrl, type DesktopAuthQuery } from "@/lib/desktop-auth";
@@ -29,12 +30,17 @@ type Phase = { kind: "waiting" } | { kind: "ready"; code: string } | { kind: "no
 /**
  * `/auth/desktop/done`, where every desktop sign-in lands. The sign-in left a readable
  * `better-auth.kaipu-desktop` cookie; this page reads it, deletes it, removes the query from the
- * address bar and hands the value to the app at `http://127.0.0.1:<port>/callback`. Scheme, host
+ * address bar and offers a link to the app at `http://127.0.0.1:<port>/callback`. Scheme, host
  * and path are constants; the port is the only part taken from the URL, and it is checked.
  *
- * The same value is always on screen to paste, for a browser that does not get there, and it is
- * all an app that sent no port gets. That value — base64url JSON of `{ identifier, state }` — is
- * what the desktop's `authenticate({ token })` decodes.
+ * The link opens in a new tab, so this page and the code survive when no app is listening. It has
+ * to be a navigation the visitor starts: browsers block `fetch`, images and iframes from an https
+ * page to this computer (Safari) or ask for a permission first (Chrome), and block a tab opened
+ * without a click.
+ *
+ * The same value is always on screen to paste, and it is all an app that sent no port gets. That
+ * value — base64url JSON of `{ identifier, state }` — is what the desktop's
+ * `authenticate({ token })` decodes.
  *
  * `checkEmail` is set after an email sign-up on a server that sends email. It never holds the
  * return to the app back.
@@ -64,9 +70,6 @@ export function DesktopDonePage({
         document.cookie = `${CODE_COOKIE}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/`;
         setPhase({ kind: "ready", code });
         window.history.replaceState(window.history.state, "", window.location.pathname);
-        if (request.port) {
-          window.location.assign(loopbackCallbackUrl(request.port, code, request.state));
-        }
       } else if (Date.now() - started >= CODE_WAIT_MS) {
         clearInterval(poll);
         setPhase({ kind: "no-code" });
@@ -112,7 +115,19 @@ export function DesktopDonePage({
               : tAuth("checkEmailLater")}
           </InfoPanel>
         ) : null}
-        {request.port ? <HeroBody>{t("loopbackBody")}</HeroBody> : null}
+        {request.port ? (
+          <>
+            <HeroBody>{t("loopbackBody")}</HeroBody>
+            <PrimaryLink
+              href={loopbackCallbackUrl(request.port, phase.code, request.state)}
+              target="_blank"
+              rel="noopener noreferrer"
+              large
+            >
+              {t("openKaipu")}
+            </PrimaryLink>
+          </>
+        ) : null}
       </HeroHeader>
       <PasteCode code={phase.code} title={request.port ? t("pasteTitle") : t("codeOnlyTitle")} />
     </div>

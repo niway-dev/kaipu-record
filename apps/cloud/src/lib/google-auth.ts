@@ -11,6 +11,7 @@ export type OAuthErrorKey =
   | "oauthErrorCancelled"
   | "oauthErrorExpired"
   | "oauthErrorGeneric"
+  | "signUpInviteOnly"
   | "googleUnavailable";
 
 /**
@@ -33,6 +34,8 @@ const CODES: Record<string, OAuthErrorKey> = {
   state_invalid: "oauthErrorExpired",
   state_security_mismatch: "oauthErrorExpired",
   please_restart_the_process: "oauthErrorExpired",
+  // The server's own sign-up gate (convex/lib/signupGate.ts).
+  SIGNUP_NOT_ALLOWED: "signUpInviteOnly",
 };
 
 export function oauthErrorKey(code: string): OAuthErrorKey {

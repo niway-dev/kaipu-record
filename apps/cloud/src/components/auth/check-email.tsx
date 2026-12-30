@@ -51,8 +51,9 @@ export function CheckEmail({
   // right time when it wakes up.
   const [until, setUntil] = useState(() => Date.now() + RESEND_COOLDOWN_S * 1000);
   const [now, setNow] = useState(() => Date.now());
-  const [resent, setResent] = useState(false);
-  const [throttled, setThrottled] = useState(false);
+  const [outcome, setOutcome] = useState<
+    "resendSent" | "tooManyAttempts" | "errorNetwork" | "errorUnknown" | null
+  >(null);
   const [changing, setChanging] = useState(false);
   const remaining = Math.max(0, Math.ceil((until - now) / 1000));
   const counting = remaining > 0;
@@ -65,14 +66,17 @@ export function CheckEmail({
 
   async function resend() {
     const start = Date.now();
+    setOutcome(null);
     setNow(start);
     setUntil(start + RESEND_COOLDOWN_S * 1000);
     const result = await authClient
       .sendVerificationEmail({ email, callbackURL: "/auth/email-verified" })
-      .catch(() => undefined);
-    const limited = result?.error?.status === 429;
-    setThrottled(limited);
-    setResent(!limited);
+      .catch(() => null);
+    if (result && !result.error) return setOutcome("resendSent");
+    if (result?.error?.status === 429) return setOutcome("tooManyAttempts");
+    // Nothing was sent, so "Resend" comes straight back.
+    setUntil(start);
+    setOutcome(result ? "errorUnknown" : "errorNetwork");
   }
 
   async function changeEmail() {
@@ -110,9 +114,7 @@ export function CheckEmail({
           <AccentButton onClick={() => void resend()}>{t("resend")}</AccentButton>
         )}
       </SmallPrint>
-      <SmallPrint live>
-        {throttled ? t("tooManyAttempts") : resent ? t("resendSent") : ""}
-      </SmallPrint>
+      <SmallPrint live>{outcome ? t(outcome) : ""}</SmallPrint>
       <QuietButton block disabled={changing} onClick={() => void changeEmail()}>
         {t("changeEmail")}
       </QuietButton>

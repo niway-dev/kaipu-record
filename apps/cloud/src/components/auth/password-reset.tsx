@@ -53,7 +53,7 @@ export function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [sent, setSent] = useState(false);
-  const [throttled, setThrottled] = useState(false);
+  const [failure, setFailure] = useState<"tooManyAttempts" | "errorNetwork" | null>(null);
   const [pending, setPending] = useState(false);
   const { passwordReset } = useDiscovery().authMethods;
 
@@ -67,14 +67,16 @@ export function ForgotPassword() {
     }
     setError(undefined);
     setPending(true);
-    setThrottled(false);
-    // Always report success — never reveal whether the account exists. A 429 is the exception:
-    // it depends on the caller's address only, and no email was sent.
+    setFailure(null);
+    // Any answer reads as success — never reveal whether the account exists. A 429 is the
+    // exception: it depends on the caller's address only, and no email was sent. No answer at all
+    // says nothing about the account either, and nothing was sent.
     const result = await authClient
       .requestPasswordReset({ email: email.trim(), redirectTo: "/auth/reset-password" })
-      .catch(() => undefined);
+      .catch(() => null);
     setPending(false);
-    if (result?.error?.status === 429) setThrottled(true);
+    if (!result) setFailure("errorNetwork");
+    else if (result.error?.status === 429) setFailure("tooManyAttempts");
     else setSent(true);
   }
 
@@ -110,7 +112,7 @@ export function ForgotPassword() {
           error={error}
           autoFocus
         />
-        {throttled ? <ErrorBanner>{t("tooManyAttempts")}</ErrorBanner> : null}
+        {failure ? <ErrorBanner>{t(failure)}</ErrorBanner> : null}
         <PrimaryButton type="submit" disabled={pending}>
           {pending ? t("submitting") : t("forgotSubmit")}
         </PrimaryButton>
@@ -126,8 +128,9 @@ export function ResetPassword({ token }: { token?: string }) {
   const { passwordReset } = useDiscovery().authMethods;
   const [password, setPassword] = useState("");
   const [fieldError, setFieldError] = useState<string | undefined>();
-  const [invalid, setInvalid] = useState(false);
-  const [throttled, setThrottled] = useState(false);
+  const [failure, setFailure] = useState<
+    "invalidLink" | "tooManyAttempts" | "errorNetwork" | "errorUnknown" | null
+  >(null);
   const [pending, setPending] = useState(false);
 
   if (!passwordReset) return <ResetUnavailable />;
@@ -152,15 +155,17 @@ export function ResetPassword({ token }: { token?: string }) {
     }
     setFieldError(undefined);
     setPending(true);
-    setInvalid(false);
-    setThrottled(false);
-    const result = await authClient.resetPassword({ newPassword: password, token: token! });
+    setFailure(null);
+    const result = await authClient
+      .resetPassword({ newPassword: password, token: token! })
+      .catch(() => null);
     setPending(false);
+    if (!result) return setFailure("errorNetwork");
     if (result.error) {
-      // A rate-limited attempt is not an invalid link: the link is still good, only later.
-      if (result.error.status === 429) setThrottled(true);
-      else setInvalid(true);
-      return;
+      // Only a refusal says the link is bad: after a 429 or a server error it is still good.
+      const { status } = result.error;
+      if (status === 429) return setFailure("tooManyAttempts");
+      return setFailure(status >= 500 ? "errorUnknown" : "invalidLink");
     }
     // Success: all sessions were revoked server-side; go sign in again, and say why there.
     void navigate({ to: "/auth/login", search: { reset: "1" } });
@@ -182,15 +187,15 @@ export function ResetPassword({ token }: { token?: string }) {
           error={fieldError}
           autoFocus
         />
-        {throttled ? (
-          <ErrorBanner>{t("tooManyAttempts")}</ErrorBanner>
-        ) : invalid ? (
+        {failure === "invalidLink" ? (
           <ErrorBanner>
             {t("resetInvalid")}{" "}
             <Link to="/auth/forgot-password" {...linkStyles.accent()}>
               {t("forgotTitle")}
             </Link>
           </ErrorBanner>
+        ) : failure ? (
+          <ErrorBanner>{t(failure)}</ErrorBanner>
         ) : null}
         <PrimaryButton type="submit" disabled={pending}>
           {pending ? t("submitting") : t("resetSubmit")}

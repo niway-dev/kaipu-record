@@ -3938,7 +3938,8 @@
     "fallbackBodyCode": "Copia el código y pégalo en la app.",
     "continueAs": "Continuar como {name}",
     "useAnotherAccount": "Usar otra cuenta",
-    "loopbackBody": "Kaipu debería terminar de iniciar sesión solo.",
+    "loopbackBody": "Abre Kaipu para terminar de iniciar sesión. Se abre en una pestaña nueva y esta página se queda aquí.",
+    "openKaipu": "Abrir Kaipu",
     "pasteTitle": "¿No pasó nada? Copia este código en Kaipu.",
     "codeOnlyTitle": "Copia este código en Kaipu."
   },

@@ -70,6 +70,15 @@ describe("ForgotPassword", () => {
     expect(screen.queryByRole("heading", { name: "Check your email" })).toBeNull();
   });
 
+  it("does not claim an email was sent when the server gives no answer", async () => {
+    mocks.requestPasswordReset.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderWithProviders(<ForgotPassword />);
+    fill("Email", "ada@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Send reset link" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't reach the server");
+    expect(screen.queryByRole("heading", { name: "Check your email" })).toBeNull();
+  });
+
   it("checks the email first", async () => {
     renderWithProviders(<ForgotPassword />);
     fill("Email", "nope");
@@ -108,6 +117,28 @@ describe("ResetPassword", () => {
   });
 });
 
+describe("ResetPassword, when the request fails", () => {
+  it.each([
+    ["no answer", () => Promise.reject(new TypeError("Failed to fetch")), "Couldn't reach"],
+    [
+      "a server error",
+      () => Promise.resolve({ data: null, error: { status: 500 } }),
+      "Something went wrong",
+    ],
+  ])("frees the button after %s and does not blame the link", async (_, answer, copy) => {
+    mocks.resetPassword.mockImplementation(answer);
+    renderWithProviders(<ResetPassword token="tok" />);
+    fill("Password", "a brand new password");
+    fireEvent.click(screen.getByRole("button", { name: "Set new password" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(copy);
+    expect(alert.textContent).not.toContain("expired");
+    const button = screen.getByRole("button", { name: "Set new password" });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+});
+
 describe("EmailVerified", () => {
   it("confirms a verified email", () => {
     renderWithProviders(<EmailVerified />);
@@ -124,6 +155,23 @@ describe("EmailVerified", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send a new verification email" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Too many attempts");
     expect(screen.queryByText("A new verification email is on its way.")).toBeNull();
+  });
+
+  it.each([
+    ["no answer", () => Promise.reject(new TypeError("Failed to fetch")), "Couldn't reach"],
+    [
+      "a server error",
+      () => Promise.resolve({ data: null, error: { status: 503 } }),
+      "Something went wrong",
+    ],
+  ])("keeps the form after %s", async (_, answer, copy) => {
+    mocks.sendVerificationEmail.mockImplementationOnce(answer as never);
+    renderWithProviders(<EmailVerified error="token_expired" />);
+    fill("Email", "ada@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Send a new verification email" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(copy);
+    expect(screen.queryByText("A new verification email is on its way.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Send a new verification email" })).toBeTruthy();
   });
 
   it("offers a new link when the old one failed", async () => {

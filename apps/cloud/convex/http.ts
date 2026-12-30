@@ -14,15 +14,20 @@ authComponent.registerRoutes(http, createAuth);
 
 http.route({ path: SERVER_DISCOVERY_PATH, method: "GET", handler: discovery });
 
-// The longest prefix wins, so what `/api/v1/` and the auth routes do not take is a JSON 404.
+// An exact path wins over a prefix, and the longest prefix wins, so what `/api/v1/`, discovery and
+// the auth routes do not take is a JSON 404.
 for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const) {
   http.route({ pathPrefix: "/api/v1/", method, handler: apiV1 });
-  http.route({ pathPrefix: "/api/", method, handler: jsonNotFound });
-  http.route({ pathPrefix: "/ops/", method, handler: jsonNotFound });
+  for (const path of ["/api", "/ops"]) {
+    http.route({ path, method, handler: jsonNotFound });
+  }
+  for (const pathPrefix of ["/api/", "/ops/", "/.well-known/"] as const) {
+    http.route({ pathPrefix, method, handler: jsonNotFound });
+  }
 }
 
-// Last: the web app, for every other GET. Server paths stay away from it through the longer
-// prefixes above.
+// Last: the web app, for every other GET. Server paths stay away from it through the routes
+// above.
 registerStaticRoutes(http, components.staticHosting);
 
 export default http;
