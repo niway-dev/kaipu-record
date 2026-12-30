@@ -548,7 +548,6 @@ test("timeline zoom: a 2:43 recording at 1x, 4x and 16x, and the pointer lands o
       })}`,
     );
     expect(Math.abs(before - after - expectedDelta)).toBeLessThanOrEqual(0.3);
-    await page.keyboard.press("Control+z").catch(() => {});
     await page.keyboard.press("ControlOrMeta+z").catch(() => {});
 
     // --- the wheel zooms around the pointer ------------------------------------------------

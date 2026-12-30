@@ -169,15 +169,27 @@ describe("flagState in User mode", () => {
 
   it("reads PostHog first, then the default for a flag PostHog does not know", async () => {
     const client = await launch({ adminMode: false });
-    await withPosthog(client, { "image-canvas": true });
-    expect(client.flagState("image-canvas", false)).toEqual({ value: true, source: "posthog" });
-    expect(client.flagState("image-inspect", false)).toEqual({ value: false, source: "default" });
+    await withPosthog(client, { "capture-while-recording": true });
+    expect(client.flagState("capture-while-recording", false)).toEqual({
+      value: true,
+      source: "posthog",
+    });
+    expect(client.flagState("synced-workspaces", false)).toEqual({
+      value: false,
+      source: "default",
+    });
   });
 
   it("a dev override still wins over PostHog", async () => {
-    const client = await launch({ adminMode: false, overrides: { "image-canvas": false } });
-    await withPosthog(client, { "image-canvas": true });
-    expect(client.flagState("image-canvas", false)).toEqual({ value: false, source: "override" });
+    const client = await launch({
+      adminMode: false,
+      overrides: { "capture-while-recording": false },
+    });
+    await withPosthog(client, { "capture-while-recording": true });
+    expect(client.flagState("capture-while-recording", false)).toEqual({
+      value: false,
+      source: "override",
+    });
   });
 });
 
@@ -208,10 +220,13 @@ describe("flagState with the ops panel", () => {
   });
 
   it("loses to a dev pin, a true default and Admin mode", async () => {
-    const off = { [NAME]: "off", "image-canvas": "off", "image-text": "off" } as const;
+    const off = { [NAME]: "off", "capture-while-recording": "off", "image-text": "off" } as const;
     const client = await launch({ adminMode: true, ops: off, overrides: { "image-text": true } });
     expect(client.flagState("image-text", false)).toEqual({ value: true, source: "override" });
-    expect(client.flagState("image-canvas", true)).toEqual({ value: true, source: "default" });
+    expect(client.flagState("capture-while-recording", true)).toEqual({
+      value: true,
+      source: "default",
+    });
     expect(client.flagState(NAME, false)).toEqual({ value: true, source: "admin" });
   });
 });

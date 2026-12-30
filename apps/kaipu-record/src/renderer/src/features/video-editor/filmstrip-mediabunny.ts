@@ -86,13 +86,17 @@ export async function filmstripAcceleration(
   decoder: DecoderPreference,
 ): Promise<HardwareAcceleration> {
   if (decoder === "software") return "prefer-software";
-  const config = await track.getDecoderConfig();
-  if (!config) return "no-preference";
-  const { supported } = await VideoDecoder.isConfigSupported({
-    ...config,
-    hardwareAcceleration: "prefer-hardware",
-  });
-  return supported ? "prefer-hardware" : "no-preference";
+  try {
+    const config = await track.getDecoderConfig();
+    if (!config) return "no-preference";
+    const { supported } = await VideoDecoder.isConfigSupported({
+      ...config,
+      hardwareAcceleration: "prefer-hardware",
+    });
+    return supported ? "prefer-hardware" : "no-preference";
+  } catch {
+    return "no-preference";
+  }
 }
 
 /** Binds an open mediabunny `Input` to the engine's file. Owns the input: `close()` disposes it. */

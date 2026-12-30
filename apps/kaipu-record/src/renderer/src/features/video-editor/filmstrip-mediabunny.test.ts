@@ -152,8 +152,17 @@ describe("filmstripAcceleration", () => {
     expect(await filmstripAcceleration(track, "hardware")).toBe("no-preference");
   });
 
-  it("keeps an explicit software choice", async () => {
-    withHardware(true);
+  it("lets the system choose when the check itself fails or the file has no config", async () => {
+    withHardware(true).mockRejectedValueOnce(new TypeError("invalid config"));
+    expect(await filmstripAcceleration(track, "hardware")).toBe("no-preference");
+    expect(await filmstripAcceleration({ getDecoderConfig: async () => null }, "hardware")).toBe(
+      "no-preference",
+    );
+  });
+
+  it("keeps an explicit software choice without asking", async () => {
+    const isConfigSupported = withHardware(true);
     expect(await filmstripAcceleration(track, "software")).toBe("prefer-software");
+    expect(isConfigSupported).not.toHaveBeenCalled();
   });
 });

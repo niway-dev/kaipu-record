@@ -53,15 +53,13 @@ export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   "image-canvas": { default: false, darwin: true, win32: true, linux: true },
   // Image editor Inspect mode (NIW2-699). See desktop/analytics-and-flags.
   "image-inspect": { default: false, darwin: true, win32: true, linux: true },
-  // Text recognition in the image editor (NIW2-705). Off on Linux, which has no backend.
+  // Text recognition in the image editor (NIW2-705). See features/image-text-recognition-warm-up.
   "image-text": { default: false, darwin: true, win32: true },
   // Clips levels (NIW2-770). With the flag on, Add from Library sends a recording or a screenshot
   // into the sequence or over it (NIW2-771, NIW2-829); with it off nothing adds media (NIW2-772),
   // though a scene that already has floating items still shows and exports them.
   "timeline-levels": { default: false, darwin: true, win32: true, linux: true },
-  // Zoom-aware filmstrip (NIW2-844, features/zoom-aware-filmstrip): the Clips and Webcam tiles
-  // decode a frame of their
-  // own time when the timeline is zoomed in. With it off the filmstrip is the 24 frames per file it always was.
+  // Zoom-aware filmstrip (NIW2-844). See features/zoom-aware-filmstrip.
   "zoom-filmstrip": { default: false, darwin: true, win32: true, linux: true },
   // Synced workspaces (NIW2-912, features/synced-workspaces): every surface that names a cloud provider (the
   // "Synced by <provider>" label, the provider as a workspace's location) shows only with this
