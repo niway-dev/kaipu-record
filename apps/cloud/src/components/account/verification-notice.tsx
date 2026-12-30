@@ -46,11 +46,10 @@ export function VerificationNotice({
 
   async function resendVerification() {
     setResend("pending");
-    const result = await authClient.sendVerificationEmail({
-      email: user.email,
-      callbackURL: "/auth/email-verified",
-    });
-    if (result.error) {
+    const result = await authClient
+      .sendVerificationEmail({ email: user.email, callbackURL: "/auth/email-verified" })
+      .catch(() => null);
+    if (!result || result.error) {
       // A failure leaves the button usable: it must not look like a send that never happened.
       setResend("failed");
       return;
@@ -75,7 +74,8 @@ export function VerificationNotice({
   }
 
   const coolingDown = withinResendCooldown(sentAt, now);
-  const justSent = sentAt !== null && resend !== "failed";
+  // "Sent, ask again in about two minutes" stops being true when the two minutes are over.
+  const justSent = coolingDown && resend !== "failed";
 
   // Refreshing only makes sense once a mail is out: before that there is nothing for the server
   // to have recorded.

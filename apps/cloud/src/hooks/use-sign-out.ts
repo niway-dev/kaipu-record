@@ -8,13 +8,16 @@ export function useSignOut() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [signingOut, setSigningOut] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   async function signOut() {
+    setFailed(false);
     setSigningOut(true);
     const result = await authClient.signOut().catch((error: unknown) => ({ error }));
     if (result.error) {
-      // Still signed in: the button comes back.
+      // Still signed in: the button comes back, and the page says so.
       setSigningOut(false);
+      setFailed(true);
       return;
     }
     await router.navigate({ to: "/auth/login" });
@@ -22,5 +25,5 @@ export function useSignOut() {
     queryClient.clear();
   }
 
-  return { signOut: () => void signOut(), signingOut };
+  return { signOut: () => void signOut(), signingOut, failed };
 }

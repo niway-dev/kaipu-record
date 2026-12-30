@@ -21,6 +21,7 @@ let play: ReturnType<typeof vi.fn>;
 let load: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  onSessionExpired.mockClear();
   mocks.downloadUrl.mockReset();
   mocks.downloadUrl.mockResolvedValue(signed(SECOND));
   play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue() as never;
@@ -31,9 +32,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const onSessionExpired = vi.fn();
+
 const renderPlayer = (kind: "recording" | "screenshot" = "recording") =>
   renderWithProviders(
-    <MediaPlayer assetId="asset-1" kind={kind} title="Standup demo" initialUrl={FIRST} />,
+    <MediaPlayer
+      assetId="asset-1"
+      kind={kind}
+      title="Standup demo"
+      initialUrl={FIRST}
+      onSessionExpired={onSessionExpired}
+    />,
   );
 
 const video = () => screen.getByLabelText<HTMLVideoElement>("Standup demo");
@@ -127,5 +136,13 @@ describe("MediaPlayer", () => {
     await waitFor(() => expect(image().getAttribute("src")).toBe(SECOND));
     fireEvent.error(image());
     expect(await screen.findByText("This screenshot couldn't be shown.")).toBeTruthy();
+  });
+
+  it("reports an ended session instead of offering a retry that cannot work", async () => {
+    mocks.downloadUrl.mockRejectedValue(orpcError(401));
+    renderPlayer();
+    fireEvent.error(video());
+    await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 });

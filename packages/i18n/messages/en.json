@@ -3900,6 +3900,7 @@
     "navSoon": "Soon",
     "comingSoon": "Coming soon",
     "signOut": "Sign out",
+    "signOutFailed": "We couldn't sign you out. You're still signed in.",
     "themeToLight": "Switch to light theme",
     "themeToDark": "Switch to dark theme",
     "welcomeSerif": "Good to see you.",

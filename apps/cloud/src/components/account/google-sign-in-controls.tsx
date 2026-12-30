@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { useQueryClient } from "@tanstack/react-query";
 import { Info } from "lucide-react";
@@ -32,6 +32,15 @@ export function GoogleSignInControls() {
   const [busy, setBusy] = useState<"connect" | "disconnect" | null>(null);
   const [message, setMessage] = useState<{ tone: "status" | "alert"; text: string } | null>(null);
 
+  // Back from Google can restore this page from the back/forward cache, state and all.
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) setBusy(null);
+    };
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, []);
+
   if (!accounts.data) return null;
   const googleAccount = accounts.data.find((a) => a.providerId === "google");
   const hasGoogle = googleAccount !== undefined;
@@ -41,14 +50,19 @@ export function GoogleSignInControls() {
   async function connect() {
     setBusy("connect");
     setMessage(null);
-    const result = await authClient.linkSocial({
-      provider: "google",
-      callbackURL: ACCOUNT_PATH,
-      // Better Auth appends `?error=<code>`; the account route shows it.
-      errorCallbackURL: ACCOUNT_PATH,
-    });
+    const result = await authClient
+      .linkSocial({
+        provider: "google",
+        callbackURL: ACCOUNT_PATH,
+        // Better Auth appends `?error=<code>`; the account route shows it.
+        errorCallbackURL: ACCOUNT_PATH,
+      })
+      .catch(() => null);
     // On success the browser is on its way to Google.
-    if (result?.error) {
+    if (result === null) {
+      setBusy(null);
+      setMessage({ tone: "alert", text: tAuth("errorNetwork") });
+    } else if (result?.error) {
       setBusy(null);
       setMessage({
         tone: "alert",
@@ -66,8 +80,14 @@ export function GoogleSignInControls() {
     setBusy("disconnect");
     setMessage(null);
     // Better Auth 1.7 selects the row by its own account id (from listAccounts), not provider.
-    const result = await authClient.unlinkAccount({ accountId: googleAccount.id });
+    const result = await authClient
+      .unlinkAccount({ accountId: googleAccount.id })
+      .catch(() => null);
     setBusy(null);
+    if (!result) {
+      setMessage({ tone: "alert", text: t("googleDisconnectFailed") });
+      return;
+    }
     if (result.error) {
       // FAILED_TO_UNLINK_LAST_ACCOUNT: the server's FR9 refusal. 403 is SESSION_NOT_FRESH:
       // unlinking needs a session younger than `freshAge` (one day, from sign-in).

@@ -14,6 +14,7 @@ import { screen } from "../app/app.stylex";
 import { useDiscovery } from "@/components/app/discovery-context";
 import { useTheme } from "@/components/app/theme-context";
 import { kl } from "../auth/auth.stylex";
+import { FormMessage } from "@/components/ui/form-message";
 import { IconButton } from "@/components/ui/icon-button";
 import { useSignOut } from "@/hooks/use-sign-out";
 
@@ -36,7 +37,7 @@ export function AppShell({
   const { theme } = useTheme();
   const { name: serverName } = useDiscovery();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const { signOut, signingOut } = useSignOut();
+  const { signOut, signingOut, failed: signOutFailed } = useSignOut();
   const displayName = user.name.trim() || (user.email.split("@")[0] ?? user.email);
   const initial = displayName.charAt(0).toUpperCase();
   const isActive = (to: string) => pathname === to || pathname.startsWith(`${to}/`);
@@ -88,6 +89,7 @@ export function AppShell({
             <p {...stylex.props(s.userEmail)}>{user.email}</p>
           </div>
         </div>
+        {signOutFailed && <FormMessage tone="error">{t("signOutFailed")}</FormMessage>}
         <div {...stylex.props(s.controls)}>
           <ThemeButton />
           <LocaleToggle />

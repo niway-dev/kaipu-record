@@ -137,11 +137,13 @@ describe("ProfileSection", () => {
       fireEvent.click(resend);
     });
     expect((resend as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Verification email sent/)).toBeTruthy();
 
     await act(async () => {
       vi.advanceTimersByTime(RESEND_COOLDOWN_MS + 100);
     });
     expect((resend as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText(/Verification email sent/)).toBeNull();
   });
 
   it("stays disabled after a reload, from the stored send time", async () => {
@@ -176,5 +178,47 @@ describe("ProfileSection", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(onSessionChanged).toHaveBeenCalledTimes(1));
     expect(auth.getSession).toHaveBeenCalledWith({ query: { disableCookieCache: true } });
+  });
+
+  const offline = () => Promise.reject(new TypeError("Failed to fetch"));
+
+  it("gives the Save button back when the name request gets no answer", async () => {
+    auth.updateUser.mockImplementation(offline);
+    renderWithProviders(
+      <ProfileSection
+        user={USER_VERIFIED}
+        cloudLocked={false}
+        onSessionChanged={onSessionChanged}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ada King" } });
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save name" });
+    fireEvent.click(save);
+    expect(await screen.findByText("We couldn't update your name. Try again.")).toBeTruthy();
+    expect(save.disabled).toBe(false);
+  });
+
+  it("gives the resend button back when the request gets no answer", async () => {
+    auth.sendVerificationEmail.mockImplementation(offline);
+    renderWithProviders(
+      <ProfileSection user={USER_UNVERIFIED} cloudLocked onSessionChanged={onSessionChanged} />,
+    );
+    const resend = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Resend verification email",
+    });
+    fireEvent.click(resend);
+    expect(await screen.findByText(/verification email could not be sent/)).toBeTruthy();
+    expect(resend.disabled).toBe(false);
+  });
+
+  it("stops saying a mail was just sent once the cooldown is over", () => {
+    writeResendSentAt(USER_UNVERIFIED.id, Date.now() - RESEND_COOLDOWN_MS - 1_000);
+    renderWithProviders(
+      <ProfileSection user={USER_UNVERIFIED} cloudLocked onSessionChanged={onSessionChanged} />,
+    );
+    expect(screen.queryByText(/Verification email sent/)).toBeNull();
+    expect(screen.getByText(/Cloud is locked until you verify your email/)).toBeTruthy();
+    // A mail did go out, so checking whether it was used still makes sense.
+    expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
   });
 });

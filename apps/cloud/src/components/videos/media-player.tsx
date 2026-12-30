@@ -4,6 +4,7 @@ import { useTranslations } from "@kaipu/i18n";
 
 import { kl } from "../auth/auth.stylex";
 import { signAsset } from "@/hooks/use-videos";
+import { statusOf } from "@/lib/api-error";
 
 import { LoadErrorNotice } from "./load-error-notice";
 
@@ -20,11 +21,14 @@ export function MediaPlayer({
   kind,
   title,
   initialUrl,
+  onSessionExpired,
 }: {
   assetId: string;
   kind: "recording" | "screenshot";
   title: string;
   initialUrl: string;
+  /** The server no longer knows the session, so no new address can be had. */
+  onSessionExpired: () => void;
 }) {
   const t = useTranslations("videos");
   const [source, setSource] = useState({ url: initialUrl, generation: 0 });
@@ -46,9 +50,10 @@ export function MediaPlayer({
       const fresh = await signAsset(assetId);
       setFailed(false);
       setSource((current) => ({ url: fresh.downloadUrl, generation: current.generation + 1 }));
-    } catch {
+    } catch (error) {
       renewing.current = false;
-      setFailed(true);
+      if (statusOf(error) === 401) onSessionExpired();
+      else setFailed(true);
     }
   }
 

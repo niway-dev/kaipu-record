@@ -41,15 +41,17 @@ export function ChangePasswordForm() {
 
     setPending(true);
     // Other sessions are revoked with no checkbox, as the password reset flow does.
-    const result = await authClient.changePassword({
-      currentPassword: values.currentPassword,
-      newPassword: values.newPassword,
-      revokeOtherSessions: true,
-    });
+    const result = await authClient
+      .changePassword({
+        currentPassword: values.currentPassword,
+        newPassword: values.newPassword,
+        revokeOtherSessions: true,
+      })
+      .catch(() => null);
     setPending(false);
-    if (result.error) {
+    if (!result || result.error) {
       setErrors(
-        result.error.code === "INVALID_PASSWORD"
+        result?.error.code === "INVALID_PASSWORD"
           ? { currentPassword: t("wrongCurrentPassword") }
           : { form: t("changePasswordFailed") },
       );

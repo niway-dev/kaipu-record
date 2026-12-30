@@ -44,6 +44,10 @@ export function VideoPage({ assetId }: { assetId: string }) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const [download, setDownload] = useState<"idle" | "preparing" | "failed">("idle");
+  const [signedOut, setSignedOut] = useState(false);
+  // Any request for a signed address can be the one that finds the session gone.
+  const sessionExpired = signedOut || statusOf(source.error) === 401;
+  const hasActions = hasFiles && !sessionExpired;
 
   async function startDownload() {
     setDownload("preparing");
@@ -52,15 +56,17 @@ export function VideoPage({ assetId }: { assetId: string }) {
       const signed = await signAsset(assetId);
       saveFile(signed.attachmentUrl ?? signed.downloadUrl);
       setDownload("idle");
-    } catch {
-      setDownload("failed");
+    } catch (error) {
+      if (statusOf(error) === 401) setSignedOut(true);
+      else setDownload("failed");
     }
   }
 
   async function forget() {
+    // Before the list page mounts: it must not start from a list that still has the file.
+    queryClient.removeQueries({ queryKey: videoKeys.list });
     await navigate({ to: "/videos" });
     queryClient.removeQueries({ queryKey: videoKeys.asset(assetId) });
-    queryClient.removeQueries({ queryKey: videoKeys.list });
     await queryClient.invalidateQueries({ queryKey: accountKeys.storage() });
   }
 
@@ -130,13 +136,16 @@ export function VideoPage({ assetId }: { assetId: string }) {
       <div>{back}</div>
       <PageHeading title={title} />
       <UploadsOffNotice />
-      {!hasFiles ? null : source.data ? (
+      {!hasFiles ? null : sessionExpired ? (
+        <SessionExpiredNotice returnTo={`/videos/${assetId}`} />
+      ) : source.data ? (
         <MediaPlayer
           key={assetId}
           assetId={assetId}
           kind={kind}
           title={title}
           initialUrl={source.data.downloadUrl}
+          onSessionExpired={() => setSignedOut(true)}
         />
       ) : source.isError ? (
         <LoadErrorNotice title={t("assetFailed")} onRetry={() => void source.refetch()} />
@@ -149,7 +158,7 @@ export function VideoPage({ assetId }: { assetId: string }) {
         {kind === "recording" ? fact(t("duration"), duration) : null}
       </dl>
       <div {...stylex.props(s.actions)}>
-        {hasFiles && (
+        {hasActions && (
           <Button
             variant="pink"
             size="lg"
@@ -160,7 +169,7 @@ export function VideoPage({ assetId }: { assetId: string }) {
             {download === "preparing" ? t("downloading") : t("download")}
           </Button>
         )}
-        {hasFiles && (
+        {hasActions && (
           <Button
             variant="dangerOutline"
             size="lg"

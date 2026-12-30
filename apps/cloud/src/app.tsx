@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { I18nProvider, type Locale } from "@kaipu/i18n";
 import { detectLocaleWeb, persistLocaleWeb } from "@kaipu/i18n/web";
@@ -64,7 +63,6 @@ export function App({
   router: ReturnType<typeof createAppRouter>;
 }) {
   const [locale] = useState(detectLocaleWeb);
-  const [queryClient] = useState(() => new QueryClient());
   const [server, setServer] = useState<ServerDiscovery | "unreachable" | null>(null);
 
   useEffect(() => {
@@ -82,9 +80,7 @@ export function App({
           <Unreachable />
         ) : (
           <DiscoveryContext value={server}>
-            <QueryClientProvider client={queryClient}>
-              <RouterProvider router={router} />
-            </QueryClientProvider>
+            <RouterProvider router={router} />
           </DiscoveryContext>
         )}
       </ThemeProvider>

@@ -5,6 +5,7 @@ import { useTranslations } from "@kaipu/i18n";
 import { screen } from "../app/app.stylex";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { FormMessage } from "@/components/ui/form-message";
 import { useSignOut } from "@/hooks/use-sign-out";
 
 import { LocaleToggle } from "./locale-toggle";
@@ -16,7 +17,7 @@ import { ThemeButton } from "./theme-button";
  */
 export function AccountControls() {
   const t = useTranslations("dashboard");
-  const { signOut, signingOut } = useSignOut();
+  const { signOut, signingOut, failed } = useSignOut();
   return (
     <div {...stylex.props(s.mobileOnly)}>
       <Card>
@@ -33,6 +34,11 @@ export function AccountControls() {
             {t("signOut")}
           </Button>
         </div>
+        {failed && (
+          <div {...stylex.props(s.failed)}>
+            <FormMessage tone="error">{t("signOutFailed")}</FormMessage>
+          </div>
+        )}
       </Card>
     </div>
   );
@@ -42,4 +48,5 @@ const s = stylex.create({
   mobileOnly: { display: { default: "none", [screen.mobile]: "block" } },
   row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" },
   grow: { flex: "1", minWidth: 0 },
+  failed: { marginTop: "12px" },
 });

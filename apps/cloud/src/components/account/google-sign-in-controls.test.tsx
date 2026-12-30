@@ -74,6 +74,41 @@ describe("GoogleSignInControls — connect", () => {
   });
 });
 
+describe("GoogleSignInControls — a request with no answer", () => {
+  const offline = () => Promise.reject(new TypeError("Failed to fetch"));
+
+  it("gives the Connect button back", async () => {
+    auth.linkSocial.mockImplementation(offline);
+    renderSection();
+    fireEvent.click(await screen.findByRole("button", { name: "Connect Google" }));
+    expect(
+      await screen.findByText("Couldn't reach the server — check your connection."),
+    ).toBeTruthy();
+    const connect = screen.getByRole<HTMLButtonElement>("button", { name: "Connect Google" });
+    expect(connect.disabled).toBe(false);
+  });
+
+  it("gives the Disconnect button back", async () => {
+    auth.listAccounts.mockResolvedValue(accounts(ACCOUNT_PASSWORD, ACCOUNT_GOOGLE));
+    auth.unlinkAccount.mockImplementation(offline);
+    renderSection();
+    const disconnect = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Disconnect Google",
+    });
+    fireEvent.click(disconnect);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(disconnect.disabled).toBe(false);
+  });
+
+  it("forgets the redirect when Back restores the page from Google", async () => {
+    renderSection();
+    fireEvent.click(await screen.findByRole("button", { name: "Connect Google" }));
+    await screen.findByRole("button", { name: "Redirecting to Google…" });
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(await screen.findByRole("button", { name: "Connect Google" })).toBeTruthy();
+  });
+});
+
 describe("GoogleSignInControls — disconnect", () => {
   it("disconnects Google when a password remains", async () => {
     auth.listAccounts.mockResolvedValue(accounts(ACCOUNT_PASSWORD, ACCOUNT_GOOGLE));

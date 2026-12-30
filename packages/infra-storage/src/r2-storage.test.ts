@@ -43,6 +43,35 @@ describe("createR2Storage presigning", () => {
     expect(parsed.searchParams.get("X-Amz-Signature")).toBeTruthy();
   });
 
+  it("covers the download name with the signature", async () => {
+    // Same second for all three, so only the name differs.
+    vi.useFakeTimers({ now: new Date("2026-10-11T12:00:00Z"), toFake: ["Date"] });
+    try {
+      const signature = async (downloadFilename?: string) => {
+        const url = await storage.createDownloadUrl("videos/u1/a1/r1.mp4", { downloadFilename });
+        return new URL(url).searchParams.get("X-Amz-Signature");
+      };
+      const signatures = [
+        await signature("one.mp4"),
+        await signature("two.mp4"),
+        await signature(),
+      ];
+      expect(new Set(signatures).size).toBe(3);
+      expect(await signature("one.mp4")).toBe(signatures[0]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("signs a name with half a surrogate pair instead of failing", async () => {
+    const url = await storage.createDownloadUrl("videos/u1/a1/r1.mp4", {
+      downloadFilename: "cut \ud83d off.mp4",
+    });
+    expect(new URL(url).searchParams.get("response-content-disposition")).toBe(
+      "attachment;filename*=UTF-8''cut%20%EF%BF%BD%20off.mp4",
+    );
+  });
+
   it("asks for no disposition when no name is given", async () => {
     const url = await storage.createDownloadUrl("videos/u1/a1/r1.mp4");
     expect(new URL(url).searchParams.has("response-content-disposition")).toBe(false);

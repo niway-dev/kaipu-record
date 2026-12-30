@@ -1,3 +1,5 @@
+import { useState, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 
 import { AppShell } from "@/components/shell/app-shell";
@@ -21,8 +23,19 @@ export const Route = createFileRoute("/_app")({
 function AppLayout() {
   const { session } = Route.useRouteContext();
   return (
-    <AppShell user={session.user}>
-      <Outlet />
-    </AppShell>
+    <AccountQueries key={session.user.id}>
+      <AppShell user={session.user}>
+        <Outlet />
+      </AppShell>
+    </AccountQueries>
   );
+}
+
+/**
+ * The query cache of one account. It is made with the signed-in pages and dropped with them, so
+ * what was read for one account is never shown to the next, however the first session ended.
+ */
+function AccountQueries({ children }: { children: ReactNode }) {
+  const [client] = useState(() => new QueryClient());
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }

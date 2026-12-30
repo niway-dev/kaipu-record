@@ -113,4 +113,17 @@ describe("SignInMethodsSection", () => {
     await screen.findByText("Email and password");
     expect(screen.queryByRole("button", { name: "Connect Google" })).toBeNull();
   });
+
+  it("gives the button back when the password request gets no answer", async () => {
+    auth.changePassword.mockRejectedValue(new TypeError("Failed to fetch"));
+    renderWithProviders(<SignInMethodsSection />);
+    await screen.findByLabelText("Current password");
+    fill("Current password", "old-password");
+    fill("New password", "new-password-1");
+    fill("Confirm new password", "new-password-1");
+    const update = screen.getByRole<HTMLButtonElement>("button", { name: "Update password" });
+    fireEvent.click(update);
+    expect(await screen.findByText("We couldn't update your password. Try again.")).toBeTruthy();
+    expect(update.disabled).toBe(false);
+  });
 });

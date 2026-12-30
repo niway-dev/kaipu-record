@@ -51,6 +51,11 @@ interface Server {
   assets: ReturnType<typeof asset>[];
   pageSize: number;
   listStatus: number;
+  user: typeof user;
+  downloadStatus: number;
+  signOut: "works" | "refused" | "unreachable";
+  /** While set, the list does not answer. */
+  holdList: Promise<void> | null;
 }
 
 let server: Server;
@@ -63,9 +68,11 @@ async function answer(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
   if (path === "/api/auth/get-session") {
-    return Response.json(server.signedIn ? { user, session: { token: "t" } } : null);
+    return Response.json(server.signedIn ? { user: server.user, session: { token: "t" } } : null);
   }
   if (path === "/api/auth/sign-out") {
+    if (server.signOut === "unreachable") throw new TypeError("Failed to fetch");
+    if (server.signOut === "refused") return Response.json({ message: "no" }, { status: 500 });
     server.signedIn = false;
     return Response.json({ success: true });
   }
@@ -78,6 +85,7 @@ async function answer(request: Request): Promise<Response> {
   if (path === "/api/v1/me/storage") return data(STORAGE.noCap);
   if (path === "/api/v1/me/notices/take") return data({ credentialDropped: false });
   if (path === "/api/v1/assets") {
+    if (server.holdList) await server.holdList;
     if (server.listStatus !== 200) return failure(server.listStatus);
     const from = Number(url.searchParams.get("cursor")?.replace("after-", "") ?? 0);
     const to = from + server.pageSize;
@@ -91,6 +99,7 @@ async function answer(request: Request): Promise<Response> {
     const found = server.assets.find((a) => a.assetId === match[1]);
     if (!found) return failure(404);
     if (match[2] === "/download-url") {
+      if (server.downloadStatus !== 200) return failure(server.downloadStatus);
       return data({
         asset: found,
         downloadUrl: SIGNED,
@@ -118,7 +127,16 @@ const requested = (fragment: string) =>
   network.requests.filter((request) => request.includes(fragment));
 
 beforeEach(() => {
-  server = { signedIn: true, assets: [asset(1)], pageSize: 24, listStatus: 200 };
+  server = {
+    signedIn: true,
+    assets: [asset(1)],
+    pageSize: 24,
+    listStatus: 200,
+    user,
+    downloadStatus: 200,
+    signOut: "works",
+    holdList: null,
+  };
   network.answer = answer;
   network.requests = [];
 });
@@ -240,6 +258,74 @@ describe("the signed-in pages", () => {
     expect(requested("/download-url")).toEqual([]);
   });
 
+  it("does not show the deleted file while the list loads again", async () => {
+    server.assets = [asset(1), asset(2)];
+    const { history } = open("/videos");
+    fireEvent.click(await screen.findByText("Demo 1"));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete cloud copy" }));
+    let answerList = () => {};
+    server.holdList = new Promise<void>((resolve) => (answerList = resolve));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Delete cloud copy" }),
+    );
+
+    await waitFor(() => expect(history.location.pathname).toBe("/videos"));
+    expect(await screen.findByText("Loading your videos…")).toBeTruthy();
+    expect(screen.queryByText("Demo 1")).toBeNull();
+    answerList();
+    expect(await screen.findByText("Demo 2")).toBeTruthy();
+    expect(screen.queryByText("Demo 1")).toBeNull();
+  });
+
+  it("asks to sign in again when the address of a file is refused with 401", async () => {
+    server.downloadStatus = 401;
+    open(`/videos/${asset(1).assetId}`);
+    const link = await screen.findByRole("link", { name: "Sign in again" });
+    expect(link.getAttribute("href")).toBe(
+      `/auth/login?redirect=${encodeURIComponent(`/videos/${asset(1).assetId}`)}`,
+    );
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete cloud copy" })).toBeNull();
+  });
+
+  it("asks to sign in again when the session ends before a download", async () => {
+    open(`/videos/${asset(1).assetId}`);
+    await screen.findByLabelText("Demo 1");
+    server.downloadStatus = 401;
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect(await screen.findByRole("link", { name: "Sign in again" })).toBeTruthy();
+    expect(screen.queryByText("We couldn't prepare the download. Try again.")).toBeNull();
+  });
+
+  it.each([
+    ["the session ends and another account signs in", true],
+    ["the session changes to another account under the page", false],
+  ])("shows nothing of the first account when %s", async (_name, signsOutFirst) => {
+    const { router, history } = open("/videos");
+    await screen.findByText("Demo 1");
+    if (signsOutFirst) {
+      // Not through the Sign out button: the session just stops being there.
+      server.signedIn = false;
+      await router.navigate({ to: "/account" });
+      await screen.findByRole("heading", { name: "Welcome back" });
+      server.signedIn = true;
+    }
+    server.user = { ...user, id: "u2", name: "Grace Hopper", email: "grace@example.com" };
+    server.assets = [asset(2)];
+    let answerList = () => {};
+    server.holdList = new Promise<void>((resolve) => (answerList = resolve));
+    if (signsOutFirst) await router.navigate({ to: "/videos" });
+    else await router.invalidate();
+
+    await waitFor(() => expect(screen.getAllByText("grace@example.com").length).toBe(1));
+    expect(history.location.pathname).toBe("/videos");
+    expect(screen.queryByText("Demo 1")).toBeNull();
+    answerList();
+    expect(await screen.findByText("Demo 2")).toBeTruthy();
+    expect(screen.queryByText("Demo 1")).toBeNull();
+  });
+
   it("asks for no signed address on a server with no bucket", async () => {
     open(`/videos/${asset(1).assetId}`, {
       capabilities: { cloudUploads: false, workspaceDirectory: true },
@@ -262,6 +348,26 @@ describe("the signed-in pages", () => {
     open("/account?error=account_already_linked_to_different_user");
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
+
+  it.each(["refused", "unreachable"] as const)(
+    "says you are still signed in when sign-out is %s",
+    async (signOut) => {
+      server.signOut = signOut;
+      const { history } = open("/videos");
+      await screen.findByText("Demo 1");
+      const button = screen.getAllByRole<HTMLButtonElement>("button", { name: "Sign out" })[0]!;
+      fireEvent.click(button);
+      expect((await screen.findByRole("alert")).textContent).toBe(
+        "We couldn't sign you out. You're still signed in.",
+      );
+      expect(button.disabled).toBe(false);
+      expect(history.location.pathname).toBe("/videos");
+
+      server.signOut = "works";
+      fireEvent.click(button);
+      expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeTruthy();
+    },
+  );
 
   it("signs out to the sign-in page", async () => {
     const { history } = open("/videos");

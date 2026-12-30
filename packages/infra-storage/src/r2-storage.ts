@@ -22,7 +22,9 @@ function decodeXml(value: string): string {
  * signed query string is written `+` in the URL and `%20` in the signature.
  */
 function attachment(filename: string): string {
-  const encoded = encodeURIComponent(filename).replace(
+  // A lone half of a surrogate pair has no UTF-8 form, and `encodeURIComponent` throws on one.
+  const wellFormed = filename.replace(/\p{Surrogate}/gu, "\uFFFD");
+  const encoded = encodeURIComponent(wellFormed).replace(
     /['()*]/g,
     (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
   );

@@ -63,11 +63,13 @@ describe("StorageSummary", () => {
     expect(container.textContent).not.toMatch(/—|%| of /);
   });
 
-  it("treats a cap of zero as a real cap", async () => {
+  it("treats a cap of zero as a full one", async () => {
     mocks.storage.mockResolvedValue(envelope(STORAGE.zeroCap));
     renderWithProviders(<StorageSummary />);
-    expect(await screen.findByText("0 B used of 0 B")).toBeTruthy();
-    expect(screen.getByRole("img")).toBeTruthy();
+    expect(await screen.findByText("Almost full")).toBeTruthy();
+    expect(screen.getByRole("img").getAttribute("aria-label")).toBe(
+      "0 B used and 0 B reserved of 0 B",
+    );
   });
 
   it("falls back to the full notices when the usage needs attention", async () => {

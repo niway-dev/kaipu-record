@@ -47,8 +47,8 @@ export function ProfileSection({
       return;
     }
     setNameStatus("saving");
-    const result = await authClient.updateUser({ name: trimmed });
-    if (result.error) {
+    const result = await authClient.updateUser({ name: trimmed }).catch(() => null);
+    if (!result || result.error) {
       setNameStatus("failed");
       return;
     }

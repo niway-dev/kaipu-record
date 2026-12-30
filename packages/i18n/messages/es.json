@@ -3900,6 +3900,7 @@
     "navSoon": "Pronto",
     "comingSoon": "Próximamente",
     "signOut": "Cerrar sesión",
+    "signOutFailed": "No pudimos cerrar tu sesión. Sigues dentro de tu cuenta.",
     "themeToLight": "Cambiar a tema claro",
     "themeToDark": "Cambiar a tema oscuro",
     "welcomeSerif": "Qué bueno verte.",
