@@ -63,10 +63,9 @@ unused, and the domain and use-case layers do not change if a Convex client is a
 
 The owner approved the plan with its recommendations, so no question is open:
 
-1. **Kaipu Cloud's address is a custom domain**, `cloud.kaipu.app`. It needs
-   [Convex Pro](https://docs.convex.dev/production/custom-domains), which the owner activates before step 12.
-   Desktop profiles and Google's redirect URIs are tied to the address, so changing it later signs everyone
-   out.
+1. **Everything runs on Convex's free plan** (owner, 2026-12-29). Kaipu Cloud's address is the deployment's
+   own `<name>.convex.site`, not a custom domain, which would need Convex Pro. Desktop profiles and Google's
+   redirect URIs are tied to the address, so changing it later signs everyone out.
 2. **Sign-up is allow-list by default** (decision 8). The cost is one more question in `server:init`.
 
 ### Missing credentials do not stop the work
@@ -267,7 +266,7 @@ security-sensitive: the reviewer gets the threat notes in the step file.
 | -------------------------------------------------------------------------------------------------------------------- | --------------------------- |
 | Create a test R2 bucket and an "Object Read & Write" token limited to it                                             | now; closes 01, holds 03    |
 | Create a Google OAuth client for testing, with the redirect URI the commander gives                                  | now; closes 01, holds 08    |
-| Activate Convex Pro and point `cloud.kaipu.app` at the production deployment                                         | before 12                   |
+| Create the production deployment on the free plan and note its `.convex.site` address                                | before 12                   |
 | Create the production Convex project and its deploy key; put it in Infisical and the GitHub `production` environment | before 12                   |
 | Create the production R2 token limited to the bucket (Wrangler cannot create one)                                    | before 12                   |
 | Add the production redirect URI to the Google OAuth client                                                           | before 12                   |

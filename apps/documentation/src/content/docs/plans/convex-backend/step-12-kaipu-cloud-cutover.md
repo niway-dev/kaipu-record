@@ -19,9 +19,8 @@ There are no users, so this is a switch, not a migration. The old API stays up u
 
 Confirm with the owner, and write the answers in the pull request:
 
-1. The address: a custom domain (needs Convex Pro) or `<name>.convex.site`. It fixes the profile identity and Google's
-   redirect URI. With a custom domain, `SITE_URL` is that domain; follow
-   [Convex's guide](https://docs.convex.dev/production/custom-domains) for overriding the built-in URLs.
+1. The address: the production deployment's `<name>.convex.site`, on the free plan. It fixes the profile identity,
+   `SITE_URL` and Google's redirect URI.
 2. The secrets are in Infisical and in the GitHub `production` environment.
 3. The Access _Bypass_ policy for `/internal/flag-decisions` exists.
 
