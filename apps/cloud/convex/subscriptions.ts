@@ -82,11 +82,11 @@ export const grantManual = internalMutation({
   returns: v.object({ userId: v.string(), plan: v.string() }),
   handler: (ctx, { email, plan }) =>
     operatorCommand(async () => {
-      const row = await grantManualPlan({
-        repo: manualGrants(ctx),
-        email,
-        plan: planSchema.parse(plan ?? "pro"),
-      });
+      const parsed = planSchema.safeParse(plan ?? "pro");
+      if (!parsed.success) {
+        throw new ConvexError(`Unknown plan; use one of: ${planSchema.options.join(", ")}`);
+      }
+      const row = await grantManualPlan({ repo: manualGrants(ctx), email, plan: parsed.data });
       return { userId: row.userId, plan: row.plan };
     }),
 });
