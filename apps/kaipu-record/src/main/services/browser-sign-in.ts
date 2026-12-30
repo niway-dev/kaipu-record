@@ -20,9 +20,9 @@ const EXCHANGE_TIMEOUT_MS = 15_000;
 const OPENING_SETTLE_MS = 500;
 
 export interface BrowserSignInConfig {
-  /** The API origin (`MAIN_VITE_SERVER_URL`); better-auth lives under `/api/auth`. */
+  /** The active server's origin (features/server-profiles); better-auth lives under `/api/auth`. */
   serverUrl: string;
-  /** The website origin (`MAIN_VITE_WEB_URL`) that hosts `/auth/desktop`. */
+  /** The active server's web app origin, which hosts `/auth/desktop`. */
   webUrl: string;
 }
 

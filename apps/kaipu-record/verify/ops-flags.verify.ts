@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dismissOnboarding, launchApp } from "../e2e/helpers/launch";
+import { seedServerData, serverDataPath } from "../e2e/helpers/server-data";
 import { startScenario, type Scenario } from "./helpers";
 
 // The ops panel's switches in the real app (features/ops-panel), against a stub of
@@ -15,6 +16,7 @@ import { startScenario, type Scenario } from "./helpers";
 //     ./node_modules/.bin/electron-vite build
 //   bun run proof:run ops-flags.verify
 const PORT = 3987;
+const SERVER_URL = `http://127.0.0.1:${PORT}`;
 
 type Answer = { available: boolean; flags: Record<string, string> };
 
@@ -103,12 +105,13 @@ const launch = (
         join(userData, "preferences.json"),
         JSON.stringify({ vaultDirectory: vault }),
       );
+      const serverData = await seedServerData(userData, SERVER_URL);
       if (saved)
         await writeFile(
-          join(userData, "ops-flags.json"),
+          join(serverData, "ops-flags.json"),
           JSON.stringify({ userId: session ? ANA.userId : null, flags: saved }),
         );
-      if (session) await writeFile(join(userData, "auth.enc"), session);
+      if (session) await writeFile(join(serverData, "auth.enc"), session);
     },
   });
 
@@ -124,8 +127,9 @@ async function expectSyncedWorkspaces(s: Scenario, on: boolean): Promise<void> {
 /** The answer this launch saves behind the scenes, for the next one. */
 async function expectSaved(s: Scenario, userId: string | null, flags: unknown): Promise<void> {
   const userData = await s.app.evaluate(({ app }) => app.getPath("userData"));
+  const file = join(serverDataPath(userData, SERVER_URL), "ops-flags.json");
   await expect
-    .poll(async () => JSON.parse(await readFile(join(userData, "ops-flags.json"), "utf8")))
+    .poll(async () => JSON.parse(await readFile(file, "utf8")))
     .toEqual({ userId, flags });
 }
 

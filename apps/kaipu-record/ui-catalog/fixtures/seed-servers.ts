@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { serverDataPath } from "../../e2e/helpers/server-data";
 
 /** Two servers that never answer: `.invalid` does not resolve. */
 export const STUDIO_ORIGIN = "https://studio.kaipu.invalid";
@@ -28,9 +28,7 @@ export async function seedServers(
     }),
     { mode: 0o600 },
   );
-  // The folder name `serverKey` derives (src/main/servers/profiles.ts).
-  const key = createHash("sha256").update(STUDIO_ORIGIN).digest("hex").slice(0, 16);
-  const queue = path.join(userDataDir, "servers", key, "cloud-transfers");
+  const queue = path.join(serverDataPath(userDataDir, STUDIO_ORIGIN), "cloud-transfers");
   await mkdir(queue, { recursive: true });
   await writeFile(
     path.join(queue, "ui-catalog-account.json"),

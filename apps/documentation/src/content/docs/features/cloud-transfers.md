@@ -33,7 +33,7 @@ before.
 
 ## How it works
 
-1. `transfer-store.ts` writes `userData/cloud-transfers/<userId>.json` atomically (version 1); unreadable files stay untouched and start empty (`transfers.store.unreadable`, no path/error). A blocked store refuses enqueue (`store-unavailable`); enqueue and intent-key saves are strict checkpoints; a provisional enqueue is unschedulable and omitted from other saves until it succeeds. Bytes done is memory-only; persisted `attempts` is non-negative.
+1. `transfer-store.ts` writes `cloud-transfers/<userId>.json` in the active [server's folder](/features/server-profiles/) atomically (version 1); unreadable files stay untouched and start empty (`transfers.store.unreadable`, no path/error). A blocked store refuses enqueue (`store-unavailable`); enqueue and intent-key saves are strict checkpoints; a provisional enqueue is unschedulable and omitted from other saves until it succeeds. Bytes done is memory-only; persisted `attempts` is non-negative.
 2. Reload: `preparing`, `uploading`, `verifying` and `downloading` become `interrupted` (Retry/Cancel) and a download's stale `.part` is removed; `queued` stays queued; `cancelling` retries its server cancel on start; `failed`, `paused-offline` and `paused-auth` survive.
 3. `transfer-queue.ts` is pure: one upload lane and one download lane run in parallel, FIFO inside a lane. Retryable failures wait 2 s, 8 s and 30 s (±20 % jitter, three automatic retries), then fail. Offline pauses in-flight items without spending an attempt. A 401 moves waiting/running items of the account to `paused-auth`, leaving `cancelling`/`interrupted`. A failed download does not block a new download of the same asset; failed upload history stays until cleared.
 4. `upload-runner.ts` resolves the item from `assetId` per attempt (never a stored path): stat, per-kind cap (1 GB video / 25 MB screenshot), sha256, optional recording thumbnail (`.kaipu/<id>.jpg`, ≤ 512 KB), then the `/me/storage` pre-check before any intent. `intentKey` is strictly checkpointed before `createUploadIntent`; `status: "ready"` is success.
@@ -53,6 +53,7 @@ before.
 ## Modes & flags
 
 - `cloud-uploads` is a release flag, off by default on every OS; the renderer reports PostHog, a dev pin wins, Admin mode elevates it. While off no state is loaded, mutated, persisted or emitted for account/online changes; the queue does not start, a run is aborted and requeued, enqueue refuses (`flag-off`), and every new Library or mode-picker surface is unchanged. See [analytics and flags](/desktop/analytics-and-flags/).
+- On a server a person added, its discovery document decides instead of the flag ([server profiles](/features/server-profiles/)).
 - Uploads are refused while the workspace's effective `uploadMode` is `local-only`. Automatic upload, share links, new revisions and resumable uploads are not built.
 
 ## Contracts
