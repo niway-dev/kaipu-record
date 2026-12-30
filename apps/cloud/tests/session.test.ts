@@ -24,7 +24,8 @@ describe("sessions", () => {
     const cookie = sessionCookie(response);
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("SameSite=Lax");
-    expect(cookie).toContain("Secure");
+    // The attribute: the `__Secure-` name prefix also contains the word.
+    expect(cookie).toMatch(/;\s*Secure(;|$)/);
     expect(cookie).not.toMatch(/Domain=/i);
   });
 
