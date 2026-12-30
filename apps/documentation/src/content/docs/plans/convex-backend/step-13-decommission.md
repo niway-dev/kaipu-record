@@ -17,14 +17,15 @@ Leave one backend in the repository, and documentation that describes it. This i
 - `apps/server-hono`, `packages/infra-db`
 - `packages/infra-auth`. Its four modules (`base-config`, `functions`, `live-session`, `password`) belong to the old stack. If the spike made
   step 02 port `live-session`, it already lives in `apps/cloud`.
-- `packages/infra-cloudflare`: only the web proxies removed in step 12 used it
 - `packages/infra-storage/scripts/r2-{expiry,ticket}-spike.ts`; the `accountId` option kept for the old server
-- Workflows `ci-api.yml` and `release-api.yml`, and the `api` component in `release-please-config.json`,
-  `.release-please-manifest.json`, `pr-checks.yml`, `release-please.yml`, `scripts/{check-workflow-eligibility.ts,verify-release.sh,security-gate.test.ts}`
+- Workflow `ci-api.yml` and its checks. The `api` release component and `release-api.yml` are removed earlier, by
+  `chore/retire-api-release` in the address plan (see step 12); confirm that nothing of them is left
 - Root `package.json`: `dev:server-hono`, `db:*`, `plan`, `test:integration`, and catalog entries nobody uses (Drizzle, Neon). Then
   `bun install` to update the lockfile
 - `turbo.json` database tasks; the old targets in `scripts/{env-pull,require-env,setup-dev}.sh`; the old schemas in `packages/infra-env`
 - Old entries in `.oxfmtrc.json`, `.oxlintrc.json`, `.cursorrules`, `.cursor/rules/backend.mdc`
+
+**Keep `packages/infra-cloudflare`:** the website's proxy to Convex uses it.
 
 Prove each deletion is unused before making it. Hono itself stays: `apps/ops` uses it.
 
@@ -32,12 +33,12 @@ Prove each deletion is unused before making it. Hono itself stays: `apps/ops` us
 
 Use the `cs-document-feature` format. Create under `apps/documentation/src/content/docs/features/`:
 
-| Page                  | Holds                                                                                                                          |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `convex-backend.md`   | The layout of `apps/cloud`; HTTP instead of the Convex client; actions and one mutation per write; crons; marketing site apart |
-| `storage-adapters.md` | The storage port, direct transfers, tickets, configurable endpoint                                                             |
-| `self-hosting.md`     | Started in step 11: add sign-up, email and limit decisions, the hosting choice, upgrades                                       |
-| `server-profiles.md`  | Origin as identity, isolation, restart on switch, what depends on the server                                                   |
+| Page                  | Holds                                                                                                                            |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `convex-backend.md`   | The layout of `apps/cloud`; HTTP instead of the Convex client; actions and one mutation per write; crons; `kaipu.app` as a proxy |
+| `storage-adapters.md` | The storage port, direct transfers, tickets, configurable endpoint                                                               |
+| `self-hosting.md`     | Started in step 11: add sign-up, email and limit decisions, the hosting choice, upgrades                                         |
+| `server-profiles.md`  | Origin as identity, isolation, restart on switch, what depends on the server                                                     |
 
 Rewrite in place the decisions listed in the commander under "Recorded decisions this plan changes": `authentication-hardening`,
 `desktop-browser-sign-in`, `ops-panel`, `plans`, `workspace-directory`, `cloud-transfers`. Keep each bullet's shape: decision, reason, rejected option,
