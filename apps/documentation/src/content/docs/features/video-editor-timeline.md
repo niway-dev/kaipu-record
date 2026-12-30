@@ -42,9 +42,9 @@ other recordings can be joined to the opened one, so one editing session can spa
 
 ## Modes & flags
 
-| Flag / Mode       | Default                    | Precedence & scope                            | What changes when ON                            | Retire when                                        |
-| ----------------- | -------------------------- | --------------------------------------------- | ----------------------------------------------- | -------------------------------------------------- |
-| `timeline-levels` | on in macOS, off elsewhere | Platform default in `src/shared/analytics.ts` | Floating images and levels in the Clips section | Windows and Linux graduate, then the old path goes |
+| Flag / Mode       | Default       | Precedence & scope                            | What changes when ON                            | Retire when                                                 |
+| ----------------- | ------------- | --------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------- |
+| `timeline-levels` | on everywhere | Platform default in `src/shared/analytics.ts` | Floating images and levels in the Clips section | A tester confirms Windows and Linux, then the old path goes |
 
 ## Contracts
 

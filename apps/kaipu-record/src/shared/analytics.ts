@@ -50,21 +50,19 @@ export const FLAG_PLATFORM_DEFAULTS: Record<FlagName, FlagPlatformDefault> = {
   // validated there.
   "capture-while-recording": { default: false, darwin: true },
   // Image editor canvas (NIW2-698). See desktop/analytics-and-flags.
-  "image-canvas": { default: false, darwin: true },
+  "image-canvas": { default: false, darwin: true, win32: true, linux: true },
   // Image editor Inspect mode (NIW2-699). See desktop/analytics-and-flags.
-  "image-inspect": { default: false, darwin: true },
-  // Text recognition in the image editor, macOS only for now (NIW2-705): off until owner QA.
-  "image-text": { default: false, darwin: true },
+  "image-inspect": { default: false, darwin: true, win32: true, linux: true },
+  // Text recognition in the image editor (NIW2-705). Off on Linux, which has no backend.
+  "image-text": { default: false, darwin: true, win32: true },
   // Clips levels (NIW2-770). With the flag on, Add from Library sends a recording or a screenshot
   // into the sequence or over it (NIW2-771, NIW2-829); with it off nothing adds media (NIW2-772),
-  // though a scene that already has floating items still shows and exports them. On by default on
-  // macOS, off elsewhere until validated.
-  "timeline-levels": { default: false, darwin: true },
+  // though a scene that already has floating items still shows and exports them.
+  "timeline-levels": { default: false, darwin: true, win32: true, linux: true },
   // Zoom-aware filmstrip (NIW2-844, features/zoom-aware-filmstrip): the Clips and Webcam tiles
   // decode a frame of their
-  // own time when the timeline is zoomed in. On by default on macOS, off elsewhere until validated;
-  // with it off the filmstrip is the 24 frames per file it always was.
-  "zoom-filmstrip": { default: false, darwin: true },
+  // own time when the timeline is zoomed in. With it off the filmstrip is the 24 frames per file it always was.
+  "zoom-filmstrip": { default: false, darwin: true, win32: true, linux: true },
   // Synced workspaces (NIW2-912, features/synced-workspaces): every surface that names a cloud provider (the
   // "Synced by <provider>" label, the provider as a workspace's location) shows only with this
   // on. The safety rules (staging outside the folder, no hard links, no implicit reads of an

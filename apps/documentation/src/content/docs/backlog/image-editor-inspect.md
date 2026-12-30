@@ -5,7 +5,7 @@ description: Inspect mode in the image editor — a loupe and the live color und
 
 # Image editor Inspect mode
 
-> **Status: 🟢 Ready to validate (prod review pending) — on by default on macOS (flag image-inspect), off on Windows and Linux.**
+> **Status: 🟢 Ready to validate (prod review pending) — on by default on macOS, Windows and Linux (flag image-inspect).**
 
 Design: [image editor canvas and inspect](../specs/2026-11-11-image-editor-canvas-and-inspect-design/), section 3.
 Feature doc: [image editor canvas](/features/image-editor-canvas/).
@@ -127,7 +127,7 @@ check is `apps/kaipu-record/verify/image-colors.verify.ts`.
 - **Covered pixels read as nothing, edges included.** An added image or an unlocked redaction hides the base under it; a pixel it only partly covers counts as covered, where the visible window rounds the other way and shows its edge pixel. A locked redaction is already in the pixels, and drawn marks (arrows, boxes, text) do not hide enough to count. Covered pixels read as none for the readout, loupe and ruler, and Colors leaves them out of its count and its Locate mask (it clears their alpha in the worker's copy with the same rounding, and counts again when the covered rects change; the rects are compared by value, so an annotation edit that rebuilds the array without moving them does not recount a large photograph). Reopen when: Inspect samples a composited buffer.
 - **The ruler pin re-samples at the click.** The run is published once per animation frame, so the cached one can lag a fast click.
 - **Turning off always works.** A flag that turns off mid-session shuts Inspect, so no layer, key or readout outlives it. `canvasMode` stays latched at mount because it changes what a shot stores; Inspect never does, so it follows the flag live.
-- **The macOS default removes the remote kill switch.** With `{ default: false, darwin: true }` a PostHog `false` no longer turns Inspect off there; only a new build or a Developer-page pin does. See [analytics and flags](../desktop/analytics-and-flags/).
+- **The default removes the remote kill switch.** With the flag on by default for a platform, a PostHog `false` no longer turns Inspect off there; only a new build or a Developer-page pin does. See [analytics and flags](../desktop/analytics-and-flags/).
 
 ## Not in it yet
 

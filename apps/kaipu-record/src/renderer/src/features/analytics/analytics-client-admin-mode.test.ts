@@ -113,14 +113,23 @@ describe("flagState with Admin mode", () => {
 
   it("on an unreleased platform Admin mode still beats PostHog false", async () => {
     const client = await launch({ adminMode: true, platform: "win32" });
-    await withPosthog(client, { "image-text": false });
-    expect(client.flagState("image-text", false)).toEqual({ value: true, source: "admin" });
+    await withPosthog(client, { "capture-while-recording": false });
+    expect(client.flagState("capture-while-recording", false)).toEqual({
+      value: true,
+      source: "admin",
+    });
   });
 
   it("a dev override still wins over Admin mode", async () => {
-    const client = await launch({ adminMode: true, overrides: { "image-text": false } });
-    expect(client.flagState("image-text", false)).toEqual({ value: false, source: "override" });
-    expect(client.flagState("zoom-filmstrip", false)).toEqual({ value: true, source: "admin" });
+    const client = await launch({
+      adminMode: true,
+      overrides: { "capture-while-recording": false },
+    });
+    expect(client.flagState("capture-while-recording", false)).toEqual({
+      value: false,
+      source: "override",
+    });
+    expect(client.flagState("library-sweep", false)).toEqual({ value: true, source: "admin" });
   });
 
   it("a release flag pinned to false by an override reads as the override, not Admin", async () => {

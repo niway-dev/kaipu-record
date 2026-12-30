@@ -5,7 +5,7 @@ description: Select and copy the text inside a screenshot in the image editor, o
 
 # Image editor text recognition
 
-> **Status: 🟢 Ready to validate (prod review pending) — on by default on macOS (flag image-text), off on Windows and Linux. macOS validated in the real app; Windows built and checked on a CI runner only.**
+> **Status: 🟢 Ready to validate (prod review pending) — on by default on macOS and Windows (flag image-text), off on Linux, which has no recognition engine. macOS validated in the real app; Windows checked on a CI runner only.**
 
 Design: [image editor canvas and inspect](../specs/2026-11-11-image-editor-canvas-and-inspect-design/),
 detail 5. Decision: [image text recognition](/features/image-text-recognition-warm-up/).
