@@ -42,7 +42,8 @@ export const nextPending = internalQuery({
 
 /**
  * Takes a pending job for one purge chain, so a second chain cannot start on it. Without `held`,
- * the first job no chain holds; with it, that job again, only if the caller still holds it.
+ * the first job no chain holds and that is not waiting; with it, that job again, only if the
+ * caller still holds it.
  */
 export const claim = internalMutation({
   args: {
@@ -88,6 +89,18 @@ export const claim = internalMutation({
       createdAt: job.createdAt,
       leasedUntil,
     };
+  },
+});
+
+/** Leaves a pending job alone until `until`: no `claim` takes it before then. */
+export const defer = internalMutation({
+  args: { id: v.string(), until: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { id, until }) => {
+    const jobId = ctx.db.normalizeId("cloudPurge", id);
+    const job = jobId ? await ctx.db.get(jobId) : null;
+    if (job) await ctx.db.patch(job._id, { leasedUntil: until });
+    return null;
   },
 });
 

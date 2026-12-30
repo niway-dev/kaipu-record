@@ -7,7 +7,10 @@ import {
   retryPendingDeletes as retryDeletesUseCase,
   sweepExpiredReservations,
   sweepOrphanObjects as orphanUseCase,
+  ticketWindowClosed,
+  ticketWindowClosesAt,
 } from "@kaipu/application";
+import { UPLOAD_TICKET_TTL_SECONDS } from "@kaipu/domain/constants";
 import { accountPrefixes } from "@kaipu/domain/schemas";
 import type { IStorageService } from "@kaipu/domain/services";
 import type { R2Storage } from "@kaipu/infra-storage";
@@ -86,13 +89,19 @@ export const retryPendingDeletes = internalAction({
 /**
  * One account and at most `SWEEP_LIMIT` deletes per run. The run holds a lease on its job and
  * passes it to its continuation, so the cron cannot start a second chain on the same account.
+ *
+ * A link signed before the deletion can write afterwards, and nothing else looks at a deleted
+ * account. So an emptied job stays pending until that window closes, and is checked once more.
  */
 export const purgeAccountObjects = internalAction({
   args: { held: v.optional(v.object({ id: v.string(), leasedUntil: v.number() })) },
   returns: v.null(),
   handler: (ctx, { held }): Promise<null> =>
     runJob("purge-account-objects", async (storage) => {
+      // Read before listing: a window that closes during the run waits for the next check.
+      const now = new Date();
       let truncated = false;
+      let waiting = false;
       let budget = SWEEP_LIMIT;
       const bounded: IStorageService = {
         ...storage,
@@ -106,6 +115,7 @@ export const purgeAccountObjects = internalAction({
       };
       const queue = new ConvexCloudPurgeRepository(ctx, PURGE_MAX_ATTEMPTS);
       let leasedUntil = 0;
+      let lastLinkExpiresAt = now;
       const result = await purgeUseCase({
         purge: {
           enqueue: (userId) => queue.enqueue(userId),
@@ -114,19 +124,25 @@ export const purgeAccountObjects = internalAction({
             if (!job) return [];
             leasedUntil = job.leasedUntil;
             held = { id: job.id, leasedUntil };
+            lastLinkExpiresAt = new Date(
+              job.createdAt.getTime() + UPLOAD_TICKET_TTL_SECONDS * 1000,
+            );
             return [job];
           },
           markAttempt: (id, error) => queue.markAttempt(id, error),
-          // Objects remain: the job stays pending, leased to the continuation.
           markDone: async (id) => {
-            if (!truncated) await queue.markDone(id);
+            // Objects remain: the job stays pending, leased to the continuation.
+            if (truncated) return;
+            waiting = !ticketWindowClosed(lastLinkExpiresAt, now);
+            if (waiting) await queue.defer(id, ticketWindowClosesAt(lastLinkExpiresAt));
+            else await queue.markDone(id);
           },
         },
         storage: bounded,
         limit: 1,
         maxAttempts: PURGE_MAX_ATTEMPTS,
       });
-      const done = truncated ? 0 : result.done;
+      const done = truncated || waiting ? 0 : result.done;
       // After a failure, wait for the cron instead of spending the attempts back to back.
       const more = result.failed === 0 && result.done > 0;
       if (more) {

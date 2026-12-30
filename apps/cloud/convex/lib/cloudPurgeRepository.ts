@@ -39,6 +39,10 @@ export class ConvexCloudPurgeRepository implements ICloudPurgeRepository {
     return job ? { ...job, createdAt: new Date(job.createdAt) } : null;
   }
 
+  async defer(id: string, until: Date): Promise<void> {
+    await this.ctx.runMutation(internal.cloud.purge.defer, { id, until: until.getTime() });
+  }
+
   async markAttempt(id: string, error: string | null): Promise<void> {
     await this.ctx.runMutation(internal.cloud.purge.markAttempt, { id, error });
   }
