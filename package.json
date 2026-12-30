@@ -50,6 +50,7 @@
     "verify:local": "bun run check-docs && bun run lint && bun run format:check && bun run build --filter='@kaipu/*' && bun run check-types",
     "dev": "turbo run dev",
     "env:pull": "bash scripts/env-pull.sh",
+    "env:push": "bun scripts/server/env-push.ts",
     "build": "turbo run build",
     "build:no-cache": "turbo run build --force",
     "check-types": "turbo run check-types",

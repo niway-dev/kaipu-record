@@ -166,7 +166,7 @@ function recording(stdout = "") {
     inputs.push(options.input);
     return { code: 0, stdout, stderr: "" };
   };
-  return { inputs, convex: new ConvexCli("/repo", run, new Redactor(), false) };
+  return { inputs, convex: new ConvexCli("/repo", run, new Redactor(), "production") };
 }
 
 describe("ConvexCli", () => {

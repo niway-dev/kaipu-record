@@ -24,6 +24,6 @@
   // Config rules: see features/ops-panel.md.
   "vars": {
     "BETTER_AUTH_URL": "https://ops.kaipu.app",
-    "KAIPU_API_URL": "https://cloud.kaipu.app",
+    "KAIPU_API_URL": "https://mild-hornet-968.convex.site",
   },
 }

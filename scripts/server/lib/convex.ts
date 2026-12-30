@@ -29,17 +29,22 @@ export class CommandError extends Error {
   }
 }
 
+/**
+ * `key` is whatever deployment `CONVEX_DEPLOY_KEY` in the environment belongs to: the key alone
+ * selects it, so the commands name none.
+ */
+export type DeploymentTarget = "production" | "development" | "key";
+
 export class ConvexCli {
   constructor(
     private readonly root: string,
     private readonly run: Runner,
     private readonly redactor: Redactor,
-    /** The development deployment instead of the production one. */
-    private readonly dev: boolean,
+    private readonly deployment: DeploymentTarget,
   ) {}
 
   private get target(): string[] {
-    return this.dev ? [] : ["--prod"];
+    return this.deployment === "production" ? ["--prod"] : [];
   }
 
   private convex(args: string[], input?: string): Promise<RunResult> {
@@ -131,9 +136,10 @@ export class ConvexCli {
 
   /** Codegen is off: it would rewrite files tracked by git. */
   async deployBackend(): Promise<void> {
-    const args = this.dev
-      ? ["dev", "--once", "--codegen", "disable"]
-      : ["deploy", "--yes", "--codegen", "disable"];
+    const args =
+      this.deployment === "development"
+        ? ["dev", "--once", "--codegen", "disable"]
+        : ["deploy", "--yes", "--codegen", "disable"];
     await this.checked("Deploying the backend", args);
   }
 

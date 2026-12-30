@@ -191,7 +191,12 @@ Then generate the local files, from the repo root:
 bun env:pull       # scripts/env-pull.sh: every app's .env, plus packages/infra-db/.env
 ```
 
-That is the only command that talks to Infisical in local development:
+`bun env:push dev|prod` goes the other way, for the Convex server: Infisical → Convex dev, or
+Infisical → GitHub `production`, from where the `cloud-v*` release sets them on Convex. Never set a
+Kaipu Cloud variable on Convex or GitHub by hand
+([secrets layout](apps/documentation/src/content/docs/deployment/secrets-layout.md)).
+
+`env:pull` is the only command local development needs from Infisical:
 
 - `bun run dev` reads each app's `.env` and never calls Infisical, so an
   Infisical outage cannot block it.

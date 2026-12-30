@@ -7,6 +7,7 @@ paths:
   - .github/workflows/release-web.yml
   - .github/workflows/release-api.yml
   - .github/workflows/release-ops.yml
+  - .github/workflows/release-cloud.yml
   - .github/workflows/release-please.yml
   - .github/workflows/preview-web.yml
   - .github/workflows/pr-checks.yml
@@ -20,7 +21,7 @@ paths:
 
 ## What it does
 
-The monorepo ships four independent deployables, each versioned and released by its own tag. There
+The monorepo ships five independent deployables, each versioned and released by its own tag. There
 is no `production` branch. Each release workflow also has a `workflow_dispatch` trigger.
 
 | Component | Tag pattern      | Workflow              | Target                                                   |
@@ -29,6 +30,7 @@ is no `production` branch. Each release workflow also has a `workflow_dispatch` 
 | Web       | `web-v*.*.*`     | `release-web.yml`     | Worker `kaipu-web` → `kaipu.app` and `www.kaipu.app`     |
 | API       | `api-v*.*.*`     | `release-api.yml`     | Worker `kaipu-api`, no custom domain (`workers.dev` URL) |
 | Ops       | `ops-v*.*.*`     | `release-ops.yml`     | Worker `kaipu-ops` + D1 `kaipu-ops` → `ops.kaipu.app`    |
+| Cloud     | `cloud-v*.*.*`   | `release-cloud.yml`   | Convex production deployment of `apps/cloud`             |
 
 ## How it works
 
@@ -42,6 +44,8 @@ is no `production` branch. Each release workflow also has a `workflow_dispatch` 
    `ops.kaipu.app` route, or empty required secrets), maps `OPS_BETTER_AUTH_SECRET` to
    `BETTER_AUTH_SECRET` alongside `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `OPERATOR_EMAILS`, and
    applies `apps/ops/migrations` via `scripts/migrate-ops-d1.sh` (setup in [ops panel](/features/ops-panel/)).
+   Cloud sets its variables and deploys with `CONVEX_DEPLOY_KEY`
+   ([Infisical → GitHub → Convex](/deployment/secrets-layout/)).
 4. Desktop builds per OS and publishes once to the `kaipu-bucket` R2 bucket behind
    `updates.kaipu.app`. macOS signing is in [macOS build signing](/deployment/macos-build-signing/).
 5. After a desktop release, recount the UI catalog manually:
@@ -57,13 +61,13 @@ The repository is public, so GitHub Environments are the boundary around secrets
 
 | Environment  | Declared by                                         | Holds                                |
 | ------------ | --------------------------------------------------- | ------------------------------------ |
-| `production` | the four release workflows and `release-please.yml` | deploy, runtime and signing secrets  |
+| `production` | the five release workflows and `release-please.yml` | deploy, runtime and signing secrets  |
 | `preview`    | `preview-web.yml` (uploads a version only)          | Cloudflare token and account id      |
 | `testing`    | the desktop E2E job in `pr-checks.yml`              | the public desktop `MAIN_VITE_*` URL |
 
 - **A `pull_request` job never declares `production`.** Values a PR job needs go in `testing`.
 - **Dashboard settings outside the repo** (inspected 2026-10-06, not re-checkable from code):
-  `production` accepts `main` and `desktop-v*`, `web-v*`, `api-v*` (plus `ops-v*`, required), with
+  `production` accepts `main` and `desktop-v*`, `web-v*`, `api-v*` (plus `ops-v*` and `cloud-v*`, required), with
   admin bypass off; `main` requires a PR and `Release candidate verified`, blocking force pushes and
   deletion; fork PRs wait for approval; secret scanning, push protection and Dependabot alerts are on.
   Audit: [public-repo-production-protection](https://github.com/csdev19/general-knowledge/blob/main/monorepos/public-repo-production-protection.md).

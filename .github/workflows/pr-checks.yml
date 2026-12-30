@@ -37,13 +37,14 @@ name: PR checks
 # SCOPE (deployment/release-pipeline): a candidate verifies the component it ships and that
 # component's workspace dependencies, nothing else. A flaky desktop perf test blocked the web 0.12.0
 # release PR (#429) although no desktop code was in it. The scope comes from the release-please
-# branch name (`...--components--<web|api|ops|desktop>`); a manual dispatch, or a component this
+# branch name (`...--components--<web|api|ops|cloud|desktop>`); a manual dispatch, or a component this
 # workflow does not know, is `all`, so a wrong rule runs more, never less.
 #
 #   job                      web     api     ops     desktop   all
 #   lint, docs               runs    runs    runs    runs      runs
 #   types                    web...  api...  ops...  desktop...  whole workspace
 #   workspace unit tests     web...  api...  ops...  desktop^... workspace minus desktop
+#   (cloud is like ops: `@kaipu/cloud...`, and its web app is built in the bundles job)
 #   desktop unit shards      -       -       -       runs      runs
 #   Workers bundles          web     api     ops     -         all three
 #   desktop E2E (macOS)      -       -       -       runs      runs
@@ -566,6 +567,13 @@ jobs:
         timeout-minutes: 20
         run: bun run build
 
+      # Its deploy has no dry run without a Convex key, so the web app is what can be checked here.
+      - name: Build cloud app
+        if: ${{ needs.changes.outputs.scope == 'cloud' || needs.changes.outputs.scope == 'all' }}
+        working-directory: apps/cloud
+        timeout-minutes: 20
+        run: bun run build
+
       # The exact deploy command of release-api.yml / release-web.yml / release-ops.yml, with
       # --dry-run: same script, same pinned wrangler, same --secrets-file. api-v0.5.0 failed on
       # the tag with "Unknown arguments: secrets-file" because nothing ran it before.
@@ -821,6 +829,7 @@ jobs:
                   *--components--web) scope=web ;;
                   *--components--api) scope=api ;;
                   *--components--ops) scope=ops ;;
+                  *--components--cloud) scope=cloud ;;
                   *--components--desktop) scope=desktop ;;
                   *) scope=all ;;
                 esac
@@ -838,7 +847,7 @@ jobs:
             desktop | all) desktop=true ;;
           esac
           case "$scope" in
-            web | api | ops | all) workers=true ;;
+            web | api | ops | cloud | all) workers=true ;;
           esac
           case "$scope" in
             web)
@@ -855,6 +864,11 @@ jobs:
               build_filter='ops^...'
               types_filter='ops...'
               test_filter='ops...'
+              ;;
+            cloud)
+              build_filter='@kaipu/cloud^...'
+              types_filter='@kaipu/cloud...'
+              test_filter='@kaipu/cloud...'
               ;;
             desktop)
               build_filter='kaipu-record^...'

@@ -9,7 +9,7 @@ declare namespace Cloudflare {
 		DB: D1Database;
 		ASSETS: Fetcher;
 		BETTER_AUTH_URL: "https://ops.kaipu.app";
-		KAIPU_API_URL: "https://cloud.kaipu.app";
+		KAIPU_API_URL: "https://mild-hornet-968.convex.site";
 	}
 }
 interface Env extends Cloudflare.Env {}

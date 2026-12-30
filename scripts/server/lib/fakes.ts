@@ -45,6 +45,9 @@ export class FakeWorld {
   newline = "\n";
   /** What `cors list` prints for a bucket, instead of its rules. */
   corsText = new Map<string, string>();
+  /** Infisical's variables, by `environment/tag`. All of them are in the folder /public. */
+  infisical = new Map<string, Record<string, string>>();
+  github = { secret: new Map<string, string>(), variable: new Map<string, string>() };
   /** A command line containing this fails, as when the person stops the run there. */
   failAt: string | null = null;
 
@@ -101,6 +104,8 @@ export class FakeWorld {
     if (program === "git") return this.runGit(command);
     if (program === "convex") return this.convex(command.slice(1), options);
     if (program === "wrangler") return this.wrangler(command.slice(1), options);
+    if (program === "infisical") return this.runInfisical(line);
+    if (program === "gh") return this.gh(command.slice(1), options);
     if (program === "bun") return done();
     if (program === "static-hosting") {
       this.uploaded = true;
@@ -108,6 +113,22 @@ export class FakeWorld {
     }
     return done();
   };
+
+  private runInfisical(line: string): RunResult {
+    const flag = (name: string) => line.match(new RegExp(`--${name}=(\\S+)`))?.[1];
+    const values = this.infisical.get(`${flag("env")}/${flag("tags")}`) ?? {};
+    if (flag("path") !== "/public") return done("[]");
+    return done(JSON.stringify(Object.entries(values).map(([key, value]) => ({ key, value }))));
+  }
+
+  private gh([store, action, name]: string[], options: RunOptions): RunResult {
+    const held = this.github[store as "secret" | "variable"];
+    if (action === "list")
+      return done(JSON.stringify([...held.keys()].map((key) => ({ name: key }))));
+    if (action === "set") held.set(name!, options.input ?? "");
+    if (action === "delete") held.delete(name!);
+    return done();
+  }
 
   private runGit(command: string[]): RunResult {
     if (!this.git) return done("", 128, "fatal: not a git repository");
@@ -231,7 +252,11 @@ export class FakeWorld {
         protocolVersion: 1,
         name: this.variables.get("SERVER_NAME") ?? "Kaipu",
         webUrl: url.origin,
-        authMethods: { emailPassword: true, google: false, passwordReset: false },
+        authMethods: {
+          emailPassword: true,
+          google: this.variables.has("GOOGLE_CLIENT_ID"),
+          passwordReset: false,
+        },
         signup: "allowlist",
         capabilities: { cloudUploads: true, workspaceDirectory: true },
       });

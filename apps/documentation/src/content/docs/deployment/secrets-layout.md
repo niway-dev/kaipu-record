@@ -1,7 +1,7 @@
 ---
 title: "Secrets layout — folders and tags"
 description: How Infisical secrets are organised, with folders by blast radius and tags by consumer, and how scripts and releases get them.
-lastVerified: 2026-12-29
+lastVerified: 2026-12-30
 paths:
   - scripts/env-pull.sh
   - scripts/with-env.sh
@@ -10,13 +10,18 @@ paths:
   - apps/kaipu-record/scripts/build-mac-local.sh
   - .github/workflows/release-api.yml
   - .github/workflows/release-ops.yml
+  - .github/workflows/release-cloud.yml
+  - scripts/server/env-push.ts
+  - scripts/server/release.ts
+  - scripts/server/lib/variables.ts
 ---
 
 ## What it does
 
 Secrets are organised in Infisical on two axes: the **folder** says what a leak costs, the **tag**
 says who uses the value. `bun env:pull` turns the `dev` environment into one `.env` per consumer.
-Releases do not use Infisical: the workflows read GitHub Secrets and Variables.
+A release never calls Infisical: it reads the GitHub `production` environment, which
+`bun env:push prod` fills from Infisical's `prod`.
 
 ## How it works
 
@@ -37,12 +42,30 @@ need, and `scripts/env-pull.sh` what each file is built from.
 | `server-hono`  | API Worker                                             |
 | `web-hono`     | Web Worker                                             |
 | `kaipu-record` | Desktop app                                            |
+| `cloud`        | Kaipu Cloud, the Convex server (`apps/cloud`)          |
 | `db-scripts`   | `packages/infra-db/.env` (`db:*`, `plan`, integration) |
 | `ci-deploy`    | Release credentials; `env-pull.sh` writes no file      |
 
 `env-pull.sh` filters by tag and lists the six folders one by one, because `infisical export` has no
 `--recursive`. It replaces the `.env` files only if every fetch succeeds. `scripts/with-env.sh` wraps
 a live `infisical run` (`--tags` is recursive, `--path` is not) and passes through when `CI` is set.
+
+### Kaipu Cloud: Infisical → GitHub → Convex
+
+Values are changed only in Infisical. `scripts/server/lib/variables.ts` lists them.
+
+| Environment | Command or trigger  | Path of a value                              |
+| ----------- | ------------------- | -------------------------------------------- |
+| `dev`       | `bun env:push dev`  | Infisical → the linked Convex dev deployment |
+| `prod`      | `bun env:push prod` | Infisical → GitHub `production`              |
+| `prod`      | a `cloud-v*` tag    | GitHub `production` → Convex, with the code  |
+
+- Both read the tag `cloud`, check the values with the server's own rules, print names only and ask
+  before they write.
+- `env:push prod` also needs `CONVEX_DEPLOY_KEY` (folder `/database`, tag `cloud`, `prod` only),
+  and copies the two desktop addresses `MAIN_VITE_SERVER_URL` and `MAIN_VITE_WEB_URL`.
+- `release-cloud.yml` runs `scripts/server/release.ts`: build, set the variables, deploy, check. A
+  missing required value stops it before anything changes. `R2_ENDPOINT` comes from `R2_ACCOUNT_ID`.
 
 `apps/ops` is outside Infisical by design: production uses four GitHub `production` secrets
 (`OPS_BETTER_AUTH_SECRET` written as `BETTER_AUTH_SECRET`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`,
@@ -64,6 +87,12 @@ and optional `AUTH_EMAIL_FROM`, `VITE_PUBLIC_WEB_URL`, `KAIPU_DISABLE_SCREEN_CAP
   `OPERATOR_ACCESS_EMAIL` and API-side Access values were removed when ops moved to its own D1.)
 - **`GOOGLE_CLIENT_ID` is public, `GOOGLE_CLIENT_SECRET` is in `/auth`:** setup in
   [Google OAuth](/deployment/google-oauth/).
+- **Convex holds copies, set by each deploy:** one source to change and audit, and a new deployment
+  is rebuilt from it. _Rejected:_ values set once on Convex by hand, which drift from Infisical.
+  _Reopen when:_ Infisical syncs to Convex itself.
+- **A `cloud` variable that leaves Infisical is removed everywhere:** from GitHub by `env:push prod`
+  and from Convex by the next release, so deleting `ADMIN_USER_IDS` revokes it. _Rejected:_
+  additive, as the Workers are. _Reopen when:_ a value has to live on Convex alone.
 - **The root folder stays empty:** a fetch without `--path` then returns nothing.
   _Reopen when:_ a tool can only read `/`.
 - **`RELEASE_PLEASE_TOKEN` stays in GitHub:** it authenticates to GitHub from GitHub; an external
@@ -75,7 +104,9 @@ and optional `AUTH_EMAIL_FROM`, `VITE_PUBLIC_WEB_URL`, `KAIPU_DISABLE_SCREEN_CAP
   GitHub Secrets and drops empty values, so emptying it revokes nothing. Deleting the Worker secret
   alone does not last either: the next release sends it again. To remove every Admin-mode user, set
   the GitHub secret to a placeholder id and release, or also `wrangler secret put` it immediately.
-- **An untagged secret is silently absent** from filtered fetches. Moving a secret between folders
+- **Changing `BETTER_AUTH_SECRET` signs everyone out.** Rotate it only on purpose.
+- **An untagged secret is silently absent** from filtered fetches. `env:push` lists what it did not
+  find; read that line before accepting. Moving a secret between folders
   can reset its tags, so move first, then tag.
 - **A new folder must be added to `env-pull.sh`**, or its values go missing without an error.
 - **`build-mac-local.sh` reads `--env prod --path /kaipu-record`**, which is not one of the six

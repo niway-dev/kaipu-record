@@ -71,7 +71,7 @@ export function createContext(deps: Deps, flags: Flags): Context {
     redactor,
     log,
     prompter: new Prompter(deps.terminal, flags.yes, log),
-    convex: new ConvexCli(deps.root, deps.run, redactor, flags.dev),
+    convex: new ConvexCli(deps.root, deps.run, redactor, flags.dev ? "development" : "production"),
   };
 }
 
@@ -119,6 +119,7 @@ function targetLine(context: Context, linked: LinkedProject): string {
 export async function main(
   command: (context: Context) => Promise<boolean>,
   extra: Array<"force" | "jurisdiction"> = [],
+  argv = process.argv.slice(2),
 ): Promise<never> {
   const deps: Deps = {
     root: resolve(import.meta.dir, "../../.."),
@@ -130,7 +131,7 @@ export async function main(
   };
   let context: Context | null = null;
   try {
-    context = createContext(deps, parseFlags(process.argv.slice(2), extra));
+    context = createContext(deps, parseFlags(argv, extra));
     process.exit((await command(context)) ? 0 : 1);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
