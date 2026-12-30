@@ -8,9 +8,6 @@ import * as stylex from "@stylexjs/stylex";
  * with the visitor's `data-kl-theme`, and styles read the values through these names. The design's
  * extra names map onto existing tokens: its `--field` is `card`, its inverted Google button is
  * `tx` on `bg`.
- *
- * Same shape as `kl` in components/roadmap/roadmap.stylex.ts. When stage 3 of the StyleX migration
- * folds `--kl-*` into the unified tokens, both files change and the components do not.
  */
 export const kl = stylex.defineConsts({
   bg: "var(--kl-bg)",

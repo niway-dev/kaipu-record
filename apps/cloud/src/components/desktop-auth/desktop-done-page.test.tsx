@@ -120,6 +120,15 @@ describe("DesktopDonePage", () => {
     expect(appLink()).toBeTruthy();
   });
 
+  it("keeps the email notice once the query is gone from the URL", async () => {
+    const view = renderWithProviders(<DesktopDonePage query={withPort} checkEmail />);
+    await advance(CODE_POLL_INTERVAL_MS);
+    // What the route passes after the page strips its own query.
+    view.rerender(<DesktopDonePage query={null} checkEmail={false} />);
+    expect(screen.getByText("Check your email")).toBeTruthy();
+    expect(appLink()).toBeTruthy();
+  });
+
   it("speaks Spanish", async () => {
     renderWithProviders(<DesktopDonePage query={withPort} session={session} />, "es");
     await advance(CODE_POLL_INTERVAL_MS);
