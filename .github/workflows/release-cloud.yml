@@ -82,24 +82,24 @@ jobs:
       - name: Configure, deploy and check
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
-          SITE_URL: ${{ vars.SITE_URL }}
-          SERVER_NAME: ${{ vars.SERVER_NAME }}
-          SIGNUP_MODE: ${{ vars.SIGNUP_MODE }}
-          SIGNUP_ALLOWED_EMAILS: ${{ secrets.SIGNUP_ALLOWED_EMAILS }}
-          ADMIN_USER_IDS: ${{ secrets.ADMIN_USER_IDS }}
-          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          AUTH_EMAIL_FROM: ${{ vars.AUTH_EMAIL_FROM }}
-          AUTH_EMAIL_REPLY_TO: ${{ vars.AUTH_EMAIL_REPLY_TO }}
-          PLANS_ENFORCED: ${{ vars.PLANS_ENFORCED }}
-          STORAGE_QUOTA_ENFORCED: ${{ vars.STORAGE_QUOTA_ENFORCED }}
-          OPS_API_SECRET: ${{ secrets.OPS_API_SECRET }}
-          OPS_URL: ${{ vars.OPS_URL }}
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          BETTER_AUTH_SECRET: ${{ secrets.CLOUD_BETTER_AUTH_SECRET }}
+          SITE_URL: ${{ vars.CLOUD_SITE_URL }}
+          SERVER_NAME: ${{ vars.CLOUD_SERVER_NAME }}
+          SIGNUP_MODE: ${{ vars.CLOUD_SIGNUP_MODE }}
+          SIGNUP_ALLOWED_EMAILS: ${{ secrets.CLOUD_SIGNUP_ALLOWED_EMAILS }}
+          ADMIN_USER_IDS: ${{ secrets.CLOUD_ADMIN_USER_IDS }}
+          GOOGLE_CLIENT_ID: ${{ vars.CLOUD_GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.CLOUD_GOOGLE_CLIENT_SECRET }}
+          EMAIL_PROVIDER: ${{ vars.CLOUD_EMAIL_PROVIDER }}
+          RESEND_API_KEY: ${{ secrets.CLOUD_RESEND_API_KEY }}
+          AUTH_EMAIL_FROM: ${{ vars.CLOUD_AUTH_EMAIL_FROM }}
+          AUTH_EMAIL_REPLY_TO: ${{ vars.CLOUD_AUTH_EMAIL_REPLY_TO }}
+          PLANS_ENFORCED: ${{ vars.CLOUD_PLANS_ENFORCED }}
+          STORAGE_QUOTA_ENFORCED: ${{ vars.CLOUD_STORAGE_QUOTA_ENFORCED }}
+          OPS_API_SECRET: ${{ secrets.CLOUD_OPS_API_SECRET }}
+          OPS_URL: ${{ vars.CLOUD_OPS_URL }}
+          R2_ACCOUNT_ID: ${{ secrets.CLOUD_R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.CLOUD_R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.CLOUD_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUD_R2_SECRET_ACCESS_KEY }}
         run: bun scripts/server/release.ts

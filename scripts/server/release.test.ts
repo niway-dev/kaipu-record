@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { pushDev, pushProd } from "./env-push";
 import { ACCOUNT_ID, FakeWorld, GOOD_KEY, GOOD_SECRET } from "./lib/fakes";
-import { CLOUD_VARIABLES, valuesProblem } from "./lib/variables";
+import { CLOUD_VARIABLES, githubName, valuesProblem } from "./lib/variables";
 import { runRelease } from "./release";
 
 const VALUES = {
@@ -79,6 +79,17 @@ describe("release", () => {
     expect(world.variables.get("SOMETHING_ELSE")).toBe("kept");
   });
 
+  it("never leaves the server with half of a pair while it removes both", async () => {
+    world.variables.set("GOOGLE_CLIENT_ID", "id");
+    world.variables.set("GOOGLE_CLIENT_SECRET", "secret");
+    world.failAt = "env remove GOOGLE_CLIENT_SECRET";
+
+    await expect(runRelease(world.context().context)).rejects.toThrow("GOOGLE_CLIENT_SECRET");
+
+    expect(world.variables.get("GOOGLE_CLIENT_ID")).toBeUndefined();
+    expect(world.variables.get("GOOGLE_CLIENT_SECRET")).toBe("");
+  });
+
   it("changes nothing when a required value is empty", async () => {
     world.env.BETTER_AUTH_SECRET = "";
 
@@ -114,7 +125,9 @@ describe("release", () => {
       "utf8",
     );
     for (const [name, { plain }] of Object.entries(CLOUD_VARIABLES)) {
-      expect(workflow).toContain(`${name}: \${{ ${plain ? "vars" : "secrets"}.${name} }}\n`);
+      expect(workflow).toContain(
+        `${name}: \${{ ${plain ? "vars" : "secrets"}.${githubName(name)} }}\n`,
+      );
     }
   });
 });
@@ -128,6 +141,10 @@ describe("valuesProblem", () => {
     );
     expect(valuesProblem({ ...VALUES, SIGNUP_ALLOWED_EMAILS: "" })).toContain(
       "SIGNUP_ALLOWED_EMAILS",
+    );
+    const unsendable = `${VALUES.BETTER_AUTH_SECRET}'\``;
+    expect(valuesProblem({ ...VALUES, BETTER_AUTH_SECRET: unsendable })).toBe(
+      "BETTER_AUTH_SECRET: A value cannot contain a line break, or both kinds of quote.",
     );
     expect(process.env.BETTER_AUTH_SECRET).not.toBe(VALUES.BETTER_AUTH_SECRET);
   });
@@ -160,18 +177,21 @@ describe("env:push prod", () => {
   });
 
   it("fills the GitHub environment and leaves Convex alone", async () => {
-    world.github.secret.set("ADMIN_USER_IDS", "someone");
-    world.github.secret.set("DATABASE_URL", "kept");
+    world.github.secret.set("CLOUD_ADMIN_USER_IDS", "someone");
+    // Read by the ops and API releases.
+    world.github.secret.set("OPS_API_SECRET", "kept");
+    world.github.secret.set("BETTER_AUTH_SECRET", "kept");
 
     expect(await pushProd(world.context({ yes: true }).context)).toBe(true);
 
-    expect(world.github.secret.get("BETTER_AUTH_SECRET")).toBe(VALUES.BETTER_AUTH_SECRET);
+    expect(world.github.secret.get("CLOUD_BETTER_AUTH_SECRET")).toBe(VALUES.BETTER_AUTH_SECRET);
     expect(world.github.secret.get("CONVEX_DEPLOY_KEY")).toBe(KEY);
-    expect(world.github.secret.has("ADMIN_USER_IDS")).toBe(false);
-    expect(world.github.secret.get("DATABASE_URL")).toBe("kept");
+    expect(world.github.secret.has("CLOUD_ADMIN_USER_IDS")).toBe(false);
+    expect(world.github.secret.get("OPS_API_SECRET")).toBe("kept");
+    expect(world.github.secret.get("BETTER_AUTH_SECRET")).toBe("kept");
     expect(Object.fromEntries(world.github.variable)).toEqual({
-      SERVER_NAME: "Kaipu Cloud",
-      SIGNUP_MODE: "allowlist",
+      CLOUD_SERVER_NAME: "Kaipu Cloud",
+      CLOUD_SIGNUP_MODE: "allowlist",
       ...ADDRESSES,
     });
     expect(world.changes()).toEqual([]);

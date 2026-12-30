@@ -62,6 +62,7 @@ Values are changed only in Infisical. `scripts/server/lib/variables.ts` lists th
 
 - Both read the tag `cloud`, check the values with the server's own rules, print names only and ask
   before they write.
+- In GitHub each one is `CLOUD_<name>`: the API, desktop and ops releases read some plain names.
 - `env:push prod` also needs `CONVEX_DEPLOY_KEY` (folder `/database`, tag `cloud`, `prod` only),
   and copies the two desktop addresses `MAIN_VITE_SERVER_URL` and `MAIN_VITE_WEB_URL`.
 - `release-cloud.yml` runs `scripts/server/release.ts`: build, set the variables, deploy, check. A
@@ -106,8 +107,7 @@ and optional `AUTH_EMAIL_FROM`, `VITE_PUBLIC_WEB_URL`, `KAIPU_DISABLE_SCREEN_CAP
   the GitHub secret to a placeholder id and release, or also `wrangler secret put` it immediately.
 - **Changing `BETTER_AUTH_SECRET` signs everyone out.** Rotate it only on purpose.
 - **An untagged secret is silently absent** from filtered fetches. `env:push` lists what it did not
-  find; read that line before accepting. Moving a secret between folders
-  can reset its tags, so move first, then tag.
+  find; read it before accepting. Moving a secret can reset its tags, so move first, then tag.
 - **A new folder must be added to `env-pull.sh`**, or its values go missing without an error.
 - **`build-mac-local.sh` reads `--env prod --path /kaipu-record`**, which is not one of the six
   folders. Check that it supplies the signing values before relying on `bun run build:mac`; see

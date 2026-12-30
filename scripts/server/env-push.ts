@@ -16,6 +16,7 @@ import {
   cloudValues,
   deploymentChanges,
   describeValues,
+  githubName,
   type Values,
   valuesProblem,
 } from "./lib/variables";
@@ -76,7 +77,9 @@ async function stored(context: Context, store: Store): Promise<Set<string>> {
 }
 
 export async function pushProd(context: Context): Promise<boolean> {
-  context.log(`Target: the production environment of github.com/${REPOSITORY}`);
+  context.log(
+    `Target: the production environment of github.com/${REPOSITORY}, as ${githubName("<name>")}`,
+  );
   const [tagged, desktop, secrets, variables] = await Promise.all([
     readInfisical(context, "prod", TAG),
     readInfisical(context, "prod", DESKTOP_TAG),
@@ -104,7 +107,8 @@ export async function pushProd(context: Context): Promise<boolean> {
 
   const storeOf = (name: string): Store => (CLOUD_VARIABLES[name]?.plain ? "variable" : "secret");
   const remove = Object.keys(CLOUD_VARIABLES).filter(
-    (name) => !values[name] && (storeOf(name) === "secret" ? secrets : variables).has(name),
+    (name) =>
+      !values[name] && (storeOf(name) === "secret" ? secrets : variables).has(githubName(name)),
   );
   describeValues(context, values, remove);
   context.log(`Also set: ${[DEPLOY_KEY, ...DESKTOP_VARIABLES].join(", ")}`);
@@ -113,7 +117,7 @@ export async function pushProd(context: Context): Promise<boolean> {
   const all: Array<[Store, string, string]> = [
     ...Object.entries(values).map(([name, value]): [Store, string, string] => [
       storeOf(name),
-      name,
+      githubName(name),
       value,
     ]),
     ["secret", DEPLOY_KEY, key],
@@ -127,7 +131,9 @@ export async function pushProd(context: Context): Promise<boolean> {
   for (const [store, name, value] of all) {
     await gh(context, `Setting ${name}`, [store, "set", name], value);
   }
-  for (const name of remove) await gh(context, `Removing ${name}`, [storeOf(name), "delete", name]);
+  for (const name of remove) {
+    await gh(context, `Removing ${name}`, [storeOf(name), "delete", githubName(name)]);
+  }
   context.log("Done. The next cloud and desktop releases use these values.");
   return true;
 }

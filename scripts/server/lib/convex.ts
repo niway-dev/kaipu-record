@@ -13,7 +13,7 @@ export function cloudBin(root: string, name: string): string {
 }
 
 /** Quoted so that `convex` reads the value back exactly: it takes these quotes literally. */
-function quoted(value: string): string {
+export function quoted(value: string): string {
   const quote = ["'", "`"].find((candidate) => !value.includes(candidate));
   if (!quote || /[\r\n]/.test(value)) {
     throw new Error("A value cannot contain a line break, or both kinds of quote.");

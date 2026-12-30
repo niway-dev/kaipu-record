@@ -4,6 +4,7 @@
  */
 import { getEnv, getLimits, getStorageEnv } from "../../../apps/cloud/convex/lib/env";
 import type { Context } from "./context";
+import { quoted } from "./convex";
 
 export type Values = Record<string, string>;
 
@@ -13,7 +14,7 @@ interface Variable {
   plain?: boolean;
 }
 
-/** By their name in Infisical and in GitHub. */
+/** By their name in Infisical. */
 export const CLOUD_VARIABLES: Record<string, Variable> = {
   BETTER_AUTH_SECRET: { required: true },
   SITE_URL: { plain: true },
@@ -37,6 +38,12 @@ export const CLOUD_VARIABLES: Record<string, Variable> = {
   R2_ACCESS_KEY_ID: { required: true },
   R2_SECRET_ACCESS_KEY: { required: true },
 };
+
+/**
+ * The name in the GitHub `production` environment. Its own, because the API, desktop and ops releases
+ * read some of the plain names there, and `env:push` removes what Infisical no longer has.
+ */
+export const githubName = (name: string): string => `CLOUD_${name}`;
 
 /** Only the variables of the list that have a value. Every secret one goes to the redactor. */
 export function cloudValues(
@@ -69,6 +76,14 @@ export function valuesProblem(values: Values): string | null {
   // The server accepts this one, and nobody could ever sign up.
   if (values.SIGNUP_MODE === "allowlist" && !values.SIGNUP_ALLOWED_EMAILS) {
     return "missing SIGNUP_ALLOWED_EMAILS, which SIGNUP_MODE=allowlist needs";
+  }
+  // The release could not send it, after GitHub already had it.
+  for (const [name, value] of Object.entries(values)) {
+    try {
+      quoted(value);
+    } catch (error) {
+      return `${name}: ${(error as Error).message}`;
+    }
   }
   // The server reads `process.env` and nothing else.
   const saved = process.env;
@@ -103,7 +118,10 @@ export function deploymentChanges(values: Values, names: Set<string>): Changes {
 }
 
 export async function applyChanges(context: Context, { set, remove }: Changes): Promise<void> {
-  await context.convex.setVariables(set);
+  // Emptied together first: removals go one by one, and the server refuses half of a pair. It reads
+  // an empty value as unset.
+  const emptied = Object.fromEntries(remove.map((name) => [name, ""]));
+  await context.convex.setVariables({ ...set, ...emptied });
   for (const name of remove) await context.convex.removeVariable(name);
 }
 
