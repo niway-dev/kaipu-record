@@ -12,10 +12,6 @@
       "release-type": "node",
       "component": "web"
     },
-    "apps/server-hono": {
-      "release-type": "node",
-      "component": "api"
-    },
     "apps/ops": {
       "release-type": "node",
       "component": "ops"

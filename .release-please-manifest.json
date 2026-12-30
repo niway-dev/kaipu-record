@@ -1,7 +1,6 @@
 {
   "apps/kaipu-record": "0.20.0",
   "apps/web-hono": "0.15.0",
-  "apps/server-hono": "0.6.0",
   "apps/ops": "1.1.0",
   "apps/cloud": "0.1.0"
 }

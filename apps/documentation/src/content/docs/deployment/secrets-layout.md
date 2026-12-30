@@ -8,7 +8,6 @@ paths:
   - scripts/require-env.sh
   - packages/infra-env/src
   - apps/kaipu-record/scripts/build-mac-local.sh
-  - .github/workflows/release-api.yml
   - .github/workflows/release-ops.yml
   - .github/workflows/release-cloud.yml
   - scripts/server/env-push.ts
@@ -96,7 +95,7 @@ for a dev Access key ([ops panel](/features/ops-panel/)). Outside Infisical: `RE
   additive, as the Workers are. A name the server no longer reads is listed as retired: only removed, never read or set. The release empties them together before it removes them one by one,
   because the server refuses half of a pair (Google) and reads an empty value as unset.
   _Reopen when:_ a value has to live on Convex alone.
-- **Kaipu Cloud's GitHub names start with `CLOUD_`:** the API and desktop releases read plain names,
+- **Kaipu Cloud's GitHub names start with `CLOUD_`:** the desktop release reads plain names,
   and `env:push prod` would overwrite or remove them. `release-ops.yml` reads `CLOUD_OPS_API_SECRET`
   on purpose, because both ends must hold the same value (`env:push prod` writes it; the Worker keeps
   `OPS_API_SECRET`). _Rejected:_ sharing the names. _Reopen when:_ no other release reads them.
@@ -106,10 +105,9 @@ for a dev Access key ([ops panel](/features/ops-panel/)). Outside Infisical: `RE
 
 ## Gotchas
 
-- **Production revocation is not in Infisical.** `release-api.yml` sends `ADMIN_USER_IDS` from
-  GitHub Secrets and drops empty values, so emptying it revokes nothing. Deleting the Worker secret
-  alone does not last either: the next release sends it again. To remove every Admin-mode user, set
-  the GitHub secret to a placeholder id and release, or also `wrangler secret put` it immediately.
+- **The old API's revocation is by hand.** It is no longer released, so the Worker `kaipu-api` keeps
+  the `ADMIN_USER_IDS` of its last release. To remove every Admin-mode user there, `wrangler secret put`
+  a placeholder id that matches no user.
 - **Changing `BETTER_AUTH_SECRET` signs everyone out.** Rotate it only on purpose.
 - **An untagged secret is silently absent** from filtered fetches. `env:push` lists what it did not
   find; read it before accepting. Moving a secret can reset its tags, so move first, then tag.
