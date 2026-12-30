@@ -199,7 +199,7 @@ describe("behind a proxy that holds WEB_PROXY_SECRET", () => {
     vi.stubEnv("WEB_PROXY_SECRET", SECRET);
     const t = deployment();
     const attempt = (forged: string) =>
-      browser(t).call("/sign-in/email", { body: {}, headers: from(forged, WRONG) });
+      browser(t).call("/sign-in/email", { body: {}, headers: { [CLIENT_ADDRESS_HEADER]: forged } });
 
     for (let i = 0; i < 5; i++) expect((await attempt(`192.0.2.${i}`)).status).not.toBe(429);
     expect((await attempt("192.0.2.99")).status).toBe(429);

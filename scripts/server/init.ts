@@ -86,7 +86,7 @@ export async function runInit(context: Context): Promise<boolean> {
   await deploy(context, names);
 
   const delay = context.retryDelayMs;
-  // The deployment's own address: what `SITE_URL` points to may not be in front of it yet.
+  // Not `SITE_URL` (features/self-hosting).
   const failure =
     (await eventually(() => discoveryProblem(site), delay)) ??
     (await eventually(() => healthProblem(site), delay));

@@ -17,11 +17,7 @@ function withoutPolicyInDev(): Plugin {
   };
 }
 
-/**
- * The catalog's `legal` namespace also holds the legal documents, which only the website shows,
- * and a JSON import keeps or drops a namespace whole. This keeps the three sign-up and sign-in
- * notices and nothing else.
- */
+/** A JSON import keeps a namespace whole: drop the legal documents, which only the website shows. */
 function legalNoticesOnly(): Plugin {
   return {
     name: "kaipu:legal-notices-only",

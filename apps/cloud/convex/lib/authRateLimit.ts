@@ -61,7 +61,6 @@ async function proxiedAddress(headers: Headers): Promise<string | null> {
   if (!sent) return null;
   const secret = getWebProxySecret();
   if (secret === null || !(await timingSafeEqualText(sent, secret))) {
-    // Once, and no values: it means the proxy and this server drifted apart.
     if (!warnedWrongProxySecret) {
       warnedWrongProxySecret = true;
       console.warn(
