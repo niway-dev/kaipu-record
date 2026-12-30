@@ -19,7 +19,6 @@ const s = stylex.create({
   link: {
     color: kl.pinkTx,
     textUnderlineOffset: "2px",
-    // Underline on hover only where a pointer exists.
     textDecorationLine: {
       default: "none",
       "@media (hover: hover)": {
