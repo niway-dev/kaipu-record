@@ -1,6 +1,6 @@
 /**
- * The cloud use cases, wired to Convex and the bucket, as internal actions. There are no HTTP
- * routes yet: this is how an operator drives the path with `convex run`.
+ * The cloud use cases, wired to Convex and the bucket, as internal actions: how an operator drives
+ * the path with `convex run`. Clients use the HTTP routes in `lib/api/`.
  *
  * Results carry signed URLs, so they go to the caller only and are never logged.
  */
@@ -13,16 +13,13 @@ import {
   getStorageUsage,
   listCloudAssets,
 } from "@kaipu/application";
-import {
-  createUploadIntentSchema,
-  deriveEntitlements,
-  type Entitlements,
-} from "@kaipu/domain/schemas";
+import { createUploadIntentSchema } from "@kaipu/domain/schemas";
 import { v } from "convex/values";
 
 import { internalAction } from "../_generated/server";
 import { ConvexCloudAccessRepository } from "../lib/cloudAccessRepository";
-import { ConvexCloudAssetRepository, type RunCtx } from "../lib/cloudAssetRepository";
+import { ConvexCloudAssetRepository } from "../lib/cloudAssetRepository";
+import { entitlementsFor } from "../lib/entitlements";
 import { getStorage } from "../lib/storage";
 
 const owner = { userId: v.string() };
@@ -33,12 +30,6 @@ function requireStorage() {
   const storage = getStorage();
   if (!storage) throw new Error("uploads are unavailable: no R2_ variables are set");
   return storage;
-}
-
-/** Plans are not read yet, so every account has the free capacity. */
-async function entitlementsOf(ctx: RunCtx, userId: string): Promise<Entitlements> {
-  const cloudAccess = await new ConvexCloudAccessRepository(ctx).hasAccess(userId);
-  return deriveEntitlements(null, new Date(), { cloudAccess });
 }
 
 /** Dates are not Convex values: they leave as ISO strings. */
@@ -54,7 +45,7 @@ export const createIntent = internalAction({
         access: new ConvexCloudAccessRepository(ctx),
         storage: requireStorage(),
         userId,
-        entitlements: await entitlementsOf(ctx, userId),
+        entitlements: await entitlementsFor(ctx, userId),
         input: createUploadIntentSchema.parse(input),
       }),
     ),
@@ -109,7 +100,7 @@ export const usage = internalAction({
         assets: new ConvexCloudAssetRepository(ctx),
         access: new ConvexCloudAccessRepository(ctx),
         userId,
-        entitlements: await entitlementsOf(ctx, userId),
+        entitlements: await entitlementsFor(ctx, userId),
       }),
     ),
 });

@@ -20,8 +20,8 @@ export interface ReserveRevisionData {
   /** sizeBytes + thumbnailBytes. */
   reservedBytes: number;
   ticketExpiresAt: Date;
-  /** Quota ceiling for this account right now (from entitlements). */
-  capacityBytes: number;
+  /** Quota ceiling for this account right now (from entitlements); `null` is no cap. */
+  capacityBytes: number | null;
   /** `MAX_PENDING_UPLOADS_PER_ACCOUNT`, passed in so the repo stays policy-free. */
   maxPending: number;
 }

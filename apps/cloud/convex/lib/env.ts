@@ -2,6 +2,7 @@
  * The only file that reads `process.env`. Values are parsed when a request runs, never when a module
  * loads: Convex loads `http.ts` on deploy, and a fresh deployment has no variables yet.
  */
+import type { EnforcedLimits } from "@kaipu/domain/schemas";
 import { z } from "zod";
 
 const optionalText = z.string().min(1).optional();
@@ -163,5 +164,30 @@ export function getStorageEnv(): StorageEnv | null {
     bucket: parsed.data.R2_BUCKET,
     accessKeyId: parsed.data.R2_ACCESS_KEY_ID,
     secretAccessKey: parsed.data.R2_SECRET_ACCESS_KEY,
+  };
+}
+
+/** `true`, `false` or unset. Anything else is a mistake to report, never a silent "off". */
+const limitFlag = z
+  .enum(["true", "false"])
+  .optional()
+  .transform((value) => value === "true");
+
+const limitsSchema = z.object({ PLANS_ENFORCED: limitFlag, STORAGE_QUOTA_ENFORCED: limitFlag });
+
+/** The limits this server enforces. With neither variable set it enforces none. */
+export function getLimits(): EnforcedLimits {
+  const parsed = limitsSchema.safeParse({
+    PLANS_ENFORCED: read(process.env.PLANS_ENFORCED),
+    STORAGE_QUOTA_ENFORCED: read(process.env.STORAGE_QUOTA_ENFORCED),
+  });
+  if (!parsed.success) {
+    throw new ConfigError(
+      parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "),
+    );
+  }
+  return {
+    plans: parsed.data.PLANS_ENFORCED,
+    storageQuota: parsed.data.STORAGE_QUOTA_ENFORCED,
   };
 }

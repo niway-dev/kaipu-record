@@ -49,6 +49,9 @@ no watermark on any plan: the "Made with Kaipu" badge is an opt-in setting (`sho
 - A lapsed row still reports `plan: pro`, so the UI can explain it. `plan` and `status` are display
   data; only `features` is a permission.
 - `watermarkRemoval` is still on the wire but no desktop feature reads it.
+- The table is for a server that enforces both limits, as `apps/server-hono` does. `apps/cloud` turns
+  them on with `PLANS_ENFORCED` and `STORAGE_QUOTA_ENFORCED`: without the first every account gets
+  the pro row, and without the second `cloudStorageBytes` is `null`, no cap.
 - One row per user (`userId` is unique), deleted with the user.
 
 ### Grant or revoke by hand
@@ -79,7 +82,8 @@ owned by `stripe` or `autumn`, and has no API route. To try the lapsed cases, ed
   cloud capacity. _Rejected:_ a "valid for N days" window. _Reopen when:_ the desktop gates a local
   paid feature, which would also need `currentPeriodEnd` checked on the device.
 - **Manual grants are an operator script:** `grantManualPlan` and `revokeManualPlan` sit behind
-  `IManualPlanGrantRepository`, wired only by `apps/server-hono/scripts/plan.ts`. _Rejected:_ an API
+  `IManualPlanGrantRepository`, wired by `apps/server-hono/scripts/plan.ts` and by the internal
+  mutations in `apps/cloud/convex/subscriptions.ts` (`convex run`). _Rejected:_ an API
   route or hand-written SQL. _Reopen when:_ a payment provider is chosen or the ops panel must grant.
 
 Why billing is apart from auth is decided in [plans](/features/plans/#decisions).

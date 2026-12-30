@@ -1,7 +1,7 @@
+import { flagsContract } from "@kaipu/api-contract";
 import { opsFlagDecisionsSchema } from "@kaipu/domain/schemas";
 import type { OpsFlags } from "@kaipu/domain/schemas";
 import { implement } from "@orpc/server";
-import { flagsContract } from "../../contract/flags.contract";
 import { opsFlags } from "../../env";
 import { auth } from "../../lib/auth";
 

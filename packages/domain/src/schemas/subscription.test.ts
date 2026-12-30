@@ -109,3 +109,49 @@ describe("cloud entitlements", () => {
     });
   });
 });
+
+describe("deriveEntitlements on a server that enforces only some limits", () => {
+  const derive = (limits: { plans: boolean; storageQuota: boolean }, sub = null) =>
+    deriveEntitlements(sub, NOW, { cloudAccess: true, limits });
+
+  it("gives everyone the paid features when plans are not enforced", () => {
+    expect(derive({ plans: false, storageQuota: true })).toEqual({
+      plan: "pro",
+      status: "active",
+      currentPeriodEnd: null,
+      features: {
+        watermarkRemoval: true,
+        cloudUploads: true,
+        cloudStorageBytes: 15_000_000_000,
+      },
+    });
+  });
+
+  it("ignores a lapsed row when plans are not enforced", () => {
+    const lapsed = proSubscription({ currentPeriodEnd: new Date("2026-09-01T00:00:00Z") });
+    const result = deriveEntitlements(lapsed, NOW, {
+      cloudAccess: true,
+      limits: { plans: false, storageQuota: true },
+    });
+    expect(result.currentPeriodEnd).toBeNull();
+    expect(result.features.watermarkRemoval).toBe(true);
+  });
+
+  it("reports no cap, not a large number, when the quota is not enforced", () => {
+    expect(derive({ plans: true, storageQuota: false }).features).toEqual({
+      watermarkRemoval: false,
+      cloudUploads: true,
+      cloudStorageBytes: null,
+    });
+    expect(derive({ plans: false, storageQuota: false }).features.cloudStorageBytes).toBeNull();
+  });
+
+  it("takes both from the subscription row when both are enforced", () => {
+    expect(
+      deriveEntitlements(proSubscription(), NOW, {
+        cloudAccess: true,
+        limits: { plans: true, storageQuota: true },
+      }).features.cloudStorageBytes,
+    ).toBe(15_000_000_000);
+  });
+});

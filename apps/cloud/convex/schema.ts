@@ -15,7 +15,7 @@ import { v } from "convex/values";
 const literals = <T extends string>(values: readonly T[]) =>
   v.union(...values.map((value) => v.literal(value)));
 
-const directoryConnection = v.union(
+export const directoryConnection = v.union(
   v.object({ kind: v.literal("local") }),
   v.object({
     kind: v.literal("cloud-folder"),

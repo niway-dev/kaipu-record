@@ -30,6 +30,25 @@ export type CloudJobEvent =
     }
   | { name: "cloud.job.failed"; job: CloudJob; error: string };
 
-export function logEvent(event: AuthEvent | UserEvent | CloudJobEvent): void {
+/** What the `/api/v1` cloud routes did, under the names the old server logs. */
+export type CloudApiEvent =
+  | {
+      name: "cloud.intent.created";
+      userId: string;
+      assetId: string;
+      revisionId: string;
+      reservedBytes: number;
+    }
+  | { name: "cloud.intent.rejected"; userId: string; reason: string; missingBytes?: number }
+  | { name: "cloud.confirm.ok"; userId: string; revisionId: string; sizeBytes: number }
+  | { name: "cloud.confirm.failed"; userId: string; revisionId: string; reason: string }
+  | { name: "cloud.cancel.deferred"; userId: string; revisionId: string; settlesAt: string }
+  | { name: "cloud.delete.ok"; userId: string; assetId: string }
+  | { name: "cloud.delete.deferred"; userId: string; assetId: string; settlesAt: string }
+  | { name: "cloud.delete.failed"; userId: string; assetId: string; error: string }
+  /** A request that ended in a 500, by the error's class only. */
+  | { name: "api.failed"; error: string };
+
+export function logEvent(event: AuthEvent | UserEvent | CloudJobEvent | CloudApiEvent): void {
   console.log(JSON.stringify({ ts: new Date().toISOString(), ...event }));
 }

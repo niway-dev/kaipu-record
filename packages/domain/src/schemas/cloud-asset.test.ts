@@ -76,6 +76,12 @@ describe("pure rules", () => {
     ).toBe(1);
   });
 
+  it("misses nothing on a server with no cap", () => {
+    expect(
+      computeMissingBytes({ capacityBytes: null, usedBytes: 800, reservedBytes: 150 }, 550),
+    ).toBe(0);
+  });
+
   it("lays out keys as <prefix>/<userId>/<assetId>/<revisionId>.<ext>", () => {
     expect(
       buildRevisionStorageKey({

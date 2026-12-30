@@ -9,7 +9,7 @@ import {
   UploadVerificationError,
   UploadsDisabledError,
 } from "@kaipu/domain/schemas";
-import { ORPCError } from "@orpc/server";
+import { ORPCError } from "@orpc/client";
 
 /** Domain error → oRPC error with a small, structured `data` payload the desktop switches on. */
 export function toOrpcError(err: unknown): unknown {

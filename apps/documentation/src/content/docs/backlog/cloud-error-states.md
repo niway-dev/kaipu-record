@@ -62,7 +62,7 @@ Source: `features/storage-cloud/storage-cloud-settings.tsx`, `upload-mode-picker
 
 ## 3. Upload API — `/api/v1/assets`
 
-The server maps domain errors in `apps/server-hono/src/modules/cloud/errors.ts`:
+The server maps domain errors in `packages/api-contract/src/cloud-errors.ts`:
 
 | Domain error                  | HTTP | `data.kind`                       | Message the desktop should show              |
 | ----------------------------- | ---- | --------------------------------- | -------------------------------------------- |
