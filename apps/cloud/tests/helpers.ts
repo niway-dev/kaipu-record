@@ -162,9 +162,11 @@ export async function signUp(client: Browser, email: string, password = PASSWORD
   return response;
 }
 
+let signInCallers = 0;
+
 export async function signInStatus(t: Deployment, email: string, password = PASSWORD) {
   // A fresh address each time, so the sign-in limit per address never interferes.
-  const client = browser(t, `198.51.100.${Math.floor(Math.random() * 250)}`);
+  const client = browser(t, `198.51.100.${++signInCallers}`);
   const response = await client.call("/sign-in/email", { body: { email, password } });
   return response.status;
 }
