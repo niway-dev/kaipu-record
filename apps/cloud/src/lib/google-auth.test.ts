@@ -37,6 +37,13 @@ describe("the server's sign-up gate", () => {
   });
 });
 
+describe("the server's block gate", () => {
+  it("maps ACCOUNT_BLOCKED to the blocked copy on sign-in and OAuth redirects", () => {
+    expect(oauthErrorKey("ACCOUNT_BLOCKED")).toBe("accountBlocked");
+    expect(signInOAuthErrorKey("ACCOUNT_BLOCKED")).toBe("accountBlocked");
+  });
+});
+
 describe("parseOAuthErrorParam", () => {
   it("keeps short printable codes", () => {
     expect(parseOAuthErrorParam("email_doesn't_match")).toBe("email_doesn't_match");

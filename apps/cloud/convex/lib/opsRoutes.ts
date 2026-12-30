@@ -9,13 +9,15 @@ import { components, internal } from "../_generated/api";
 import { httpAction, type ActionCtx } from "../_generated/server";
 import { notFound } from "./api/http";
 import { clientAddress, tooManyRequests } from "./authRateLimit";
-import { getOpsSecret } from "./env";
+import { getEnv, getOpsSecret } from "./env";
 import { sha256Hex } from "./hash";
+import { MAX_INVITES, normalizeEmail } from "./signupGate";
 
 /** Failed attempts per caller address. The correct secret is never counted and never refused. */
 const FAILURE_LIMIT = { windowMs: 60_000, max: 10 };
 /** The kit asks for 100 at most per call; `apps/ops` splits a longer list. */
 const MAX_IDS = 100;
+const PEOPLE_PAGE_SIZE = 50;
 const SEARCH_LIMIT = 10;
 /** Shorter text matches almost everyone and would list accounts nobody asked for. */
 const SEARCH_MIN_LENGTH = 2;
@@ -33,13 +35,34 @@ interface DirectoryUser {
   name: string;
 }
 
-type UserDoc = { _id: string; email: string; name: string };
+type UserDoc = { _id: string; email: string; name: string; createdAt: number };
+
+interface Person {
+  id: string;
+  email: string;
+  name: string;
+  createdAt: number;
+  blocked: boolean;
+}
 
 const toDirectoryUser = ({ _id, email, name }: UserDoc): DirectoryUser => ({
   id: _id,
   email,
   name,
 });
+
+const emailInput = z.string().max(320).transform(normalizeEmail).pipe(z.email());
+
+async function toPerson(ctx: ActionCtx, user: UserDoc): Promise<Person> {
+  const rule = await ctx.runQuery(internal.accessRules.ruleFor, { email: user.email });
+  return {
+    id: user._id,
+    email: user.email,
+    name: user.name,
+    createdAt: user.createdAt,
+    blocked: rule === "blocked",
+  };
+}
 
 /** Both sides are hashed first, so the time taken says nothing about where they differ. */
 async function timingSafeEqualText(a: string, b: string): Promise<boolean> {
@@ -119,11 +142,11 @@ async function findByIds(ctx: ActionCtx, ids: string[]): Promise<DirectoryUser[]
  * email order, and stops at the tenth match. Null when it gave up at the deadline: half an answer
  * would read as the whole one.
  */
-async function search(ctx: ActionCtx, text: string): Promise<DirectoryUser[] | null> {
+async function search(ctx: ActionCtx, text: string): Promise<UserDoc[] | null> {
   const needle = text.trim().toLowerCase();
   if (needle.length < SEARCH_MIN_LENGTH) return [];
 
-  const found: DirectoryUser[] = [];
+  const found: UserDoc[] = [];
   let cursor: string | null = null;
   let isDone = false;
   const deadline = Date.now() + SEARCH_DEADLINE_MS;
@@ -140,7 +163,7 @@ async function search(ctx: ActionCtx, text: string): Promise<DirectoryUser[] | n
     for (const user of result.page) {
       const matches =
         user.email.toLowerCase().includes(needle) || user.name.toLowerCase().includes(needle);
-      if (matches && found.length < SEARCH_LIMIT) found.push(toDirectoryUser(user));
+      if (matches && found.length < SEARCH_LIMIT) found.push(user);
     }
     ({ isDone, continueCursor: cursor } = result);
   }
@@ -166,8 +189,90 @@ export const opsRoutes = [
     handler: opsRoute(z.object({ query: z.string().max(320) }), async (ctx, { query }) => {
       const users = await search(ctx, query);
       return users
-        ? { users }
+        ? { users: users.map(toDirectoryUser) }
         : answer({ error: { message: "Search timed out" } }, { status: 503 });
     }),
+  },
+  {
+    path: "/ops/v1/invites.list",
+    handler: opsRoute(z.object({}).strict(), async (ctx): Promise<object> => {
+      const env = getEnv();
+      const invites: Array<{ email: string; invitedAt: number }> = await ctx.runQuery(
+        internal.accessRules.pending,
+        {},
+      );
+      return { mode: env.signup.mode, signUpUrl: `${env.siteUrl}/auth/signup`, invites };
+    }),
+  },
+  {
+    path: "/ops/v1/invites.add",
+    handler: opsRoute(
+      z.object({ emails: z.array(emailInput).min(1).max(MAX_INVITES) }).strict(),
+      async (ctx, { emails }): Promise<object> => {
+        const results: Array<{ email: string; result: string }> = (
+          await ctx.runMutation(internal.accessRules.invite, { emails })
+        ).results;
+        return { results };
+      },
+    ),
+  },
+  {
+    path: "/ops/v1/invites.cancel",
+    handler: opsRoute(
+      z.object({ email: emailInput }).strict(),
+      async (ctx, { email }): Promise<object> => {
+        return await ctx.runMutation(internal.accessRules.cancel, { email });
+      },
+    ),
+  },
+  {
+    path: "/ops/v1/people.list",
+    handler: opsRoute(
+      z
+        .object({
+          cursor: z.string().max(2048).optional(),
+          query: z.string().max(320).optional(),
+        })
+        .strict(),
+      async (ctx, { cursor, query }): Promise<object | Response> => {
+        if (query !== undefined) {
+          const found = await search(ctx, query);
+          if (!found) {
+            return answer({ error: { message: "Search timed out" } }, { status: 503 });
+          }
+          return {
+            people: await Promise.all(found.map((user) => toPerson(ctx, user))),
+            nextCursor: null,
+          };
+        }
+        const result = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
+          model: "user",
+          sortBy: { field: "email", direction: "asc" },
+          paginationOpts: { cursor: cursor ?? null, numItems: PEOPLE_PAGE_SIZE },
+        })) as { page: UserDoc[]; isDone: boolean; continueCursor: string };
+        return {
+          people: await Promise.all(result.page.map((user) => toPerson(ctx, user))),
+          nextCursor: result.isDone ? null : result.continueCursor,
+        };
+      },
+    ),
+  },
+  {
+    path: "/ops/v1/people.block",
+    handler: opsRoute(
+      z.object({ id: z.string().max(128) }).strict(),
+      async (ctx, { id }): Promise<object> => {
+        return await ctx.runMutation(internal.accessRules.block, { userId: id });
+      },
+    ),
+  },
+  {
+    path: "/ops/v1/people.unblock",
+    handler: opsRoute(
+      z.object({ id: z.string().max(128) }).strict(),
+      async (ctx, { id }): Promise<object> => {
+        return await ctx.runMutation(internal.accessRules.unblock, { userId: id });
+      },
+    ),
   },
 ];

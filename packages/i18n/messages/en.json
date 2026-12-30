@@ -773,6 +773,7 @@
     "backToSignIn": "Back to sign in",
     "forgotSentTitle": "Check your email",
     "signUpInviteOnly": "This server only accepts invited addresses.",
+    "accountBlocked": "This account can't sign in to this server. Contact its owner.",
     "resetUnavailableTitle": "Password reset is not available",
     "resetUnavailableBody": "This server sends no email. Ask the person who runs it for help.",
     "unreachableTitle": "Can't reach the server",

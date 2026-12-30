@@ -5,6 +5,7 @@
 import { DESKTOP_AUTH_CLIENT_ID, DESKTOP_AUTH_ORIGIN } from "@kaipu/domain/constants";
 import { describe, expect, it, vi } from "vitest";
 
+import { internal } from "../convex/_generated/api";
 import {
   authRows,
   bearerSession,
@@ -16,6 +17,7 @@ import {
   PASSWORD,
   signUp,
   setupTestDeployment,
+  userByEmail,
   type Browser,
   type Deployment,
 } from "./helpers";
@@ -193,6 +195,20 @@ describe("desktop sign-in through the browser", () => {
     const reuse = await exchange(t, body);
     expect(reuse.status).toBe(404);
     expect(reuse.headers.get("set-auth-token")).toBeNull();
+  });
+
+  it("refuses the token exchange for a blocked account", async () => {
+    const t = await withAccount();
+    const p = await pkce();
+    const code = (await webSignIn(t, p)).code!;
+    const user = await userByEmail(t, EMAIL);
+    await t.mutation(internal.accessRules.block, { userId: user._id as string });
+
+    const response = await exchange(t, { token: code, state: p.state, code_verifier: p.verifier });
+
+    expect(response.status).not.toBe(200);
+    expect(response.headers.get("set-auth-token")).toBeNull();
+    expect(await authRows(t, "session")).toEqual([]);
   });
 
   it.each([

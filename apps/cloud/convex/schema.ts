@@ -150,4 +150,13 @@ export default defineSchema({
   })
     .index("by_user", ["userId", "kind"])
     .index("by_expires", ["expiresAt"]),
+
+  /** One row per normalized email: notice nobody, invite them, or refuse them. */
+  accessRules: defineTable({
+    email: v.string(),
+    kind: v.union(v.literal("invited"), v.literal("blocked")),
+    createdAt: v.number(),
+  })
+    .index("by_email", ["email"])
+    .index("by_kind_created", ["kind", "createdAt"]),
 });

@@ -122,6 +122,18 @@ describe("SignInForm", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Couldn't reach the server");
   });
 
+  it("says a blocked account cannot sign in, without offering to create one", async () => {
+    mocks.signInEmail.mockResolvedValue({
+      data: null,
+      error: { status: 403, code: "ACCOUNT_BLOCKED" },
+    });
+    await signIn();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("This account can't sign in to this server. Contact its owner.");
+    expect(screen.queryByRole("button", { name: /Create an account/ })).toBeNull();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
   it("offers no reset link on a server that sends no email", () => {
     renderWithProviders(<SignInForm onCreateAccount={noop} />, "en", {
       authMethods: { emailPassword: true, google: true, passwordReset: false },
