@@ -4,6 +4,7 @@ import type { AccessClaims } from "./access";
 import { isAuthConfigured, makeAuth } from "./auth";
 import { answerFlagDecisions } from "./flag-decisions";
 import type { KaipuUsersEnv } from "./kaipu-people";
+import { registerOpsApi } from "./ops-api";
 import { opsApiSecret } from "./ops-secret";
 
 export type Env = KaipuUsersEnv & {
@@ -85,6 +86,8 @@ app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     return c.json({ error: "auth_unavailable", message: "The auth service is unavailable" }, 503);
   }
 });
+
+registerOpsApi(app);
 
 app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));

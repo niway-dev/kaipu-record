@@ -6,29 +6,136 @@ import { opsApiSecret } from "./ops-secret";
 
 export type KaipuUsersEnv = { KAIPU_API_URL?: string; OPS_API_SECRET?: string };
 
+export type KaipuInvite = { email: string; invitedAt: number };
+export type KaipuInviteList = {
+  mode: string;
+  signUpUrl: string;
+  invites: KaipuInvite[];
+};
+export type KaipuInviteResult = "invited" | "already_invited" | "has_account" | "blocked";
+export type KaipuInviteAdd = { results: Array<{ email: string; result: KaipuInviteResult }> };
+export type KaipuPerson = {
+  id: string;
+  email: string;
+  name: string;
+  createdAt: number;
+  blocked: boolean;
+};
+export type KaipuPeopleList = { people: KaipuPerson[]; nextCursor: string | null };
+
 /** The API's `/ops/v1/*` routes (apps/cloud/convex/lib/opsRoutes.ts). */
 export type KaipuUsers = {
   findByEmail(email: string): Promise<IdentityUserRef | null>;
   findByIds(ids: readonly string[]): Promise<IdentityUserRef[]>;
   search(query: string): Promise<IdentityUserRef[]>;
+  listInvites(): Promise<KaipuInviteList>;
+  addInvites(emails: readonly string[]): Promise<KaipuInviteAdd>;
+  cancelInvite(email: string): Promise<{ cancelled: boolean }>;
+  listPeople(args: { cursor?: string; query?: string }): Promise<KaipuPeopleList>;
+  blockPerson(id: string): Promise<{ found: boolean }>;
+  unblockPerson(id: string): Promise<{ found: boolean }>;
 };
+
+/** Route and status only: never a secret, an address or an upstream body. */
+export class KaipuApiError extends Error {
+  constructor(
+    readonly route: string,
+    readonly status: number,
+  ) {
+    super(`${route} failed (${status})`);
+    this.name = "KaipuApiError";
+  }
+}
 
 const TIMEOUT_MS = 5_000;
 /** The most ids `users.findByIds` takes; the panel can list more people than that. */
 const MAX_IDS = 100;
+const INVITE_RESULTS = new Set(["invited", "already_invited", "has_account", "blocked"]);
+
+function field(value: unknown, key: string): unknown {
+  return (value as Record<string, unknown> | null)?.[key];
+}
+
+function toText(value: unknown): string {
+  if (typeof value !== "string") throw new TypeError("not text");
+  return value;
+}
+
+function toNumber(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new TypeError("not a number");
+  return value;
+}
+
+function toBoolean(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new TypeError("not a boolean");
+  return value;
+}
+
+function toList(value: unknown): unknown[] {
+  if (!Array.isArray(value)) throw new TypeError("not a list");
+  return value;
+}
 
 /** Only the three fields, whatever else an answer carries. */
 function toUser(value: unknown): IdentityUserRef {
-  const { id, email, name } = (value ?? {}) as Record<string, unknown>;
-  if (typeof id !== "string" || typeof email !== "string" || typeof name !== "string") {
-    throw new TypeError("not a user");
-  }
-  return { id, email, name };
+  return {
+    id: toText(field(value, "id")),
+    email: toText(field(value, "email")),
+    name: toText(field(value, "name")),
+  };
 }
 
 function toUsers(body: unknown): IdentityUserRef[] {
-  return (body as { users: unknown[] }).users.map(toUser);
+  return toList(field(body, "users")).map(toUser);
 }
+
+function toInviteResult(value: unknown): KaipuInviteResult {
+  if (typeof value !== "string" || !INVITE_RESULTS.has(value)) {
+    throw new TypeError("not an invite result");
+  }
+  return value as KaipuInviteResult;
+}
+
+function toInviteList(body: unknown): KaipuInviteList {
+  return {
+    mode: toText(field(body, "mode")),
+    signUpUrl: toText(field(body, "signUpUrl")),
+    invites: toList(field(body, "invites")).map((invite) => ({
+      email: toText(field(invite, "email")),
+      invitedAt: toNumber(field(invite, "invitedAt")),
+    })),
+  };
+}
+
+function toInviteResults(body: unknown): KaipuInviteAdd {
+  return {
+    results: toList(field(body, "results")).map((row) => ({
+      email: toText(field(row, "email")),
+      result: toInviteResult(field(row, "result")),
+    })),
+  };
+}
+
+function toPerson(value: unknown): KaipuPerson {
+  return {
+    id: toText(field(value, "id")),
+    email: toText(field(value, "email")),
+    name: toText(field(value, "name")),
+    createdAt: toNumber(field(value, "createdAt")),
+    blocked: toBoolean(field(value, "blocked")),
+  };
+}
+
+function toPeopleList(body: unknown): KaipuPeopleList {
+  const nextCursor = field(body, "nextCursor");
+  if (nextCursor !== null && typeof nextCursor !== "string") {
+    throw new TypeError("not a cursor");
+  }
+  return { people: toList(field(body, "people")).map(toPerson), nextCursor };
+}
+
+const toCancelled = (body: unknown) => ({ cancelled: toBoolean(field(body, "cancelled")) });
+const toFound = (body: unknown) => ({ found: toBoolean(field(body, "found")) });
 
 /**
  * The origin of a bare `https` one, or of a loopback `http` one. A path, query, fragment or user
@@ -53,36 +160,62 @@ export function kaipuUsersClient(env: KaipuUsersEnv): KaipuUsers | undefined {
     return undefined;
   }
 
-  async function ask(route: string, body: object): Promise<unknown> {
-    const response = await fetch(`${origin}/ops/v1/${route}`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
-      body: JSON.stringify(body),
-      // The secret goes to this address and no other one.
-      redirect: "manual",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+  async function ask<T>(route: string, body: object, parse: (value: unknown) => T): Promise<T> {
+    let response: Response;
+    try {
+      response = await fetch(`${origin}/ops/v1/${route}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
+        body: JSON.stringify(body),
+        // The secret goes to this address and no other one.
+        redirect: "manual",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch (error) {
+      console.error(`ops: ${route} failed`, error instanceof Error ? error.name : "error");
+      throw new KaipuApiError(route, 0);
+    }
     if (!response.ok) {
       console.error(`ops: ${route} answered ${response.status}`);
-      throw new Error("the API refused the lookup");
+      throw new KaipuApiError(route, response.status);
     }
-    return response.json();
+    try {
+      return parse(await response.json());
+    } catch (error) {
+      console.error(
+        `ops: ${route} answered malformed`,
+        error instanceof Error ? error.name : "error",
+      );
+      throw new KaipuApiError(route, response.status);
+    }
   }
 
   return {
-    async findByEmail(email) {
-      const { user } = (await ask("users.findByEmail", { email })) as { user: unknown };
-      return user === null ? null : toUser(user);
-    },
+    findByEmail: (email) =>
+      ask("users.findByEmail", { email }, (body) => {
+        const user = field(body, "user");
+        return user === null ? null : toUser(user);
+      }),
     async findByIds(ids) {
       const found: IdentityUserRef[] = [];
       for (let from = 0; from < ids.length; from += MAX_IDS) {
         const batch = ids.slice(from, from + MAX_IDS);
-        found.push(...toUsers(await ask("users.findByIds", { ids: batch })));
+        found.push(...(await ask("users.findByIds", { ids: batch }, toUsers)));
       }
       return found;
     },
-    search: async (query) => toUsers(await ask("users.search", { query })),
+    search: (query) => ask("users.search", { query }, toUsers),
+    listInvites: () => ask("invites.list", {}, toInviteList),
+    addInvites: (emails) => ask("invites.add", { emails: [...emails] }, toInviteResults),
+    cancelInvite: (email) => ask("invites.cancel", { email }, toCancelled),
+    listPeople: (args) => {
+      const payload: { cursor?: string; query?: string } = {};
+      if (args.cursor !== undefined) payload.cursor = args.cursor;
+      if (args.query !== undefined) payload.query = args.query;
+      return ask("people.list", payload, toPeopleList);
+    },
+    blockPerson: (id) => ask("people.block", { id }, toFound),
+    unblockPerson: (id) => ask("people.unblock", { id }, toFound),
   };
 }
 

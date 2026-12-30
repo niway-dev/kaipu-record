@@ -48,27 +48,30 @@ npx wrangler deploy --dry-run --outdir "$TMPDIR/ops-dryrun"
 
 ## Routes
 
-| Route                              | Who          | Guard                                                                                                                           |
-| ---------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /healthz`                     | Anyone       | Answers a constant                                                                                                              |
-| `POST /api/auth/cf-access/session` | The operator | Access JWT whose email is in `OPERATOR_EMAILS`                                                                                  |
-| `/api/auth/*`                      | The panel    | Access JWT, then Better Auth; admin routes also require the kit's `all` check (operator session whose email is the JWT's email) |
-| `GET /internal/flag-decisions`     | The API      | `OPS_API_SECRET` as a bearer token, in place of the Access JWT                                                                  |
-| Everything else                    | The operator | Access JWT, then the panel's static files                                                                                       |
+| Route                              | Who          | Guard                                                                                                                                |
+| ---------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /healthz`                     | Anyone       | Answers a constant                                                                                                                   |
+| `POST /api/auth/cf-access/session` | The operator | Access JWT whose email is in `OPERATOR_EMAILS`                                                                                       |
+| `/api/auth/*`                      | The panel    | Access JWT, then Better Auth; admin routes also require the kit's `all` check (operator session whose email is the JWT's email)      |
+| `GET /internal/flag-decisions`     | The API      | `OPS_API_SECRET` as a bearer token, in place of the Access JWT                                                                       |
+| `/api/ops/*`                       | The panel    | Access JWT, then a Better Auth session of an `OPERATOR_EMAILS` address equal to the JWT's email; writes also need an Origin we serve |
+| Everything else                    | The operator | Access JWT, then the panel's static files                                                                                            |
 
 ## The link to the Kaipu API
 
 Ops and the API (`apps/cloud`, on Convex) call each other over HTTPS, each proving itself with
 `Authorization: Bearer <OPS_API_SECRET>`, the same value on both sides, 32 characters or more.
 
-| Call                                                               | From | To                       |
-| ------------------------------------------------------------------ | ---- | ------------------------ |
-| `POST {KAIPU_API_URL}/ops/v1/users.{findByEmail,findByIds,search}` | Ops  | The people a flag is for |
-| `GET {OPS_URL}/internal/flag-decisions?userId=…`                   | API  | The saved switches       |
+| Call                                                                                   | From | To                       |
+| -------------------------------------------------------------------------------------- | ---- | ------------------------ |
+| `POST {KAIPU_API_URL}/ops/v1/users.{findByEmail,findByIds,search}`                     | Ops  | The people a flag is for |
+| `POST {KAIPU_API_URL}/ops/v1/invites.{list,add,cancel}`, `people.{list,block,unblock}` | Ops  | Invitations and accounts |
+| `GET {OPS_URL}/internal/flag-decisions?userId=…`                                       | API  | The saved switches       |
 
 `KAIPU_API_URL` is a var in `wrangler.jsonc`; `OPS_URL` is set on the API. Both are bare https
-origins (no path, query or user; `http` on localhost only). Without the secret, ops names nobody and
-offers no picker, and neither route exists.
+origins (no path, query or user; `http` on localhost only). Without the secret, ops names nobody,
+offers no picker and the People section says the API is not linked; none of those `/ops/v1` routes
+exists.
 
 To try both locally: run `npx convex dev` in `apps/cloud`, set `OPS_API_SECRET` and
 `OPS_URL=http://localhost:3002` there with `npx convex env set`, and put the same secret and
