@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthSignupRouteImport } from './routes/auth/signup'
 import { Route as AuthResetPasswordRouteImport } from './routes/auth/reset-password'
@@ -17,11 +18,19 @@ import { Route as AuthLoginRouteImport } from './routes/auth/login'
 import { Route as AuthForgotPasswordRouteImport } from './routes/auth/forgot-password'
 import { Route as AuthEmailVerifiedRouteImport } from './routes/auth/email-verified'
 import { Route as AuthDesktopIndexRouteImport } from './routes/auth/desktop/index'
+import { Route as AppVideosIndexRouteImport } from './routes/_app/videos/index'
+import { Route as AppAccountIndexRouteImport } from './routes/_app/account/index'
 import { Route as AuthDesktopDoneRouteImport } from './routes/auth/desktop/done'
+import { Route as AppVideosAssetIdRouteImport } from './routes/_app/videos/$assetId'
+import { Route as AppAccountStorageRouteImport } from './routes/_app/account/storage'
 
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -59,10 +68,30 @@ const AuthDesktopIndexRoute = AuthDesktopIndexRouteImport.update({
   path: '/desktop/',
   getParentRoute: () => AuthRoute,
 } as any)
+const AppVideosIndexRoute = AppVideosIndexRouteImport.update({
+  id: '/videos/',
+  path: '/videos/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAccountIndexRoute = AppAccountIndexRouteImport.update({
+  id: '/account/',
+  path: '/account/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AuthDesktopDoneRoute = AuthDesktopDoneRouteImport.update({
   id: '/desktop/done',
   path: '/desktop/done',
   getParentRoute: () => AuthRoute,
+} as any)
+const AppVideosAssetIdRoute = AppVideosAssetIdRouteImport.update({
+  id: '/videos/$assetId',
+  path: '/videos/$assetId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAccountStorageRoute = AppAccountStorageRouteImport.update({
+  id: '/account/storage',
+  path: '/account/storage',
+  getParentRoute: () => AppRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -73,7 +102,11 @@ export interface FileRoutesByFullPath {
   '/auth/login': typeof AuthLoginRoute
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/auth/signup': typeof AuthSignupRoute
+  '/account/storage': typeof AppAccountStorageRoute
+  '/videos/$assetId': typeof AppVideosAssetIdRoute
   '/auth/desktop/done': typeof AuthDesktopDoneRoute
+  '/account/': typeof AppAccountIndexRoute
+  '/videos/': typeof AppVideosIndexRoute
   '/auth/desktop/': typeof AuthDesktopIndexRoute
 }
 export interface FileRoutesByTo {
@@ -84,19 +117,28 @@ export interface FileRoutesByTo {
   '/auth/login': typeof AuthLoginRoute
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/auth/signup': typeof AuthSignupRoute
+  '/account/storage': typeof AppAccountStorageRoute
+  '/videos/$assetId': typeof AppVideosAssetIdRoute
   '/auth/desktop/done': typeof AuthDesktopDoneRoute
+  '/account': typeof AppAccountIndexRoute
+  '/videos': typeof AppVideosIndexRoute
   '/auth/desktop': typeof AuthDesktopIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
   '/auth': typeof AuthRouteWithChildren
   '/auth/email-verified': typeof AuthEmailVerifiedRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/auth/signup': typeof AuthSignupRoute
+  '/_app/account/storage': typeof AppAccountStorageRoute
+  '/_app/videos/$assetId': typeof AppVideosAssetIdRoute
   '/auth/desktop/done': typeof AuthDesktopDoneRoute
+  '/_app/account/': typeof AppAccountIndexRoute
+  '/_app/videos/': typeof AppVideosIndexRoute
   '/auth/desktop/': typeof AuthDesktopIndexRoute
 }
 export interface FileRouteTypes {
@@ -109,7 +151,11 @@ export interface FileRouteTypes {
     | '/auth/login'
     | '/auth/reset-password'
     | '/auth/signup'
+    | '/account/storage'
+    | '/videos/$assetId'
     | '/auth/desktop/done'
+    | '/account/'
+    | '/videos/'
     | '/auth/desktop/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -120,23 +166,33 @@ export interface FileRouteTypes {
     | '/auth/login'
     | '/auth/reset-password'
     | '/auth/signup'
+    | '/account/storage'
+    | '/videos/$assetId'
     | '/auth/desktop/done'
+    | '/account'
+    | '/videos'
     | '/auth/desktop'
   id:
     | '__root__'
     | '/'
+    | '/_app'
     | '/auth'
     | '/auth/email-verified'
     | '/auth/forgot-password'
     | '/auth/login'
     | '/auth/reset-password'
     | '/auth/signup'
+    | '/_app/account/storage'
+    | '/_app/videos/$assetId'
     | '/auth/desktop/done'
+    | '/_app/account/'
+    | '/_app/videos/'
     | '/auth/desktop/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
 }
 
@@ -147,6 +203,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -198,6 +261,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthDesktopIndexRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/_app/videos/': {
+      id: '/_app/videos/'
+      path: '/videos'
+      fullPath: '/videos/'
+      preLoaderRoute: typeof AppVideosIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/account/': {
+      id: '/_app/account/'
+      path: '/account'
+      fullPath: '/account/'
+      preLoaderRoute: typeof AppAccountIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/auth/desktop/done': {
       id: '/auth/desktop/done'
       path: '/desktop/done'
@@ -205,8 +282,38 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthDesktopDoneRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/_app/videos/$assetId': {
+      id: '/_app/videos/$assetId'
+      path: '/videos/$assetId'
+      fullPath: '/videos/$assetId'
+      preLoaderRoute: typeof AppVideosAssetIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/account/storage': {
+      id: '/_app/account/storage'
+      path: '/account/storage'
+      fullPath: '/account/storage'
+      preLoaderRoute: typeof AppAccountStorageRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
+
+interface AppRouteChildren {
+  AppAccountStorageRoute: typeof AppAccountStorageRoute
+  AppVideosAssetIdRoute: typeof AppVideosAssetIdRoute
+  AppAccountIndexRoute: typeof AppAccountIndexRoute
+  AppVideosIndexRoute: typeof AppVideosIndexRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppAccountStorageRoute: AppAccountStorageRoute,
+  AppVideosAssetIdRoute: AppVideosAssetIdRoute,
+  AppAccountIndexRoute: AppAccountIndexRoute,
+  AppVideosIndexRoute: AppVideosIndexRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 interface AuthRouteChildren {
   AuthEmailVerifiedRoute: typeof AuthEmailVerifiedRoute
@@ -232,6 +339,7 @@ const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
 }
 export const routeTree = rootRouteImport

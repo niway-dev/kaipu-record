@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 
 import { DesktopSignInPage } from "@/components/desktop-auth/desktop-sign-in-page";
 import {
@@ -32,8 +32,11 @@ export const Route = createFileRoute("/auth/desktop/")({
   component: DesktopSignInRoute,
 });
 
+/** The layout owns the session: this match's own copy of it can arrive after the first render. */
+const layout = getRouteApi("/auth");
+
 function DesktopSignInRoute() {
-  const { session } = Route.useRouteContext();
+  const { session } = layout.useRouteContext();
   const search = Route.useSearch();
   return (
     <DesktopSignInPage

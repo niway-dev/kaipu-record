@@ -30,6 +30,7 @@ vi.mock("electron", () => {
 });
 
 import { createBrowserSignInClient, type BrowserSignInClient } from "./browser-sign-in";
+import { startLoopbackListener } from "./loopback-listener";
 import type { SignInResult } from "./auth-client";
 import { signInWithEmail } from "./email-sign-in";
 
@@ -43,6 +44,8 @@ const PAGES = {
 
 let server: Server;
 let serverUrl: string;
+/** Set to make the server take the code exchange and never answer it. */
+let stallExchange = false;
 let client: BrowserSignInClient | undefined;
 
 beforeAll(async () => {
@@ -59,13 +62,18 @@ beforeAll(async () => {
     plugins: [bearer({ requireSignature: true }), electron({ clientID: DESKTOP_AUTH_CLIENT_ID })],
     logger: { disabled: true },
   });
-  server.on("request", toNodeHandler(auth));
+  const handler = toNodeHandler(auth);
+  server.on("request", (req, res) => {
+    if (stallExchange && req.url?.startsWith("/api/auth/electron/token")) return;
+    void handler(req, res);
+  });
   await webPost("/sign-up/email", { email: EMAIL, password: PASSWORD, name: "Ada" });
 });
 
 afterEach(() => {
   client?.close();
   opened.length = 0;
+  stallExchange = false;
 });
 
 afterAll(async () => {
@@ -182,13 +190,57 @@ describe("browser sign-in over the listener on this computer", () => {
     expect(onCode).not.toHaveBeenCalled();
   });
 
-  it("takes the code pasted by hand, with the listener still open or gone", async () => {
-    const { signIn } = setup();
+  it("takes the code pasted by hand, with the listener still open or timed out", async () => {
+    const open = setup().signIn;
+    await open.begin("sign-in", async () => true);
+    const first = await signInOnWeb(opened[0]!);
+    await expect(open.exchange(first.code)).resolves.toMatchObject({ email: EMAIL });
+    open.close();
+
+    const short = createBrowserSignInClient(
+      { serverUrl, webUrl: WEB_URL },
+      {
+        pages: () => PAGES,
+        listen: (options) => startLoopbackListener({ ...options, timeoutMs: 20 }),
+      },
+    );
+    client = short;
+    await short.begin("sign-in", async () => true);
+    const late = await signInOnWeb(opened[1]!);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+
+    expect(await callback(portOf(opened[1]!), late.code, late.state)).toBe("refused");
+    await expect(short.exchange(late.code)).resolves.toMatchObject({ email: EMAIL });
+  });
+
+  it("a code from a cancelled or superseded attempt signs nobody in, pasted or not", async () => {
+    const { signIn, onCode } = setup();
+    await signIn.begin("sign-in", onCode);
+    const cancelled = await signInOnWeb(opened[0]!);
+    signIn.close();
+    await expect(signIn.exchange(cancelled.code)).rejects.toEqual({ kind: "state-mismatch" });
+
+    // Two presses in a row: the second does not wait for the first to finish opening.
+    await Promise.all([signIn.begin("sign-in", onCode), signIn.begin("sign-in", onCode)]);
+    const current = await signInOnWeb(opened.at(-1)!);
+    for (const url of opened.slice(1, -1)) {
+      const superseded = await signInOnWeb(url);
+      await expect(signIn.exchange(superseded.code)).rejects.toEqual({ kind: "state-mismatch" });
+    }
+    await expect(signIn.exchange(current.code)).resolves.toMatchObject({ email: EMAIL });
+  });
+
+  it("gives up on a server that never answers the exchange", async () => {
+    const signIn = createBrowserSignInClient(
+      { serverUrl, webUrl: WEB_URL },
+      { pages: () => PAGES, exchangeTimeoutMs: 200 },
+    );
+    client = signIn;
     await signIn.begin("sign-in", async () => true);
     const { code } = await signInOnWeb(opened[0]!);
-    signIn.close();
+    stallExchange = true;
 
-    await expect(signIn.exchange(code)).resolves.toMatchObject({ email: EMAIL });
+    await expect(signIn.exchange(code)).rejects.toEqual({ kind: "network" });
   });
 
   it("still opens the browser, without a port, when no port can be opened", async () => {

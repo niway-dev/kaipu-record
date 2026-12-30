@@ -141,6 +141,20 @@ export function extensionForContentType(contentType: string): string {
   return ext;
 }
 
+const MAX_DOWNLOAD_NAME = 100;
+
+/** The name a downloaded asset is saved under: its title, safe for a file system, and its type. */
+export function downloadFileName(title: string, contentType: string): string {
+  const ext = extensionForContentType(contentType);
+  const safe = Array.from(title, (char) => {
+    const code = char.codePointAt(0) ?? 0;
+    return code < 32 || code === 127 || '/\\:*?"<>|'.includes(char) ? "-" : char;
+  });
+  // Cut by code point, so an emoji is never split in half.
+  const stem = safe.slice(0, MAX_DOWNLOAD_NAME).join("").trim() || "kaipu";
+  return stem.toLowerCase().endsWith(`.${ext}`) ? stem : `${stem}.${ext}`;
+}
+
 export function isValidUploadSize(kind: CloudAssetKind, sizeBytes: number): boolean {
   return Number.isInteger(sizeBytes) && sizeBytes > 0 && sizeBytes <= maxBytesForKind(kind);
 }

@@ -3,6 +3,7 @@ import { connect, type AddressInfo, type Socket } from "node:net";
 import { networkInterfaces } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  MAX_CONNECTIONS,
   startLoopbackListener,
   type LoopbackListener,
   type LoopbackListenerOptions,
@@ -154,6 +155,28 @@ describe("startLoopbackListener", () => {
     expect(Date.now() - startedAt).toBeLessThan(1500);
     expect(onCode).not.toHaveBeenCalled();
     expect(statusOf(await send(port))).toBe(200);
+  });
+
+  it("hangs up once it has refused, so a body that never comes holds nothing", async () => {
+    const { port } = await start({ readTimeoutMs: 60_000 });
+
+    const { closed } = raw(
+      port,
+      `POST /callback HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nContent-Length: 100\r\n\r\n`,
+    );
+
+    expect(await closed).toContain(" 400 ");
+  });
+
+  it("takes no more than a few connections at once", async () => {
+    const { port, listener } = await start({ readTimeoutMs: 60_000 });
+    const held = Array.from({ length: MAX_CONNECTIONS }, () => raw(port, ""));
+    await Promise.all(held.map(({ socket }) => new Promise((done) => socket.on("connect", done))));
+
+    expect(await raw(port, "").closed).toBe("");
+
+    listener.close();
+    await Promise.all(held.map(({ closed }) => closed));
   });
 
   it("stops listening when the attempt times out", async () => {

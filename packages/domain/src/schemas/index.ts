@@ -61,6 +61,7 @@ export {
   isSupportedContentType,
   isValidUploadSize,
   computeMissingBytes,
+  downloadFileName,
   buildRevisionStorageKey,
   buildThumbnailStorageKey,
   accountPrefixes,

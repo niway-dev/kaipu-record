@@ -12,6 +12,7 @@ import {
   isSupportedContentType,
   isValidUploadSize,
   storageUsageSchema,
+  downloadFileName,
   toAssetSummary,
   type CloudAsset,
   type CloudRevision,
@@ -227,5 +228,27 @@ describe("asset cursor", () => {
       expect(assetCursorSchema.safeParse(bad).success, bad).toBe(false);
       expect(decodeAssetCursor(bad), bad).toBeNull();
     }
+  });
+});
+
+describe("downloadFileName", () => {
+  it("adds the extension of the content type", () => {
+    expect(downloadFileName("Demo day", "video/mp4")).toBe("Demo day.mp4");
+    expect(downloadFileName("Shot", "image/jpeg")).toBe("Shot.jpg");
+  });
+
+  it("does not repeat an extension the title already has", () => {
+    expect(downloadFileName("demo.MP4", "video/mp4")).toBe("demo.MP4");
+  });
+
+  it("removes what a file system refuses", () => {
+    expect(downloadFileName('a/b\\c:d*e?f"g<h>i|j\n', "video/webm")).toBe(
+      "a-b-c-d-e-f-g-h-i-j-.webm",
+    );
+  });
+
+  it("cuts a long title by character, and names an empty one", () => {
+    expect(downloadFileName("🎬".repeat(300), "video/mp4")).toBe(`${"🎬".repeat(100)}.mp4`);
+    expect(downloadFileName("   ", "video/mp4")).toBe("kaipu.mp4");
   });
 });

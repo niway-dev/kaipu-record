@@ -18,6 +18,8 @@ export const LOOPBACK_CALLBACK_PATH = "/callback";
 export const ATTEMPT_TIMEOUT_MS = 10 * 60 * 1000;
 const READ_TIMEOUT_MS = 2000;
 const MAX_HEADER_BYTES = 8 * 1024;
+/** A browser opens a few connections at most; more than this is someone else. */
+export const MAX_CONNECTIONS = 32;
 
 /** The words of an answer page. Fixed app copy, never anything from the request. */
 export interface LoopbackPage {
@@ -86,7 +88,8 @@ const SECURITY_HEADERS = {
 
 function refuse(res: ServerResponse, status: 400 | 404): void {
   res.writeHead(status, { ...SECURITY_HEADERS, "Content-Length": "0" });
-  res.end();
+  // Once answered, hang up: a client that announced a body and never sends it must not stay.
+  res.end(() => res.req.socket.destroy());
 }
 
 function answer(res: ServerResponse, page: LoopbackPage): void {
@@ -166,6 +169,7 @@ export function startLoopbackListener(
   }
 
   const server = createServer({ maxHeaderSize: MAX_HEADER_BYTES }, handle);
+  server.maxConnections = MAX_CONNECTIONS;
   server.on("connection", (socket) => {
     sockets.add(socket);
     readTimers.set(

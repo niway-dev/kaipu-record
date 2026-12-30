@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { createAuthClient } from "better-auth/client";
 import { electronClient } from "@better-auth/electron/client";
 import {
@@ -12,6 +13,11 @@ import {
   type LoopbackListener,
   type LoopbackListenerOptions,
 } from "./loopback-listener";
+
+/** As long as an email sign-in is given. */
+const EXCHANGE_TIMEOUT_MS = 15_000;
+/** Longer than the plugin takes to write its verifier, far shorter than anyone's second click. */
+const OPENING_SETTLE_MS = 500;
 
 export interface BrowserSignInConfig {
   /** The API origin (`MAIN_VITE_SERVER_URL`); better-auth lives under `/api/auth`. */
@@ -28,6 +34,8 @@ export interface BrowserReturnOptions {
   onReturn?(): void;
   /** Tests only. */
   listen?: typeof startLoopbackListener;
+  /** Tests only. */
+  exchangeTimeoutMs?: number;
 }
 
 /**
@@ -44,7 +52,8 @@ export interface BrowserSignInClient {
   /** Exchange the single-use code (sent to the listener, or pasted) for a session. Throws an
    *  {@link AuthError}-shaped object on failure. */
   exchange(token: string): Promise<SignInResult>;
-  /** Stop listening: the attempt was cancelled, finished another way, or the app is quitting. */
+  /** End the attempt (cancelled, finished another way, or the app is quitting): stop listening
+   *  and forget its verifier, so its code, pasted later, signs nobody in. */
   close(): void;
 }
 
@@ -85,13 +94,13 @@ function codeState(token: string): string | null {
 }
 
 /**
- * The states the plugin holds a PKCE verifier for. It makes the state inside `requestAuth` and
- * does not return it, and the listener has to compare it, so this reads the plugin's own store.
+ * The plugin's own store of PKCE verifiers, keyed by state. It makes the state inside
+ * `requestAuth` and does not return it, and it never drops an abandoned one, so this reaches in.
  * A test runs the real plugin and fails if an upgrade moves it.
  */
-function pendingStates(): string[] {
+function pluginStore(): Map<string, unknown> | null {
   const store = (globalThis as Record<symbol, unknown>)[Symbol.for("better-auth:electron")];
-  return store instanceof Map ? [...(store as Map<string, unknown>).keys()] : [];
+  return store instanceof Map ? (store as Map<string, unknown>) : null;
 }
 
 function toAuthError(err: unknown): AuthError {
@@ -99,8 +108,11 @@ function toAuthError(err: unknown): AuthError {
   // better-auth's `authenticate` throws this when the state in the code has no verifier: the
   // sign-in was started by another run of the app, already used, or never started.
   if (/verifier not found/i.test(message)) return { kind: "state-mismatch" };
-  // A rejected fetch (offline, DNS, refused connection) is a TypeError in Chromium's net stack.
-  if (err instanceof TypeError) return { kind: "network" };
+  // A rejected fetch (offline, DNS, refused connection) is a TypeError in Chromium's net stack,
+  // and a server that never answered ends in the abort of EXCHANGE_TIMEOUT_MS.
+  const name = (err as { name?: unknown } | null)?.name;
+  if (err instanceof TypeError || name === "TimeoutError" || name === "AbortError")
+    return { kind: "network" };
   return { kind: "unknown", message };
 }
 
@@ -139,22 +151,29 @@ export function createBrowserSignInClient(
   let listener: LoopbackListener | null = null;
   /** Counts attempts and closes, so a listener that opens late is not left behind. */
   let generation = 0;
+  /** The last `requestAuth`, over or not. */
+  let opening: Promise<unknown> = Promise.resolve();
 
   function close(): void {
     generation++;
     listener?.close();
     listener = null;
+    // Only this client signs in through the plugin, so everything in there is now abandoned.
+    pluginStore()?.clear();
   }
 
   return {
     async begin(intent, onCode) {
       close();
       const attempt = generation;
-      // Whatever appears after this point is this attempt's state.
-      const before = new Set(pendingStates());
+      // A superseded `requestAuth` writes its verifier a few ticks in. Give it that moment, then
+      // drop it too: what the plugin holds from here on belongs to this attempt.
+      await Promise.race([opening, delay(OPENING_SETTLE_MS, undefined, { ref: false })]);
+      if (attempt !== generation) return;
+      pluginStore()?.clear();
       const opened = await listen({
         accepts: (code, state) =>
-          !before.has(state) && pendingStates().includes(state) && codeState(code) === state,
+          attempt === generation && !!pluginStore()?.has(state) && codeState(code) === state,
         onCode: async (code) => {
           const signedIn = await onCode(code);
           browserReturn.onReturn?.();
@@ -169,8 +188,10 @@ export function createBrowserSignInClient(
       listener = opened;
       // Without a port the page only shows the code, and the app takes it pasted.
       client = makeClient(intent, opened?.port);
+      const request = Promise.resolve(client.requestAuth());
+      opening = request.catch(() => {});
       try {
-        await client.requestAuth();
+        await request;
       } catch (err) {
         if (attempt === generation) close();
         throw err;
@@ -191,6 +212,7 @@ export function createBrowserSignInClient(
         result = await client.authenticate({
           token,
           fetchOptions: {
+            signal: AbortSignal.timeout(browserReturn.exchangeTimeoutMs ?? EXCHANGE_TIMEOUT_MS),
             onSuccess: (ctx) => {
               sessionToken =
                 ctx.response.headers.get("set-auth-token") ??

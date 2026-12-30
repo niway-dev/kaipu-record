@@ -55,8 +55,11 @@ browser, only when the server says it can send the email.
   or 400 and the listener keeps waiting.
 - **One attempt at a time, and a short life:** a new attempt, Cancel, sign-out, an email sign-in,
   success, quitting the app or 10 minutes close it. Headers over 8 KB and requests not finished in
-  2 seconds are dropped. No CORS headers; the answer page carries no value from the request and is
-  sent with `no-store`, `no-referrer` and `default-src 'none'`.
+  2 seconds are dropped, at most 32 connections are taken and a refused one is closed. No CORS
+  headers; the answer page carries no value from the request and is sent with `no-store`,
+  `no-referrer` and `default-src 'none'`.
+- **An attempt given up on changes nothing:** its code is refused, pasted or not, and a session the
+  server was already making is signed out unstored. The exchange and email sign-in wait 15 s.
 - **The code is single use and lasts 300 s,** bound to the PKCE challenge and the state, so another
   program that receives it cannot use it.
 - **The password is never stored, cached or logged,** and the renderer never sees the token. The

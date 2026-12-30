@@ -4,13 +4,14 @@ import { useTranslations } from "@kaipu/i18n";
 
 import { authClient } from "@/lib/auth-client";
 import {
+  authTabHrefs,
   desktopApiQuery,
-  desktopAuthSearch,
   desktopDonePath,
   type DesktopAuthQuery,
 } from "@/lib/desktop-auth";
 import { googleStartErrorKey } from "@/lib/google-auth";
 import { resolvePostSignInPath } from "@/lib/post-sign-in";
+import { safeRedirectPath } from "@/lib/safe-redirect";
 import { bp, kl } from "./auth.stylex";
 import { FieldError } from "./auth-ui";
 
@@ -45,7 +46,7 @@ export interface GoogleButtonProps {
   /**
    * Desktop sign-in (NIW2-471): the app's query goes with the request, so the electron plugin keeps
    * it across the Google round trip and mints the code on the callback, and both outcomes return
-   * to the desktop pages instead of the dashboard or /auth/login.
+   * to the desktop pages instead of the web ones.
    */
   desktop?: DesktopAuthQuery;
 }
@@ -77,6 +78,8 @@ export function GoogleButton({ mode, redirectTo, desktop }: GoogleButtonProps) {
     const destination = desktop
       ? desktopDonePath(desktop)
       : resolvePostSignInPath({ redirect: redirectTo });
+    // A failure comes back to the same tab, still knowing where the visitor was heading.
+    const tabs = authTabHrefs({ redirect: safeRedirectPath(redirectTo), desktop });
     const result = await authClient.signIn
       .social({
         provider: "google",
@@ -84,7 +87,7 @@ export function GoogleButton({ mode, redirectTo, desktop }: GoogleButtonProps) {
         newUserCallbackURL: destination,
         // Better Auth appends `?error=<code>` (`&error=` after the desktop query); both pages map
         // it to copy.
-        errorCallbackURL: desktop ? `/auth/desktop${desktopAuthSearch(desktop)}` : "/auth/login",
+        errorCallbackURL: mode === "sign-up" ? tabs.signUp : tabs.signIn,
         fetchOptions: desktop ? { query: desktopApiQuery(desktop) } : undefined,
       })
       .catch(() => null);
