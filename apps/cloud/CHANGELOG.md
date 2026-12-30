@@ -1,0 +1,16 @@
+# Changelog
+
+## 0.1.0 (2026-12-30)
+
+
+### Features
+
+* **cloud:** account and videos pages ([#883](https://github.com/niway-dev/kaipu-record/issues/883)) ([7c6d83f](https://github.com/niway-dev/kaipu-record/commit/7c6d83f70eab591453c234cb2672881c63e3f148))
+* **cloud:** Convex app with Better Auth and the existing guards ([#873](https://github.com/niway-dev/kaipu-record/issues/873)) ([e5256a2](https://github.com/niway-dev/kaipu-record/commit/e5256a2d2e0d6a4a2b05ed07c23d3b6fa23ef6db))
+* **cloud:** invite and block accounts through the operator API ([#896](https://github.com/niway-dev/kaipu-record/issues/896)) ([e740164](https://github.com/niway-dev/kaipu-record/commit/e740164950820f3d6e0c61542c9be896c17466d5))
+* **cloud:** replace SIGNUP_ALLOWED_EMAILS with invitations ([#897](https://github.com/niway-dev/kaipu-record/issues/897)) ([1d385ab](https://github.com/niway-dev/kaipu-record/commit/1d385ab5343afb658d769baf9102b58e8b82600c))
+* **cloud:** serve /api/v1 and discovery from Convex ([#877](https://github.com/niway-dev/kaipu-record/issues/877)) ([7bb0a0a](https://github.com/niway-dev/kaipu-record/commit/7bb0a0aface1a1ee3a342288e75e7fcd632498c6))
+* **cloud:** set up, check and upgrade a self-hosted server from the command line ([#892](https://github.com/niway-dev/kaipu-record/issues/892)) ([7f7c843](https://github.com/niway-dev/kaipu-record/commit/7f7c8431aa992581d75f763d5ced9ec06a84524f))
+* **cloud:** static web app with sign-in ([#880](https://github.com/niway-dev/kaipu-record/issues/880)) ([4459806](https://github.com/niway-dev/kaipu-record/commit/44598065dbbf1230a2b69d83af89dc9f3c927654))
+* **cloud:** storage, repositories and cleanup jobs on Convex ([#875](https://github.com/niway-dev/kaipu-record/issues/875)) ([036d08f](https://github.com/niway-dev/kaipu-record/commit/036d08fe6b7722de881a18aab4112116bd40bc2a))
+* **ops:** talk to the Convex backend over HTTP ([#879](https://github.com/niway-dev/kaipu-record/issues/879)) ([1efbda4](https://github.com/niway-dev/kaipu-record/commit/1efbda4b3a8ee1e04032a24a5d494073feabe0ea))
