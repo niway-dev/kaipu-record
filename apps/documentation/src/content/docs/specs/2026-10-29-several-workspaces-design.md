@@ -717,7 +717,7 @@ current release. `composeLibrary` joins local and cloud by `assetId` alone
 (`main/library/compose-library.ts:32-58`). The server row is `cloud_asset`
 (`packages/infra-db/src/schema/cloud.ts:21-45`), keyed by `(user_id, asset_id)`. The desktop
 does **not upload yet**: no client calls `/assets/upload-intents` (only
-`apps/server-hono/src/contract/cloud.contract.ts:29` defines it).
+`packages/api-contract/src/cloud.contract.ts:29` defines it).
 
 **Moves to reuse.** `atomicWriteFile` and `withLock` (`main/library/atomic-write.ts:11-50`);
 `sha256FileBase64` (`main/library/content-hash.ts`); the EXDEV handling in `createDragCopy`

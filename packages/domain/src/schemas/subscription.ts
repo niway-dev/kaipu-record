@@ -50,8 +50,11 @@ export const entitlementsSchema = z.object({
     watermarkRemoval: z.boolean(),
     /** May this account create upload intents: true once its email is verified (Task 0 #8). */
     cloudUploads: z.boolean(),
-    /** Total cloud capacity in decimal bytes. Read/delete never depends on it. */
-    cloudStorageBytes: z.number().int().nonnegative(),
+    /**
+     * Total cloud capacity in decimal bytes; `null` is a server with no cap, never a large number.
+     * Compare through `fitsIn` from `@kaipu/domain/capacity`. Read/delete never depends on it.
+     */
+    cloudStorageBytes: z.number().int().nonnegative().nullable(),
   }),
 });
 export type Entitlements = z.infer<typeof entitlementsSchema>;
@@ -76,9 +79,21 @@ export function isSubscriptionInForce(sub: SubscriptionBase, now: Date): boolean
   return true;
 }
 
+/** Which limits a server enforces. The hosted service enforces both; a self-hosted one may not. */
+export interface EnforcedLimits {
+  /** Off: every account has the paid features, whatever its subscription row says. */
+  plans: boolean;
+  /** Off: capacity is `null`, no cap. */
+  storageQuota: boolean;
+}
+
+const EVERY_LIMIT: EnforcedLimits = { plans: true, storageQuota: true };
+
 export interface EntitlementInputs {
   /** Whether the account's email is verified (Task 0 #8), not from billing. */
   cloudAccess: boolean;
+  /** Defaults to enforcing everything. */
+  limits?: EnforcedLimits;
 }
 
 /**
@@ -86,24 +101,32 @@ export interface EntitlementInputs {
  * that is not in force keeps reporting its plan name (so the UI can say "your
  * Pro plan lapsed") but grants nothing. Cloud upload access is independent of
  * billing: it follows email verification, passed in via `inputs.cloudAccess`.
+ *
+ * A server that does not enforce plans reports the paid plan for everyone, so no client offers
+ * an upgrade that would change nothing.
  */
 export function deriveEntitlements(
   sub: SubscriptionBase | null,
   now: Date,
   inputs: EntitlementInputs = { cloudAccess: false },
 ): Entitlements {
-  const inForce = sub ? isSubscriptionInForce(sub, now) : false;
-  const proInForce = inForce && sub?.plan === "pro";
+  const limits = inputs.limits ?? EVERY_LIMIT;
+  const row = limits.plans ? sub : null;
+  const proInForce = limits.plans
+    ? row !== null && row.plan === "pro" && isSubscriptionInForce(row, now)
+    : true;
   return {
-    plan: sub?.plan ?? "free",
-    status: sub?.status ?? "active",
-    currentPeriodEnd: sub?.currentPeriodEnd ?? null,
+    plan: limits.plans ? (row?.plan ?? "free") : "pro",
+    status: row?.status ?? "active",
+    currentPeriodEnd: row?.currentPeriodEnd ?? null,
     features: {
       watermarkRemoval: proInForce,
       cloudUploads: inputs.cloudAccess,
       // Capacity comes from the plan table; it never depends on verification — an unverified
       // account has `cloudUploads: false`, so it gets no cloud whatever its capacity reads.
-      cloudStorageBytes: PLANS[proInForce ? "pro" : "free"].cloudStorageBytes,
+      cloudStorageBytes: limits.storageQuota
+        ? PLANS[proInForce ? "pro" : "free"].cloudStorageBytes
+        : null,
     },
   };
 }

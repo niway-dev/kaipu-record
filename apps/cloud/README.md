@@ -1,8 +1,8 @@
 # @kaipu/cloud
 
 The Kaipu server as one [Convex](https://www.convex.dev) deployment: database, Better Auth and
-cloud storage on R2. `/api/v1` and the web app are not here yet; `apps/server-hono` still serves
-production.
+cloud storage on R2. It serves `/api/v1` and `/.well-known/kaipu.json`; the web app is not here
+yet, and `apps/server-hono` still serves production.
 
 ## Run it locally
 
@@ -13,7 +13,7 @@ npx convex dev
 
 The first run asks you to log in to Convex or to run a local deployment. To skip the account
 altogether, prefix the command with `CONVEX_AGENT_MODE=anonymous`. The CLI writes `.env.local`
-(ignored by git) with the deployment's URLs; `CONVEX_SITE_URL` is the one that serves `/api/auth/*`.
+(ignored by git) with the deployment's URLs; `CONVEX_SITE_URL` is the one that serves the API.
 
 ## Configure it
 
@@ -27,13 +27,32 @@ npx convex env set SIGNUP_ALLOWED_EMAILS you@example.com
 Without `BETTER_AUTH_SECRET`, or with half of a pair such as the Google client, every auth request
 answers `503 SERVER_NOT_CONFIGURED` and the deployment's logs name the variable.
 
+## Limits
+
+With no variable set, the server enforces nothing: every account has the paid features and storage
+has no cap.
+
+| Variable                 | `true`                                                 |
+| ------------------------ | ------------------------------------------------------ |
+| `PLANS_ENFORCED`         | Paid features come from the account's subscription row |
+| `STORAGE_QUOTA_ENFORCED` | Storage is capped by plan: 250 MB free, 15 GB paid     |
+
+Any value other than `true` or `false` makes `/api/v1` answer 503, except `/api/v1/health`. Until
+billing exists, give an account the paid plan by hand:
+
+```bash
+npx convex run subscriptions:grantManual '{"email":"you@example.com"}'
+npx convex run subscriptions:revokeManual '{"email":"you@example.com"}'
+```
+
 ## Storage
 
 Set `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, all four or none.
 With none, uploads are unavailable and the cleanup jobs log that they skipped. With some, they
-fail and name the missing ones. Give each deployment its own bucket.
+fail and name the missing ones. In both cases the routes that move objects answer 503, and
+discovery reports `cloudUploads: false`. Give each deployment its own bucket.
 
-Until `/api/v1` exists, the upload path is a set of internal functions:
+The same upload path is also a set of internal functions, for an operator:
 
 ```bash
 npx convex run cloud/operations:createIntent '{"userId":"…","input":{…}}'  # returns the ticket
@@ -43,8 +62,7 @@ npx convex run cloud/operations:remove '{"userId":"…","assetId":"…"}'
 npx convex run cloud/access:setUploadsEnabled '{"enabled":false}'  # stop new uploads
 ```
 
-`input` follows `createUploadIntentSchema` in `@kaipu/domain`. Every account has the free
-capacity: plans are not read yet.
+`input` follows `createUploadIntentSchema` in `@kaipu/domain`.
 
 | Job (`cloud/sweeps`)         | Every      | What it does                                            |
 | ---------------------------- | ---------- | ------------------------------------------------------- |

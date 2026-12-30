@@ -111,7 +111,7 @@ export type CreateTodo = z.infer<typeof createTodoSchema>;
 
 ### Contract-First API (oRPC)
 
-The API contract is defined once in `apps/server-hono/src/contract/` and imported by the web app for full type safety without code generation:
+The API contract is defined once in `packages/api-contract/` and imported by the servers and the web app for full type safety without code generation:
 
 ```typescript
 // Contract defines routes, input/output schemas, REST paths

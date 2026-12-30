@@ -51,7 +51,7 @@ packages/application/src/cloud-access/set-cloud-access.ts   # NEW
 packages/application/src/cloud-access/cloud-access.test.ts  # NEW
 packages/application/src/cloud-access/fakes.ts              # NEW
 apps/server-hono/scripts/backfill-cloud-access.ts           # one-time backfill
-apps/server-hono/src/contract/me.contract.ts                # + cloud-access endpoints
+packages/api-contract/src/me.contract.ts                # + cloud-access endpoints
 apps/server-hono/src/modules/me/me.router.ts                # handlers + state-fed entitlements
 apps/server-hono/src/modules/cloud/cloud.router.ts          # state-fed entitlements
 apps/server-hono/src/modules/cloud/errors.ts                # CloudAccessDeniedError reason data
@@ -590,7 +590,7 @@ git commit -m "feat(db): cloud_access_state table, repository and grandfather ba
 
 - Modify: `packages/domain/src/schemas/cloud-asset.ts` (`CloudAccessDeniedError` gains `reason`)
 - Modify: `packages/application/src/entitlements/get-entitlements.ts` (+ callers/tests)
-- Modify: `apps/server-hono/src/contract/me.contract.ts`
+- Modify: `packages/api-contract/src/me.contract.ts`
 - Modify: `apps/server-hono/src/modules/me/me.router.ts`
 - Modify: `apps/server-hono/src/modules/cloud/cloud.router.ts`
 - Modify: `apps/server-hono/src/modules/cloud/errors.ts` (+ its test)

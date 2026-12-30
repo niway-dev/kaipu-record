@@ -235,7 +235,9 @@ No `CloudflareAdapter` needed — Hono is native on Cloudflare Workers.
 
 ### oRPC Client (`src/lib/orpc-client.ts`)
 
-Cross-app import of the contract + explicit client typing for proper type inference:
+Contract from `@kaipu/api-contract` + explicit client typing for proper type inference. The snippet is
+the shared part: `apps/web-hono` also composes in the recordings routes from
+`server-hono/recording-contract`, which the shared contract does not have.
 
 ```typescript
 import { createORPCClient } from "@orpc/client";
@@ -243,7 +245,7 @@ import type { ContractRouterClient } from "@orpc/contract";
 import { OpenAPILink } from "@orpc/openapi-client/fetch";
 import type { JsonifiedClient } from "@orpc/openapi-client";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { contract, type Contract } from "../../../server-hono/src/contract";
+import { contract, type Contract } from "@kaipu/api-contract";
 
 type Client = JsonifiedClient<ContractRouterClient<Contract>>;
 
@@ -392,7 +394,3 @@ bun run dev:web-hono      # Start web app
 | POST   | `/api/v1/todos`      | Create todo (201)      | Yes    |
 | PUT    | `/api/v1/todos/{id}` | Update todo            | Yes    |
 | DELETE | `/api/v1/todos/{id}` | Delete todo            | Yes    |
-
-## Future: Extracting Contract to a Package
-
-See [API Contract Package Migration](/architecture/api-contract-package-migration) for steps to move the contract from `apps/server-hono/src/contract/` into a dedicated `packages/api-contract/` workspace package.

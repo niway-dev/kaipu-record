@@ -1,3 +1,4 @@
+import { fitsIn } from "@kaipu/domain/capacity";
 import type {
   AccountUsage,
   AssetPage,
@@ -70,7 +71,7 @@ export function makeFakeAssets(): ICloudAssetRepository & {
 
       const a = account(data.userId);
       if (a.pendingUploads >= data.maxPending) return { kind: "too-many-pending" };
-      if (a.usedBytes + a.reservedBytes + data.reservedBytes > data.capacityBytes) {
+      if (!fitsIn(a.usedBytes + a.reservedBytes + data.reservedBytes, data.capacityBytes)) {
         return { kind: "quota-exceeded", usedBytes: a.usedBytes, reservedBytes: a.reservedBytes };
       }
       a.reservedBytes += data.reservedBytes;

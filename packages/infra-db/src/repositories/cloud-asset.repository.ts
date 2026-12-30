@@ -114,6 +114,12 @@ export class CloudAssetRepository implements ICloudAssetRepository {
       .values({ userId: data.userId })
       .onConflictDoNothing();
 
+    // No cap is no condition: `<= null` would match no row and refuse every upload.
+    const withinCapacity =
+      data.capacityBytes === null
+        ? sql`true`
+        : sql`used_bytes + reserved_bytes + ${data.reservedBytes} <= ${data.capacityBytes}`;
+
     let rows: Array<{ asset: JsonRow | null; revision: JsonRow | null }>;
     try {
       const result = await this.db.execute<{ asset: JsonRow | null; revision: JsonRow | null }>(sql`
@@ -123,7 +129,7 @@ export class CloudAssetRepository implements ICloudAssetRepository {
               pending_uploads = pending_uploads + 1,
               updated_at = now()
           where user_id = ${data.userId}
-            and used_bytes + reserved_bytes + ${data.reservedBytes} <= ${data.capacityBytes}
+            and ${withinCapacity}
             and pending_uploads < ${data.maxPending}
           returning user_id
         ),
@@ -184,7 +190,10 @@ export class CloudAssetRepository implements ICloudAssetRepository {
       throw new AssetConflictError("The cloud asset was deleted; it cannot receive new revisions");
     }
     const current = await this.usage(data.userId);
-    if (current.pendingUploads >= data.maxPending) return { kind: "too-many-pending" };
+    // With no cap only the pending limit can refuse, even if an upload finished since the update.
+    if (data.capacityBytes === null || current.pendingUploads >= data.maxPending) {
+      return { kind: "too-many-pending" };
+    }
     return {
       kind: "quota-exceeded",
       usedBytes: current.usedBytes,

@@ -5,6 +5,7 @@
  *
  * Times cross this boundary as milliseconds.
  */
+import { fitsIn } from "@kaipu/domain/capacity";
 import { decodeAssetCursor, encodeAssetCursor } from "@kaipu/domain/schemas";
 import { v } from "convex/values";
 
@@ -115,7 +116,7 @@ export const reserve = internalMutation({
     contentSha256: v.string(),
     reservedBytes: v.number(),
     ticketExpiresAt: v.number(),
-    capacityBytes: v.number(),
+    capacityBytes: v.union(v.number(), v.null()),
     maxPending: v.number(),
   },
   returns: v.union(
@@ -155,7 +156,7 @@ export const reserve = internalMutation({
     const reservedBytes = account?.reservedBytes ?? 0;
     const pendingUploads = account?.pendingUploads ?? 0;
     if (pendingUploads >= data.maxPending) return { kind: "too-many-pending" as const };
-    if (usedBytes + reservedBytes + data.reservedBytes > data.capacityBytes) {
+    if (!fitsIn(usedBytes + reservedBytes + data.reservedBytes, data.capacityBytes)) {
       return { kind: "quota-exceeded" as const, usedBytes, reservedBytes };
     }
 

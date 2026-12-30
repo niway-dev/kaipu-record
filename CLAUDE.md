@@ -119,7 +119,7 @@ where cross-origin cookies don't work.
 - `packages/infra-cloudflare/src/proxy-handler.ts` — what both proxies forward and strip
 - `apps/web-hono/wrangler.jsonc` — Service Binding declared in `services` array
 - `apps/web-hono/src/lib/orpc-client.ts` — oRPC client, uses `window.location.origin` (not server URL)
-- `apps/server-hono/src/contract/` — the API contract shared with the web client
+- `packages/api-contract/` — the API contract shared with the web client and `apps/cloud`
 
 **Important:**
 

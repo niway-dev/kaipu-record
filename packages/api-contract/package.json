@@ -1,0 +1,32 @@
+{
+  "name": "@kaipu/api-contract",
+  "version": "1.0.0",
+  "description": "The /api/v1 contract shared by the servers and the web client",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "check-types": "bun ../../scripts/tsc7.ts --noEmit",
+    "lint": "bash ../../scripts/require-bun.sh lint --no-script src",
+    "lint:fix": "bash ../../scripts/require-bun.sh lint --no-script --fix src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@kaipu/domain": "workspace:*",
+    "@orpc/client": "catalog:",
+    "@orpc/contract": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@kaipu/config": "workspace:*",
+    "@orpc/openapi": "catalog:",
+    "@orpc/server": "catalog:",
+    "@types/node": "^22.14.1",
+    "better-auth": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "^4.1.9"
+  }
+}

@@ -145,11 +145,12 @@ export function isValidUploadSize(kind: CloudAssetKind, sizeBytes: number): bool
   return Number.isInteger(sizeBytes) && sizeBytes > 0 && sizeBytes <= maxBytesForKind(kind);
 }
 
-/** Bytes the account must free before `newBytes` fit. 0 when it already fits. */
+/** Bytes the account must free before `newBytes` fit. 0 when it already fits or has no cap. */
 export function computeMissingBytes(
-  usage: { capacityBytes: number; usedBytes: number; reservedBytes: number },
+  usage: { capacityBytes: number | null; usedBytes: number; reservedBytes: number },
   newBytes: number,
 ): number {
+  if (usage.capacityBytes === null) return 0;
   const committed = usage.usedBytes + usage.reservedBytes + newBytes;
   return Math.max(0, committed - usage.capacityBytes);
 }

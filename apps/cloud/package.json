@@ -12,10 +12,14 @@
   "dependencies": {
     "@better-auth/electron": "catalog:",
     "@convex-dev/better-auth": "0.13.1",
+    "@kaipu/api-contract": "workspace:*",
     "@kaipu/application": "workspace:*",
     "@kaipu/domain": "workspace:*",
     "@kaipu/infra-email": "workspace:*",
     "@kaipu/infra-storage": "workspace:*",
+    "@orpc/contract": "catalog:",
+    "@orpc/openapi": "catalog:",
+    "@orpc/server": "catalog:",
     "better-auth": "catalog:",
     "convex": "1.52.0",
     "zod": "catalog:"

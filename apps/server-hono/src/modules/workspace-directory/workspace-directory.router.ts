@@ -1,8 +1,8 @@
+import { workspaceDirectoryContract } from "@kaipu/api-contract";
 import { DirectoryLimitError } from "@kaipu/domain/schemas";
 import { createDatabaseClient } from "@kaipu/infra-db/client";
 import { WorkspaceDirectoryRepository } from "@kaipu/infra-db/repositories";
 import { implement, ORPCError } from "@orpc/server";
-import { workspaceDirectoryContract } from "../../contract/workspace-directory.contract";
 import { env } from "../../env";
 import { authMiddleware } from "../../middleware/auth";
 

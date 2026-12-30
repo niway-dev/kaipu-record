@@ -83,7 +83,7 @@ export const recordingBaseSchema = z.object({
 export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024; // 2 GiB, one presigned PUT
 ```
 
-**oRPC contract** (`apps/server-hono/src/contract/recording.contract.ts`) — routes,
+**oRPC contract** (`apps/server-hono/src/modules/recording/recording.contract.ts`) — routes,
 input/output schemas, and REST paths defined once, imported by the web app for full
 type safety with no code generation:
 
