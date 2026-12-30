@@ -74,7 +74,6 @@ function seedFor(fixture: string, scene: SceneName) {
 }
 
 test("export keeps the source's A/V sync, whole and across cuts", async () => {
-  test.skip(process.platform === "linux", "WebCodecs H.264 encoding unavailable on Linux");
   test.setTimeout(15 * 60_000);
   const fixtures = (process.env.AV_SYNC_FIXTURES ?? ALL_FIXTURES.join(",")).split(",");
   const report: Record<string, { source: AvSyncReport; exports: Record<string, AvSyncReport> }> =

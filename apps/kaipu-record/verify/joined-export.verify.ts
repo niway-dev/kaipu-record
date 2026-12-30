@@ -372,10 +372,6 @@ const twoRecordingsExport = (): Promise<string> => {
 };
 
 async function requireTools(): Promise<boolean> {
-  if (process.platform === "linux") {
-    test.skip(true, "WebCodecs H.264 encoding unavailable on Linux");
-    return false;
-  }
   if (!(await ffprobeAvailable()) || !(await ffmpegOnPath())) {
     test.info().annotations.push({ type: "skip", description: "ffprobe/ffmpeg not on PATH" });
     test.skip(true, "ffprobe/ffmpeg not on PATH");
@@ -509,8 +505,6 @@ test("Different aspect fits the square recording inside the 16:9 frame", async (
 
 test("Missing recording stops the export and names the recording", async () => {
   test.setTimeout(180_000);
-  if (process.platform === "linux")
-    test.skip(true, "WebCodecs H.264 encoding unavailable on Linux");
   const launched = await launchApp({ seedVault: seedWithJoined });
   try {
     const before = (await readdir(launched.vaultDir)).filter((f) => f.endsWith(".mp4")).sort();

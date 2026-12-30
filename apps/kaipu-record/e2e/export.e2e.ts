@@ -5,18 +5,7 @@ import { launchApp, localIdForAssetId, openEditor, RECORDING_DURATION } from "./
 import { ffprobeAvailable, probeMedia } from "./helpers/ffprobe";
 
 test("export produces a valid MP4 with in-sync video and audio", async () => {
-  // The export encodes H.264 + AAC via WebCodecs (mediabunny). Headless Linux CI runners
-  // (GitHub `ubuntu-latest`) have no working WebCodecs H.264 encoder — the export throws at
-  // runtime ("No pudimos exportar el video"), confirmed empirically. `isConfigSupported`
-  // there falsely reports support, so we gate on the environment, not the config. Skip
-  // visibly (never a silent pass); the export runs in full on macOS/dev machines, where the
-  // regression it guards was fixed. The `corsEnabled` + Range fixes stay guarded in CI by the
-  // playback Range-fetch test (that cross-origin fetch requires `corsEnabled`).
-  test.skip(
-    process.platform === "linux" && !!process.env.CI,
-    "WebCodecs H.264/AAC encoding unavailable on headless Linux CI",
-  );
-
+  // On Linux this is the only real-app check of the software AAC encoder.
   const { page, vaultDir, teardown } = await launchApp();
   try {
     await openEditor(page);

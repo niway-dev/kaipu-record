@@ -5,10 +5,11 @@ description: Run the desktop app on a Linux Wayland desktop with screenshots and
 
 # Linux desktop support
 
-> **Status: 🟡 In progress.** The desktop app runs on Linux: built and launched on Fedora 45, GNOME 51
-> (Wayland), though a person has not yet taken a screenshot or recorded with it. The release workflow
-> now builds the x64 packages and the website links them (below); no `desktop-v*` tag has shipped them
-> yet, so those links stay unmerged until one does. Decisions: [Linux XWayland and portal capture](/desktop/linux-xwayland-and-portal-capture/)
+> **Status: 🟡 In progress.** `desktop-v0.20.0` shipped the x64 packages and the website links them.
+> In that release **no recording is saved and no export with sound finishes**: Electron on Linux has no
+> AAC encoder, and the recorder insisted on a hardware H.264 encoder. Fixed after that tag (see
+> [Recording pipeline](/desktop/recording-pipeline/#why-mediabunny-and-not-ffmpeg)); people get it with the next desktop release. A person has not yet recorded with it
+> on a Wayland desktop. Decisions: [Linux XWayland and portal capture](/desktop/linux-xwayland-and-portal-capture/)
 > for how it runs, [Decisions](#decisions) below for how it ships.
 
 ## What works, and how
@@ -17,12 +18,12 @@ description: Run the desktop app on a Linux Wayland desktop with screenshots and
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Floating windows (control bar, camera bubble, toast, overlays) | The packaged app relaunches itself under XWayland, so it can place them and keep them on top.                                                                                                                                                                                                                                               |
 | Screenshots: Screen, Frame                                     | Our overlay picks; pixels come from the `Screenshot` portal. GNOME asks once to allow it.                                                                                                                                                                                                                                                   |
-| Recording                                                      | Chromium capture through the ScreenCast portal; GNOME shows its picker per recording.                                                                                                                                                                                                                                                       |
+| Recording                                                      | Chromium capture through the ScreenCast portal; GNOME shows its picker per recording. AAC is encoded in software; H.264 too on a machine without a hardware encoder.                                                                                                                                                                        |
 | Global shortcuts                                               | Work while an X11 window has focus. With a native Wayland app focused they may not reach Kaipu.                                                                                                                                                                                                                                             |
 | Auto-zoom on clicks                                            | On: the click hook runs without a permission. Under XWayland it sees clicks on X11 windows only, so clicks on native Wayland apps (Firefox, Files) are missed. The cursor position may also go stale over those apps (not checked).                                                                                                         |
 | Widgets in the recording                                       | Content protection does not exist on Linux, so the legacy path applies, as on Windows before 10 2004: the camera bubble is recorded into the screen video (no separate webcam file, no restyle on export), a whole display gets no pink border, and the control bar shows in a whole-display recording. Record an area to keep the bar out. |
 | Window mode                                                    | Off (off everywhere today; Wayland cannot list other apps' windows).                                                                                                                                                                                                                                                                        |
-| Text recognition, transcription                                | Unavailable: Apple-only engines.                                                                                                                                                                                                                                                                                                            |
+| Text recognition, transcription                                | Unavailable: there is no Linux backend yet.                                                                                                                                                                                                                                                                                                 |
 | Auto-update                                                    | `latest-linux.yml` on the same R2 feed. The AppImage updates itself, including on quit. A `.deb` or `.rpm` downloads in the background and installs from the "Restart" button only: installing needs root, so closing the last window never raises a password prompt.                                                                       |
 
 ## Build and install locally
@@ -139,14 +140,14 @@ Each click is tracked as `linux-appimage`, `linux-deb` or `linux-rpm`.
 - [ ] Record with the camera on: the face appears once, inside the video, where the bubble was.
 - [ ] Auto-zoom: click inside an X11 window and inside Firefox; note which clicks became zooms.
 
-After the first `desktop-v*` tag with Linux shipped, and before merging the website's Linux links:
+On the website:
 
-- [ ] `curl -fsI https://updates.kaipu.app/download/latest/<file>` returns 200 for `kaipu-x86_64.AppImage`,
-      `kaipu-amd64.deb` and `kaipu-x86_64.rpm`.
+- [x] `curl -fsI https://updates.kaipu.app/download/latest/<file>` returns 200 for `kaipu-x86_64.AppImage`,
+      `kaipu-amd64.deb` and `kaipu-x86_64.rpm` (2026-12-29).
 - [ ] On a Linux x86_64 browser the dashboard features the AppImage; on a phone, a Chromebook and
       Firefox on an ARM Linux machine it shows every download equally.
 
-Before the first `desktop-v*` tag, run `Release Desktop` by hand from `main` (`workflow_dispatch`; the
+Before a `desktop-v*` tag that changes packaging, run `Release Desktop` by hand from `main` (`workflow_dispatch`; the
 `production` environment only allows `main` and release tags) and download the `desktop-linux` artifact.
 It builds all three platforms and touches neither R2 nor the Release. Then, on Ubuntu 22.04, Ubuntu 24.04
 and Fedora (each format that applies):

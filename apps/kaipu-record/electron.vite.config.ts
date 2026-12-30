@@ -55,6 +55,10 @@ export default defineConfig({
       },
     },
     plugins: [react({ babel: { plugins: [stylexBabel] } })],
+    worker: {
+      // Required: the export worker is one IIFE file and imports the AAC encoder dynamically.
+      rollupOptions: { output: { inlineDynamicImports: true } },
+    },
     css: {
       postcss: {
         plugins: [
