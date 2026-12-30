@@ -73,7 +73,15 @@ The owner approved the plan with its recommendations, so no question is open:
    later signs everyone out. This work has its own plan and commander:
    `/tmp/cs-plan/kaipu-app-official-address/commander.md` on the build machine, on branches
    `feat/cloud-web-proxy-address`, `chore/retire-api-release`, `feat/web-serves-kaipu-cloud` and
-   `docs/kaipu-app-official-address`. Its decisions table has the reasons.
+   `docs/kaipu-app-official-address`. That file is temporary; the decisions these
+   steps rely on are:
+   - The Worker serves the one web app that Convex hosts, instead of keeping a second copy of the account pages.
+   - The Worker sends the visitor's address with a shared secret, `WEB_PROXY_SECRET`. Without it, all visitors
+     would share Cloudflare's address, and one person's failed sign-ins would lock everybody out.
+   - `SITE_URL` is the only trusted web origin, because Google's state cookie belongs to one host.
+
+   The last branch records the lasting ones in `features/server-profiles.md` and `features/self-hosting.md`.
+
 2. **Sign-up is allow-list by default** (decision 8). The cost is one more question in `server:init`.
 
 ### Missing credentials do not stop the work
