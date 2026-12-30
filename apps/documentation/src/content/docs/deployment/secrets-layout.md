@@ -93,7 +93,7 @@ for a dev Access key ([ops panel](/features/ops-panel/)). Outside Infisical: `RE
   _Reopen when:_ Infisical syncs to Convex itself.
 - **A `cloud` variable that leaves Infisical is removed everywhere:** from GitHub by `env:push prod`
   and from Convex by the next release, so deleting `ADMIN_USER_IDS` revokes it. _Rejected:_
-  additive, as the Workers are. The release empties them together before it removes them one by one,
+  additive, as the Workers are. A name the server no longer reads is listed as retired: only removed, never read or set. The release empties them together before it removes them one by one,
   because the server refuses half of a pair (Google) and reads an empty value as unset.
   _Reopen when:_ a value has to live on Convex alone.
 - **Kaipu Cloud's GitHub names start with `CLOUD_`:** the API and desktop releases read plain names,

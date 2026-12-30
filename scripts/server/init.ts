@@ -179,7 +179,7 @@ function splitEmails(value: string): string[] {
     .filter((email) => email !== "");
 }
 
-/** Allowlist mode is set before the deploy; the addresses are invited after it. */
+/** Why invitations come after the deploy: features/self-hosting.md, Decisions. */
 async function setSignupMode(context: Context, names: Set<string>, save: Save): Promise<boolean> {
   const mode = await variable(context.convex, names, "SIGNUP_MODE");
   if (mode === "open") {

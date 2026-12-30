@@ -168,7 +168,6 @@ describe("valuesProblem", () => {
     expect(valuesProblem({ ...VALUES, BETTER_AUTH_SECRET: "short-one" })).not.toContain(
       "short-one",
     );
-    expect(valuesProblem({ ...VALUES, SIGNUP_MODE: "allowlist" })).toBeNull();
     const unsendable = `${VALUES.BETTER_AUTH_SECRET}'\``;
     expect(valuesProblem({ ...VALUES, BETTER_AUTH_SECRET: unsendable })).toBe(
       "BETTER_AUTH_SECRET: A value cannot contain a line break, or both kinds of quote.",

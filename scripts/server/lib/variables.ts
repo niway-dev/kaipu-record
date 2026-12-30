@@ -38,7 +38,7 @@ export const CLOUD_VARIABLES: Record<string, Variable> = {
   R2_SECRET_ACCESS_KEY: { required: true },
 };
 
-/** Names that left Infisical. Only removed, from Convex and GitHub: never read or set. */
+/** Retired names. Why: deployment/secrets-layout.md, Decisions. */
 export const RETIRED_VARIABLES = ["SIGNUP_ALLOWED_EMAILS"];
 
 /** The name in the GitHub `production` environment. Why: deployment/secrets-layout.md, Decisions. */

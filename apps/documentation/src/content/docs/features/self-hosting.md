@@ -93,7 +93,7 @@ Without a terminal, a question with no answer is an error, never a wait.
   ([secrets layout](/deployment/secrets-layout/)). Reopen if self-hosters want unattended upgrades.
 - **No limits are turned on.** `PLANS_ENFORCED` and `STORAGE_QUOTA_ENFORCED` stay unset, and in the
   default `allowlist` mode only invited addresses can sign up: `server:init` invites the first
-  ones and `npx convex run accessRules:invite` invites more.
+  ones after the deploy, because `accessRules:invite` exists only then, and that command invites more.
 
 ## Gotchas
 
