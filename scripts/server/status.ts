@@ -1,0 +1,94 @@
+#!/usr/bin/env bun
+/**
+ * `bun run server:status`: checks the linked server. Exit 0 only when every check passes.
+ *
+ * Flags: --dev (development deployment), --dry-run (list the checks without running them).
+ */
+import { type Context, main, requireProject, targetLine } from "./lib/context";
+import { probeBucket } from "./lib/r2";
+import {
+  checkoutCommit,
+  COMMIT_VARIABLE,
+  discoveryProblem,
+  eventually,
+  healthProblem,
+  missingVariables,
+  publicUrl,
+  storedBucket,
+  toolProblems,
+  variable,
+  webProblem,
+} from "./lib/state";
+
+const CHECKS = [
+  "Deployment reachable",
+  "Required variables",
+  "R2 upload, read and delete",
+  "Discovery document",
+  "API health",
+  "Web app",
+  "Deployed version",
+] as const;
+
+type Check = (typeof CHECKS)[number];
+
+export async function runStatus(context: Context): Promise<boolean> {
+  const problems = await toolProblems(context.root, context.run);
+  if (problems.length > 0) throw new Error(problems.join("\n"));
+  const linked = requireProject(context);
+  context.log(targetLine(context, linked));
+  if (context.flags.dryRun) {
+    context.log(`Would check: ${CHECKS.join(", ")}. Nothing was checked.`);
+    return true;
+  }
+
+  let ok = true;
+  const report = (check: Check, problem: string | null) => {
+    if (problem) ok = false;
+    context.log(problem ? `✖ ${check}: ${problem}` : `✔ ${check}`);
+  };
+
+  let site: string;
+  let names: Set<string>;
+  try {
+    ({ site } = await context.convex.urls());
+    names = await context.convex.variableNames();
+    report("Deployment reachable", null);
+  } catch (error) {
+    // Nothing else can be asked of a deployment that does not answer.
+    report("Deployment reachable", error instanceof Error ? error.message : String(error));
+    return false;
+  }
+  const url = await publicUrl(context.convex, names, site);
+
+  const missing = await missingVariables(context.convex, names);
+  report("Required variables", missing.length > 0 ? `missing ${missing.join(", ")}` : null);
+
+  const bucket = await storedBucket(context.convex, names, context.redactor);
+  report(
+    "R2 upload, read and delete",
+    bucket ? await probeBucket(bucket, context.redactor) : "no bucket is configured",
+  );
+
+  const delay = context.retryDelayMs;
+  report("Discovery document", await eventually(() => discoveryProblem(url), delay, 3));
+  report("API health", await eventually(() => healthProblem(url), delay, 3));
+  report("Web app", await eventually(() => webProblem(url), delay, 3));
+
+  const deployed = await variable(context.convex, names, COMMIT_VARIABLE);
+  const local = await checkoutCommit(context.root, context.run);
+  report("Deployed version", versionProblem(deployed, local));
+
+  context.log(ok ? `\nThe server at ${url} is fine.` : `\nThe server at ${url} needs attention.`);
+  return ok;
+}
+
+export function versionProblem(deployed: string | undefined, local: string | null): string | null {
+  if (!deployed) return "unknown: this server was not deployed by server:init or server:upgrade";
+  if (!local) return "this folder is not a git checkout, so there is nothing to compare with";
+  // A checkout with local changes cannot be told apart from another one at the same commit.
+  if (deployed.replace("-dirty", "") === local.replace("-dirty", "")) return null;
+  return `the server runs ${deployed.slice(0, 9)} and this checkout is ${local.slice(0, 9)}. Run: bun run server:upgrade`;
+}
+
+if (import.meta.main) await main(runStatus);
