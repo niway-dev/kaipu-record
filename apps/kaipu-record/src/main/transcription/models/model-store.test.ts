@@ -256,6 +256,21 @@ describe("ModelStore", () => {
     expect(store.status("m1")).toEqual({ state: "missing" });
   });
 
+  it("does not install a model cancelled after its last byte arrived", async () => {
+    const entry = makeEntry("m1", smallFiles());
+    // Only the first and the last progress are sent, so the last one comes after every file.
+    const store = makeStore([entry], { progressIntervalMs: Number.POSITIVE_INFINITY });
+
+    const pending = store.download("m1", ({ receivedBytes, totalBytes }) => {
+      if (receivedBytes === totalBytes) store.cancel("m1");
+    });
+
+    await expect(pending).rejects.toMatchObject({ code: "cancelled" });
+    expect(existsSync(join(root, "m1"))).toBe(false);
+    expect(existsSync(join(root, "m1.partial"))).toBe(false);
+    expect(store.status("m1")).toEqual({ state: "missing" });
+  });
+
   it("cancels through an AbortSignal", async () => {
     const entry = makeEntry("m1", smallFiles());
     routes.get(`/m1/${entry.files[0].name}`)!.hold = new Promise(() => {});

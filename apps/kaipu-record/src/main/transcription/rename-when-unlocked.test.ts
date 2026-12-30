@@ -23,6 +23,23 @@ describe("renameWhenUnlocked", () => {
     expect(renameImpl).toHaveBeenCalledTimes(3);
   });
 
+  it("stops waiting when it is cancelled, without another attempt", async () => {
+    const controller = new AbortController();
+    const renameImpl = vi.fn(async () => {
+      queueMicrotask(() => controller.abort());
+      throw failure("EBUSY");
+    });
+    await expect(
+      renameWhenUnlocked("a", "b", {
+        platform: "win32",
+        renameImpl,
+        delaysMs: [60_000],
+        signal: controller.signal,
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(renameImpl).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["win32", "ENOENT"],
     ["linux", "EPERM"],

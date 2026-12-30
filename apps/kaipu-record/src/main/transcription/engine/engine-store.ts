@@ -243,6 +243,7 @@ export class EngineStore {
 
       // A leftover (incomplete) install would make the rename fail on a non-empty directory.
       await rm(this.installDir, { recursive: true, force: true, maxRetries: 5 });
+      // Not cancellable: the old engine is gone. The caller checks for a cancel after the install.
       await renameWhenUnlocked(staged, this.installDir);
       // The engine is installed: a leftover the delete cannot remove is for `cleanStale`, and
       // must not turn a finished install into a failed one.

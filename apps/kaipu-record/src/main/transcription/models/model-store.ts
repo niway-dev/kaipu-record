@@ -352,7 +352,7 @@ export class ModelStore {
 
       // A leftover (incomplete) install would make the rename fail on a non-empty directory.
       await rm(finalDir, { recursive: true, force: true, maxRetries: 5 });
-      await renameWhenUnlocked(partial, finalDir);
+      await renameWhenUnlocked(partial, finalDir, { signal });
       return finalDir;
     } catch (error) {
       // A failed cleanup must not replace the error that ended the download.
