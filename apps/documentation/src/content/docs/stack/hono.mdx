@@ -235,7 +235,9 @@ No `CloudflareAdapter` needed — Hono is native on Cloudflare Workers.
 
 ### oRPC Client (`src/lib/orpc-client.ts`)
 
-Contract from `@kaipu/api-contract` + explicit client typing for proper type inference:
+Contract from `@kaipu/api-contract` + explicit client typing for proper type inference. The snippet is
+the shared part: `apps/web-hono` also composes in the recordings routes from
+`server-hono/recording-contract`, which the shared contract does not have.
 
 ```typescript
 import { createORPCClient } from "@orpc/client";
