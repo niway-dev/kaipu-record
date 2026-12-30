@@ -47,7 +47,7 @@ need, and `scripts/env-pull.sh` what each file is built from.
 | `ci-deploy`    | Release credentials; `env-pull.sh` writes no file      |
 
 `env-pull.sh` filters by tag and lists the six folders one by one, because `infisical export` has no
-`--recursive`. It replaces the `.env` files only if every fetch succeeds. `scripts/with-env.sh` wraps
+`--recursive`; a new folder must be added there. It replaces the `.env` files only if every fetch succeeds. `scripts/with-env.sh` wraps
 a live `infisical run` (`--tags` is recursive, `--path` is not) and passes through when `CI` is set.
 
 ### Kaipu Cloud: Infisical → GitHub → Convex
@@ -60,9 +60,8 @@ Values are changed only in Infisical. `scripts/server/lib/variables.ts` lists th
 | `prod`      | `bun env:push prod` | Infisical → GitHub `production`              |
 | `prod`      | a `cloud-v*` tag    | GitHub `production` → Convex, with the code  |
 
-- Both read the tag `cloud`, check the values with the server's own rules, print names only and ask
-  before they write.
-- In GitHub each one is `CLOUD_<name>`: the API, desktop and ops releases read some plain names.
+- Both read the tag `cloud`, refuse values that the server or the release would reject, print names
+  only and ask before they write. In GitHub each one is `CLOUD_<name>`.
 - `env:push prod` also needs `CONVEX_DEPLOY_KEY` (folder `/database`, tag `cloud`, `prod` only),
   and copies the two desktop addresses `MAIN_VITE_SERVER_URL` and `MAIN_VITE_WEB_URL`.
 - `release-cloud.yml` runs `scripts/server/release.ts`: build, set the variables, deploy, check. A
@@ -93,11 +92,15 @@ and optional `AUTH_EMAIL_FROM`, `VITE_PUBLIC_WEB_URL`, `KAIPU_DISABLE_SCREEN_CAP
   _Reopen when:_ Infisical syncs to Convex itself.
 - **A `cloud` variable that leaves Infisical is removed everywhere:** from GitHub by `env:push prod`
   and from Convex by the next release, so deleting `ADMIN_USER_IDS` revokes it. _Rejected:_
-  additive, as the Workers are. _Reopen when:_ a value has to live on Convex alone.
+  additive, as the Workers are. The release empties them together before it removes them one by one,
+  because the server refuses half of a pair (Google) and reads an empty value as unset.
+  _Reopen when:_ a value has to live on Convex alone.
+- **Kaipu Cloud's GitHub names start with `CLOUD_`:** the API, desktop and ops releases read some
+  plain names, and `env:push prod` would overwrite or remove them. _Rejected:_ sharing the names.
+  _Reopen when:_ no other release reads them.
 - **The root folder stays empty:** a fetch without `--path` then returns nothing.
   _Reopen when:_ a tool can only read `/`.
-- **`RELEASE_PLEASE_TOKEN` stays in GitHub:** it authenticates to GitHub from GitHub; an external
-  store would add a dependency and no protection.
+- **`RELEASE_PLEASE_TOKEN` stays in GitHub:** it is used there only, so a store adds no protection.
 
 ## Gotchas
 
@@ -108,13 +111,10 @@ and optional `AUTH_EMAIL_FROM`, `VITE_PUBLIC_WEB_URL`, `KAIPU_DISABLE_SCREEN_CAP
 - **Changing `BETTER_AUTH_SECRET` signs everyone out.** Rotate it only on purpose.
 - **An untagged secret is silently absent** from filtered fetches. `env:push` lists what it did not
   find; read it before accepting. Moving a secret can reset its tags, so move first, then tag.
-- **A new folder must be added to `env-pull.sh`**, or its values go missing without an error.
 - **`build-mac-local.sh` reads `--env prod --path /kaipu-record`**, which is not one of the six
   folders. Check that it supplies the signing values before relying on `bun run build:mac`; see
   [macOS build signing](/deployment/macos-build-signing/).
 - **`web-hono` receives a `DATABASE_URL` it never uses:** `webServerEnvSchema` still requires it, so
   removing the tag alone stops start-up. Change the schema and the Worker vars first.
-- **The desktop app has no env schema**, so nothing catches a missing desktop variable; compare
-  against its `import.meta.env` reads and `.env.example`.
+- **The desktop app has no env schema:** find a missing variable by its `import.meta.env` reads.
 - **Never print values** when auditing. Compare key names: `cut -d= -f1 apps/server-hono/.env`.
-  Check folders in the Infisical UI.

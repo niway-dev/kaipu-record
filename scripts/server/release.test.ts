@@ -178,7 +178,6 @@ describe("env:push prod", () => {
 
   it("fills the GitHub environment and leaves Convex alone", async () => {
     world.github.secret.set("CLOUD_ADMIN_USER_IDS", "someone");
-    // Read by the ops and API releases.
     world.github.secret.set("OPS_API_SECRET", "kept");
     world.github.secret.set("BETTER_AUTH_SECRET", "kept");
 

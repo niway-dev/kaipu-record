@@ -39,10 +39,7 @@ export const CLOUD_VARIABLES: Record<string, Variable> = {
   R2_SECRET_ACCESS_KEY: { required: true },
 };
 
-/**
- * The name in the GitHub `production` environment. Its own, because the API, desktop and ops releases
- * read some of the plain names there, and `env:push` removes what Infisical no longer has.
- */
+/** The name in the GitHub `production` environment. Why: deployment/secrets-layout.md, Decisions. */
 export const githubName = (name: string): string => `CLOUD_${name}`;
 
 /** Only the variables of the list that have a value. Every secret one goes to the redactor. */
@@ -77,7 +74,6 @@ export function valuesProblem(values: Values): string | null {
   if (values.SIGNUP_MODE === "allowlist" && !values.SIGNUP_ALLOWED_EMAILS) {
     return "missing SIGNUP_ALLOWED_EMAILS, which SIGNUP_MODE=allowlist needs";
   }
-  // The release could not send it, after GitHub already had it.
   for (const [name, value] of Object.entries(values)) {
     try {
       quoted(value);
@@ -118,8 +114,7 @@ export function deploymentChanges(values: Values, names: Set<string>): Changes {
 }
 
 export async function applyChanges(context: Context, { set, remove }: Changes): Promise<void> {
-  // Emptied together first: removals go one by one, and the server refuses half of a pair. It reads
-  // an empty value as unset.
+  // Why they are emptied first: deployment/secrets-layout.md, Decisions.
   const emptied = Object.fromEntries(remove.map((name) => [name, ""]));
   await context.convex.setVariables({ ...set, ...emptied });
   for (const name of remove) await context.convex.removeVariable(name);
