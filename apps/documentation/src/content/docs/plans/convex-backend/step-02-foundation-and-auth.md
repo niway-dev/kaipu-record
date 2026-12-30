@@ -141,7 +141,8 @@ addresses are allowed or registered.
 ## Spike results that apply here
 
 - The rate-limit address is `x-forwarded-for`, set by the platform; forged values are stripped
-  ([question 7](/plans/convex-backend/spike-results/)). Key limits by account and email as well.
+  ([question 7](/plans/convex-backend/spike-results/)). Key limits by route and caller address only, as `apps/server-hono` does:
+  a limit keyed by email would let anyone lock a known address out.
 - Keep `@react-email/render` at the lockfile's 1.4.0: 1.0.5 did not bundle
   ([question 9](/plans/convex-backend/spike-results/)).
 
