@@ -6,8 +6,8 @@ description: Every command used in the project — development, database, operat
 # Commands
 
 Run root commands from the repository root. Generate the local `.env` files once with
-`bun env:pull` (see [Environment Variables](/backend/environment-variables/)); commands that
-touch the database then read `packages/infra-db/.env`. A variable set inline **wins over the
+`bun env:pull` (see [Environment Variables](/backend/environment-variables/)). Commands that touch
+the old API's database read `packages/infra-db/.env`, which you fill in by hand. A variable set inline **wins over the
 file**, so to point a command at a different `DATABASE_URL` — production, for example — prefix
 it: `DATABASE_URL='<url>' bun run plan grant <email>`.
 

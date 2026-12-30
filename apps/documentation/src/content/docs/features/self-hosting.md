@@ -1,7 +1,7 @@
 ---
 title: "Self-hosting a Kaipu server"
 description: "Create, check and upgrade your own Kaipu server on Convex and Cloudflare R2 with three commands."
-lastVerified: 2026-12-29
+lastVerified: 2026-12-30
 paths:
   - scripts/server
   - apps/cloud/convex/lib/env.ts
@@ -82,10 +82,11 @@ Without a terminal, a question with no answer is an error, never a wait.
 - **The deployed commit is a deployment variable** (`KAIPU_DEPLOYED_COMMIT`), written after each
   deploy. Rejected: a version route in the server, which nothing else needs. Reopen when a client
   needs the server's version.
-- **The printed target is the real one.** The commands refuse `CONVEX_DEPLOY_KEY`, the self-hosted
-  Convex variables, a `CONVEX_DEPLOYMENT` that is not the linked one, and `--dev` on a production
-  link. Rejected: ignoring them, which would act on a server the person did not ask for. Reopen if
-  an unattended upgrade with a deploy key is wanted.
+- **The printed target is the real one.** The three commands refuse `CONVEX_DEPLOY_KEY`, the
+  self-hosted Convex variables, a `CONVEX_DEPLOYMENT` that is not the linked one, and `--dev` on a
+  production link. Rejected: ignoring them, which would act on a server the person did not ask for.
+  Kaipu Cloud's own release is a separate command that takes only the key
+  ([secrets layout](/deployment/secrets-layout/)). Reopen if self-hosters want unattended upgrades.
 - **No limits are turned on.** `PLANS_ENFORCED` and `STORAGE_QUOTA_ENFORCED` stay unset, and only
   the listed addresses can sign up.
 

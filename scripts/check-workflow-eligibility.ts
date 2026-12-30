@@ -322,6 +322,7 @@ const RELEASE_BRANCH = "release-please--branches--main--components--desktop";
 /** A release candidate with no desktop build: no shards, no macOS (deployment/release-pipeline). */
 const WEB_RELEASE_BRANCH = "release-please--branches--main--components--web";
 const OPS_RELEASE_BRANCH = "release-please--branches--main--components--ops";
+const CLOUD_RELEASE_BRANCH = "release-please--branches--main--components--cloud";
 const REPOSITORY = "niway-dev/kaipu-record";
 const FORK_REPO = "outsider/kaipu-record";
 
@@ -1535,6 +1536,7 @@ const e2eCases: Array<[string, string, string[] | null, boolean, string]> = [
   ["pull_request", WEB_RELEASE_BRANCH, ["apps/web-hono/src/a.ts"], false, "web release, code"],
   ["pull_request", API_BRANCH, ["apps/server-hono/src/a.ts"], false, "api release, code"],
   ["pull_request", OPS_RELEASE_BRANCH, ["apps/ops/src/a.ts"], false, "ops release, code"],
+  ["pull_request", CLOUD_RELEASE_BRANCH, ["apps/cloud/src/a.ts"], false, "cloud release, code"],
   ["pull_request", DESKTOP_BRANCH, ["CHANGELOG.md"], false, "desktop release, docs only"],
   ["pull_request", "feat/ordinary", ["apps/kaipu-record/src/a.ts"], false, "ordinary PR, code"],
   [
@@ -1606,6 +1608,22 @@ const scopeCases: Array<[string, string, string[] | null, Record<string, string>
       test_filter: "ops...",
     },
     "ops candidate (apps/ops only)",
+  ],
+  [
+    "pull_request",
+    CLOUD_RELEASE_BRANCH,
+    ["apps/cloud/src/a.ts"],
+    {
+      release: "true",
+      scope: "cloud",
+      desktop: "false",
+      workers: "true",
+      e2e: "false",
+      build_filter: "@kaipu/cloud^...",
+      types_filter: "@kaipu/cloud...",
+      test_filter: "@kaipu/cloud...",
+    },
+    "cloud candidate (apps/cloud only)",
   ],
   [
     "pull_request",
@@ -2047,6 +2065,19 @@ const chains: Chain[] = [
     headRef: OPS_RELEASE_BRANCH,
     want: {
       scope: "ops",
+      testsDesktop: "skipped",
+      bundles: "success",
+      e2e: "skipped",
+      verify: "success",
+      gate: 0,
+    },
+  },
+  {
+    label: "cloud candidate",
+    event: "pull_request",
+    headRef: CLOUD_RELEASE_BRANCH,
+    want: {
+      scope: "cloud",
       testsDesktop: "skipped",
       bundles: "success",
       e2e: "skipped",

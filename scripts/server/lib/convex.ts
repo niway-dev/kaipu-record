@@ -13,7 +13,7 @@ export function cloudBin(root: string, name: string): string {
 }
 
 /** Quoted so that `convex` reads the value back exactly: it takes these quotes literally. */
-function quoted(value: string): string {
+export function quoted(value: string): string {
   const quote = ["'", "`"].find((candidate) => !value.includes(candidate));
   if (!quote || /[\r\n]/.test(value)) {
     throw new Error("A value cannot contain a line break, or both kinds of quote.");
@@ -29,17 +29,22 @@ export class CommandError extends Error {
   }
 }
 
+/**
+ * `key` is whatever deployment `CONVEX_DEPLOY_KEY` in the environment belongs to: the key alone
+ * selects it, so the commands name none.
+ */
+export type DeploymentTarget = "production" | "development" | "key";
+
 export class ConvexCli {
   constructor(
     private readonly root: string,
     private readonly run: Runner,
     private readonly redactor: Redactor,
-    /** The development deployment instead of the production one. */
-    private readonly dev: boolean,
+    private readonly deployment: DeploymentTarget,
   ) {}
 
   private get target(): string[] {
-    return this.dev ? [] : ["--prod"];
+    return this.deployment === "production" ? ["--prod"] : [];
   }
 
   private convex(args: string[], input?: string): Promise<RunResult> {
@@ -131,9 +136,10 @@ export class ConvexCli {
 
   /** Codegen is off: it would rewrite files tracked by git. */
   async deployBackend(): Promise<void> {
-    const args = this.dev
-      ? ["dev", "--once", "--codegen", "disable"]
-      : ["deploy", "--yes", "--codegen", "disable"];
+    const args =
+      this.deployment === "development"
+        ? ["dev", "--once", "--codegen", "disable"]
+        : ["deploy", "--yes", "--codegen", "disable"];
     await this.checked("Deploying the backend", args);
   }
 

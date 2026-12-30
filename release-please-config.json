@@ -19,6 +19,11 @@
     "apps/ops": {
       "release-type": "node",
       "component": "ops"
+    },
+    "apps/cloud": {
+      "release-type": "node",
+      "component": "cloud",
+      "initial-version": "0.1.0"
     }
   }
 }

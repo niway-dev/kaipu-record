@@ -6,7 +6,7 @@
 # plus that component's workspace dependencies, nothing else, the same scope as the release
 # pull request (`Classify the change` in .github/workflows/pr-checks.yml).
 #
-# Usage: bash scripts/verify-release.sh <web|api|desktop|ops>
+# Usage: bash scripts/verify-release.sh <web|api|desktop|ops|cloud>
 #
 # The desktop run is unsharded: the tag workflow has one Linux runner, not three.
 set -euo pipefail
@@ -17,8 +17,9 @@ case "$component" in
   api) app="server-hono" ;;
   desktop) app="kaipu-record" ;;
   ops) app="ops" ;;
+  cloud) app="@kaipu/cloud" ;;
   *)
-    echo "usage: verify-release.sh <web|api|desktop|ops> (got: '${component}')" >&2
+    echo "usage: verify-release.sh <web|api|desktop|ops|cloud> (got: '${component}')" >&2
     exit 2
     ;;
 esac

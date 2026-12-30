@@ -111,12 +111,10 @@ jobs:
         working-directory: apps/web-hono
         env:
           VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           umask 077
           jq -n \
             --arg VITE_SERVER_URL "$VITE_SERVER_URL" \
-            --arg DATABASE_URL "$DATABASE_URL" \
             '$ARGS.named | with_entries(select(.value != ""))' > worker-secrets.json
 
       # Same script as release-api.yml (pinned wrangler, absolute path), and the same

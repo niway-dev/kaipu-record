@@ -3,7 +3,6 @@
 // Runtime types generated with workerd@1.20251004.0 2025-10-04 nodejs_compat
 declare namespace Cloudflare {
   interface Env {
-    DATABASE_URL: string;
     VITE_SERVER_URL: string;
     ENVIRONMENT: string;
     API_SERVICE: Fetcher /* kaipu-api */;
@@ -16,7 +15,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 };
 declare namespace NodeJS {
   interface ProcessEnv extends StringifyValues<
-    Pick<Cloudflare.Env, "DATABASE_URL" | "VITE_SERVER_URL" | "ENVIRONMENT">
+    Pick<Cloudflare.Env, "VITE_SERVER_URL" | "ENVIRONMENT">
   > {}
 }
 

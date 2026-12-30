@@ -18,11 +18,17 @@ import { checkServer } from "./status";
 
 /**
  * Builds the web app, so that a build that fails leaves the server as it was, then deploys the
- * backend and the web app, then notes on the deployment which commit it runs.
+ * backend and the web app, then notes on the deployment which commit it runs. `configure` runs
+ * after the build and before the new code, which may need a variable the old code did not.
  */
-export async function deploy(context: Context, names: Set<string>): Promise<void> {
+export async function deploy(
+  context: Context,
+  names: Set<string>,
+  configure?: () => Promise<void>,
+): Promise<void> {
   context.log("Building the web app…");
   await context.convex.buildWeb();
+  await configure?.();
   context.log("Deploying the backend…");
   await context.convex.deployBackend();
   context.log("Uploading the web app…");
