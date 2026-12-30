@@ -89,6 +89,22 @@ describe("release", () => {
     expect(world.output.filter((line) => line.includes("not carried over"))).toHaveLength(1);
     expect(printed()).toContain("SIGNUP_ALLOWED_EMAILS was removed");
     expect(printed()).toContain("npx convex run --prod accessRules:invite");
+    const remove = world.calls.findIndex((call) =>
+      call.command.join(" ").includes("env remove SIGNUP_ALLOWED_EMAILS"),
+    );
+    const backend = world.calls.findIndex(
+      (call) => call.command.join(" ") === "convex deploy --yes --codegen disable",
+    );
+    expect(remove).toBeGreaterThan(backend);
+  });
+
+  it("keeps a retired variable when the backend deploy fails", async () => {
+    world.variables.set("SIGNUP_ALLOWED_EMAILS", "leftover@example.com");
+    world.failAt = "convex deploy";
+
+    await expect(runRelease(world.context().context)).rejects.toThrow("Deploying the backend");
+    expect(world.variables.get("SIGNUP_ALLOWED_EMAILS")).toBe("leftover@example.com");
+    expect(printed()).not.toContain("not carried over");
   });
 
   it("never leaves the server with half of a pair while it removes both", async () => {

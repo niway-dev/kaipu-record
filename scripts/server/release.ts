@@ -18,6 +18,7 @@ import {
   deploymentChanges,
   describeRetired,
   describeValues,
+  RETIRED_VARIABLES,
   type Values,
   valuesProblem,
 } from "./lib/variables";
@@ -70,13 +71,22 @@ export async function runRelease(base: Context): Promise<boolean> {
     return true;
   }
 
+  const retired = changes.remove.filter((name) => RETIRED_VARIABLES.includes(name));
+  const before = {
+    set: changes.set,
+    remove: changes.remove.filter((name) => !retired.includes(name)),
+  };
   await deploy(context, names, async () => {
     context.log("Setting the variables…");
-    await applyChanges(context, changes);
-    describeRetired(context, changes.remove, context.flags.dev ? "" : " --prod");
-    for (const name of Object.keys(changes.set)) names.add(name);
-    for (const name of changes.remove) names.delete(name);
+    await applyChanges(context, before);
+    for (const name of Object.keys(before.set)) names.add(name);
+    for (const name of before.remove) names.delete(name);
   });
+  if (retired.length > 0) {
+    await applyChanges(context, { set: {}, remove: retired });
+    for (const name of retired) names.delete(name);
+    describeRetired(context, retired, context.flags.dev ? "" : " --prod");
+  }
 
   const healthy = await checkServer(context, true);
   const url = await publicUrl(context.convex, names, site);

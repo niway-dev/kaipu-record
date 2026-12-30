@@ -93,12 +93,12 @@ export async function runUpgrade(context: Context): Promise<boolean> {
     throw new Error(`${risk} Pass --force to deploy this checkout anyway.`);
   }
   const retired = RETIRED_VARIABLES.filter((name) => names.has(name));
-  await deploy(context, names, async () => {
-    if (retired.length === 0) return;
+  await deploy(context, names);
+  if (retired.length > 0) {
     await applyChanges(context, { set: {}, remove: retired });
     for (const name of retired) names.delete(name);
     describeRetired(context, retired, context.flags.dev ? "" : " --prod");
-  });
+  }
   return checkServer(context, true);
 }
 

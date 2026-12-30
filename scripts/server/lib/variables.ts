@@ -130,7 +130,6 @@ export function describeValues(context: Context, values: Values, remove: string[
 export const inviteCommand = (convexFlag: string): string =>
   `cd apps/cloud && npx convex run${convexFlag} accessRules:invite '{"emails":["a@example.com"]}'`;
 
-/** Tells the operator a removed retired name's addresses do not follow, and where to invite. */
 export function describeRetired(context: Context, remove: string[], convexFlag: string): void {
   for (const name of remove.filter((name) => RETIRED_VARIABLES.includes(name))) {
     context.log(
