@@ -38,9 +38,9 @@ without editor effects. Measurements and reproduction fixtures live in
 
 ## Modes & flags
 
-| Flag / Mode      | Default                               | Precedence & scope                            | What changes when ON                                     | Retire when                                         |
-| ---------------- | ------------------------------------- | --------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------- |
-| `zoom-filmstrip` | on in macOS, off on Windows and Linux | Platform default in `src/shared/analytics.ts` | Tiles follow timeline zoom; OFF keeps the 24-frame strip | Windows and Linux graduate, then the old strip goes |
+| Flag / Mode      | Default       | Precedence & scope                            | What changes when ON                                     | Retire when                                                  |
+| ---------------- | ------------- | --------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------ |
+| `zoom-filmstrip` | on everywhere | Platform default in `src/shared/analytics.ts` | Tiles follow timeline zoom; OFF keeps the 24-frame strip | A tester confirms Windows and Linux, then the old strip goes |
 
 ## Contracts
 
@@ -63,6 +63,9 @@ without editor effects. Measurements and reproduction fixtures live in
   decoding for every tile (decode cost grows with the GOP). _Reopen when:_ real files trip the cap.
 - **Decoder choice is the measured default, hardware, in a worker with pacing:** only a software
   decoder terminates its worker when idle, because it keeps about 290 MB in the GPU process.
+  With no hardware decoder for the file, the system chooses (`filmstripAcceleration`):
+  `prefer-hardware` is not a hint, and Chromium refused every zoomed tile on a Linux machine without
+  one. That fallback does not terminate the worker when idle. _Reopen when:_ its memory is a problem.
 - **A tile the worker reported empty is judged by overlap, not containment:** the planner's slot and
   the tile's span are the same interval computed with different float arithmetic, and the last slot
   is clamped to the file's end. A neighbouring slot only touches the tile.
@@ -85,4 +88,4 @@ without editor effects. Measurements and reproduction fixtures live in
 - **`FilmstripTiles` compares only the count and the first and last tile;** the strip re-renders on
   every scroll frame, and those three fully determine the tiles.
 - **The Mac mini verifier re-run on the hardened build is pending.** A miss of the 500 ms latency
-  target or a worse scroll p95 there is the signal to put the macOS default back to off.
+  target or a worse scroll p95 there is the signal to put the default back to off.

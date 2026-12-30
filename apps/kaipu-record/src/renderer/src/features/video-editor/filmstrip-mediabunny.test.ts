@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ALL_FORMATS, BufferSource, Input } from "mediabunny";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createFilmstripUrlSource,
   createPacketIndex,
+  filmstripAcceleration,
   filmstripRetryDelay,
 } from "./filmstrip-mediabunny";
 import { READ_CACHE_BYTES } from "./filmstrip-messages";
@@ -124,5 +125,35 @@ describe("AC8: a file with a single keyframe", () => {
         expect(counted.count).toBeLessThanOrEqual(300);
       }
     }
+  });
+});
+
+describe("filmstripAcceleration", () => {
+  const config: VideoDecoderConfig = { codec: "avc1.640028", codedWidth: 1280, codedHeight: 720 };
+  const track = { getDecoderConfig: async () => config };
+  const withHardware = (supported: boolean) => {
+    const isConfigSupported = vi.fn(async () => ({ supported }));
+    vi.stubGlobal("VideoDecoder", { isConfigSupported });
+    return isConfigSupported;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks for the hardware decoder when the machine has one", async () => {
+    const isConfigSupported = withHardware(true);
+    expect(await filmstripAcceleration(track, "hardware")).toBe("prefer-hardware");
+    expect(isConfigSupported).toHaveBeenCalledWith({
+      ...config,
+      hardwareAcceleration: "prefer-hardware",
+    });
+  });
+
+  it("lets the system choose when the machine has none", async () => {
+    withHardware(false);
+    expect(await filmstripAcceleration(track, "hardware")).toBe("no-preference");
+  });
+
+  it("keeps an explicit software choice", async () => {
+    withHardware(true);
+    expect(await filmstripAcceleration(track, "software")).toBe("prefer-software");
   });
 });
