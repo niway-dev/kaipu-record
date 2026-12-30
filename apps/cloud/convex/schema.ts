@@ -69,8 +69,10 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
   })
+    .index("by_revision", ["revisionId"])
     .index("by_user_intent", ["userId", "intentKey"])
     .index("by_storage_key", ["storageKey"])
+    .index("by_thumbnail_key", ["thumbnailKey"])
     .index("by_user_asset", ["userId", "assetId"])
     .index("by_user_status", ["userId", "status"])
     .index("by_status_ticket", ["status", "ticketExpiresAt"]),
@@ -81,7 +83,9 @@ export default defineSchema({
     reservedBytes: v.number(),
     pendingUploads: v.number(),
     updatedAt: v.number(),
-  }).index("by_user", ["userId"]),
+  })
+    .index("by_user", ["userId"])
+    .index("by_updated", ["updatedAt"]),
 
   cloudControl: defineTable({
     id: v.literal("global"),
@@ -96,8 +100,12 @@ export default defineSchema({
     attempts: v.number(),
     lastError: v.optional(v.string()),
     doneAt: v.optional(v.number()),
+    /** No purge chain takes the job before this: one holds it, or it waits for upload links. */
+    leasedUntil: v.optional(v.number()),
     createdAt: v.number(),
-  }).index("by_status_created", ["status", "createdAt"]),
+  })
+    /** Attempts first, so jobs that used theirs up never hide the ones still to run. */
+    .index("by_status_attempts", ["status", "attempts", "createdAt"]),
 
   subscriptions: defineTable({
     userId: v.string(),

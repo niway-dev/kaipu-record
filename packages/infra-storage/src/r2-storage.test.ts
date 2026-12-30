@@ -169,3 +169,56 @@ describe("createR2Storage.listObjectKeys", () => {
     expect(url.searchParams.get("prefix")).toBe("videos/u1/");
   });
 });
+
+describe("createR2Storage endpoint", () => {
+  it("signs against a given endpoint, such as a jurisdiction host", async () => {
+    const eu = createR2Storage({
+      endpoint: "https://acct123.eu.r2.cloudflarestorage.com/",
+      accessKeyId: "AKIAEXAMPLE",
+      secretAccessKey: "secretEXAMPLE",
+      bucket: "kaipu-recordings",
+    });
+
+    const url = new URL(await eu.createDownloadUrl("videos/u1/a1/r1.mp4"));
+
+    expect(url.host).toBe("acct123.eu.r2.cloudflarestorage.com");
+    expect(url.pathname).toBe("/kaipu-recordings/videos/u1/a1/r1.mp4");
+  });
+});
+
+describe("createR2Storage retries", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("gives up on a failing store after two retries", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    // aws4fetch sleeps `Math.random() * backoff` between attempts.
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      await expect(storage.deleteObject("videos/u1/a1/r1.mp4")).rejects.toThrow(/503/);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      random.mockRestore();
+    }
+  });
+});
+
+describe("createR2Storage.listObjects", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("returns each key with its upload time, and null when the listing gives none", async () => {
+    const xml = `<?xml version="1.0"?><ListBucketResult><IsTruncated>false</IsTruncated>
+      <Contents><Key>videos/u1/a1/r1.mp4</Key><LastModified>2026-11-01T10:20:30.000Z</LastModified><Size>1</Size></Contents>
+      <Contents><Key>videos/u1/a1/r2.mp4</Key></Contents>
+      </ListBucketResult>`;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(xml, { status: 200 })));
+
+    await expect(storage.listObjects("videos/u1/")).resolves.toEqual({
+      objects: [
+        { key: "videos/u1/a1/r1.mp4", lastModified: new Date("2026-11-01T10:20:30.000Z") },
+        { key: "videos/u1/a1/r2.mp4", lastModified: null },
+      ],
+      nextCursor: null,
+    });
+  });
+});
