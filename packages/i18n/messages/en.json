@@ -773,7 +773,16 @@
     "changeEmail": "Wrong email? Change it",
     "goToLibrary": "Go to your library",
     "backToSignIn": "Back to sign in",
-    "forgotSentTitle": "Check your email"
+    "forgotSentTitle": "Check your email",
+    "signUpInviteOnly": "This server only accepts invited addresses.",
+    "resetUnavailableTitle": "Password reset is not available",
+    "resetUnavailableBody": "This server sends no email. Ask the person who runs it for help.",
+    "unreachableTitle": "Can't reach the server",
+    "unreachableBody": "Check your connection and try again.",
+    "unreachableRetry": "Try again",
+    "notFoundTitle": "Page not found",
+    "notFoundBody": "There is nothing at this address.",
+    "notFoundHome": "Go to the start"
   },
   "recordings": {
     "title": "Recordings",
@@ -3927,7 +3936,12 @@
     "openKaipuRecord": "Open Kaipu Record",
     "doneCloseTab": "You can close this tab after the app opens.",
     "fallbackBodyCode": "Copy the code and paste it in the app.",
-    "continueAs": "Continue as {name}"
+    "continueAs": "Continue as {name}",
+    "useAnotherAccount": "Use another account",
+    "loopbackBody": "Open Kaipu to finish signing in. It opens in a new tab, and this page stays here.",
+    "openKaipu": "Open Kaipu",
+    "pasteTitle": "Nothing happened? Copy this code into Kaipu.",
+    "codeOnlyTitle": "Copy this code into Kaipu."
   },
   "workspaces": {
     "label": "Workspace",

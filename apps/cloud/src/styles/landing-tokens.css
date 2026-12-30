@@ -1,0 +1,52 @@
+/*
+ * The `--kl-*` palette and type of the auth pages, the same values as the Kaipu site. Everything is
+ * scoped to [data-kl]; dark is the default and `data-kl-theme="light"` switches it (lib/theme.ts).
+ */
+
+@layer kaipu-landing {
+  [data-kl] {
+    --kl-bg: #060607; /* page — Kaipu Black canvas */
+    --kl-bg-2: #0b0b0d;
+    --kl-card: #0e0e10;
+    --kl-card-2: #17171a;
+
+    --kl-bd: rgb(255 255 255 / 0.08); /* soft borders */
+    --kl-bd-2: rgb(255 255 255 / 0.14); /* chips, secondary buttons */
+
+    --kl-tx: #f3f3f5; /* primary */
+    --kl-dim: #c8c8d0; /* body copy */
+    --kl-faint: #8a8a92; /* mono labels, metadata */
+
+    --kl-dot: rgb(255 255 255 / 0.05); /* dot grid */
+
+    --kl-pink: #f6055c; /* buttons, active state */
+    /* Pink for text is lighter in dark and darker in light, for contrast. */
+    --kl-pink-tx: #ff3a7c;
+
+    --kl-font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+    --kl-font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", monospace;
+    --kl-font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+
+    color-scheme: dark;
+    background: var(--kl-bg);
+    color: var(--kl-tx);
+    font-family: var(--kl-font-sans);
+    overflow-x: clip;
+  }
+
+  [data-kl][data-kl-theme="light"] {
+    --kl-bg: #faf8f5; /* warm white */
+    --kl-bg-2: #f2efea;
+    --kl-card: #ffffff;
+    --kl-card-2: #ece9e4;
+    --kl-bd: rgb(20 20 22 / 0.09);
+    --kl-bd-2: rgb(20 20 22 / 0.16);
+    --kl-tx: #141416;
+    --kl-dim: #4f4f57;
+    --kl-faint: #67676f; /* 5.3:1 on the warm white, for small mono text */
+    --kl-dot: rgb(20 20 22 / 0.07);
+    --kl-pink-tx: #d8004d;
+
+    color-scheme: light;
+  }
+}

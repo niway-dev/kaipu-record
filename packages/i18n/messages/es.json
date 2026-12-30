@@ -773,7 +773,16 @@
     "changeEmail": "¿Correo equivocado? Cámbialo",
     "goToLibrary": "Ir a tu biblioteca",
     "backToSignIn": "Volver a iniciar sesión",
-    "forgotSentTitle": "Revisa tu correo"
+    "forgotSentTitle": "Revisa tu correo",
+    "signUpInviteOnly": "Este servidor solo acepta direcciones invitadas.",
+    "resetUnavailableTitle": "No se puede restablecer la contraseña",
+    "resetUnavailableBody": "Este servidor no envía correos. Pide ayuda a quien lo administra.",
+    "unreachableTitle": "No se pudo conectar con el servidor",
+    "unreachableBody": "Revisa tu conexión e inténtalo de nuevo.",
+    "unreachableRetry": "Reintentar",
+    "notFoundTitle": "Página no encontrada",
+    "notFoundBody": "No hay nada en esta dirección.",
+    "notFoundHome": "Ir al inicio"
   },
   "recordings": {
     "title": "Grabaciones",
@@ -3927,7 +3936,12 @@
     "openKaipuRecord": "Abrir Kaipu Record",
     "doneCloseTab": "Puedes cerrar esta pestaña cuando se abra la app.",
     "fallbackBodyCode": "Copia el código y pégalo en la app.",
-    "continueAs": "Continuar como {name}"
+    "continueAs": "Continuar como {name}",
+    "useAnotherAccount": "Usar otra cuenta",
+    "loopbackBody": "Abre Kaipu para terminar de iniciar sesión. Se abre en una pestaña nueva y esta página se queda aquí.",
+    "openKaipu": "Abrir Kaipu",
+    "pasteTitle": "¿No pasó nada? Copia este código en Kaipu.",
+    "codeOnlyTitle": "Copia este código en Kaipu."
   },
   "workspaces": {
     "label": "Espacio de trabajo",
