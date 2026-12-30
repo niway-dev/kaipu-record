@@ -114,3 +114,54 @@ export function getEnv(): Env {
     adminUserIds: raw.ADMIN_USER_IDS,
   };
 }
+
+/** The four variables that configure the bucket. Either all are set or none is. */
+const STORAGE_VARIABLES = [
+  "R2_ENDPOINT",
+  "R2_BUCKET",
+  "R2_ACCESS_KEY_ID",
+  "R2_SECRET_ACCESS_KEY",
+] as const;
+
+const storageSchema = z.object({
+  R2_ENDPOINT: z.url(),
+  R2_BUCKET: z.string().min(1),
+  R2_ACCESS_KEY_ID: z.string().min(1),
+  R2_SECRET_ACCESS_KEY: z.string().min(1),
+});
+
+export interface StorageEnv {
+  endpoint: string;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+}
+
+/**
+ * The bucket variables, apart from `getEnv`: the cleanup jobs run without any auth variable.
+ * Returns null when none is set, which is a normal state (uploads unavailable).
+ */
+export function getStorageEnv(): StorageEnv | null {
+  const raw = Object.fromEntries(
+    STORAGE_VARIABLES.map((name) => [name, read(process.env[name])] as const),
+  );
+  const missing = STORAGE_VARIABLES.filter((name) => raw[name] === undefined);
+  if (missing.length === STORAGE_VARIABLES.length) return null;
+  if (missing.length > 0) {
+    throw new ConfigError(
+      missing.map((name) => `${name}: required when another R2_ variable is set`).join("; "),
+    );
+  }
+  const parsed = storageSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new ConfigError(
+      parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "),
+    );
+  }
+  return {
+    endpoint: parsed.data.R2_ENDPOINT,
+    bucket: parsed.data.R2_BUCKET,
+    accessKeyId: parsed.data.R2_ACCESS_KEY_ID,
+    secretAccessKey: parsed.data.R2_SECRET_ACCESS_KEY,
+  };
+}

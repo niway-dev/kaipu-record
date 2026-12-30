@@ -13,6 +13,23 @@ export type AuthEvent =
 
 export type UserEvent = { name: "user.deleted"; userId: string; rows: number };
 
-export function logEvent(event: AuthEvent | UserEvent): void {
+export type CloudJob =
+  | "sweep-expired-reservations"
+  | "retry-pending-deletes"
+  | "purge-account-objects"
+  | "sweep-orphan-objects";
+
+/** One line per run of a cleanup job: counts only, never a key or a provider message. */
+export type CloudJobEvent =
+  | { name: "cloud.job.skipped"; job: CloudJob; reason: "storage-not-configured" }
+  | {
+      name: "cloud.job.ran";
+      job: CloudJob;
+      more: boolean;
+      [count: string]: string | number | boolean;
+    }
+  | { name: "cloud.job.failed"; job: CloudJob; error: string };
+
+export function logEvent(event: AuthEvent | UserEvent | CloudJobEvent): void {
   console.log(JSON.stringify({ ts: new Date().toISOString(), ...event }));
 }
