@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.1.0](https://github.com/niway-dev/kaipu-record/compare/ops-v1.0.0...ops-v1.1.0) (2026-12-30)
+
+
+### Features
+
+* **cloud:** release Kaipu Cloud with its variables taken from Infisical ([#894](https://github.com/niway-dev/kaipu-record/issues/894)) ([e13da18](https://github.com/niway-dev/kaipu-record/commit/e13da185ff3e58e1e7f101f24c7b8291127d5739))
+* **cloud:** replace SIGNUP_ALLOWED_EMAILS with invitations ([#897](https://github.com/niway-dev/kaipu-record/issues/897)) ([1d385ab](https://github.com/niway-dev/kaipu-record/commit/1d385ab5343afb658d769baf9102b58e8b82600c))
+* **desktop:** let the ops switches decide flags at launch ([6f27f9b](https://github.com/niway-dev/kaipu-record/commit/6f27f9b7a5f92f6d1116854fe7fc6b982abf036a))
+* **desktop:** let the ops switches decide flags at launch ([da2df74](https://github.com/niway-dev/kaipu-record/commit/da2df749d1611f7f38752ee0a4ff259a69340dc2))
+* **ops:** invite people and block accounts from the panel ([#898](https://github.com/niway-dev/kaipu-record/issues/898)) ([2acdbd1](https://github.com/niway-dev/kaipu-record/commit/2acdbd10307cd0d7c39d4fc478b9420f924a2222))
+* **ops:** let Manage people pick Kaipu accounts ([a928d9b](https://github.com/niway-dev/kaipu-record/commit/a928d9b9c75446c9bd74fa5035202213a9b9b241))
+* **ops:** let Manage people pick Kaipu accounts and decide flags for them ([19822ab](https://github.com/niway-dev/kaipu-record/commit/19822abefeb069541bf228fcb6df97a96c72cf85))
+* **ops:** serve the ops switches through a public API route ([d1c7ec3](https://github.com/niway-dev/kaipu-record/commit/d1c7ec37df02f86a5bbfe151c82829cc1f0493fb))
+* **ops:** serve the ops switches through a public API route ([ae29282](https://github.com/niway-dev/kaipu-record/commit/ae2928299b1f768f7eb43a50bc4c2c33cfcdddea))
+* **ops:** talk to the Convex backend over HTTP ([#879](https://github.com/niway-dev/kaipu-record/issues/879)) ([1efbda4](https://github.com/niway-dev/kaipu-record/commit/1efbda4b3a8ee1e04032a24a5d494073feabe0ea))
+
+
+### Bug Fixes
+
+* **ops:** build the panel and use its own inspector port in dev ([#864](https://github.com/niway-dev/kaipu-record/issues/864)) ([7bbaac7](https://github.com/niway-dev/kaipu-record/commit/7bbaac78df382b516d9a2b55778efb33c4a6c472))
+
 ## 1.0.0 (2026-12-29)
 
 
