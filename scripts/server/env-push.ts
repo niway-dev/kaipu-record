@@ -17,6 +17,7 @@ import {
   deploymentChanges,
   describeValues,
   githubName,
+  RETIRED_VARIABLES,
   type Values,
   valuesProblem,
 } from "./lib/variables";
@@ -106,7 +107,7 @@ export async function pushProd(context: Context): Promise<boolean> {
   }
 
   const storeOf = (name: string): Store => (CLOUD_VARIABLES[name]?.plain ? "variable" : "secret");
-  const remove = Object.keys(CLOUD_VARIABLES).filter(
+  const remove = [...Object.keys(CLOUD_VARIABLES), ...RETIRED_VARIABLES].filter(
     (name) =>
       !values[name] && (storeOf(name) === "secret" ? secrets : variables).has(githubName(name)),
   );

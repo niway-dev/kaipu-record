@@ -40,13 +40,13 @@ describe("server:init", () => {
     expect(Object.fromEntries(world.variables)).toMatchObject({
       SERVER_NAME: "Kaipu",
       SIGNUP_MODE: "allowlist",
-      SIGNUP_ALLOWED_EMAILS: "owner@example.com",
       R2_ENDPOINT: `https://${ACCOUNT_ID}.r2.cloudflarestorage.com`,
       R2_BUCKET: BUCKET,
       R2_ACCESS_KEY_ID: GOOD_KEY,
       R2_SECRET_ACCESS_KEY: GOOD_SECRET,
       KAIPU_DEPLOYED_COMMIT: world.head,
     });
+    expect(world.invites).toEqual(new Set(["owner@example.com"]));
     expect(Buffer.from(world.variables.get("BETTER_AUTH_SECRET")!, "base64")).toHaveLength(32);
     // Neither limit is turned on, and no email provider or Google is set up.
     for (const name of ["PLANS_ENFORCED", "STORAGE_QUOTA_ENFORCED", "EMAIL_PROVIDER"]) {
@@ -72,6 +72,8 @@ describe("server:init", () => {
     expect(deploy).toBeGreaterThan(lastSecretSet);
     expect(world.calls[lastSecretSet]!.input).toBe(GOOD_SECRET);
     expect(lines).toContain("static-hosting upload --prod");
+    const invite = lines.findIndex((line) => line.includes("accessRules:invite"));
+    expect(invite).toBeGreaterThan(deploy);
   });
 
   it("changes no variable and no bucket on a second run, and asks for no key", async () => {
@@ -88,6 +90,9 @@ describe("server:init", () => {
       "static-hosting upload --prod",
     ]);
     expect(asked.join("\n")).not.toContain("Key");
+    expect(world.calls.map((call) => call.command.join(" ")).join("\n")).not.toContain(
+      "accessRules:invite",
+    );
     expectNoSecretShown();
   });
 
@@ -102,10 +107,40 @@ describe("server:init", () => {
     expect(world.variables).toEqual(before);
   });
 
+  it("asks nothing on a second run once an invitation is consumed", async () => {
+    await runInit(world.context({}, FIRST_RUN).context);
+    world.invites.clear();
+    world.userEmails.add("owner@example.com");
+    world.calls.length = 0;
+
+    const { context, asked } = world.context({ yes: true }, {}, false);
+
+    expect(await runInit(context)).toBe(true);
+    expect(asked).toEqual([]);
+    expect(world.invites.size).toBe(0);
+    expect(world.calls.map((call) => call.command.join(" ")).join("\n")).not.toContain(
+      "accessRules:invite",
+    );
+  });
+
+  it("asks nothing in open mode, even with no account or invitation", async () => {
+    world.variables.set("SIGNUP_MODE", "open");
+    await runInit(world.context({}, FIRST_RUN).context);
+    world.invites.clear();
+    world.calls.length = 0;
+
+    const { context, asked } = world.context({ yes: true }, {}, false);
+
+    expect(await runInit(context)).toBe(true);
+    expect(asked).toEqual([]);
+    expect(world.invites.size).toBe(0);
+    expect(world.output.join("\n")).toContain("Anyone can create an account");
+  });
+
   for (const stop of [
     "env set SERVER_NAME",
-    "env set SIGNUP_ALLOWED_EMAILS",
     "env set BETTER_AUTH_SECRET",
+    "accessRules:invite",
     "r2 bucket create",
     "cors set",
     "env set R2_ACCESS_KEY_ID",
@@ -265,8 +300,6 @@ describe("server:init", () => {
   });
 
   it("leaves the bucket alone without a terminal, where no key can be pasted", async () => {
-    world.variables.set("SIGNUP_ALLOWED_EMAILS", "owner@example.com");
-
     const failure = await runInit(world.context({ yes: true }, {}, false).context).catch(
       (error: Error) => error.message,
     );
@@ -277,11 +310,19 @@ describe("server:init", () => {
     expect(world.changes().join("\n")).not.toMatch(/bucket create|cors set|deploy/);
   });
 
-  it("is an error without a terminal when --yes has no answer to accept", async () => {
-    await expect(runInit(world.context({ yes: true }, {}, false).context)).rejects.toThrow(
-      "Email addresses",
+  it("fails after the deploy with the invite command when nobody can sign up and there is no terminal", async () => {
+    await runInit(world.context({}, FIRST_RUN).context);
+    world.invites.clear();
+    world.deployed = false;
+    world.uploaded = false;
+
+    const failure = await runInit(world.context({ yes: true }, {}, false).context).catch(
+      (error: Error) => error.message,
     );
-    expect(world.variables.has("SIGNUP_ALLOWED_EMAILS")).toBe(false);
+
+    expect(world.deployed).toBe(true);
+    expect(failure).toContain("The server is deployed");
+    expect(failure).toContain("accessRules:invite");
   });
 
   it("signs in to Convex, links a project and signs in to Cloudflare when needed", async () => {

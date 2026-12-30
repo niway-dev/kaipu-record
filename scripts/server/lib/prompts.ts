@@ -91,7 +91,8 @@ export class Prompter {
     const suffix = fallback ? ` [${fallback}]` : "";
     for (;;) {
       const answer = (await this.terminal.ask(`${question}${suffix}: `)).trim() || fallback || "";
-      const wrong = problem?.(answer) ?? (answer === "" ? "An answer is needed." : null);
+      // A custom rule decides whether empty is allowed; without one, an answer is needed.
+      const wrong = problem ? problem(answer) : answer === "" ? "An answer is needed." : null;
       if (!wrong) return answer;
       this.log(wrong);
     }

@@ -9,6 +9,7 @@
 import { randomBytes } from "node:crypto";
 
 import { announceTarget, type Context, main, refuseRedirect } from "./lib/context";
+import type { InviteResult } from "./lib/convex";
 import { MissingAnswerError } from "./lib/prompts";
 import { type Account, corsAllows, probeBucket, r2Endpoint, tokenPage, Wrangler } from "./lib/r2";
 import {
@@ -27,12 +28,13 @@ import { deploy } from "./upgrade";
 
 const PLAN = [
   "Link a Convex project (convex login and convex init when needed).",
-  "Ask for the server name, the allowed emails, and optionally Google and Resend.",
+  "Ask for the server name, and optionally Google and Resend.",
   "Generate BETTER_AUTH_SECRET, unless the server already has one.",
   "Prepare the R2 bucket with wrangler: create it, set CORS, then ask for its two S3 keys.",
   "Upload, read and delete a small object to prove the keys.",
   "Set the variables, deploy the backend and the web app.",
-  "Read the discovery document and the health check, then print the address.",
+  "Read the discovery document and the health check, then invite the first addresses.",
+  "Print the address and how to invite more people.",
 ];
 
 export async function runInit(context: Context): Promise<boolean> {
@@ -64,7 +66,7 @@ export async function runInit(context: Context): Promise<boolean> {
   };
 
   await askName(context, names, save);
-  const allowed = await askAccess(context, names, save);
+  const allowlist = await setSignupMode(context, names, save);
   await askGoogle(context, names, url, save);
   await askEmail(context, names, save);
 
@@ -91,11 +93,16 @@ export async function runInit(context: Context): Promise<boolean> {
   }
 
   const flag = context.flags.dev ? " --dev" : "";
+  const convexFlag = context.flags.dev ? "" : " --prod";
+  if (allowlist) await inviteAddresses(context, convexFlag);
   context.log(
     [
       "",
       `Your Kaipu server is ready: ${url}`,
-      `Create your account now: ${url}/auth/signup${allowed ? ` (allowed: ${allowed})` : ""}`,
+      allowlist
+        ? `Create your account now: ${url}/auth/signup`
+        : `Anyone can create an account: ${url}/auth/signup`,
+      allowlist ? `Invite more people: ${inviteCommand(convexFlag)}` : null,
       `Desktop app: Settings → Server → Add a server → ${url}`,
       `Google redirect URI: ${url}/api/auth/callback/google`,
       "Convex free plan: what runs out first is 1 GB of outgoing traffic a month or 1 million",
@@ -103,7 +110,9 @@ export async function runInit(context: Context): Promise<boolean> {
       "https://docs.convex.dev/production/state/limits",
       `Check it at any time: bun run server:status${flag}`,
       `Linked project: ${describeProject(linked)}`,
-    ].join("\n"),
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n"),
   );
   return true;
 }
@@ -163,22 +172,55 @@ function splitEmails(value: string): string[] {
     .filter((email) => email !== "");
 }
 
-/** Who can sign up. Returns the allowed addresses, or null on a server anyone can join. */
-async function askAccess(context: Context, names: Set<string>, save: Save): Promise<string | null> {
+/** Allowlist mode is set before the deploy; the addresses are invited after it. */
+async function setSignupMode(context: Context, names: Set<string>, save: Save): Promise<boolean> {
   const mode = await variable(context.convex, names, "SIGNUP_MODE");
   if (mode === "open") {
     context.log("Anyone can create an account (SIGNUP_MODE=open). Left as it is.");
-    return null;
+    return false;
   }
-  const current = await variable(context.convex, names, "SIGNUP_ALLOWED_EMAILS");
-  const answer = await context.prompter.text("Email addresses that can sign up, comma separated", {
-    fallback: current,
-    problem: emailProblem,
-  });
-  const allowed = splitEmails(answer).join(",");
-  await save("SIGNUP_ALLOWED_EMAILS", allowed);
   await save("SIGNUP_MODE", "allowlist");
-  return allowed;
+  return true;
+}
+
+function inviteCommand(convexFlag: string): string {
+  return `cd apps/cloud && npx convex run${convexFlag} accessRules:invite '{"emails":["a@example.com"]}'`;
+}
+
+async function inviteAddresses(context: Context, convexFlag: string): Promise<InviteResult[]> {
+  const anyone = await context.convex.hasAnyone();
+  let answer: string;
+  if (anyone) {
+    answer = await context.prompter.text("More email addresses to invite, comma separated", {
+      fallback: "",
+      problem: (value) => (value.trim() === "" ? null : emailProblem(value)),
+    });
+  } else {
+    if (!context.prompter.interactive) {
+      throw new Error(
+        `The server is deployed, but nobody can sign up yet. Run: bun run server:init in a terminal, or invite an address: ${inviteCommand(convexFlag)}`,
+      );
+    }
+    answer = await context.prompter.text("Email addresses that can sign up, comma separated", {
+      problem: emailProblem,
+    });
+  }
+  const emails = splitEmails(answer);
+  if (emails.length === 0) {
+    context.log("No new addresses to invite.");
+    return [];
+  }
+  const results = await context.convex.invite(emails);
+  for (const { email, result } of results) {
+    const text = {
+      invited: "Invited",
+      already_invited: "Already invited",
+      has_account: "Already has an account",
+      blocked: "Blocked, so not invited",
+    }[result];
+    context.log(`${result === "blocked" ? "✖" : "✔"} ${text}: ${email}`);
+  }
+  return results;
 }
 
 async function askGoogle(

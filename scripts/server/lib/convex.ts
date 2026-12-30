@@ -35,6 +35,11 @@ export class CommandError extends Error {
  */
 export type DeploymentTarget = "production" | "development" | "key";
 
+export interface InviteResult {
+  email: string;
+  result: "invited" | "already_invited" | "has_account" | "blocked";
+}
+
 export class ConvexCli {
   constructor(
     private readonly root: string,
@@ -94,6 +99,35 @@ export class ConvexCli {
       throw new Error("The deployment did not report its addresses.");
     }
     return { site: parsed.site.replace(/\/+$/, ""), cloud: parsed.cloud };
+  }
+
+  /** Whether the deployment already has an account or a pending invitation. */
+  async hasAnyone(): Promise<boolean> {
+    const out = await this.checked("Reading the sign-up state", [
+      "run",
+      ...this.target,
+      "accessRules:hasAnyone",
+    ]);
+    const parsed = JSON.parse(out) as unknown;
+    if (typeof parsed !== "boolean") {
+      throw new Error("The deployment did not report whether anyone can sign up.");
+    }
+    return parsed;
+  }
+
+  /** Invites addresses to create accounts; each answer says what happened to it. */
+  async invite(emails: string[]): Promise<InviteResult[]> {
+    const out = await this.checked("Inviting addresses", [
+      "run",
+      ...this.target,
+      "accessRules:invite",
+      JSON.stringify({ emails }),
+    ]);
+    const parsed = JSON.parse(out) as { results?: unknown };
+    if (!Array.isArray(parsed.results)) {
+      throw new Error("The deployment did not report the invitations.");
+    }
+    return parsed.results as InviteResult[];
   }
 
   /** Names only, so no value is read that is not needed. */

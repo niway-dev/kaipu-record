@@ -183,9 +183,6 @@ export async function storedBucket(
 /** The variables a working server needs and this one does not have. Names only. */
 export async function missingVariables(convex: ConvexCli, names: Set<string>): Promise<string[]> {
   const required: string[] = ["BETTER_AUTH_SECRET", ...STORAGE_VARIABLES];
-  if ((await variable(convex, names, "SIGNUP_MODE")) !== "open") {
-    required.push("SIGNUP_ALLOWED_EMAILS");
-  }
   if (names.has("GOOGLE_CLIENT_ID") || names.has("GOOGLE_CLIENT_SECRET")) {
     required.push("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET");
   }

@@ -28,6 +28,9 @@ export class FakeWorld {
   readonly output: string[] = [];
 
   variables = new Map<string, string>();
+  /** Invitations stored on the deployment, and account emails that consumed theirs. */
+  invites = new Set<string>();
+  userEmails = new Set<string>();
   convexLoggedIn = true;
   cloudflareLoggedIn = true;
   accounts = [{ name: "(redacted)", id: ACCOUNT_ID }];
@@ -161,7 +164,23 @@ export class FakeWorld {
       this.linkProject();
       return done();
     }
-    if (first === "run") return done(JSON.stringify({ site: SITE, cloud: CLOUD }));
+    if (first === "run") {
+      if (args.includes("--inline-query"))
+        return done(JSON.stringify({ site: SITE, cloud: CLOUD }));
+      if (args.includes("accessRules:hasAnyone")) {
+        return done(JSON.stringify(this.invites.size > 0 || this.userEmails.size > 0));
+      }
+      if (args.includes("accessRules:invite")) {
+        const { emails } = JSON.parse(args.at(-1)!) as { emails: string[] };
+        const results = emails.map((email) => {
+          if (this.userEmails.has(email)) return { email, result: "has_account" };
+          if (this.invites.has(email)) return { email, result: "already_invited" };
+          this.invites.add(email);
+          return { email, result: "invited" };
+        });
+        return done(JSON.stringify({ results }));
+      }
+    }
     if (first === "env" && second === "list") {
       return done([...this.variables.keys()].map((key) => `${key}${this.newline}`).join(""));
     }

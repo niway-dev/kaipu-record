@@ -325,4 +325,19 @@ describe("a question without a terminal", () => {
     expect(await message(prompter.text("Emails"))).not.toContain("--yes");
     expect(await message(prompter.secret("Key", false))).not.toContain("--yes");
   });
+
+  it("lets a custom rule accept an empty answer", async () => {
+    const interactive = new Prompter(
+      { interactive: true, ask: async () => "", askHidden: async () => "" },
+      false,
+      () => {},
+    );
+
+    expect(
+      await interactive.text("More", {
+        fallback: "",
+        problem: (value) => (value === "" ? null : "Not allowed."),
+      }),
+    ).toBe("");
+  });
 });

@@ -73,7 +73,7 @@ describe("deployment variables", () => {
       serverName: "kaipu.test",
       google: null,
       email: null,
-      signup: { mode: "allowlist", allowedEmails: [] },
+      signup: { mode: "allowlist" },
       adminUserIds: [],
     });
   });

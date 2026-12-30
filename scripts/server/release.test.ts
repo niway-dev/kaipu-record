@@ -4,14 +4,13 @@ import { join } from "node:path";
 
 import { pushDev, pushProd } from "./env-push";
 import { ACCOUNT_ID, FakeWorld, GOOD_KEY, GOOD_SECRET } from "./lib/fakes";
-import { CLOUD_VARIABLES, githubName, valuesProblem } from "./lib/variables";
+import { CLOUD_VARIABLES, githubName, RETIRED_VARIABLES, valuesProblem } from "./lib/variables";
 import { runRelease } from "./release";
 
 const VALUES = {
   BETTER_AUTH_SECRET: "fake-auth-secret-that-is-long-enough",
   SERVER_NAME: "Kaipu Cloud",
   SIGNUP_MODE: "allowlist",
-  SIGNUP_ALLOWED_EMAILS: "owner@example.com",
   R2_ACCOUNT_ID: ACCOUNT_ID,
   R2_BUCKET: "videos",
   R2_ACCESS_KEY_ID: GOOD_KEY,
@@ -45,7 +44,7 @@ const printed = () => world.output.join("\n");
 const commands = () => world.calls.map((call) => call.command.join(" ")).join("\n");
 
 function expectNoSecret(): void {
-  for (const secret of [VALUES.BETTER_AUTH_SECRET, GOOD_SECRET, KEY, "owner@example.com"]) {
+  for (const secret of [VALUES.BETTER_AUTH_SECRET, GOOD_SECRET, KEY]) {
     expect(printed()).not.toContain(secret);
     expect(commands()).not.toContain(secret);
   }
@@ -77,6 +76,16 @@ describe("release", () => {
 
     expect(world.variables.has("ADMIN_USER_IDS")).toBe(false);
     expect(world.variables.get("SOMETHING_ELSE")).toBe("kept");
+  });
+
+  it("removes a retired variable left on the deployment without printing its value", async () => {
+    world.variables.set("SIGNUP_ALLOWED_EMAILS", "leftover@example.com");
+
+    expect(await runRelease(world.context().context)).toBe(true);
+
+    expect(world.variables.has("SIGNUP_ALLOWED_EMAILS")).toBe(false);
+    expect(printed()).not.toContain("leftover@example.com");
+    expect(commands()).not.toContain("leftover@example.com");
   });
 
   it("never leaves the server with half of a pair while it removes both", async () => {
@@ -129,6 +138,7 @@ describe("release", () => {
         `${name}: \${{ ${plain ? "vars" : "secrets"}.${githubName(name)} }}\n`,
       );
     }
+    for (const name of RETIRED_VARIABLES) expect(workflow).not.toContain(name);
   });
 });
 
@@ -139,9 +149,7 @@ describe("valuesProblem", () => {
     expect(valuesProblem({ ...VALUES, BETTER_AUTH_SECRET: "short-one" })).not.toContain(
       "short-one",
     );
-    expect(valuesProblem({ ...VALUES, SIGNUP_ALLOWED_EMAILS: "" })).toContain(
-      "SIGNUP_ALLOWED_EMAILS",
-    );
+    expect(valuesProblem({ ...VALUES, SIGNUP_MODE: "allowlist" })).toBeNull();
     const unsendable = `${VALUES.BETTER_AUTH_SECRET}'\``;
     expect(valuesProblem({ ...VALUES, BETTER_AUTH_SECRET: unsendable })).toBe(
       "BETTER_AUTH_SECRET: A value cannot contain a line break, or both kinds of quote.",
@@ -177,6 +185,15 @@ describe("env:push dev", () => {
     expect(world.variables.get("BETTER_AUTH_SECRET")).toBe(VALUES.BETTER_AUTH_SECRET);
     expect(world.calls.filter(({ command }) => command.includes("--path=/deploy"))).toHaveLength(1);
   });
+
+  it("removes a retired variable from the development deployment", async () => {
+    world.variables.set("SIGNUP_ALLOWED_EMAILS", "leftover@example.com");
+
+    expect(await pushDev(world.context({ dev: true, yes: true }).context)).toBe(true);
+
+    expect(world.variables.has("SIGNUP_ALLOWED_EMAILS")).toBe(false);
+    expect(printed()).not.toContain("leftover@example.com");
+  });
 });
 
 describe("env:push prod", () => {
@@ -186,6 +203,7 @@ describe("env:push prod", () => {
 
   it("fills the GitHub environment and leaves Convex alone", async () => {
     world.github.secret.set("CLOUD_ADMIN_USER_IDS", "someone");
+    world.github.secret.set("CLOUD_SIGNUP_ALLOWED_EMAILS", "leftover@example.com");
     world.github.secret.set("OPS_API_SECRET", "kept");
     world.github.secret.set("BETTER_AUTH_SECRET", "kept");
 
@@ -194,6 +212,7 @@ describe("env:push prod", () => {
     expect(world.github.secret.get("CLOUD_BETTER_AUTH_SECRET")).toBe(VALUES.BETTER_AUTH_SECRET);
     expect(world.github.secret.get("CONVEX_DEPLOY_KEY")).toBe(KEY);
     expect(world.github.secret.has("CLOUD_ADMIN_USER_IDS")).toBe(false);
+    expect(world.github.secret.has("CLOUD_SIGNUP_ALLOWED_EMAILS")).toBe(false);
     expect(world.github.secret.get("OPS_API_SECRET")).toBe("kept");
     expect(world.github.secret.get("BETTER_AUTH_SECRET")).toBe("kept");
     expect(Object.fromEntries(world.github.variable)).toEqual({
@@ -202,6 +221,8 @@ describe("env:push prod", () => {
       ...ADDRESSES,
     });
     expect(world.changes()).toEqual([]);
+    expect(printed()).not.toContain("leftover@example.com");
+    expect(commands()).not.toContain("leftover@example.com");
     expectNoSecret();
   });
 

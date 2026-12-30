@@ -89,10 +89,11 @@ Run from `apps/ops`, logged in to the Cloudflare account that owns `kaipu.app`.
 4. The link to the API, **before releasing a version that has it**:
    - Do not release it before Kaipu Cloud (`apps/cloud`) serves production. It no longer has service
      bindings, so until then ops could not name anyone.
-   - Make one random 32+ character string. Add it as the GitHub `production` secret `OPS_API_SECRET`,
-     which this release reads. For Kaipu Cloud, add the same `OPS_API_SECRET` and
-     `OPS_URL=https://ops.kaipu.app` to Infisical `prod` with the tag `cloud`, run
-     `bun env:push prod` and release it: a value set on Convex by hand is removed by that release.
+   - Make one random 32+ character string. Add it as `OPS_API_SECRET` and `OPS_URL=https://ops.kaipu.app`
+     to Infisical `prod` with the tag `cloud`, then run `bun env:push prod`: it writes
+     `CLOUD_OPS_API_SECRET` to the GitHub `production` environment, which `release-ops.yml` reads
+     as the Worker's `OPS_API_SECRET`, and the cloud release sends the same value to Convex. Do not
+     create a GitHub secret by hand; a value set on Convex by hand is removed by that release.
    - In Cloudflare Access, add a Bypass policy for the single path
      `ops.kaipu.app/internal/flag-decisions`. Nothing else under `/internal` may skip Access.
    - `OPS_API_SECRET` must differ from `OPS_BETTER_AUTH_SECRET`; the release refuses otherwise.
