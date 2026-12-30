@@ -92,15 +92,22 @@ export const createUploadIntentSchema = z.object({
 });
 export type CreateUploadIntent = z.infer<typeof createUploadIntentSchema>;
 
-export const storageUsageSchema = z.object({
-  capacityBytes: z.number().int().nonnegative(),
-  usedBytes: z.number().int().nonnegative(),
-  reservedBytes: z.number().int().nonnegative(),
-  availableBytes: z.number().int().nonnegative(),
-  pendingUploads: z.number().int().nonnegative(),
-  uploadsEnabled: z.boolean(),
-  cloudUploads: z.boolean(),
-});
+export const storageUsageSchema = z
+  .object({
+    /** `null` means the server has no cap. `0` is a cap of zero. */
+    capacityBytes: z.number().int().nonnegative().nullable(),
+    usedBytes: z.number().int().nonnegative(),
+    reservedBytes: z.number().int().nonnegative(),
+    /** `null` exactly when `capacityBytes` is. */
+    availableBytes: z.number().int().nonnegative().nullable(),
+    pendingUploads: z.number().int().nonnegative(),
+    uploadsEnabled: z.boolean(),
+    cloudUploads: z.boolean(),
+  })
+  .refine((usage) => (usage.capacityBytes === null) === (usage.availableBytes === null), {
+    message: "availableBytes is null exactly when capacityBytes is",
+    path: ["availableBytes"],
+  });
 export type StorageUsage = z.infer<typeof storageUsageSchema>;
 
 // --- Pure rules (no I/O) ---------------------------------------------------
@@ -134,15 +141,30 @@ export function extensionForContentType(contentType: string): string {
   return ext;
 }
 
+const MAX_DOWNLOAD_NAME = 100;
+
+/** The name a downloaded asset is saved under: its title, safe for a file system, and its type. */
+export function downloadFileName(title: string, contentType: string): string {
+  const ext = extensionForContentType(contentType);
+  const safe = Array.from(title, (char) => {
+    const code = char.codePointAt(0) ?? 0;
+    return code < 32 || code === 127 || '/\\:*?"<>|'.includes(char) ? "-" : char;
+  });
+  // Cut by code point, so an emoji is never split in half.
+  const stem = safe.slice(0, MAX_DOWNLOAD_NAME).join("").trim() || "kaipu";
+  return stem.toLowerCase().endsWith(`.${ext}`) ? stem : `${stem}.${ext}`;
+}
+
 export function isValidUploadSize(kind: CloudAssetKind, sizeBytes: number): boolean {
   return Number.isInteger(sizeBytes) && sizeBytes > 0 && sizeBytes <= maxBytesForKind(kind);
 }
 
-/** Bytes the account must free before `newBytes` fit. 0 when it already fits. */
+/** Bytes the account must free before `newBytes` fit. 0 when it already fits or has no cap. */
 export function computeMissingBytes(
-  usage: { capacityBytes: number; usedBytes: number; reservedBytes: number },
+  usage: { capacityBytes: number | null; usedBytes: number; reservedBytes: number },
   newBytes: number,
 ): number {
+  if (usage.capacityBytes === null) return 0;
   const committed = usage.usedBytes + usage.reservedBytes + newBytes;
   return Math.max(0, committed - usage.capacityBytes);
 }

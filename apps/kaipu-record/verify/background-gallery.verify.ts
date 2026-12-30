@@ -127,7 +127,6 @@ function sizeOf(file: string): [number, number] {
 }
 
 test("background gallery: the starter look and a new preset, picture and file", async () => {
-  test.skip(process.platform === "linux", "WebCodecs H.264 encoding unavailable on Linux");
   await rm(OUT_DIR, { recursive: true, force: true });
   await mkdir(OUT_DIR, { recursive: true });
   const { page, vaultDir, teardown } = await launchApp({ seedVault, launchAppDir: true });

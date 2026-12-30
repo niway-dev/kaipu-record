@@ -79,8 +79,8 @@ explains.
    ```
 
    Run `cd ../..` to return to the root. The other apps also ship a `.env.example` listing the values they read; those
-   templates need your own database and secrets filled in. `packages/infra-db/.env` has none, so
-   the database scripts and database-backed suites still need Infisical access. The
+   templates need your own database and secrets filled in. `packages/infra-db/.env` has none:
+   the database scripts and database-backed suites need your own `DATABASE_URL` there. The
    [README](README.md#getting-started) covers the same setup.
 
 3. **Run the nearest test.** Most changes have a test file next to the code. Run the closest

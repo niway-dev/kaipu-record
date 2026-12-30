@@ -19,7 +19,7 @@ paths:
 
 ## What it does
 
-release-please keeps one release pull request per component (desktop, web, api, ops). While it is a
+release-please keeps one release pull request per component (desktop, web, api, ops, cloud). While it is a
 draft it only accumulates commits and nothing verifies it. Marking it Ready starts verification of
 what that release ships; merging creates the tag, and the tag workflow verifies the same scope again
 before publishing. Tag patterns, domains and environments: [CI/CD pipelines](/deployment/ci-cd-pipelines/);
@@ -28,7 +28,7 @@ the PR gate: [PR checks](/deployment/pr-checks/).
 ## How it works
 
 - **Draft versus Ready.** `release-please-config.json` sets `draft-pull-request: true`. Branches are
-  named `release-please--branches--*` with a `--components--<web|api|ops|desktop>` suffix, which sets
+  named `release-please--branches--*` with a `--components--<web|api|ops|cloud|desktop>` suffix, which sets
   the scope. `PR checks` runs on `opened`, `reopened`, `synchronize`, `ready_for_review` and
   `converted_to_draft`, plus `workflow_dispatch`. There are no label triggers. The `changes` job only
   runs for a non-draft PR, so a draft boots no verification runner. Returning a PR to draft runs
@@ -46,7 +46,7 @@ the PR gate: [PR checks](/deployment/pr-checks/).
   the native dependencies first and uploads `playwright-report-pr` on failure. The gate fails if the
   E2E failed, was cancelled, or never ran; a skip is accepted only when `changes.e2e` is `false`. The
   suite itself is described in the [desktop E2E harness](/testing/desktop-e2e-harness/).
-- **Tag workflows.** `release-web.yml`, `release-api.yml`, `release-ops.yml` and `release-desktop.yml` each start with a
+- **Tag workflows.** `release-web.yml`, `release-api.yml`, `release-ops.yml`, `release-cloud.yml` and `release-desktop.yml` each start with a
   `verify` job that runs `bun run verify:release <component>` (`scripts/verify-release.sh`): repo-wide
   workflow checks, lint and format, the component's package builds, then type-check and tests for the
   component plus its dependencies, on the exact tagged SHA. The desktop run is unsharded because the

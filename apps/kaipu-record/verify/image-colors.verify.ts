@@ -201,7 +201,7 @@ async function photographRun(canvas: boolean): Promise<void> {
     await startLongTasks(s);
     const t0 = Date.now();
     await s.page.getByRole("button", { name: "Colors", exact: true }).click();
-    await expect(s.page.locator(PANEL)).toHaveAttribute("data-state", "list", { timeout: 30_000 });
+    await expect(s.page.locator(PANEL)).toHaveAttribute("data-state", "photo", { timeout: 30_000 });
     const listMs = Date.now() - t0;
     const listTasks = await takeLongTasks(s);
     await shot(s, `photo-${tag}-list`);
@@ -211,15 +211,14 @@ async function photographRun(canvas: boolean): Promise<void> {
     await takeLongTasks(s);
 
     const t1 = Date.now();
-    await s.page.locator(`${PANEL} li > button`).first().click();
+    await s.page.locator(`${PANEL} li[data-group] button`).first().click();
     await expect(s.page.locator("[data-testid='inspect-locate']")).toBeVisible({ timeout: 30_000 });
     const locateMs = Date.now() - t1;
     const locateTasks = await takeLongTasks(s);
     await shot(s, `photo-${tag}-located`);
 
-    const summary = await s.page.locator(PANEL).locator("header").textContent();
     const maxTask = Math.max(0, ...listTasks, ...locateTasks);
-    results[`photo-${tag}`] = { listMs, locateMs, listTasks, locateTasks, maxTask, summary };
+    results[`photo-${tag}`] = { listMs, locateMs, listTasks, locateTasks, maxTask };
     if (maxTask > LONG_TASK_LIMIT_MS) {
       failures.push(`photo ${tag}: a main-thread task took ${Math.round(maxTask)} ms`);
     }

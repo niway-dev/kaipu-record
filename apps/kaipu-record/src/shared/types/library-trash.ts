@@ -72,6 +72,8 @@ export interface TrashEntry {
   expiresAt: number;
   /** True when the item also has a cloud copy that will be deleted at purge or Delete now. */
   hasCloudCopy?: boolean;
+  /** Its cloud copy belongs to another account or server, so this session leaves it there. */
+  cloudElsewhere?: boolean;
 }
 
 export type TrashRestoreReason = "not-found" | "already-live" | "evicted" | "failed";

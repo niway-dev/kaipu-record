@@ -18,6 +18,7 @@ import {
   scrubPersonalPaths,
   scrubPersonalPathsDeep,
   serializeError,
+  type FlagName,
 } from "./analytics";
 
 describe("flag model", () => {
@@ -311,7 +312,7 @@ const PLATFORMS = ["darwin", "win32", "linux", "freebsd", undefined] as const;
 
 describe("flagDefault", () => {
   it("resolves per-platform overrides and falls back to default", () => {
-    // Today every release flag is off, except the shipped flag and the darwin-on flags.
+    // Off everywhere, then the flags one desktop platform or two still lack.
     const offEverywhere = new Set<string>([
       "synced-workspaces",
       "workspace-directory",
@@ -320,8 +321,12 @@ describe("flagDefault", () => {
     ]);
     for (const name of FLAG_NAMES) {
       for (const platform of PLATFORMS) {
+        const desktop = platform === "darwin" || platform === "win32" || platform === "linux";
+        const missing =
+          (name === "capture-while-recording" && platform !== "darwin") ||
+          (name === "image-text" && platform === "linux");
         const onByDefault =
-          name === "native-cursor-capture" || (platform === "darwin" && !offEverywhere.has(name));
+          name === "native-cursor-capture" || (desktop && !offEverywhere.has(name) && !missing);
         expect(flagDefault(name, platform)).toBe(onByDefault);
       }
     }
@@ -356,67 +361,46 @@ describe("flagDefault", () => {
   });
 });
 
-describe("darwin-only flag defaults", () => {
-  it.each([
-    "capture-while-recording",
-    "image-canvas",
-    "image-inspect",
-    "image-text",
-    "timeline-levels",
-    "zoom-filmstrip",
-  ] as const)("%s defaults true only on darwin", (name) => {
-    expect(flagDefault(name, "darwin")).toBe(true);
-    expect(flagDefault(name, "win32")).toBe(false);
-    expect(flagDefault(name, "linux")).toBe(false);
-    expect(flagDefault(name, "freebsd")).toBe(false);
-    expect(flagDefault(name, undefined)).toBe(false);
-    expect(releaseFlagsFor("darwin")).not.toContain(name);
-    expect(releaseFlagsFor("win32")).toContain(name);
+describe("flag defaults per platform", () => {
+  const ON = {
+    "capture-while-recording": ["darwin"],
+    "image-canvas": ["darwin", "win32", "linux"],
+    "image-inspect": ["darwin", "win32", "linux"],
+    // Linux has no recognition backend (text-recognition-service).
+    "image-text": ["darwin", "win32"],
+    "timeline-levels": ["darwin", "win32", "linux"],
+    "zoom-filmstrip": ["darwin", "win32", "linux"],
+  } as const;
+
+  it.each(Object.entries(ON))("%s is on only where it works", (name, platforms) => {
+    for (const platform of PLATFORMS) {
+      const on = (platforms as readonly (string | undefined)[]).includes(platform);
+      expect(flagDefault(name as FlagName, platform)).toBe(on);
+      expect(releaseFlagsFor(platform).includes(name as FlagName)).toBe(!on);
+    }
   });
 });
 
 describe("isReleaseFlag and releaseFlagsFor", () => {
   it("pins today's release list on every platform, and leaves a shipped flag out", () => {
-    const offElsewhere = [
-      "capture-while-recording",
+    const offEverywhere = [
       "cloud-uploads",
       "library-sweep",
-      "image-canvas",
-      "image-inspect",
-      "image-text",
       "synced-workspaces",
-      "timeline-levels",
       "workspace-directory",
-      "zoom-filmstrip",
-    ].sort();
+    ];
+    const rollout = ["image-canvas", "image-inspect", "timeline-levels", "zoom-filmstrip"];
+    const expected = new Map<string | undefined, string[]>([
+      ["darwin", offEverywhere],
+      ["win32", [...offEverywhere, "capture-while-recording"]],
+      ["linux", [...offEverywhere, "capture-while-recording", "image-text"]],
+    ]);
+    const unknown = [...offEverywhere, ...rollout, "capture-while-recording", "image-text"];
     for (const platform of PLATFORMS) {
       expect([...releaseFlagsFor(platform)].sort()).toEqual(
-        platform === "darwin"
-          ? ["cloud-uploads", "library-sweep", "synced-workspaces", "workspace-directory"]
-          : offElsewhere,
+        [...(expected.get(platform) ?? unknown)].sort(),
       );
       expect(isReleaseFlag("native-cursor-capture", platform)).toBe(false);
-    }
-  });
-});
-
-describe("FLAG_PLATFORM_DEFAULTS", () => {
-  it("keeps the shipped flag at true, synced-workspaces, workspace-directory and cloud-uploads off, and macOS rollout flags on only on macOS", () => {
-    expect(FLAG_PLATFORM_DEFAULTS["native-cursor-capture"]).toBe(true);
-    expect(FLAG_PLATFORM_DEFAULTS["synced-workspaces"]).toBe(false);
-    expect(FLAG_PLATFORM_DEFAULTS["workspace-directory"]).toBe(false);
-    expect(FLAG_PLATFORM_DEFAULTS["cloud-uploads"]).toBe(false);
-    expect(FLAG_PLATFORM_DEFAULTS["library-sweep"]).toBe(false);
-    for (const name of FLAG_NAMES) {
-      if (
-        name !== "native-cursor-capture" &&
-        name !== "synced-workspaces" &&
-        name !== "workspace-directory" &&
-        name !== "cloud-uploads" &&
-        name !== "library-sweep"
-      ) {
-        expect(FLAG_PLATFORM_DEFAULTS[name]).toEqual({ default: false, darwin: true });
-      }
     }
   });
 });

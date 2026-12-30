@@ -119,7 +119,7 @@ where cross-origin cookies don't work.
 - `packages/infra-cloudflare/src/proxy-handler.ts` — what both proxies forward and strip
 - `apps/web-hono/wrangler.jsonc` — Service Binding declared in `services` array
 - `apps/web-hono/src/lib/orpc-client.ts` — oRPC client, uses `window.location.origin` (not server URL)
-- `apps/server-hono/src/contract/` — the API contract shared with the web client
+- `packages/api-contract/` — the API contract shared with the web client and `apps/cloud`
 
 **Important:**
 
@@ -188,15 +188,21 @@ extracts the binary, so you get the package without a working command.
 Then generate the local files, from the repo root:
 
 ```bash
-bun env:pull       # scripts/env-pull.sh: every app's .env, plus packages/infra-db/.env
+bun env:pull       # scripts/env-pull.sh: the .env of apps/web-hono and apps/kaipu-record
 ```
 
-That is the only command that talks to Infisical in local development:
+`bun env:push dev|prod` goes the other way, for the Convex server: Infisical → Convex dev, or
+Infisical → GitHub `production`, from where the `cloud-v*` release sets them on Convex. Never set a
+Kaipu Cloud variable on Convex or GitHub by hand
+([secrets layout](apps/documentation/src/content/docs/deployment/secrets-layout.md)).
+
+`env:pull` is the only command local development needs from Infisical:
 
 - `bun run dev` reads each app's `.env` and never calls Infisical, so an
   Infisical outage cannot block it.
 - `bun run db:*`, `plan` and `test:integration` load `packages/infra-db/.env`
-  with `bun --env-file`. A variable set inline in the shell wins over the file.
+  with `bun --env-file`. That file and `apps/server-hono/.env` belong to the old
+  API and are filled in by hand. A variable set inline in the shell wins over the file.
 - A missing file fails fast through `scripts/require-env.sh`, and the Zod
   schemas validate through `parseEnv` (`@kaipu/infra-env`); both point to
   `bun env:pull`.
@@ -207,10 +213,10 @@ Changing a value means changing it in Infisical, then `bun env:pull` and a
 restart. Never hand-edit a generated `.env`.
 
 Layout: environment slug `dev` (the UI shows it as "Development"). Secrets live
-in six folders — `/public`, `/database`, `/cloudflare`, `/auth`, `/email`,
+in four folders, by what a leak allows — `/public`, `/auth`, `/deploy`,
 `/signing` — and tags name the consumer. `infisical export` has no
-`--recursive`, so `env-pull.sh` lists the folders explicitly; a new folder must
-be added there.
+`--recursive`, so `env-pull.sh` and `scripts/server/lib/infisical.ts` list the
+folders explicitly; a new folder must be added to both.
 
 `scripts/with-env.sh` (live `infisical run`) remains only for the signed
 production build in `apps/kaipu-record/scripts/build-mac-local.sh`. CI never

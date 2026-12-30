@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, safeStorage } from "electron";
+import { BrowserWindow, ipcMain, safeStorage } from "electron";
 import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -7,20 +7,34 @@ import {
   type EntitlementsAnswer,
 } from "@shared/entitlements";
 import { adminAnswerFor, type AdminSession } from "@shared/admin-mode";
-import type { AuthError, AuthStatus, BrowserSignInIntent } from "@shared/types/auth";
+import type {
+  AuthError,
+  AuthStatus,
+  BrowserSignInIntent,
+  EmailCredentials,
+  SignInOptions,
+} from "@shared/types/auth";
 import type { AuthAttemptResult } from "@shared/types/electron-api";
 import { IPC_CHANNELS } from "@shared/types/ipc";
 import {
   getEntitlements,
   getSession,
+  getSignInOptions,
   resendVerificationEmail,
   signOutRemote,
   type AuthClientConfig,
+  type SignInResult,
 } from "../services/auth-client";
 import type { BrowserSignInClient } from "../services/browser-sign-in";
+import { signInWithEmail } from "../services/email-sign-in";
 
-function tokenFilePath(): string {
-  return join(app.getPath("userData"), "auth.enc");
+/** The session lives in its server's folder (features/server-profiles): a token never leaves it. */
+export interface AuthStoreConfig extends AuthClientConfig {
+  directory: string;
+}
+
+function tokenFilePath(directory: string): string {
+  return join(directory, "auth.enc");
 }
 
 /** What survives a restart. The identity is stored alongside the token, not just the token,
@@ -54,9 +68,6 @@ export interface AuthHandle {
   getCurrentAccount(): { userId: string; token: string } | null;
   /** Fires with the new userId on sign-in and null on sign-out / confirmed-invalid token. */
   onAccountChanged(listener: (userId: string | null) => void): () => void;
-  /** Finish a browser sign-in with the code from a `kaipu://auth/callback` link. Failures are
-   *  also reported to the renderer, since nobody is awaiting this call's result on screen. */
-  completeBrowserSignIn(code: string): Promise<AuthAttemptResult>;
   /** The stored admin permission of the current session, or null when signed out. Offline, the
    *  last answer for this account holds; main reads it once at launch (features/admin-mode). */
   getAdminSession(): AdminSession | null;
@@ -69,14 +80,16 @@ export interface AuthStoreDeps {
   /** The browser hand-off. Absent when the web address is not configured: starting a sign-in
    *  then reports `not-configured` instead of the app refusing to start. */
   browser?: BrowserSignInClient;
+  /** The server's web origin, for the reset-password link. */
+  webUrl?: string;
   /** Deliver a main to renderer message, queued until the renderer is listening. Defaults to a
    *  plain broadcast to every window. */
   sendToRenderer?: (channel: string, payload?: unknown) => void;
 }
 
-function readStoredSession(): StoredSession | null {
+function readStoredSession(directory: string): StoredSession | null {
   if (!safeStorage.isEncryptionAvailable()) return null;
-  const path = tokenFilePath();
+  const path = tokenFilePath(directory);
   if (!existsSync(path)) return null;
   try {
     const decrypted = safeStorage.decryptString(readFileSync(path));
@@ -99,27 +112,27 @@ function readStoredSession(): StoredSession | null {
 }
 
 /** The account on disk, for the launch steps that run before `registerAuth`. Main only. */
-export function readStoredAccount(): { userId: string; token: string } | null {
-  const stored = readStoredSession();
+export function readStoredAccount(directory: string): { userId: string; token: string } | null {
+  const stored = readStoredSession(directory);
   return stored && { userId: stored.userId, token: stored.token };
 }
 
-function writeStoredSession(session: StoredSession): void {
+function writeStoredSession(directory: string, session: StoredSession): void {
   if (!safeStorage.isEncryptionAvailable()) {
     throw new Error("Cannot store the session: OS-level encryption is unavailable");
   }
-  const path = tokenFilePath();
+  const path = tokenFilePath(directory);
   const tmp = `${path}.tmp`;
   writeFileSync(tmp, safeStorage.encryptString(JSON.stringify(session)));
   renameSync(tmp, path); // atomic — a crash mid-write can't corrupt the real file
 }
 
-function clearStoredSession(): void {
+function clearStoredSession(directory: string): void {
   // In-memory state and the sign-out broadcast already flipped before this runs, so a throwing
   // unlink would otherwise leave a usable token on disk that silently restores the session on
   // the next launch — after the user explicitly signed out. Log and continue instead.
   try {
-    const path = tokenFilePath();
+    const path = tokenFilePath(directory);
     if (existsSync(path)) unlinkSync(path);
   } catch (err) {
     console.error("failed to remove the stored auth session", err);
@@ -142,12 +155,22 @@ function toAuthError(err: unknown): AuthError {
   return { kind: "unknown", message: err instanceof Error ? err.message : String(err) };
 }
 
+/** The IPC payload, checked: the renderer is not trusted to send the right shape. */
+function readCredentials(input: unknown): EmailCredentials | null {
+  const { intent, email, password, name } = (input ?? {}) as Record<string, unknown>;
+  if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password)
+    return null;
+  if (intent === "sign-in") return { intent, email: email.trim(), password };
+  if (intent !== "sign-up" || typeof name !== "string" || !name.trim()) return null;
+  return { intent, email: email.trim(), password, name: name.trim() };
+}
+
 export function registerAuth(
-  config: AuthClientConfig,
+  config: AuthStoreConfig,
   getMainWindow: () => BrowserWindow | null,
   deps: AuthStoreDeps = {},
 ): AuthHandle {
-  const stored = readStoredSession();
+  const stored = readStoredSession(config.directory);
   let token: string | null = stored?.token ?? null;
   // Seeded from disk, not left null until the first successful getSession: the whole point of
   // `unknown`'s lastKnownEmail is the "app restarted, token on disk, server unreachable" case,
@@ -212,7 +235,7 @@ export function registerAuth(
     cachedAdmin = admin;
     if (changed) notifyAdminChanged();
     try {
-      writeStoredSession({
+      writeStoredSession(config.directory, {
         token: current,
         ...identity,
         entitlements: fresh,
@@ -279,7 +302,7 @@ export function registerAuth(
         cachedEntitlements = null;
         cachedAdmin = false;
         verificationEmailSentAt = undefined;
-        clearStoredSession();
+        clearStoredSession(config.directory);
         notifyAccountChanged(null);
         notifyAdminChanged();
         return { kind: "signed-out" };
@@ -307,17 +330,16 @@ export function registerAuth(
     }
   });
 
-  // Used by the browser sign-in: persist FIRST, only update in-memory state if that succeeds.
+  // Used by every sign-in: persist FIRST, only update in-memory state if that succeeds.
   // Setting `token`/`cachedIdentity` before a possible `writeStoredSession` failure would leave this
   // running process's in-memory state "signed in" even though nothing was saved and the call
   // rejected to the renderer — an inconsistent state a later authGetStatus in the same session
   // could act on.
-  async function commitSignIn(result: {
-    token: string;
-    userId: string;
-    email: string;
-    name: string;
-  }): Promise<AuthStatus> {
+  // `stillWanted` is asked after the last await: a sign-in given up on meanwhile writes nothing.
+  async function commitSignIn(
+    result: SignInResult,
+    stillWanted: () => boolean,
+  ): Promise<AuthStatus | null> {
     // A fresh credential means a fresh account: never carry a previous user's plan across.
     // Best-effort fetch — a sign-in must not fail because billing was unreachable.
     let entitlements = FREE_ENTITLEMENTS;
@@ -329,7 +351,9 @@ export function registerAuth(
     } catch {
       // stays free (and not admin) until the next successful status check
     }
-    writeStoredSession({ ...result, entitlements, admin });
+    if (!stillWanted()) return null;
+    const replaced = token;
+    writeStoredSession(config.directory, { ...result, entitlements, admin });
     token = result.token;
     cachedIdentity = { userId: result.userId, email: result.email, name: result.name };
     cachedEntitlements = entitlements;
@@ -347,37 +371,83 @@ export function registerAuth(
     broadcast(status);
     notifyAccountChanged(result.userId);
     notifyAdminChanged();
+    // One session per device: the account this one replaces is released on the server too.
+    if (replaced && replaced !== result.token) release(replaced);
     return status;
   }
 
-  // The browser hand-off. `awaiting` is true between "Sign in with your browser" and either a
-  // completed exchange or Cancel: a link or code arriving outside that window is refused, so
-  // pressing Cancel really cancels. The PKCE verifier itself lives in the plugin (main process
-  // memory only) and is consumed by the first exchange attempt.
+  function release(session: string): void {
+    void signOutRemote(config, session).catch(() => {});
+  }
+
+  // Every browser try, Cancel, sign-out and email sign-in starts a new attempt. Work begun for an
+  // older one is dropped however late it answers.
+  let attempt = 0;
+  // True while the current attempt takes a code, so pressing Cancel really cancels. The PKCE
+  // verifier itself lives in the plugin (main process memory only) and is consumed by the first
+  // exchange attempt.
   let awaiting = false;
-  let exchanging = false;
+  /** The attempt whose browser code is being exchanged. */
+  let exchangingAttempt: number | null = null;
+  /** The attempt that is an email sign-in waiting for the server. */
+  let emailAttempt: number | null = null;
+
+  function abandonAttempt(): number {
+    awaiting = false;
+    return ++attempt;
+  }
 
   // Handlers RETURN their failure instead of throwing it: Electron serializes anything thrown
   // out of `ipcMain.handle` down to its `.message`, which would strip the structured `kind` the
   // renderer needs to pick the right error copy. `requireMainWindow` deliberately still throws:
   // that is a programming/security error, not a user-facing auth outcome.
-  async function finishBrowserSignIn(code: string): Promise<AuthAttemptResult> {
-    if (!deps.browser) return { ok: false, error: { kind: "not-configured" } };
-    if (exchanging || !awaiting) return { ok: false, error: { kind: "state-mismatch" } };
-    exchanging = true;
+
+  /** Get a session and store it, unless the attempt `mine` was given up on meanwhile. */
+  async function finishSignIn(
+    mine: number,
+    obtain: () => Promise<SignInResult>,
+  ): Promise<AuthAttemptResult> {
     try {
-      const previousToken = token;
-      const status = await commitSignIn(await deps.browser.exchange(code.trim()));
+      const result = await obtain();
+      const status = await commitSignIn(result, () => mine === attempt);
+      if (!status) {
+        // The server made a session nobody will hold.
+        release(result.token);
+        return { ok: false, error: { kind: "state-mismatch" } };
+      }
       awaiting = false;
-      // One session per device: the account this one replaces is released on the server too.
-      if (previousToken && previousToken !== token)
-        void signOutRemote(config, previousToken).catch(() => {});
+      // However the sign-in ended, nothing is left to come back from the browser.
+      deps.browser?.close();
       return { ok: true, status };
     } catch (err) {
       return { ok: false, error: toAuthError(err) };
-    } finally {
-      exchanging = false;
     }
+  }
+
+  async function finishBrowserSignIn(code: string): Promise<AuthAttemptResult> {
+    const browser = deps.browser;
+    if (!browser) return { ok: false, error: { kind: "not-configured" } };
+    const mine = attempt;
+    if (!awaiting || exchangingAttempt === mine)
+      return { ok: false, error: { kind: "state-mismatch" } };
+    exchangingAttempt = mine;
+    try {
+      return await finishSignIn(mine, () => browser.exchange(code.trim()));
+    } finally {
+      if (exchangingAttempt === mine) exchangingAttempt = null;
+    }
+  }
+
+  /** The browser came back to the listener of attempt `mine`. Nobody awaits this on screen, so a
+   *  failure is pushed to the renderer. */
+  async function completeFromBrowser(mine: number, code: string): Promise<boolean> {
+    // A second return while the first is still exchanging must not paint an error over it.
+    if (mine !== attempt || exchangingAttempt === mine) return false;
+    const result = await finishBrowserSignIn(code);
+    // The failure of an attempt given up on since then is not news.
+    if (!result.ok && mine === attempt)
+      sendToRenderer(IPC_CHANNELS.authBrowserSignInFailed, result.error);
+    return result.ok;
   }
 
   function sendToRenderer(channel: string, payload?: unknown): void {
@@ -395,11 +465,16 @@ export function registerAuth(
     ): Promise<{ ok: true } | { ok: false; error: AuthError }> => {
       requireMainWindow(event);
       if (!deps.browser) return { ok: false, error: { kind: "not-configured" } };
+      const mine = abandonAttempt();
+      // Armed before `begin` resolves: the browser can be back before the call returns.
+      awaiting = true;
       try {
-        await deps.browser.begin(intent === "sign-up" ? "sign-up" : "sign-in");
-        awaiting = true;
+        await deps.browser.begin(intent === "sign-up" ? "sign-up" : "sign-in", (code) =>
+          completeFromBrowser(mine, code),
+        );
         return { ok: true };
       } catch (err) {
+        if (mine === attempt) awaiting = false;
         return { ok: false, error: toAuthError(err) };
       }
     },
@@ -407,7 +482,8 @@ export function registerAuth(
 
   ipcMain.handle(IPC_CHANNELS.authCancelBrowserSignIn, async (event): Promise<void> => {
     requireMainWindow(event);
-    awaiting = false;
+    abandonAttempt();
+    deps.browser?.close();
   });
 
   ipcMain.handle(
@@ -417,6 +493,31 @@ export function registerAuth(
       if (typeof code !== "string" || !code.trim())
         return { ok: false, error: { kind: "invalid-code" } };
       return finishBrowserSignIn(code);
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.authSignInOptions, async (event): Promise<SignInOptions> => {
+    requireMainWindow(event);
+    return getSignInOptions(config, deps.webUrl);
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.authEmailSignIn,
+    async (event, input: unknown): Promise<AuthAttemptResult> => {
+      requireMainWindow(event);
+      const credentials = readCredentials(input);
+      if (!credentials) return { ok: false, error: { kind: "invalid-credentials" } };
+      // A second submit while the first is still wanted would open a second session.
+      if (emailAttempt === attempt) return { ok: false, error: { kind: "state-mismatch" } };
+      // Typing a password gives up on whatever the browser was asked for.
+      const mine = abandonAttempt();
+      deps.browser?.close();
+      emailAttempt = mine;
+      try {
+        return await finishSignIn(mine, () => signInWithEmail(config, credentials));
+      } finally {
+        if (emailAttempt === mine) emailAttempt = null;
+      }
     },
   );
 
@@ -439,7 +540,7 @@ export function registerAuth(
       // the same behaviour as before this existed, and strictly better than claiming the
       // send failed and prompting the user to trigger a second email.
       try {
-        writeStoredSession({
+        writeStoredSession(config.directory, {
           token,
           userId: cachedIdentity.userId,
           email: cachedIdentity.email,
@@ -463,7 +564,9 @@ export function registerAuth(
     cachedEntitlements = null;
     cachedAdmin = false;
     verificationEmailSentAt = undefined;
-    clearStoredSession();
+    clearStoredSession(config.directory);
+    abandonAttempt();
+    deps.browser?.close();
     broadcast({ kind: "signed-out" });
     notifyAccountChanged(null);
     notifyAdminChanged();
@@ -476,17 +579,6 @@ export function registerAuth(
   return {
     getCurrentAccount: () =>
       token && cachedIdentity ? { userId: cachedIdentity.userId, token } : null,
-    completeBrowserSignIn: async (code) => {
-      // A second link while the first is still exchanging, or a stale link while already signed
-      // in with nothing pending, must not paint an error over a sign-in that worked.
-      if (exchanging || (!awaiting && token)) {
-        console.warn("ignoring a sign-in link: no browser sign-in is pending");
-        return { ok: false, error: { kind: "state-mismatch" } };
-      }
-      const result = await finishBrowserSignIn(code);
-      if (!result.ok) sendToRenderer(IPC_CHANNELS.authBrowserSignInFailed, result.error);
-      return result;
-    },
     getAdminSession: () => (token ? { admin: cachedAdmin } : null),
     onAdminChanged: (listener) => {
       adminListeners.add(listener);

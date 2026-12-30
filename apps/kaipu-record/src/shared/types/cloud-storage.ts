@@ -3,11 +3,13 @@
  * `StorageUsage`). Decimal bytes: 1 GB = 1,000,000,000.
  */
 export interface StorageUsage {
-  capacityBytes: number;
+  /** `null` means the server has no cap. `0` is a cap of zero. */
+  capacityBytes: number | null;
   usedBytes: number;
   /** Held by uploads in progress; not yet confirmed. */
   reservedBytes: number;
-  availableBytes: number;
+  /** `null` exactly when `capacityBytes` is. */
+  availableBytes: number | null;
   pendingUploads: number;
   /** False while uploads are suspended globally (the operator switch). */
   uploadsEnabled: boolean;

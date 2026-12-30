@@ -25,7 +25,7 @@ The app reports crashes, errors and a few product events to PostHog when **Share
 3. **Secondary windows:** they run no SDK; `installCrashForwarder` sends their errors to main over IPC.
 4. **Two switches:** the SDK initializes whenever a key exists so flags load; capture follows the sharing toggle. With it off, nothing is sent.
 5. **Flag read:** `useFlag` resolves in this order: dev pin, the default when it is `true`, Admin mode, the ops panel, PostHog, the default.
-6. **Ops panel:** at launch main reads the answer saved in `userData/ops-flags.json` and passes the flags
+6. **Ops panel:** at launch main reads the answer saved in `ops-flags.json`, in the active [server's folder](/features/server-profiles/), and passes the flags
    to every window as a launch argument, fixed for the session. Behind it, main asks `GET /api/v1/flags`,
    with the stored session when there is one, and saves the answer and the account id for the next launch.
    A failed answer, or `available: false`, leaves the saved one in force. Flags this build does not know
@@ -34,17 +34,17 @@ The app reports crashes, errors and a few product events to PostHog when **Share
 
 ## Modes & flags
 
-| Flag                      | Default              | Purpose                                       |
-| ------------------------- | -------------------- | --------------------------------------------- |
-| `native-cursor-capture`   | on everywhere        | Cursor-free capture with an editable cursor   |
-| `capture-while-recording` | on macOS, off others | Screenshots during a take                     |
-| `image-canvas`            | on macOS, off others | Image editor canvas                           |
-| `image-inspect`           | on macOS, off others | Image editor Inspect mode                     |
-| `image-text`              | on macOS, off others | Text recognition in the image editor          |
-| `timeline-levels`         | on macOS, off others | Add from Library in the video editor captures |
-| `zoom-filmstrip`          | on macOS, off others | Per-tile frames on a zoomed filmstrip         |
-| `synced-workspaces`       | off                  | Labels for workspaces in synced folders       |
-| `workspace-directory`     | off                  | Account directory of workspaces               |
+| Flag                      | Default                 | Purpose                                       |
+| ------------------------- | ----------------------- | --------------------------------------------- |
+| `native-cursor-capture`   | on everywhere           | Cursor-free capture with an editable cursor   |
+| `capture-while-recording` | on macOS, off others    | Screenshots during a take                     |
+| `image-canvas`            | on everywhere           | Image editor canvas                           |
+| `image-inspect`           | on everywhere           | Image editor Inspect mode                     |
+| `image-text`              | off on Linux, on others | Text recognition in the image editor          |
+| `timeline-levels`         | on everywhere           | Add from Library in the video editor captures |
+| `zoom-filmstrip`          | on everywhere           | Per-tile frames on a zoomed filmstrip         |
+| `synced-workspaces`       | off                     | Labels for workspaces in synced folders       |
+| `workspace-directory`     | off                     | Account directory of workspaces               |
 
 - **Platform defaults:** `FLAG_PLATFORM_DEFAULTS` maps a flag to a boolean or `{ default, darwin?, win32?, linux? }`. A **release flag** is one whose default is `false` on the running OS.
 - **Admin mode:** an account with the admin permission turns every release flag on. It is fixed at launch ("Restart to apply"), shown by a title-bar badge and tray line. See [Admin mode](/features/admin-mode/).
@@ -80,6 +80,7 @@ There is none. The `native-cursor-capture` PostHog flag was deleted on 2026-11-1
 - **Sharing off still loads flags** (`opt_out_capturing_by_default`), so a targeted rule reaches the install without any event leaving it. _Rejected:_ not initializing the SDK.
 - **Privacy: no session replay, autocapture or pageview capture.** A screen recorder must not record itself. Exception autocapture is on. _Rejected:_ replay for debugging.
 - **The main process keeps its crash handlers even with sharing off**, which also stops an exit on an uncaught error.
+- **Events say which kind of server a run uses (`server_kind`), never which one:** main and the renderer replace a custom server's address, host and name before an event leaves. _Rejected:_ sending the address, which names the people who run it. _Reopen when:_ not applicable.
 
 ## Gotchas
 

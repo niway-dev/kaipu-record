@@ -8,6 +8,7 @@ import {
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { seedServerData } from "./helpers/server-data";
 
 const APP_ROOT = path.resolve(__dirname, "..");
 const MAIN_ENTRY = path.join(APP_ROOT, "out", "main", "index.js");
@@ -70,10 +71,10 @@ async function openSettings(page: Page): Promise<void> {
 }
 
 test.describe("Desktop authentication", () => {
-  // The browser round trip itself (system browser -> kaipu.app -> deep link) cannot be driven
-  // from Playwright; the main-process and renderer units cover the states, and the manual steps
-  // are in the PR that introduced it (NIW2-471). What E2E can pin is what the user sees.
-  test("the sign-in page hands off to the browser and has no password field", async () => {
+  // The browser round trip itself (system browser -> web page -> listener on this computer)
+  // cannot be driven from Playwright; the main-process and renderer units cover it. What E2E can
+  // pin is what the user sees.
+  test("the sign-in page offers Google and an email and password form", async () => {
     const { userDataDir, vaultDir } = await seedUserData();
     try {
       const { app, page } = await launch(userDataDir);
@@ -81,10 +82,10 @@ test.describe("Desktop authentication", () => {
         await openSettings(page);
         await page.getByRole("button", { name: "Sign in" }).click();
 
-        await expect(page.getByRole("button", { name: "Sign in with your browser" })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+        await expect(page.getByLabel("Email")).toBeVisible();
+        await expect(page.getByLabel("Password")).toBeVisible();
         await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
-        await expect(page.getByLabel("Password")).toHaveCount(0);
-        await expect(page.getByLabel("Email")).toHaveCount(0);
       } finally {
         await app.close();
       }
@@ -99,7 +100,7 @@ test.describe("Desktop authentication", () => {
     // Garbage bytes where auth-store.ts's readStoredToken expects a safeStorage-encrypted
     // blob — its decryptString try/catch must swallow this as "no token", not crash launch.
     await writeFile(
-      path.join(userDataDir, "auth.enc"),
+      path.join(await seedServerData(userDataDir), "auth.enc"),
       Buffer.from([0x00, 0xff, 0x13, 0x37, 0xde, 0xad]),
     );
 

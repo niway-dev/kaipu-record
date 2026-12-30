@@ -91,7 +91,7 @@ async function shotBox(
 /** Open the seeded screenshot's editor from the Library detail page, through its Edit button. */
 async function openFromLibrary(s: Scenario): Promise<void> {
   await s.page.evaluate((assetId) => (location.hash = `#/library/${assetId}`), SCREENSHOT_ASSET_ID);
-  await s.page.getByRole("button", { name: "Edit image", exact: true }).click();
+  await s.page.getByRole("button", { name: "Edit image", exact: true }).first().click();
   await expect(s.page.getByRole("button", { name: /^Save/ })).toBeEnabled({ timeout: 15_000 });
   await expect(s.page.locator('[data-canvas="true"]')).toBeVisible();
 }
@@ -99,9 +99,11 @@ async function openFromLibrary(s: Scenario): Promise<void> {
 /** Leave the editor to the Library. A vault shot saves its pending edits before it leaves. */
 async function leaveEditor(s: Scenario): Promise<void> {
   await s.page.evaluate((assetId) => (location.hash = `#/library/${assetId}`), SCREENSHOT_ASSET_ID);
-  await expect(s.page.getByRole("button", { name: "Edit image", exact: true })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(s.page.getByRole("button", { name: "Edit image", exact: true }).first()).toBeVisible(
+    {
+      timeout: 15_000,
+    },
+  );
 }
 
 const annotationObjects = (page: Page) => page.locator("[data-annotation]");
@@ -134,7 +136,7 @@ test("image-canvas document: save, reopen from the Library, redaction baked, fla
     await s.page.mouse.down();
     await s.page.mouse.move(a1.x, a1.y, { steps: 8 });
     await s.page.mouse.up();
-    await s.page.getByRole("button", { name: "Blur", exact: true }).first().click();
+    await s.page.getByRole("button", { name: "Redact", exact: true }).click();
     const b0 = at(0.55, 0.55);
     const b1 = at(0.85, 0.85);
     await s.page.mouse.move(b0.x, b0.y);
@@ -163,8 +165,7 @@ test("image-canvas document: save, reopen from the Library, redaction baked, fla
     const doc = await readDoc(s, id);
     const arrow = doc.items.find((i) => i.kind === "arrow");
     const blur = doc.items.find((i) => i.kind === "blur");
-    // M6 (NIW2-703) writes v2: geometry in world units, 1 unit = 1 base source px.
-    expect(doc.schemaVersion).toBe(2);
+    expect(doc.schemaVersion).toBe(3);
     expect(doc.items[0].kind).toBe("image");
     expect(arrow, "the document has the arrow").toBeDefined();
     expect(blur?.locked, "the blur is locked in the document").toBe(true);

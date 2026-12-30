@@ -10,7 +10,7 @@ import {
   type CloudReadiness,
   type UploadFit,
 } from "@shared/cloud-transfers-selectors";
-import { useFlag } from "@renderer/features/analytics/use-flag";
+import { useCloudUploads } from "@renderer/features/servers/use-server";
 import { useAuthStatus } from "@renderer/features/auth/use-auth-status";
 import {
   simulatedAuthStatus,
@@ -42,7 +42,7 @@ export interface CloudTransfersOptions {
 }
 
 export function useCloudTransfers(options: CloudTransfersOptions = {}): CloudTransfersState {
-  const flagOn = useFlag("cloud-uploads");
+  const flagOn = useCloudUploads();
   const sim = useStorageSimulator();
   const authStore = useAuthStatus();
   const { settings } = useAppSettings();

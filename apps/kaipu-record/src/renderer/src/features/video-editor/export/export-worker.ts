@@ -76,6 +76,7 @@ import {
   StreamTarget,
 } from "mediabunny";
 import type { StreamTargetChunk } from "mediabunny";
+import { ensureAacEncoder } from "@renderer/lib/aac-encoder";
 import type { ExportStartMessage, ExportWorkerMessage } from "./export-messages";
 import { exportClipFrames } from "./export-clip-frames";
 import { exportCanvasSinkOptions } from "./canvas-sink-options";
@@ -272,6 +273,7 @@ async function runExportWithInput(
   // recording's (the first used one with audio), so every clip is converted to one format.
   const silenceSampleRate = audioReference?.sampleRate ?? 48000;
   const sourceChannels = audioReference?.channels ?? 2;
+  if (audioReference) await ensureAacEncoder();
   // An explicit AAC config (every preset but Maximum) is checked against the encoder first:
   // Light asks for mono 64 kbps, which Chromium's AAC encoder on macOS refuses.
   const audioEncoding =

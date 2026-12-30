@@ -58,6 +58,7 @@ import { useTranscriptionStatus } from "@renderer/features/transcription/use-tra
 import { TranscriptionSettings } from "./transcription-settings";
 import { DiagnosticsSettings } from "./diagnostics-settings";
 import { AdminModeSettings } from "./admin-mode-settings";
+import { ServerSettings } from "./server-settings";
 import { DeveloperFlagsSection } from "./developer-flags-section";
 import { Section, SettingsPanel } from "./settings-panel";
 import styles from "./settings-page.module.css";
@@ -554,6 +555,7 @@ export function AppSettingsPage(): React.JSX.Element {
           }
         />
       </Section>
+      <ServerSettings />
       <Section ui={uiArea("settingsApp.privacy")} title={t("privacy")}>
         <DiagnosticsSettings />
       </Section>

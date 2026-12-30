@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildExceptionProperties,
+  hideFromAnalytics,
   initMainAnalytics,
+  prepareMainEvent,
   resolvePosthogHost,
   scrubMainEvent,
+  setAnalyticsServerKind,
 } from "./analytics.service";
 
 const constructed = vi.hoisted(() => ({ count: 0 }));
@@ -86,5 +89,24 @@ describe("resolvePosthogHost", () => {
   it("defaults when the host is unset or empty (an unset CI variable)", () => {
     expect(resolvePosthogHost(undefined)).toBe("https://us.i.posthog.com");
     expect(resolvePosthogHost("")).toBe("https://us.i.posthog.com");
+  });
+});
+
+describe("prepareMainEvent", () => {
+  it("sends the server's kind and never its address, host or name", () => {
+    setAnalyticsServerKind("custom");
+    hideFromAnalytics(["https://studio.example.com", "studio.example.com", "Studio North"]);
+
+    const sent = prepareMainEvent({
+      event: "$exception",
+      distinctId: "device",
+      properties: {
+        message: "GET https://studio.example.com/api failed",
+        context: { server: "Studio North", host: "studio.example.com" },
+      },
+    });
+
+    expect(sent?.properties?.server_kind).toBe("custom");
+    expect(JSON.stringify(sent)).not.toMatch(/studio/i);
   });
 });

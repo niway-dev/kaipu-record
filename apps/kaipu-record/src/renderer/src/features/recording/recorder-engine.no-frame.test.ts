@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // The real compositor (not mocked, unlike recorder-engine.test.tsx): its own `play()` is
 // what hung a MacBook take, where it always runs to downscale the Retina frame.
 vi.mock("mediabunny", () => ({
+  canEncodeAudio: vi.fn(async () => true),
+  canEncodeVideo: vi.fn(async () => true),
   Output: vi.fn(function () {
     return {
       addVideoTrack: vi.fn(),

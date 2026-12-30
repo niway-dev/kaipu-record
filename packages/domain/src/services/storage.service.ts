@@ -10,6 +10,11 @@ export interface CreateUploadUrlOptions {
 
 export interface CreateDownloadUrlOptions {
   expiresInSeconds?: number;
+  /**
+   * Makes storage answer with `Content-Disposition: attachment` and this name, so a browser
+   * saves the file instead of showing it.
+   */
+  downloadFilename?: string;
 }
 
 /**

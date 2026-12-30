@@ -7,6 +7,7 @@ import {
 } from "@kaipu/domain/schemas";
 import {
   MAX_PENDING_UPLOADS_PER_ACCOUNT,
+  PLANS,
   RESERVATION_GRACE_SECONDS,
   UPLOAD_TICKET_TTL_SECONDS,
 } from "@kaipu/domain/constants";
@@ -255,6 +256,27 @@ describe("createUploadIntent", () => {
       }),
     ).rejects.toMatchObject({ name: "QuotaExceededError", missingBytes: 150 });
     expect(storage.tickets).toHaveLength(1);
+  });
+
+  it("accepts an upload past the free plan when the server has no cap", async () => {
+    const uncapped: Entitlements = {
+      ...grant,
+      features: { ...grant.features, cloudStorageBytes: null },
+    };
+    const sizeBytes = PLANS.free.cloudStorageBytes + 1;
+    const result = await createUploadIntent({
+      assets,
+      access,
+      storage,
+      userId: "u1",
+      entitlements: uncapped,
+      input: intent({ sizeBytes }),
+      now: NOW,
+    });
+    expect(result.status).toBe("reserved");
+    expect(
+      await getStorageUsage({ assets, access, userId: "u1", entitlements: uncapped }),
+    ).toMatchObject({ capacityBytes: null, availableBytes: null, reservedBytes: sizeBytes });
   });
 
   it("rejects per-file limit, unsupported type, missing access, disabled uploads and the pending cap", async () => {
@@ -1218,6 +1240,9 @@ describe("list / download / delete / usage", () => {
     expect(await getAssetDownloadUrl({ assets, storage, userId: "u2", assetId })).toBeNull();
     const dl = await getAssetDownloadUrl({ assets, storage, userId: "u1", assetId });
     expect(dl?.downloadUrl).toContain("sig=down");
+    // Only the second address asks storage to answer with a file to save.
+    expect(dl?.downloadUrl).not.toContain("filename=");
+    expect(new URL(dl!.attachmentUrl).searchParams.get("filename")).toMatch(/\.(mp4|webm|png)$/);
     expect(dl?.expiresAt.getTime()).toBeGreaterThan(Date.now());
   });
 

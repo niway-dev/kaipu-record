@@ -62,6 +62,10 @@ export const trash = catalog(
   {
     notCapturable: {
       "trash.page:loading": nc("transient", "a transient state while the Trash is listed"),
+      "trash.grid:elsewhere": nc(
+        "needsApi",
+        "needs an account signed in that is not the one that uploaded the copy; the catalog runs signed out",
+      ),
       "trash.emptyState:loading": nc("transient", "a transient state while the Trash is listed"),
       "trash.page:error": nc(
         "inducedFailure",

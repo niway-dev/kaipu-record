@@ -20,11 +20,10 @@
       "migrations_dir": "migrations",
     },
   ],
-  // Release the API first: see features/ops-panel.md.
-  "services": [{ "binding": "KAIPU_USERS", "service": "kaipu-api", "entrypoint": "UserDirectory" }],
   "routes": [{ "pattern": "ops.kaipu.app", "custom_domain": true }],
   // Config rules: see features/ops-panel.md.
   "vars": {
     "BETTER_AUTH_URL": "https://ops.kaipu.app",
+    "KAIPU_API_URL": "https://mild-hornet-968.convex.site",
   },
 }

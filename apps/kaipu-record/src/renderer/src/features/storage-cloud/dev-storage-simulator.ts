@@ -28,6 +28,7 @@ export const SIM_CAPACITIES = [
   "beta-unavailable",
   "not-available",
   "suspended",
+  "no-cap",
 ] as const;
 export type SimCapacity = (typeof SIM_CAPACITIES)[number];
 
@@ -113,7 +114,10 @@ function usage(overrides: Partial<StorageUsage> = {}): StorageUsage {
     pendingUploads: 1,
     uploadsEnabled: true,
     cloudUploads: true,
-    availableBytes: Math.max(0, merged.capacityBytes - merged.usedBytes - merged.reservedBytes),
+    availableBytes:
+      merged.capacityBytes === null
+        ? null
+        : Math.max(0, merged.capacityBytes - merged.usedBytes - merged.reservedBytes),
     ...merged,
   };
 }
@@ -181,6 +185,8 @@ export function simulatedStorageResult(
       return { kind: "not-available" };
     case "suspended":
       return { kind: "ok", usage: usage({ uploadsEnabled: false }), fetchedAt: now };
+    case "no-cap":
+      return { kind: "ok", usage: usage({ capacityBytes: null }), fetchedAt: now };
   }
 }
 

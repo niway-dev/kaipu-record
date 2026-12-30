@@ -29,6 +29,54 @@ describe("createR2Storage presigning", () => {
     expect(new URL(url).searchParams.get("X-Amz-Expires")).toBe("60");
   });
 
+  it("signs a download that is saved under the given name", async () => {
+    const url = await storage.createDownloadUrl("videos/u1/a1/r1.mp4", {
+      downloadFilename: "Ana's demo (final).mp4",
+    });
+    const parsed = new URL(url);
+
+    expect(parsed.searchParams.get("response-content-disposition")).toBe(
+      "attachment;filename*=UTF-8''Ana%27s%20demo%20%28final%29.mp4",
+    );
+    // A space in the query would be signed as `%20` and sent as `+`.
+    expect(parsed.search).not.toContain("+");
+    expect(parsed.searchParams.get("X-Amz-Signature")).toBeTruthy();
+  });
+
+  it("covers the download name with the signature", async () => {
+    // Same second for all three, so only the name differs.
+    vi.useFakeTimers({ now: new Date("2026-10-11T12:00:00Z"), toFake: ["Date"] });
+    try {
+      const signature = async (downloadFilename?: string) => {
+        const url = await storage.createDownloadUrl("videos/u1/a1/r1.mp4", { downloadFilename });
+        return new URL(url).searchParams.get("X-Amz-Signature");
+      };
+      const signatures = [
+        await signature("one.mp4"),
+        await signature("two.mp4"),
+        await signature(),
+      ];
+      expect(new Set(signatures).size).toBe(3);
+      expect(await signature("one.mp4")).toBe(signatures[0]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("signs a name with half a surrogate pair instead of failing", async () => {
+    const url = await storage.createDownloadUrl("videos/u1/a1/r1.mp4", {
+      downloadFilename: "cut \ud83d off.mp4",
+    });
+    expect(new URL(url).searchParams.get("response-content-disposition")).toBe(
+      "attachment;filename*=UTF-8''cut%20%EF%BF%BD%20off.mp4",
+    );
+  });
+
+  it("asks for no disposition when no name is given", async () => {
+    const url = await storage.createDownloadUrl("videos/u1/a1/r1.mp4");
+    expect(new URL(url).searchParams.has("response-content-disposition")).toBe(false);
+  });
+
   it("produces different signatures for PUT vs GET on the same key", async () => {
     const put = await storage.createUploadUrl("recordings/u1/r1.webm");
     const get = await storage.createDownloadUrl("recordings/u1/r1.webm");
@@ -167,5 +215,58 @@ describe("createR2Storage.listObjectKeys", () => {
     const url = new URL(request.url);
     expect(url.searchParams.get("list-type")).toBe("2");
     expect(url.searchParams.get("prefix")).toBe("videos/u1/");
+  });
+});
+
+describe("createR2Storage endpoint", () => {
+  it("signs against a given endpoint, such as a jurisdiction host", async () => {
+    const eu = createR2Storage({
+      endpoint: "https://acct123.eu.r2.cloudflarestorage.com/",
+      accessKeyId: "AKIAEXAMPLE",
+      secretAccessKey: "secretEXAMPLE",
+      bucket: "kaipu-recordings",
+    });
+
+    const url = new URL(await eu.createDownloadUrl("videos/u1/a1/r1.mp4"));
+
+    expect(url.host).toBe("acct123.eu.r2.cloudflarestorage.com");
+    expect(url.pathname).toBe("/kaipu-recordings/videos/u1/a1/r1.mp4");
+  });
+});
+
+describe("createR2Storage retries", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("gives up on a failing store after two retries", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    // aws4fetch sleeps `Math.random() * backoff` between attempts.
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      await expect(storage.deleteObject("videos/u1/a1/r1.mp4")).rejects.toThrow(/503/);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      random.mockRestore();
+    }
+  });
+});
+
+describe("createR2Storage.listObjects", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("returns each key with its upload time, and null when the listing gives none", async () => {
+    const xml = `<?xml version="1.0"?><ListBucketResult><IsTruncated>false</IsTruncated>
+      <Contents><Key>videos/u1/a1/r1.mp4</Key><LastModified>2026-11-01T10:20:30.000Z</LastModified><Size>1</Size></Contents>
+      <Contents><Key>videos/u1/a1/r2.mp4</Key></Contents>
+      </ListBucketResult>`;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(xml, { status: 200 })));
+
+    await expect(storage.listObjects("videos/u1/")).resolves.toEqual({
+      objects: [
+        { key: "videos/u1/a1/r1.mp4", lastModified: new Date("2026-11-01T10:20:30.000Z") },
+        { key: "videos/u1/a1/r2.mp4", lastModified: null },
+      ],
+      nextCursor: null,
+    });
   });
 });

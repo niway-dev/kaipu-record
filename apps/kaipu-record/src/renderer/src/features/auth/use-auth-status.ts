@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
-import type { AuthError, AuthStatus, BrowserSignInIntent } from "@shared/types/auth";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  AuthError,
+  AuthStatus,
+  BrowserSignInIntent,
+  EmailCredentials,
+} from "@shared/types/auth";
 import type { AuthAttemptResult } from "@shared/types/electron-api";
 
 /** Where a browser sign-in is: not started, or the browser is open and the app is waiting for
@@ -24,6 +29,10 @@ export interface AuthStatusStore {
   cancelBrowserSignIn(): Promise<void>;
   /** Paste-code fallback. */
   submitCode(code: string): Promise<void>;
+  /** True while the email form is being answered. */
+  submittingEmail: boolean;
+  /** Sign in or create an account with email and password. True when it worked. */
+  signInWithEmail(credentials: EmailCredentials): Promise<boolean>;
   /** Dismiss the current error without starting an attempt. */
   clearError(): void;
 }
@@ -44,6 +53,10 @@ export function useAuthStatus(): AuthStatusStore {
   const [error, setError] = useState<AuthError | null>(null);
   const [phase, setPhase] = useState<BrowserSignInPhase>("idle");
   const [submittingCode, setSubmittingCode] = useState(false);
+  const [submittingEmail, setSubmittingEmail] = useState(false);
+  // Cancel and a newer try make an older answer stale: it must not change the screen. Main drops
+  // the attempt itself.
+  const attempt = useRef(0);
 
   const refresh = useCallback(async (): Promise<void> => {
     const next = await window.electronAPI.getAuthStatus();
@@ -104,17 +117,20 @@ export function useAuthStatus(): AuthStatusStore {
   }, []);
 
   const startBrowserSignIn = useCallback(async (intent: BrowserSignInIntent): Promise<void> => {
+    const mine = ++attempt.current;
     setError(null);
     try {
       const result = await window.electronAPI.beginBrowserSignIn(intent);
+      if (mine !== attempt.current) return;
       if (result.ok) setPhase("waiting");
       else setError(result.error);
     } catch (err) {
-      setError(unknownError(err));
+      if (mine === attempt.current) setError(unknownError(err));
     }
   }, []);
 
   const cancelBrowserSignIn = useCallback(async (): Promise<void> => {
+    attempt.current++;
     setPhase("idle");
     setError(null);
     try {
@@ -125,18 +141,38 @@ export function useAuthStatus(): AuthStatusStore {
   }, []);
 
   const submitCode = useCallback(async (code: string): Promise<void> => {
+    const mine = attempt.current;
     setSubmittingCode(true);
     setError(null);
     try {
       const result: AuthAttemptResult = await window.electronAPI.submitSignInCode(code);
+      if (mine !== attempt.current) return;
       if (result.ok) {
         setStatus(result.status);
         setPhase("idle");
       } else setError(result.error);
     } catch (err) {
-      setError(unknownError(err));
+      if (mine === attempt.current) setError(unknownError(err));
     } finally {
       setSubmittingCode(false);
+    }
+  }, []);
+
+  const signInWithEmail = useCallback(async (credentials: EmailCredentials): Promise<boolean> => {
+    const mine = ++attempt.current;
+    setSubmittingEmail(true);
+    setError(null);
+    try {
+      const result: AuthAttemptResult = await window.electronAPI.signInWithEmail(credentials);
+      if (mine !== attempt.current) return false;
+      if (result.ok) setStatus(result.status);
+      else setError(result.error);
+      return result.ok;
+    } catch (err) {
+      if (mine === attempt.current) setError(unknownError(err));
+      return false;
+    } finally {
+      setSubmittingEmail(false);
     }
   }, []);
 
@@ -154,6 +190,8 @@ export function useAuthStatus(): AuthStatusStore {
     startBrowserSignIn,
     cancelBrowserSignIn,
     submitCode,
+    submittingEmail,
+    signInWithEmail,
     clearError,
   };
 }

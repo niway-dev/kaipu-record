@@ -220,6 +220,7 @@ export const UI_MAP = {
           "sessionExpired",
           "notAvailable",
           "uploadsPaused",
+          "noCap",
         ],
         gatedBy: [{ flag: "cloud-uploads" }, { account: "cloud" }],
       },
@@ -262,7 +263,7 @@ export const UI_MAP = {
       sweepNudge: { states: ["visible"], gatedBy: [{ flag: "library-sweep" }] },
       sweep: { states: ["intro", "deck", "summary"], gatedBy: [{ flag: "library-sweep" }] },
       sweepLeft: { states: ["default"], gatedBy: [{ flag: "library-sweep" }] },
-      sweepRight: { states: ["default"], gatedBy: [{ flag: "library-sweep" }] },
+      sweepRight: { states: ["default", "noCap"], gatedBy: [{ flag: "library-sweep" }] },
       sweepTrashNotice: { states: ["shown"], gatedBy: [{ flag: "library-sweep" }] },
       sweepCloudSheet: {
         states: ["signed-out", "local-only", "email-unverified", "tooBig", "overQuota"],
@@ -327,7 +328,8 @@ export const UI_MAP = {
     areas: {
       page: { states: ["items", "empty", "loading", "error"] },
       header: { states: ["items", "empty"] },
-      grid: { states: ["items"] },
+      // `elsewhere`: a card whose cloud copy belongs to another account or server.
+      grid: { states: ["items", "elsewhere"] },
       emptyState: { states: ["empty", "loading", "error"] },
       confirmDialog: { states: ["deleteNow", "emptyTrash"] },
     },
@@ -781,17 +783,23 @@ export const UI_MAP = {
         states: ["signedOut", "unknown", "signedIn"],
         gatedBy: [{ account: "signed-out" }, { account: "signed-in" }],
       },
-      usage: { states: ["shown", "stale", "unavailable"], gatedBy: [{ account: "cloud" }] },
+      usage: {
+        states: ["shown", "stale", "unavailable", "noCap"],
+        gatedBy: [{ account: "cloud" }],
+      },
     },
   },
   signIn: {
     kind: "route",
     route: ROUTES.signIn,
     areas: {
-      page: { states: ["browser", "waiting"] },
-      card: { states: ["browser", "waiting"] },
-      error: { states: ["invalidCode", "network"] },
+      page: { states: ["signIn", "signUp", "waiting"] },
+      card: { states: ["signIn", "signUp", "waiting"] },
+      emailForm: { states: ["signIn", "signUp", "filled"] },
+      error: { states: ["wrongCredentials", "invalidCode", "network"] },
       codeForm: { states: ["empty", "filled"] },
+      // Which server this signs in to, with the link to change it (features/server-profiles).
+      server: { states: ["kaipuCloud", "custom"] },
     },
   },
   settings: { kind: "route", route: ROUTES.settings, redirect: true },
@@ -913,6 +921,24 @@ export const UI_MAP = {
       // Admin accounts only (features/admin-mode); absent for everyone else, which is the default
       // look.
       adminMode: { states: ["on", "restartPending"] },
+      // The servers of this computer (features/server-profiles) and its three dialogs.
+      server: { states: ["cloudOnly", "several", "unreachable"] },
+      serverAdd: {
+        states: [
+          "empty",
+          "checking",
+          "found",
+          "added",
+          "invalidAddress",
+          "notKaipu",
+          "newerProtocol",
+          "noConnection",
+          "alreadyAdded",
+          "redirected",
+        ],
+      },
+      serverSwitch: { states: ["confirm"] },
+      serverRemove: { states: ["confirm", "queuedUploads"] },
       app: { states: ["default"], gatedBy: [{ setting: "showInDock" }] },
       privacy: { states: ["default"] },
       updates: { states: ["idle", "available", "ready"] },

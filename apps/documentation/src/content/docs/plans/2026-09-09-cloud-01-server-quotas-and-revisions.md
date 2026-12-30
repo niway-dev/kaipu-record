@@ -3496,8 +3496,8 @@ git commit -m "feat(application): cloud upload intents, verified confirm, delete
 
 **Files:**
 
-- Create: `apps/server-hono/src/contract/cloud.contract.ts`
-- Modify: `apps/server-hono/src/contract/me.contract.ts`, `apps/server-hono/src/contract/index.ts`
+- Create: `packages/api-contract/src/cloud.contract.ts`
+- Modify: `packages/api-contract/src/me.contract.ts`, `packages/api-contract/src/index.ts`
 - Create: `apps/server-hono/src/lib/storage.ts` (lazy R2 singleton, moved out of the recording router)
 - Create: `apps/server-hono/src/lib/events.ts`
 - Create: `apps/server-hono/src/modules/cloud/errors.ts`, `apps/server-hono/src/modules/cloud/cloud.router.ts`
@@ -3564,7 +3564,7 @@ export default defineConfig({
 - [ ] **Step 3: Write the contract**
 
 ```ts
-// apps/server-hono/src/contract/cloud.contract.ts
+// packages/api-contract/src/cloud.contract.ts
 import { cloudAssetSummarySchema, createUploadIntentSchema } from "@kaipu/domain/schemas";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
@@ -4082,10 +4082,10 @@ git commit -m "feat(server): scheduled cloud sweep, cron trigger and account pur
 - Delete: `packages/domain/src/schemas/recording.ts`, `packages/domain/src/schemas/recording.test.ts`,
   `packages/domain/src/repositories/recording.repository.ts`, `packages/application/src/recordings/`,
   `packages/infra-db/src/schema/recording.ts`, `packages/infra-db/src/repositories/recording.repository.ts`,
-  `packages/infra-db/src/mappers/recording.mapper.ts`, `apps/server-hono/src/contract/recording.contract.ts`,
+  `packages/infra-db/src/mappers/recording.mapper.ts`, `apps/server-hono/src/modules/recording/recording.contract.ts`,
   `apps/server-hono/src/modules/recording/`.
 - Modify: barrels in domain/application/infra-db, `packages/infra-db/src/schema/auth.ts` (drop
-  `recordings` relation), `apps/server-hono/src/contract/index.ts`, `apps/server-hono/src/router.ts`,
+  `recordings` relation), `packages/api-contract/src/index.ts`, `apps/server-hono/src/router.ts`,
   `packages/domain/src/services/storage.service.ts` (drop `createUploadUrl`/`objectExists`),
   `packages/infra-storage/src/r2-storage.ts` + test (same), `packages/application/src/cloud/fakes.ts` (same).
 - Modify: `apps/web-hono/src/hooks/use-recordings.ts`, `apps/web-hono/src/routes/_authenticated/recordings/index.tsx`.

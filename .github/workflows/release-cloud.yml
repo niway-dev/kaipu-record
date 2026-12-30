@@ -1,0 +1,105 @@
+name: Release Cloud
+
+# Deploys the Kaipu Cloud server (apps/cloud) to its production Convex deployment.
+# Trigger: push a `cloud-v*` tag (e.g. `cloud-v1.2.0`).
+# Infisical is where every value lives. `bun env:push prod` copies them to this environment, and
+# this workflow sets them on Convex with each deploy. See deployment/secrets-layout.
+
+on:
+  push:
+    tags:
+      - "cloud-v*.*.*"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+# Least privilege: every job here only reads the repository.
+permissions:
+  contents: read
+
+jobs:
+  # Release gate; see deployment/release-pipeline.md.
+  verify:
+    name: Verify (lint, types, tests)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+
+      - name: Cache bun dependencies
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      # Turbo cache; see deployment/release-pipeline.md.
+      - name: Cache turbo outputs
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ hashFiles('bun.lock', 'turbo.json') }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify
+        run: bun run verify:release cloud
+
+  release-cloud:
+    name: Deploy cloud
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production # the deploy key and the server's values live here
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build packages only
+        run: bun run build --filter='@kaipu/cloud^...'
+
+      # Refuses to start when a required value is empty, and fails when the server does not come up
+      # with the sign-in options it was given. Prints names, never values.
+      - name: Configure, deploy and check
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          BETTER_AUTH_SECRET: ${{ secrets.CLOUD_BETTER_AUTH_SECRET }}
+          SITE_URL: ${{ vars.CLOUD_SITE_URL }}
+          SERVER_NAME: ${{ vars.CLOUD_SERVER_NAME }}
+          SIGNUP_MODE: ${{ vars.CLOUD_SIGNUP_MODE }}
+          SIGNUP_ALLOWED_EMAILS: ${{ secrets.CLOUD_SIGNUP_ALLOWED_EMAILS }}
+          ADMIN_USER_IDS: ${{ secrets.CLOUD_ADMIN_USER_IDS }}
+          GOOGLE_CLIENT_ID: ${{ vars.CLOUD_GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.CLOUD_GOOGLE_CLIENT_SECRET }}
+          EMAIL_PROVIDER: ${{ vars.CLOUD_EMAIL_PROVIDER }}
+          RESEND_API_KEY: ${{ secrets.CLOUD_RESEND_API_KEY }}
+          AUTH_EMAIL_FROM: ${{ vars.CLOUD_AUTH_EMAIL_FROM }}
+          AUTH_EMAIL_REPLY_TO: ${{ vars.CLOUD_AUTH_EMAIL_REPLY_TO }}
+          PLANS_ENFORCED: ${{ vars.CLOUD_PLANS_ENFORCED }}
+          STORAGE_QUOTA_ENFORCED: ${{ vars.CLOUD_STORAGE_QUOTA_ENFORCED }}
+          OPS_API_SECRET: ${{ secrets.CLOUD_OPS_API_SECRET }}
+          OPS_URL: ${{ vars.CLOUD_OPS_URL }}
+          R2_ACCOUNT_ID: ${{ secrets.CLOUD_R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.CLOUD_R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.CLOUD_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUD_R2_SECRET_ACCESS_KEY }}
+        run: bun scripts/server/release.ts

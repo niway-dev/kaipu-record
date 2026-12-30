@@ -20,7 +20,7 @@ paths:
   - apps/kaipu-record/src/renderer/src/features/transfers/transfers-panel.tsx
   - apps/kaipu-record/src/renderer/src/features/transfers/quota-bar.tsx
   - apps/kaipu-record/src/renderer/src/features/library/components/storage-meta.tsx
-  - apps/server-hono/src/modules/cloud/errors.ts
+  - packages/api-contract/src/cloud-errors.ts
 ---
 
 ## What it does
@@ -33,7 +33,7 @@ before.
 
 ## How it works
 
-1. `transfer-store.ts` writes `userData/cloud-transfers/<userId>.json` atomically (version 1); unreadable files stay untouched and start empty (`transfers.store.unreadable`, no path/error). A blocked store refuses enqueue (`store-unavailable`); enqueue and intent-key saves are strict checkpoints; a provisional enqueue is unschedulable and omitted from other saves until it succeeds. Bytes done is memory-only; persisted `attempts` is non-negative.
+1. `transfer-store.ts` writes `cloud-transfers/<userId>.json` in the active [server's folder](/features/server-profiles/) atomically (version 1); unreadable files stay untouched and start empty (`transfers.store.unreadable`, no path/error). A blocked store refuses enqueue (`store-unavailable`); enqueue and intent-key saves are strict checkpoints; a provisional enqueue is unschedulable and omitted from other saves until it succeeds. Bytes done is memory-only; persisted `attempts` is non-negative.
 2. Reload: `preparing`, `uploading`, `verifying` and `downloading` become `interrupted` (Retry/Cancel) and a download's stale `.part` is removed; `queued` stays queued; `cancelling` retries its server cancel on start; `failed`, `paused-offline` and `paused-auth` survive.
 3. `transfer-queue.ts` is pure: one upload lane and one download lane run in parallel, FIFO inside a lane. Retryable failures wait 2 s, 8 s and 30 s (±20 % jitter, three automatic retries), then fail. Offline pauses in-flight items without spending an attempt. A 401 moves waiting/running items of the account to `paused-auth`, leaving `cancelling`/`interrupted`. A failed download does not block a new download of the same asset; failed upload history stays until cleared.
 4. `upload-runner.ts` resolves the item from `assetId` per attempt (never a stored path): stat, per-kind cap (1 GB video / 25 MB screenshot), sha256, optional recording thumbnail (`.kaipu/<id>.jpg`, ≤ 512 KB), then the `/me/storage` pre-check before any intent. `intentKey` is strictly checkpointed before `createUploadIntent`; `status: "ready"` is success.
@@ -53,6 +53,7 @@ before.
 ## Modes & flags
 
 - `cloud-uploads` is a release flag, off by default on every OS; the renderer reports PostHog, a dev pin wins, Admin mode elevates it. While off no state is loaded, mutated, persisted or emitted for account/online changes; the queue does not start, a run is aborted and requeued, enqueue refuses (`flag-off`), and every new Library or mode-picker surface is unchanged. See [analytics and flags](/desktop/analytics-and-flags/).
+- On a server a person added, its discovery document decides instead of the flag ([server profiles](/features/server-profiles/)).
 - Uploads are refused while the workspace's effective `uploadMode` is `local-only`. Automatic upload, share links, new revisions and resumable uploads are not built.
 
 ## Contracts
@@ -60,7 +61,7 @@ before.
 - The source file's sha256 is unchanged after cancel, failure or restart; a download never places a final file before verification, never overwrites and leaves no `.part` after failure.
 - At most one upload and one download run per account; further items queue. A cancel never comes back as an upload through 401, sign-out or a crash mid-cancel. A retryable failure never reserves twice (same `intentKey`); two Macs uploading the same item treat `ready` as success.
 - A cloud-only item in Trash is refused for download (`in-trash`, with the entry id only when restorable); restore brings the catalog entry back without a network call (see [library Trash](/features/library-trash/)).
-- Server errors are typed: `errors.ts` maps `UploadIntentExpiredError` and `AssetConflictError` to oRPC `CONFLICT` with `data.kind`; the client reads that payload, never a message regex. A quota failure renders "Free up {missing} to continue" from the server's `missingBytes` (Spanish "Capacidad insuficiente. Borra archivos o cambia de plan").
+- Server errors are typed: `cloud-errors.ts` in `@kaipu/api-contract` maps `UploadIntentExpiredError` and `AssetConflictError` to oRPC `CONFLICT` with `data.kind`; the client reads that payload, never a message regex. A quota failure renders "Free up {missing} to continue" from the server's `missingBytes` (Spanish "Capacidad insuficiente. Borra archivos o cambia de plan").
 - Quota failures never render zeros; the quota bar has its own loading, stale, error, session-expired, not-available and uploads-paused states.
 - Secrets (token, ticket URL/headers, storage keys, paths) stay in main; logs carry only fixed messages and error names, never raw errors or paths.
 - The queue never writes, moves or deletes a source file, and never deletes an account's store file on sign-out or on an unknown version.

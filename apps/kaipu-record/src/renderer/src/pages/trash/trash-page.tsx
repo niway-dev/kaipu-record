@@ -84,6 +84,7 @@ function TrashCard({
             {t("cloudCopyDeletedOn", { date: calendarDate(entry.expiresAt, locale) })}
           </p>
         )}
+        {entry.cloudElsewhere && <p className={styles.cloud}>{t("uploadedElsewhere")}</p>}
         <div className={styles.actions}>
           <button type="button" className={styles.restore} onClick={onRestore} disabled={busy}>
             <RotateCcw size={14} strokeWidth={1.8} aria-hidden />

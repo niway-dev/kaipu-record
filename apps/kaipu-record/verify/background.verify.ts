@@ -86,7 +86,6 @@ async function exported(vaultDir: string, extension: string): Promise<string[]> 
 }
 
 test("background: the editor, the MP4 (Balanced and Vertical) and the GIF", async () => {
-  test.skip(process.platform === "linux", "WebCodecs H.264 encoding unavailable on Linux");
   await rm(OUT_DIR, { recursive: true, force: true });
   await mkdir(OUT_DIR, { recursive: true });
   const { page, vaultDir, teardown } = await launchApp({ seedVault, launchAppDir: true });

@@ -19,20 +19,8 @@ import { ffprobeAvailable, probeMedia } from "./helpers/ffprobe";
  * The session is seeded on disk rather than driven through the UI, because the
  * timeline control does not exist yet — this proves the engine, and the UI test
  * comes with the UI.
- *
- * NOT YET GREEN on the machine it was written on: it times out, and so does the
- * pre-existing `export.e2e.ts` on a clean `main`, which is how we know the cause
- * is the environment and not this feature. Run it somewhere idle before trusting
- * either result.
  */
 test("a muted recording exports with no audio track at all", async () => {
-  // Same gate as export.e2e.ts: headless Linux CI has no working WebCodecs H.264
-  // encoder, and `isConfigSupported` there falsely reports support.
-  test.skip(
-    process.platform === "linux" && !!process.env.CI,
-    "WebCodecs H.264/AAC encoding unavailable on headless Linux CI",
-  );
-
   const { page, vaultDir, teardown } = await launchApp();
   try {
     // A saved session that mutes everything, written before the editor opens.

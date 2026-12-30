@@ -42,7 +42,7 @@ the newer record may still be downloading.
 `remove` deletes the media and every companion. "Remove local download" deletes only the media and
 marks the record `localRemovedAt`, leaving a cloud-only item. It is refused without a matching cloud
 copy and hash, or with an edit project or a webcam track (neither is uploaded). The cloud catalog is
-cached per account in `userData/cloud/<userId>/`; a failed refresh never clears it.
+cached per account in `cloud/<userId>/` of the active [server's folder](/features/server-profiles/); a failed refresh never clears it.
 
 ### Check and fix files
 

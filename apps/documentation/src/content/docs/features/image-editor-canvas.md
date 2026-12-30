@@ -42,10 +42,10 @@ it reopens with its layers. Inspect is a mode of the same editor (loupe, colours
 
 ## Modes & flags
 
-| Flag            | Default                     | Precedence & scope                                                      | What changes when ON                        | Retire when               |
-| --------------- | --------------------------- | ----------------------------------------------------------------------- | ------------------------------------------- | ------------------------- |
-| `image-canvas`  | macOS on, Windows/Linux off | Developer-page pin or `KAIPU_FLAG_OVERRIDES`; no remote switch on macOS | The editor is a canvas and saves a document | Windows and Linux ship it |
-| `image-inspect` | macOS on, Windows/Linux off | Same; see [defaults](/desktop/analytics-and-flags/)                     | The Inspect mode and its keys exist         | Windows and Linux ship it |
+| Flag            | Default       | Precedence & scope                                             | What changes when ON                        | Retire when                                    |
+| --------------- | ------------- | -------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------- |
+| `image-canvas`  | on everywhere | Developer-page pin or `KAIPU_FLAG_OVERRIDES`; no remote switch | The editor is a canvas and saves a document | A tester confirms it on real Windows and Linux |
+| `image-inspect` | on everywhere | Same; see [defaults](/desktop/analytics-and-flags/)            | The Inspect mode and its keys exist         | A tester confirms it on real Windows and Linux |
 
 ## Contracts
 

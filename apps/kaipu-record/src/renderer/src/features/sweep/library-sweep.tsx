@@ -53,6 +53,7 @@ import {
   sweepAgeDays,
   sweepCloudOffer,
   sweepCloudRemainingBytes,
+  sweepCloudUsedBytes,
   sweepDragDirection,
   sweepToastCounts,
   writeSweepNudgeShownAt,
@@ -262,6 +263,7 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
     ? sweepCloudOffer(current, cloud.readiness, cloud.usage, plannedUploads)
     : null;
   const cloudRemaining = sweepCloudRemainingBytes(cloud.usage, bytesToUpload);
+  const cloudUsed = sweepCloudUsedBytes(cloud.usage, bytesToUpload);
   const cloudOn = cloud.readiness === "ready";
   const favouriteStamp = currentOffer !== null && isFavouriteOnlyStamp(currentOffer);
   const isOpen = view !== "closed";
@@ -1786,11 +1788,15 @@ export function LibrarySweep({ videos, cloud, refresh }: LibrarySweepProps): Rea
                 {t("zoneCloudFavourites", { count: counts.cloud })}
               </div>
               <div className={styles.stripSub}>
-                {cloudRemaining !== null
-                  ? t(bytesToUpload > 0 ? "spaceLeftAfter" : "spaceLeft", {
-                      size: formatSize(cloudRemaining),
+                {cloudUsed !== null
+                  ? t(bytesToUpload > 0 ? "spaceUsedAfter" : "spaceUsed", {
+                      size: formatSize(cloudUsed),
                     })
-                  : t("spaceUnknown")}
+                  : cloudRemaining !== null
+                    ? t(bytesToUpload > 0 ? "spaceLeftAfter" : "spaceLeft", {
+                        size: formatSize(cloudRemaining),
+                      })
+                    : t("spaceUnknown")}
               </div>
               {cloudOn && <div className={styles.stripSub}>{t("uploadsOnClose")}</div>}
             </div>

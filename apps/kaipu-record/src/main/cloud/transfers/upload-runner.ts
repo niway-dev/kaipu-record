@@ -5,6 +5,7 @@ import { Readable, Transform } from "node:stream";
 import { readFile as nodeReadFile, stat as nodeStat } from "node:fs/promises";
 import { extname } from "node:path";
 import { MAX_THUMBNAIL_BYTES, maxBytesForKind } from "@kaipu/domain/constants";
+import { fitsIn } from "@kaipu/domain/capacity";
 import type { CreateUploadIntent } from "@kaipu/domain/schemas";
 import type { StorageUsage } from "@shared/types/cloud-storage";
 import type { TransferErrorKind } from "@shared/types/cloud-transfers";
@@ -343,12 +344,13 @@ export async function runUploadAttempt(
       return { kind: "failed", error: "uploads-paused", retryable: false };
     }
     const needed = sizeBytes + (thumbnail?.sizeBytes ?? 0);
-    if (needed > usage.availableBytes) {
+    const { availableBytes } = usage;
+    if (availableBytes !== null && !fitsIn(needed, availableBytes)) {
       return {
         kind: "failed",
         error: "quota-exceeded",
         retryable: false,
-        missingBytes: needed - usage.availableBytes,
+        missingBytes: needed - availableBytes,
       };
     }
   }

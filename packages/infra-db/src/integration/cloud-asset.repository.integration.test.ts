@@ -13,7 +13,7 @@ const url = process.env.TEST_DATABASE_URL;
 if (!url) {
   throw new Error(
     "TEST_DATABASE_URL is not set, so these tests would report success without reaching a " +
-      "database.\nAdd it to Infisical under the `db-scripts` tag, pointing at a THROWAWAY " +
+      "database.\nAdd it to packages/infra-db/.env, pointing at a THROWAWAY " +
       "database: this suite creates and deletes rows.",
   );
 }

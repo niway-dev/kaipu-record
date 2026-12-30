@@ -11,6 +11,8 @@ import {
   createUploadIntentSchema,
   isSupportedContentType,
   isValidUploadSize,
+  storageUsageSchema,
+  downloadFileName,
   toAssetSummary,
   type CloudAsset,
   type CloudRevision,
@@ -73,6 +75,12 @@ describe("pure rules", () => {
     expect(
       computeMissingBytes({ capacityBytes: 1000, usedBytes: 800, reservedBytes: 150 }, 51),
     ).toBe(1);
+  });
+
+  it("misses nothing on a server with no cap", () => {
+    expect(
+      computeMissingBytes({ capacityBytes: null, usedBytes: 800, reservedBytes: 150 }, 550),
+    ).toBe(0);
   });
 
   it("lays out keys as <prefix>/<userId>/<assetId>/<revisionId>.<ext>", () => {
@@ -154,6 +162,40 @@ describe("pure rules", () => {
   });
 });
 
+describe("storageUsageSchema", () => {
+  const capped = {
+    capacityBytes: 1000,
+    usedBytes: 400,
+    reservedBytes: 100,
+    availableBytes: 500,
+    pendingUploads: 0,
+    uploadsEnabled: true,
+    cloudUploads: true,
+  };
+
+  it("accepts a null capacity: the server has no cap", () => {
+    const uncapped = { ...capped, capacityBytes: null, availableBytes: null };
+    expect(storageUsageSchema.parse(uncapped)).toEqual(uncapped);
+  });
+
+  it("accepts a cap of zero as a number", () => {
+    const zero = { ...capped, capacityBytes: 0, availableBytes: 0 };
+    expect(storageUsageSchema.parse(zero)).toEqual(zero);
+  });
+
+  it("rejects a missing capacity field: missing is not the same as no cap", () => {
+    const { capacityBytes: _capacity, ...noCapacity } = capped;
+    const { availableBytes: _available, ...noAvailable } = capped;
+    expect(storageUsageSchema.safeParse(noCapacity).success).toBe(false);
+    expect(storageUsageSchema.safeParse(noAvailable).success).toBe(false);
+  });
+
+  it("rejects one null without the other: no cap is both or neither", () => {
+    expect(storageUsageSchema.safeParse({ ...capped, capacityBytes: null }).success).toBe(false);
+    expect(storageUsageSchema.safeParse({ ...capped, availableBytes: null }).success).toBe(false);
+  });
+});
+
 describe("asset cursor", () => {
   // Raw base64url of arbitrary text: what a client could craft by hand.
   const encode = (raw: string) =>
@@ -186,5 +228,27 @@ describe("asset cursor", () => {
       expect(assetCursorSchema.safeParse(bad).success, bad).toBe(false);
       expect(decodeAssetCursor(bad), bad).toBeNull();
     }
+  });
+});
+
+describe("downloadFileName", () => {
+  it("adds the extension of the content type", () => {
+    expect(downloadFileName("Demo day", "video/mp4")).toBe("Demo day.mp4");
+    expect(downloadFileName("Shot", "image/jpeg")).toBe("Shot.jpg");
+  });
+
+  it("does not repeat an extension the title already has", () => {
+    expect(downloadFileName("demo.MP4", "video/mp4")).toBe("demo.MP4");
+  });
+
+  it("removes what a file system refuses", () => {
+    expect(downloadFileName('a/b\\c:d*e?f"g<h>i|j\n', "video/webm")).toBe(
+      "a-b-c-d-e-f-g-h-i-j-.webm",
+    );
+  });
+
+  it("cuts a long title by character, and names an empty one", () => {
+    expect(downloadFileName("🎬".repeat(300), "video/mp4")).toBe(`${"🎬".repeat(100)}.mp4`);
+    expect(downloadFileName("   ", "video/mp4")).toBe("kaipu.mp4");
   });
 });

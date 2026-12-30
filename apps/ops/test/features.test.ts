@@ -22,6 +22,7 @@ const ADMIN_ROUTES: AdminRoute[] = [
   { method: "GET", path: "/api/auth/features/list" },
   { method: "GET", path: "/api/auth/features/stats" },
   { method: "GET", path: "/api/auth/features/grants?key=synced-workspaces" },
+  { method: "GET", path: "/api/auth/features/people?q=ana" },
   {
     method: "POST",
     path: "/api/auth/features/set-state",

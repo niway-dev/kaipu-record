@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IPC_CHANNELS } from "@shared/types/ipc";
@@ -18,9 +18,6 @@ const mockState = vi.hoisted(() => ({
 }));
 
 vi.mock("electron", () => ({
-  app: {
-    getPath: (name: string) => (name === "userData" ? mockState.userDataDir : "/tmp"),
-  },
   safeStorage: {
     isEncryptionAvailable: () => mockState.encryptionAvailable,
     encryptString: (s: string) => Buffer.from(`ENC:${s}`),
@@ -41,25 +38,26 @@ vi.mock("electron", () => ({
 }));
 
 import * as authClient from "../services/auth-client";
+import * as emailSignIn from "../services/email-sign-in";
 import {
   readStoredAccount,
   registerAuth as registerRealAuth,
+  type AuthStoreConfig,
   type AuthStoreDeps,
 } from "./auth-store";
-import type { AuthClientConfig } from "../services/auth-client";
 
 /** Stand-in for the plugin-backed browser hand-off (see services/browser-sign-in.ts). */
-const browser = vi.hoisted(() => ({ begin: vi.fn(), exchange: vi.fn() }));
+const browser = vi.hoisted(() => ({ begin: vi.fn(), exchange: vi.fn(), close: vi.fn() }));
 
 function registerAuth(
-  config: AuthClientConfig,
+  config: AuthStoreConfig,
   getWindow: () => never | null,
   deps: AuthStoreDeps = {},
 ): ReturnType<typeof registerRealAuth> {
   return registerRealAuth(config, getWindow as never, { browser, ...deps });
 }
 
-/** What the renderer does: press "Sign in with your browser", then the code comes back. */
+/** What the renderer does: press "Continue with Google", then paste the code. */
 async function signInVia(event: { sender: unknown }): Promise<unknown> {
   await mockState.handlers.get(IPC_CHANNELS.authBeginBrowserSignIn)!(event, "sign-in");
   return mockState.handlers.get(IPC_CHANNELS.authSubmitCode)!(event, "code-from-browser");
@@ -69,7 +67,13 @@ const OTHER_SENDER = { id: "other" };
 /** Sentinel used as the main window's `webContents`, so a fake main-window object can be built
  *  as `{ webContents: MAIN_SENDER }` and IPC calls sent with `{ sender: MAIN_SENDER }`. */
 const MAIN_SENDER = { id: "main" };
-const config = { serverUrl: "http://localhost:3000" };
+/** The session is kept in the active server's folder: here, the test's throwaway directory. */
+const config = {
+  serverUrl: "http://localhost:3000",
+  get directory(): string {
+    return mockState.userDataDir;
+  },
+};
 
 /** The on-disk shape readStoredSession expects: the fake safeStorage marker wrapped around the
  *  JSON envelope (token + identity), matching what writeStoredSession produces. */
@@ -93,6 +97,7 @@ describe("auth-store", () => {
     vi.restoreAllMocks();
     browser.begin.mockReset().mockResolvedValue(undefined);
     browser.exchange.mockReset();
+    browser.close.mockReset();
     vi.spyOn(authClient, "getEntitlements").mockRejectedValue(new Error("offline"));
   });
 
@@ -101,9 +106,9 @@ describe("auth-store", () => {
   });
 
   it("readStoredAccount names the stored account, or nobody", async () => {
-    expect(readStoredAccount()).toBeNull();
+    expect(readStoredAccount(mockState.userDataDir)).toBeNull();
     await writeFile(join(mockState.userDataDir, "auth.enc"), storedBlob("tok_1"));
-    expect(readStoredAccount()).toEqual({ userId: "user-1", token: "tok_1" });
+    expect(readStoredAccount(mockState.userDataDir)).toEqual({ userId: "user-1", token: "tok_1" });
   });
 
   it("authGetStatus returns signed-out when no token is stored", async () => {
@@ -972,7 +977,7 @@ describe("auth-store", () => {
 
     await signInVia({ sender: MAIN_SENDER });
 
-    expect(browser.begin).toHaveBeenCalledWith("sign-in");
+    expect(browser.begin).toHaveBeenCalledWith("sign-in", expect.any(Function));
     expect(browser.exchange).toHaveBeenCalledWith("code-from-browser");
     expect(handle.getCurrentAccount()).toEqual({ userId: "user-9", token: "signed.tok" });
     // A fresh process reads the same bearer token back from disk.
@@ -1002,7 +1007,7 @@ describe("auth-store", () => {
       { sender: MAIN_SENDER },
       "sign-up",
     );
-    expect(browser.begin).toHaveBeenCalledWith("sign-up");
+    expect(browser.begin).toHaveBeenCalledWith("sign-up", expect.any(Function));
   });
 
   it("refuses a code when no sign-in was started, and after Cancel", async () => {
@@ -1042,53 +1047,131 @@ describe("auth-store", () => {
     ).resolves.toEqual({ ok: false, error: { kind: "not-configured" } });
   });
 
-  it("completes a sign-in from the deep link and tells the renderer when it fails", async () => {
+  /** Press "Continue with Google"; the returned function is the listener receiving the code. */
+  async function listenerAfterBegin(): Promise<(code: string) => Promise<boolean>> {
+    await mockState.handlers.get(IPC_CHANNELS.authBeginBrowserSignIn)!(
+      { sender: MAIN_SENDER },
+      "sign-in",
+    );
+    return browser.begin.mock.calls.at(-1)![1] as (code: string) => Promise<boolean>;
+  }
+
+  it("completes a sign-in from the listener and tells the renderer when it fails", async () => {
     const sendToRenderer = vi.fn();
     browser.exchange.mockRejectedValueOnce({ kind: "invalid-code" });
     const handle = registerAuth(config, () => ({ webContents: MAIN_SENDER }) as never, {
       sendToRenderer,
     });
-    await mockState.handlers.get(IPC_CHANNELS.authBeginBrowserSignIn)!(
-      { sender: MAIN_SENDER },
-      "sign-in",
-    );
+    const onCode = await listenerAfterBegin();
 
-    await expect(handle.completeBrowserSignIn("expired")).resolves.toEqual({
-      ok: false,
-      error: { kind: "invalid-code" },
-    });
+    await expect(onCode("expired")).resolves.toBe(false);
     expect(sendToRenderer).toHaveBeenCalledWith(IPC_CHANNELS.authBrowserSignInFailed, {
       kind: "invalid-code",
     });
 
     browser.exchange.mockResolvedValueOnce(BROWSER_RESULT);
-    await expect(handle.completeBrowserSignIn("good")).resolves.toMatchObject({ ok: true });
+    await expect(onCode("good")).resolves.toBe(true);
     expect(handle.getCurrentAccount()).toEqual({ userId: "user-9", token: "signed.tok" });
+    expect(browser.close).toHaveBeenCalled();
   });
 
-  it("a deep link with nothing pending reports a mismatch (cold start by a stale link)", async () => {
-    const sendToRenderer = vi.fn();
-    const handle = registerAuth(config, () => null, { sendToRenderer });
+  it("closes the listener on Cancel, and refuses a code that arrives after it", async () => {
+    browser.exchange.mockResolvedValue(BROWSER_RESULT);
+    const handle = registerAuth(config, () => ({ webContents: MAIN_SENDER }) as never, {
+      sendToRenderer: vi.fn(),
+    });
+    const onCode = await listenerAfterBegin();
 
-    await expect(handle.completeBrowserSignIn("stale")).resolves.toEqual({
+    await mockState.handlers.get(IPC_CHANNELS.authCancelBrowserSignIn)!({ sender: MAIN_SENDER });
+
+    expect(browser.close).toHaveBeenCalledOnce();
+    await expect(onCode("late")).resolves.toBe(false);
+    expect(browser.exchange).not.toHaveBeenCalled();
+    expect(handle.getCurrentAccount()).toBeNull();
+  });
+
+  // ── Email and password ────────────────────────────────────────────────
+
+  const PASSWORD = "correct horse battery";
+  const FORM = { intent: "sign-in", email: " z@b.com ", password: PASSWORD };
+  const submitEmail = (input: unknown, sender: unknown = MAIN_SENDER): unknown =>
+    mockState.handlers.get(IPC_CHANNELS.authEmailSignIn)!({ sender }, input);
+
+  it("stores the session of an email sign-in encrypted, never the password, and tells the renderer no token", async () => {
+    const signInWithEmail = vi
+      .spyOn(emailSignIn, "signInWithEmail")
+      .mockResolvedValue(BROWSER_RESULT);
+    const handle = registerAuth(config, () => ({ webContents: MAIN_SENDER }) as never);
+
+    const result = await submitEmail(FORM);
+
+    expect(signInWithEmail).toHaveBeenCalledWith(config, {
+      intent: "sign-in",
+      email: "z@b.com",
+      password: PASSWORD,
+    });
+    expect(result).toMatchObject({ ok: true, status: { kind: "signed-in", email: "z@b.com" } });
+    expect(JSON.stringify(result)).not.toContain("signed.tok");
+    expect(handle.getCurrentAccount()).toEqual({ userId: "user-9", token: "signed.tok" });
+    const stored = await readFile(join(mockState.userDataDir, "auth.enc"), "utf8");
+    expect(stored.startsWith("ENC:")).toBe(true);
+    expect(stored).not.toContain(PASSWORD);
+  });
+
+  it("answers a refused email sign-in with its kind, and a malformed one without asking the server", async () => {
+    const signInWithEmail = vi
+      .spyOn(emailSignIn, "signInWithEmail")
+      .mockRejectedValue({ kind: "signup-not-allowed" });
+    registerAuth(config, () => ({ webContents: MAIN_SENDER }) as never);
+
+    await expect(submitEmail({ ...FORM, intent: "sign-up", name: "Z" })).resolves.toEqual({
       ok: false,
-      error: { kind: "state-mismatch" },
+      error: { kind: "signup-not-allowed" },
     });
-    expect(sendToRenderer).toHaveBeenCalledWith(IPC_CHANNELS.authBrowserSignInFailed, {
-      kind: "state-mismatch",
+
+    signInWithEmail.mockClear();
+    for (const input of [
+      undefined,
+      {},
+      { ...FORM, password: "" },
+      { ...FORM, email: "  " },
+      { ...FORM, intent: "sign-up" },
+      { ...FORM, intent: "delete" },
+    ]) {
+      await expect(submitEmail(input)).resolves.toEqual({
+        ok: false,
+        error: { kind: "invalid-credentials" },
+      });
+    }
+    expect(signInWithEmail).not.toHaveBeenCalled();
+  });
+
+  it("gives up the browser attempt when the form is sent, and refuses other windows", async () => {
+    vi.spyOn(emailSignIn, "signInWithEmail").mockRejectedValue({ kind: "invalid-credentials" });
+    registerAuth(config, () => ({ webContents: MAIN_SENDER }) as never, {
+      sendToRenderer: vi.fn(),
     });
+    const onCode = await listenerAfterBegin();
+
+    await expect(submitEmail(FORM, OTHER_SENDER)).rejects.toThrow();
+    await submitEmail(FORM);
+
+    expect(browser.close).toHaveBeenCalled();
+    await expect(onCode("late")).resolves.toBe(false);
     expect(browser.exchange).not.toHaveBeenCalled();
   });
 
-  it("ignores a stale link while signed in with nothing pending, without showing an error", async () => {
-    await writeFile(join(mockState.userDataDir, "auth.enc"), storedBlob("tok"));
-    const sendToRenderer = vi.fn();
-    const handle = registerAuth(config, () => null, { sendToRenderer });
+  it("asks the server what to offer, with the web origin for the reset link", async () => {
+    const options = { google: false, emailPassword: true, forgotPasswordUrl: null };
+    const getSignInOptions = vi.spyOn(authClient, "getSignInOptions").mockResolvedValue(options);
+    registerAuth(config, () => ({ webContents: MAIN_SENDER }) as never, {
+      webUrl: "https://web.test",
+    });
 
-    await handle.completeBrowserSignIn("stale");
-
-    expect(sendToRenderer).not.toHaveBeenCalled();
-    expect(handle.getCurrentAccount()).toEqual({ userId: "user-1", token: "tok" });
+    await expect(
+      mockState.handlers.get(IPC_CHANNELS.authSignInOptions)!({ sender: MAIN_SENDER }),
+    ).resolves.toEqual(options);
+    expect(getSignInOptions).toHaveBeenCalledWith(config, "https://web.test");
   });
 
   it("signing in over an existing session releases the old one on the server", async () => {
@@ -1113,5 +1196,134 @@ describe("auth-store", () => {
     expect(signOutRemote).toHaveBeenCalledWith(config, "signed.tok");
     const reopened = registerAuth(config, () => null);
     expect(reopened.getCurrentAccount()).toBeNull();
+  });
+
+  // ── An attempt given up on while it is in flight ──────────────────────
+
+  function deferred<T>(): { promise: Promise<T>; resolve(value: T): void } {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+  }
+
+  const invoke = (channel: string, ...args: unknown[]): Promise<unknown> =>
+    Promise.resolve(mockState.handlers.get(channel)!({ sender: MAIN_SENDER }, ...args));
+  const press = (): Promise<unknown> => invoke(IPC_CHANNELS.authBeginBrowserSignIn, "sign-in");
+  const paste = (): Promise<unknown> => invoke(IPC_CHANNELS.authSubmitCode, "code-from-browser");
+  const giveUp = {
+    Cancel: () => invoke(IPC_CHANNELS.authCancelBrowserSignIn),
+    "sign-out": () => invoke(IPC_CHANNELS.authSignOut),
+    "an email sign-in": () => submitEmail(FORM) as Promise<unknown>,
+  };
+  const EMAIL_RESULT = { token: "email.tok", userId: "user-e", email: "z@b.com", name: "E" };
+  const DROPPED = { ok: false, error: { kind: "state-mismatch" } };
+
+  function setup() {
+    const sendToRenderer = vi.fn();
+    const signOutRemote = vi.spyOn(authClient, "signOutRemote").mockResolvedValue();
+    const email = vi.spyOn(emailSignIn, "signInWithEmail").mockResolvedValue(EMAIL_RESULT);
+    browser.exchange.mockResolvedValue(BROWSER_RESULT);
+    const handle = registerAuth(config, () => ({ webContents: MAIN_SENDER }) as never, {
+      sendToRenderer,
+    });
+    return { handle, sendToRenderer, signOutRemote, email };
+  }
+
+  const tokenAfter: Record<keyof typeof giveUp, string | null> = {
+    Cancel: null,
+    "sign-out": null,
+    "an email sign-in": "email.tok",
+  };
+
+  for (const how of Object.keys(giveUp) as Array<keyof typeof giveUp>) {
+    it(`${how} while the browser is still opening leaves no code accepted`, async () => {
+      const { handle, sendToRenderer } = setup();
+      const opening = deferred<void>();
+      browser.begin.mockReturnValueOnce(opening.promise);
+      const pressed = press();
+
+      await giveUp[how]();
+      opening.resolve();
+      await pressed;
+
+      const onCode = browser.begin.mock.calls[0]![1] as (code: string) => Promise<boolean>;
+      await expect(onCode("late")).resolves.toBe(false);
+      await expect(paste()).resolves.toEqual(DROPPED);
+      expect(browser.exchange).not.toHaveBeenCalled();
+      expect(sendToRenderer).not.toHaveBeenCalled();
+      expect(handle.getCurrentAccount()?.token ?? null).toBe(tokenAfter[how]);
+    });
+
+    it(`${how} during the exchange drops its session and releases it`, async () => {
+      const { handle, sendToRenderer, signOutRemote } = setup();
+      const exchange = deferred<typeof BROWSER_RESULT>();
+      browser.exchange.mockReturnValueOnce(exchange.promise);
+      const onCode = await listenerAfterBegin();
+      const returned = onCode("code");
+
+      await giveUp[how]();
+      exchange.resolve(BROWSER_RESULT);
+
+      await expect(returned).resolves.toBe(false);
+      expect(handle.getCurrentAccount()?.token ?? null).toBe(tokenAfter[how]);
+      expect(signOutRemote).toHaveBeenCalledWith(config, "signed.tok");
+      expect(sendToRenderer).not.toHaveBeenCalled();
+      expect(readStoredAccount(mockState.userDataDir)?.token ?? null).toBe(tokenAfter[how]);
+    });
+  }
+
+  for (const how of ["Cancel", "sign-out"] as const) {
+    it(`${how} while an email sign-in is in flight drops it, and the next one is taken`, async () => {
+      const { handle, signOutRemote, email } = setup();
+      const answer = deferred<typeof EMAIL_RESULT>();
+      email.mockReturnValueOnce(answer.promise);
+      const submitted = submitEmail(FORM) as Promise<unknown>;
+      // Still wanted: a second submit must not open a second session.
+      await expect(submitEmail(FORM)).resolves.toEqual(DROPPED);
+
+      await giveUp[how]();
+      await expect(submitEmail(FORM)).resolves.toMatchObject({ ok: true });
+      answer.resolve({ ...EMAIL_RESULT, token: "stale.tok" });
+
+      await expect(submitted).resolves.toEqual(DROPPED);
+      expect(handle.getCurrentAccount()?.token).toBe("email.tok");
+      expect(signOutRemote).toHaveBeenCalledWith(config, "stale.tok");
+    });
+  }
+
+  it("drops a sign-in given up on while its plan is being fetched", async () => {
+    const { handle } = setup();
+    const plan = deferred<never>();
+    vi.mocked(authClient.getEntitlements).mockReturnValueOnce(plan.promise);
+    await press();
+    const pasted = paste();
+    await vi.waitFor(() => expect(authClient.getEntitlements).toHaveBeenCalled());
+
+    await giveUp.Cancel();
+    plan.resolve(undefined as never);
+
+    await expect(pasted).resolves.toEqual(DROPPED);
+    expect(handle.getCurrentAccount()).toBeNull();
+    expect(readStoredAccount(mockState.userDataDir)).toBeNull();
+  });
+
+  it("takes a browser that is back before the call that opened it returns", async () => {
+    const { handle } = setup();
+    browser.begin.mockImplementationOnce(async (_intent, onCode) => {
+      await expect(onCode("fast")).resolves.toBe(true);
+    });
+
+    await expect(press()).resolves.toEqual({ ok: true });
+    expect(handle.getCurrentAccount()?.token).toBe("signed.tok");
+  });
+
+  it("a retry that cannot open the browser leaves no code accepted", async () => {
+    setup();
+    await press();
+    browser.begin.mockRejectedValueOnce(new Error("no browser"));
+    await press();
+
+    await expect(paste()).resolves.toEqual(DROPPED);
+    expect(browser.exchange).not.toHaveBeenCalled();
   });
 });

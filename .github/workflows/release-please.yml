@@ -1,10 +1,10 @@
 name: release-please
 
-# Maintains one rolling "release PR" per app (desktop / web / api / ops). Merging a
+# Maintains one rolling "release PR" per app (desktop / web / api / ops / cloud). Merging a
 # release PR bumps that app's package.json, writes its CHANGELOG, creates the
-# component-prefixed tag (desktop-v* / web-v* / api-v* / ops-v*) and a GitHub Release
+# component-prefixed tag (desktop-v* / web-v* / api-v* / ops-v* / cloud-v*) and a GitHub Release
 # — which in turn triggers the existing release-desktop / release-web / release-api /
-# release-ops workflows. See specs/release-automation-release-please for the full design.
+# release-ops / release-cloud workflows. See specs/release-automation-release-please for the full design.
 #
 # Token note: the tag MUST be created by a non-default token, otherwise the
 # `on: push: tags` workflows won't fire (GitHub suppresses events raised by the
@@ -29,6 +29,7 @@ on:
       - "apps/web-hono/**"
       - "apps/server-hono/**"
       - "apps/ops/**"
+      - "apps/cloud/**"
       - "packages/**"
       - "bun.lock"
       - "release-please-config.json"

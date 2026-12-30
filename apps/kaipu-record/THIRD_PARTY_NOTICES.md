@@ -1,9 +1,29 @@
 # Third-party notices
 
-Kaipu Record downloads or runs the third-party software and models listed below for local
-transcription (NIW2-818). Each entry says how its facts were checked: **verified** means read from
+The third-party software and models Kaipu Record downloads for local transcription (NIW2-818), and
+the encoder it bundles with its own licence obligations. Other npm dependencies carry their licence in
+their own package. Each entry says how its facts were checked: **verified** means read from
 the pinned artifact or its upstream page on the date given; **not verified** means stated from
 upstream's published terms and not re-read against the pinned artifact.
+
+## AAC encoder (bundled in the app)
+
+### `@mediabunny/aac-encoder` 1.66.0
+
+- Used only where the system cannot encode AAC (Linux, Windows without the media feature pack).
+- License: MPL-2.0, <https://mozilla.org/MPL/2.0/>. Unmodified. Source:
+  <https://github.com/Vanilagy/mediabunny> (verified in the installed package, 2026-12-29).
+
+### FFmpeg `libavcodec` and `libavutil`, compiled to WASM inside that package
+
+- License: LGPL-2.1-or-later. Upstream's build enables no GPL, version 3 or nonfree component, and
+  FFmpeg is unmodified (stated in the package's README, read 2026-12-29).
+- Source: commit
+  [`60a2818f76d`](https://github.com/FFmpeg/FFmpeg/commit/60a2818f76dcd1fee3155b1791304af104a0fc1b).
+  To use a modified FFmpeg, rebuild the package with the steps in its README and rebuild Kaipu, whose
+  source is public.
+- The full license texts ship with the app, in
+  `node_modules/@mediabunny/aac-encoder/licenses/ffmpeg/` inside `app.asar`.
 
 ## Speech recognition model (downloaded, not bundled)
 

@@ -190,7 +190,9 @@ async function openEditor(page: Page): Promise<void> {
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
   }
-  const gotIt = page.getByRole("button", { name: /Got it|Entendido/ });
+  const gotIt = page
+    .locator('[data-ui-area="onboarding.privacyNotice"]')
+    .getByRole("button", { name: /Got it|Entendido/ });
   // The privacy notice (NIW2-849) mounts a moment after the tour detaches: wait for it.
   if (
     await gotIt.waitFor({ state: "visible", timeout: 5_000 }).then(
@@ -546,8 +548,7 @@ test("timeline zoom: a 2:43 recording at 1x, 4x and 16x, and the pointer lands o
       })}`,
     );
     expect(Math.abs(before - after - expectedDelta)).toBeLessThanOrEqual(0.3);
-    await page.keyboard.press("Control+z").catch(() => {});
-    await page.keyboard.press("Meta+z").catch(() => {});
+    await page.keyboard.press("ControlOrMeta+z").catch(() => {});
 
     // --- the wheel zooms around the pointer ------------------------------------------------
     await toFit();
@@ -556,9 +557,9 @@ test("timeline zoom: a 2:43 recording at 1x, 4x and 16x, and the pointer lands o
     const gw0 = await geometry();
     const t0 = (wx - gw0.laneLeft + gw0.scroll) / gw0.scale;
     await page.mouse.move(wx, y);
-    await page.keyboard.down("Meta");
+    await page.keyboard.down("ControlOrMeta");
     for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -40);
-    await page.keyboard.up("Meta");
+    await page.keyboard.up("ControlOrMeta");
     await page.waitForTimeout(300);
     const gw1 = await geometry();
     const t1 = (wx - gw1.laneLeft + gw1.scroll) / gw1.scale;
@@ -617,18 +618,18 @@ test("timeline zoom: a 2:43 recording at 1x, 4x and 16x, and the pointer lands o
 
     // A ⌘-wheel past the maximum clamps at 2000% (ten events of e^0.4 each overshoot e^4 = 54x).
     await page.mouse.move(bodyBox.x + 500, y);
-    await page.keyboard.down("Meta");
+    await page.keyboard.down("ControlOrMeta");
     for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -40);
-    await page.keyboard.up("Meta");
+    await page.keyboard.up("ControlOrMeta");
     await page.waitForTimeout(300);
     expect((await geometry()).zoom).toBe(20);
 
     // An in-between level from the wheel (e.g. 480%): + goes to 800%, − to 400%.
     await toFit();
     await page.mouse.move(bodyBox.x + 500, y);
-    await page.keyboard.down("Meta");
+    await page.keyboard.down("ControlOrMeta");
     for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -40);
-    await page.keyboard.up("Meta");
+    await page.keyboard.up("ControlOrMeta");
     await page.waitForTimeout(300);
     const between = await readLevel();
     await page.getByRole("button", { name: ZOOM_IN }).click();
@@ -636,9 +637,9 @@ test("timeline zoom: a 2:43 recording at 1x, 4x and 16x, and the pointer lands o
     // Back to the same in-between level to test − as well.
     await toFit();
     await page.mouse.move(bodyBox.x + 500, y); // the toolbar click moved the pointer away
-    await page.keyboard.down("Meta");
+    await page.keyboard.down("ControlOrMeta");
     for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -40);
-    await page.keyboard.up("Meta");
+    await page.keyboard.up("ControlOrMeta");
     await page.waitForTimeout(300);
     await page.getByRole("button", { name: ZOOM_OUT }).click();
     const afterMinus = await readLevel();

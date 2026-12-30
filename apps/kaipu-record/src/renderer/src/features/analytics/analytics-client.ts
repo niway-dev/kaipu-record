@@ -10,6 +10,7 @@ import {
   scrubPersonalPathsDeep,
   type FlagName,
 } from "@shared/analytics";
+import { redactServer, serverIdentityStrings } from "@shared/server-context";
 import type { FlagOverrides } from "@shared/flag-overrides";
 
 /**
@@ -34,6 +35,14 @@ export interface PosthogConfigInput {
   capturing: boolean;
 }
 
+/** Addresses and names of servers other than this window's own (features/server-profiles). */
+const hiddenStrings = new Set<string>();
+
+/** Keep these strings out of every event from now on. */
+export function hideFromAnalytics(strings: readonly string[]): void {
+  for (const value of strings) hiddenStrings.add(value);
+}
+
 /**
  * Runs on every event just before it is sent. Strips personal file paths (`/Users/<name>/…`)
  * from everything inside (an exception message, a stack frame, a context value) and drops the
@@ -41,7 +50,13 @@ export interface PosthogConfigInput {
  */
 export function scrubEventBeforeSend(event: CaptureResult | null): CaptureResult | null {
   if (!event?.properties) return event;
-  return { ...event, properties: scrubEventProperties(event.properties) };
+  const properties = scrubEventProperties(event.properties);
+  // The server this window was opened for (features/server-profiles).
+  const server = typeof window === "undefined" ? undefined : window.electronAPI?.server;
+  if (!server) return { ...event, properties };
+  const own = server.kind === "custom" ? serverIdentityStrings(server) : [];
+  const hidden = [...own, ...hiddenStrings];
+  return { ...event, properties: redactServer(properties, server.kind, hidden) };
 }
 
 /** Where PostHog keeps the first page's URL and referrer, and the two older shapes it replaced. */

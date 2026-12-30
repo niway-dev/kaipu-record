@@ -31,7 +31,8 @@ type QuotaState =
   | "error"
   | "sessionExpired"
   | "notAvailable"
-  | "uploadsPaused";
+  | "uploadsPaused"
+  | "noCap";
 
 function stateOf(view: CapacityView): QuotaState {
   switch (view.kind) {
@@ -46,6 +47,7 @@ function stateOf(view: CapacityView): QuotaState {
     case "usage": {
       if (view.suspended) return "uploadsPaused";
       if (view.staleSince !== null) return "stale";
+      if (view.usage.capacityBytes === null) return "noCap";
       const { level } = quotaLevel(view.usage);
       return level === "prominent" ? "warning90" : level === "notice" ? "warning75" : "ok";
     }
@@ -150,20 +152,24 @@ function UsageQuota({
   const segments = barSegments(usage);
   const used = formatBytesDecimal(usage.usedBytes);
   const reserved = formatBytesDecimal(usage.reservedBytes);
-  const capacity = formatBytesDecimal(usage.capacityBytes);
+  const capacity = usage.capacityBytes === null ? null : formatBytesDecimal(usage.capacityBytes);
   const level = quotaLevel(usage).level;
   return (
     <>
       <div className={styles.barRow}>
-        <div
-          className={styles.barTrack}
-          role="img"
-          aria-label={t("quotaBarLabel", { used, reserved, capacity })}
-        >
-          <span className={styles.barUsed} style={{ width: `${segments.used}%` }} />
-          <span className={styles.barReserved} style={{ width: `${segments.reserved}%` }} />
-        </div>
-        <span className={styles.summary}>{t("quotaLabel", { used, capacity })}</span>
+        {capacity !== null && (
+          <div
+            className={styles.barTrack}
+            role="img"
+            aria-label={t("quotaBarLabel", { used, reserved, capacity })}
+          >
+            <span className={styles.barUsed} style={{ width: `${segments.used}%` }} />
+            <span className={styles.barReserved} style={{ width: `${segments.reserved}%` }} />
+          </div>
+        )}
+        <span className={styles.summary}>
+          {capacity !== null ? t("quotaLabel", { used, capacity }) : t("quotaUsed", { used })}
+        </span>
         {(view.staleSince !== null || view.suspended) && (
           <button
             type="button"

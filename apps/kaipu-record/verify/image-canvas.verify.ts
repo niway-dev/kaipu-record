@@ -228,7 +228,7 @@ test("image-canvas: export parity with the flag off, content outside the image, 
     await on.page.mouse.wheel(200, 0);
     await expect(on.page.locator('[data-canvas="true"]')).toHaveAttribute("data-panned", "true");
     await on.shot("panned");
-    await on.page.getByRole("button", { name: "Crop", exact: true }).click();
+    await on.page.getByRole("button", { name: "Export frame", exact: true }).click();
     await on.shot("export-frame-tool");
   } finally {
     await on.finish();

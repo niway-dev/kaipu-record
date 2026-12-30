@@ -127,7 +127,7 @@ Paths are repo-relative. "main" means `origin/main` (`400c80e`); "branch" means 
 ### F-9: unvalidated cursor
 
 - On main the contract accepted `cursor: z.string().optional()`
-  (main `apps/server-hono/src/contract/cloud.contract.ts:43`) and the repository decoded it
+  (main `packages/api-contract/src/cloud.contract.ts:43`) and the repository decoded it
   with a `Number.isFinite` check only (main
   `packages/infra-db/src/repositories/cloud-asset.repository.ts:99-106`): an out-of-range
   millisecond value became an invalid `Date`, and the id part was any string, both reaching a
@@ -280,7 +280,7 @@ R2 implementation stays until Task 12, since the port still declares them), and 
 Done in the WIP commit: `assetCursorSchema` in `packages/domain/src/schemas/cloud-asset.ts:271-294`
 (base64url charset, max 256 chars, decodes to `<1..15 digits>:<uuid>`, a finite millisecond
 value that yields a valid `Date`), used by the contract
-(`apps/server-hono/src/contract/cloud.contract.ts:47`); `decodeCursor` in the repository also
+(`packages/api-contract/src/cloud.contract.ts:47`); `decodeCursor` in the repository also
 rejects an invalid `Date` and a non-uuid id (`cloud-asset.repository.ts:99-108`).
 
 **Done:** move `encodeAssetCursor`/`decodeAssetCursor` next to the schema in the domain and
@@ -412,7 +412,7 @@ merge had no conflicts. `CI=true bun run verify` exits 0 on the finished branch.
   statuses, expired inside/after window, legacy keys, listing-then-lookup ordering, idempotence and
   `accountLimit`), exported from `@kaipu/application`; `cloud.sweep.orphans` event type.
 - Task 6: `backlog/cloud-recordings-upload.md` and `backlog/cloud-data-lifecycle.md` updated.
-- Task 7: `apps/server-hono/src/contract/upload-abuse.contract.test.ts` mounts the real contracts
+- Task 7: `packages/api-contract/src/upload-abuse.contract.test.ts` mounts the real contracts
   behind stub handlers in an `OpenAPIHandler`: `POST /recordings` and `POST /recordings/{id}/confirm`
   are 404, a bad cursor is 400 before any handler runs, a well-formed one is 200.
 - Task 8: open questions resolved by the owner on 2026-10-12 (above).

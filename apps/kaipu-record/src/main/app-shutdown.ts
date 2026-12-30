@@ -1,5 +1,5 @@
 import { app, BrowserWindow } from "electron";
-import { exitRelaunchingIfRequested } from "./relaunch";
+import { exitRelaunchingIfRequested, startAppAgain } from "./relaunch";
 import { AppShutdown, QUIT_DEADLINE_MS } from "./shutdown";
 
 /** The one shutdown sequence of this process. Modules register what they open; `index.ts` begins it. */
@@ -11,7 +11,7 @@ export const appShutdown = new AppShutdown({
   // pending "Restart now" is honoured here too: a quit that hit the deadline still restarts.
   exit: () =>
     exitRelaunchingIfRequested(
-      () => app.relaunch(),
+      () => startAppAgain(app),
       () => app.exit(0),
     ),
   setTimer: (callback, ms) => setTimeout(callback, ms),

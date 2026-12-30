@@ -2,9 +2,9 @@ import { Hono } from "hono";
 import { isAccessConfigured, verifyAccessJwt } from "./access";
 import type { AccessClaims } from "./access";
 import { isAuthConfigured, makeAuth } from "./auth";
+import { answerFlagDecisions } from "./flag-decisions";
 import type { KaipuUsersEnv } from "./kaipu-people";
-
-export { FlagDecisions } from "./flag-decisions";
+import { opsApiSecret } from "./ops-secret";
 
 export type Env = KaipuUsersEnv & {
   DB: D1Database;
@@ -28,6 +28,9 @@ const SECURITY_HEADERS = {
 
 const app = new Hono<AppEnv>();
 
+/** The one path the API calls. */
+const FLAG_DECISIONS_PATH = "/internal/flag-decisions";
+
 function isPublic(method: string, path: string): boolean {
   return path === "/healthz" && method === "GET";
 }
@@ -38,6 +41,16 @@ app.use("*", async (c, next) => {
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
   if (c.req.path.startsWith("/api/")) headers.set("Cache-Control", "no-store");
   c.res = new Response(c.res.body, { status: c.res.status, statusText: c.res.statusText, headers });
+});
+
+// Ahead of the Access guard: this one request is checked against the shared secret instead.
+app.use("*", async (c, next) => {
+  // The raw method and pathname: Hono routes HEAD as GET and decodes parts of its own path.
+  if (c.req.method === "GET" && new URL(c.req.url).pathname === FLAG_DECISIONS_PATH) {
+    const secret = opsApiSecret(c.env);
+    if (secret) return answerFlagDecisions(c.req.raw, c.env.DB, secret);
+  }
+  return next();
 });
 
 app.use("*", async (c, next) => {

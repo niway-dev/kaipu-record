@@ -1,12 +1,5 @@
 import { findDeepLinkInArgv, parseDeepLink } from "./services/deep-link";
 
-export interface DeepLinkRouterDeps {
-  /** Finish a browser sign-in with the code from the link. */
-  completeSignIn(code: string): Promise<unknown>;
-  /** Bring the app forward — skipped by the caller while a recording hides the window. */
-  focus(): void;
-}
-
 export interface DeepLinkRouter {
   /** A link reported by the OS (`open-url` on macOS). Queued until {@link start}. */
   receive(url: string): void;
@@ -20,31 +13,23 @@ export interface DeepLinkRouter {
  * Where every `kaipu://` link ends up, whichever way the platform delivered it.
  *
  * macOS can deliver a link before the app is ready (cold start by link), and Windows/Linux put
- * it in argv, so links are queued until `start()`. Never logs a URL: the sign-in link carries a
- * single-use code in its fragment.
+ * it in argv, so links are queued until `start()`. Never logs a URL: an older web page can still
+ * send a sign-in link that carries a single-use code in its fragment.
  */
-export function createDeepLinkRouter(deps: DeepLinkRouterDeps): DeepLinkRouter {
+export function createDeepLinkRouter(): DeepLinkRouter {
   let started = false;
   const queue: string[] = [];
 
-  async function dispatch(url: string): Promise<void> {
+  function dispatch(url: string): void {
     const link = parseDeepLink(url);
     if (!link) return;
-    if (link.kind === "auth-callback") {
-      deps.focus();
-      await deps.completeSignIn(link.token);
-      return;
-    }
     // Reserved for later features (e.g. kaipu://billing/refresh): recognised, deliberately inert.
-    console.info(`deep link ${link.path || "/"} is not handled yet; ignoring`);
+    console.info(`deep link ${link.path || "/"} is not handled; ignoring`);
   }
 
   function receive(url: string): void {
     if (!started) queue.push(url);
-    else
-      void dispatch(url).catch((error) => {
-        console.error("failed to handle a deep link", error);
-      });
+    else dispatch(url);
   }
 
   return {

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { DEFAULT_SERVER_CONTEXT } from "@shared/server-context";
 import { setActiveFlagOverrides } from "../../flag-overrides";
+import { setLaunchServer } from "../../servers/launch";
 import {
   cloudUploadsEnabled,
   reportCloudUploadsFlag,
@@ -10,6 +12,7 @@ import {
 afterEach(() => {
   setActiveFlagOverrides({});
   resetCloudUploadsFlagForTest();
+  setLaunchServer(DEFAULT_SERVER_CONTEXT);
 });
 
 describe("reportCloudUploadsFlag", () => {
@@ -83,5 +86,35 @@ describe("resolveCloudUploadsEnabled", () => {
         adminMode: true,
       }),
     ).toBe(true);
+  });
+});
+
+describe("cloudUploadsEnabled by server", () => {
+  const custom = {
+    kind: "custom",
+    origin: "https://studio.example.com",
+    name: "Studio",
+    webUrl: null,
+  } as const;
+
+  it("on another server only its discovery document decides", () => {
+    setLaunchServer({ ...custom, cloudUploads: true });
+    reportCloudUploadsFlag(false);
+    expect(cloudUploadsEnabled("linux")).toBe(true);
+
+    setLaunchServer({ ...custom, cloudUploads: false });
+    reportCloudUploadsFlag(true);
+    expect(cloudUploadsEnabled("linux")).toBe(false);
+  });
+
+  it("on Kaipu Cloud the flag decides, unless the server cannot take uploads", () => {
+    setLaunchServer({ ...DEFAULT_SERVER_CONTEXT, cloudUploads: true });
+    reportCloudUploadsFlag(false);
+    expect(cloudUploadsEnabled("linux")).toBe(false);
+    reportCloudUploadsFlag(true);
+    expect(cloudUploadsEnabled("linux")).toBe(true);
+
+    setLaunchServer({ ...DEFAULT_SERVER_CONTEXT, cloudUploads: false });
+    expect(cloudUploadsEnabled("linux")).toBe(false);
   });
 });
