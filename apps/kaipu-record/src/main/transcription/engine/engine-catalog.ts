@@ -125,10 +125,7 @@ export function engineFor(platform: string, arch: string): EngineRelease | null 
   return ENGINE_RELEASES[`${platform}-${arch}`] ?? null;
 }
 
-/**
- * This machine's engine. Where there is none the locator reports `unsupported-platform` and
- * nothing is offered or downloaded, so the fallback only keeps the callers free of null checks.
- */
+/** This machine's engine; where there is none, a fallback the locator never lets anyone install. */
 export function hostEngine(): EngineRelease {
   return engineFor(process.platform, process.arch) ?? DARWIN_ARM64;
 }

@@ -53,7 +53,7 @@ const PARTIAL_SUFFIX = ".partial";
 /** Free space needed, as a multiple of the archive: the archive, its extracted tree and the copy. */
 const DISK_SPACE_FACTOR = 5;
 
-/** The system `tar`, by absolute path. Windows gets relative names: its tar reads ANSI arguments. */
+/** The system `tar`, by absolute path. Windows: see desktop/local-transcription, Gotchas. */
 function tarCommand(archivePath: string, destDir: string): { command: string; args: string[] } {
   if (process.platform !== "win32") {
     return { command: "/usr/bin/tar", args: ["-xjf", archivePath, "-C", destDir] };
@@ -225,8 +225,9 @@ export class EngineStore {
           this.keepFiles(archive.files, extracted, staged),
         );
       }
-      // Not one of the engine's files: existing installs without it stay valid.
-      await writeFile(join(staged, ENGINE_NOTICES_FILE), ENGINE_NOTICES_TEXT, "utf8");
+      await this.step(signal, "Could not unpack the speech engine.", () =>
+        writeFile(join(staged, ENGINE_NOTICES_FILE), ENGINE_NOTICES_TEXT, "utf8"),
+      );
       const works = await this.step(signal, "Could not run the speech engine.", () =>
         this.handshake(staged),
       );

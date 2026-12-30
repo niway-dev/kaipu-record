@@ -33,7 +33,6 @@ const CLIPS = [
   },
   {
     name: "es.wav",
-    // Not "… por ti": the last word varies with the CPU, and the test counts repetitions.
     phrase: /puede hacer tu país/gi,
     sizeBytes: 235_052,
     sha256: "49fd2cfa4b62db7068143c582b35de9d31ec2733495ece3611105131d21de06c",

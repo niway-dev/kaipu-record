@@ -121,8 +121,7 @@ function parseCliLine(line: string): CliResult | undefined {
 export async function runBatch(options: RunBatchOptions): Promise<CliResult[]> {
   if ((options.platform ?? process.platform) !== "win32") return runCli(options);
 
-  // The CLI garbles non-ASCII arguments on Windows (desktop/local-transcription, Gotchas), so it
-  // runs inside the model directory and sees only relative ASCII names.
+  // Relative ASCII names only: see desktop/local-transcription, Gotchas.
   const batchDir = join(options.modelDir, WINDOWS_BATCH_DIR);
   const clean = () => rm(batchDir, { recursive: true, force: true, maxRetries: 5 });
   try {
@@ -142,7 +141,6 @@ export async function runBatch(options: RunBatchOptions): Promise<CliResult[]> {
     }
     return await runCli({ ...options, modelDir: ".", wavPaths: names }, options.modelDir);
   } finally {
-    // A leftover is deleted by the next batch.
     await clean().catch(() => {});
   }
 }

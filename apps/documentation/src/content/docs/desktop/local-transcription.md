@@ -59,10 +59,11 @@ The `transcription` release flag has been retired; transcription is enabled by d
 
 ## Gotchas
 
-- **The CLI garbles non-ASCII arguments on Windows:** it takes the ANSI `argv` and reads it as UTF-8, so a user name with an accent breaks every path. `runBatch` therefore runs it inside the model directory with relative names and copies the batch's WAVs into `batch-wavs/` there. Any new argument must stay ASCII.
+- **The CLI garbles non-ASCII arguments on Windows:** it takes the ANSI `argv` and reads it as UTF-8, so a user name with an accent breaks every path. `runBatch` therefore runs it inside the model directory with relative names and copies the batch's WAVs into `batch-wavs/` there. A copy that could not be deleted goes with the next batch. Any new argument must stay ASCII. The Windows `tar.exe` reads ANSI arguments too, so it also gets relative names.
 - **Windows locks fresh files:** an antivirus can hold a file that was just written or run, so the final rename of the engine and the model retries for a few seconds (`renameWhenUnlocked`).
 - **Linux needs the `bzip2` program:** GNU `tar` calls it. Without it the install fails with "Could not unpack the speech engine" and the app reports `engine-failed-to-start`.
 - **A language change inside a 30 s window can drop words:** with English and Spanish clips back to back, Parakeet v3 lost the first Spanish sentence at two of three changes (Linux, 2026-12-29).
+- **The words of a transcript vary between machines:** the same Spanish clip, seven times over, ended one repetition with "tu país porque" on the Windows CI runner and all seven with "tu país por ti" on Linux. A test over real speech counts a stable part of the sentence, not its last word.
 - **Packaged-build Gatekeeper check still open (prod validation pending):** The downloaded `sherpa-onnx-offline` binary and its dylibs run from `<userData>` outside the signed app bundle; confirming that macOS Gatekeeper and the hardened runtime accept them on a packaged build (`bun run build:mac`) remains open.
 - **Existing engine installs without notices file:** `engineFiles` deliberately excludes `THIRD_PARTY_NOTICES.txt` (`engine-catalog.ts`) so older engine installs remain valid without forcing a re-download; new installs write the file atomically.
 - **Settings and UI map parity:** Adding or changing transcription UI states requires updating `apps/kaipu-record/src/shared/ui-map.ts` and `apps/kaipu-record/ui-catalog/` (`ui-catalog/coverage.test.ts` enforces parity).

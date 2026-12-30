@@ -310,6 +310,16 @@ describe("EngineStore", () => {
     expect(await rootEntries()).toEqual([]);
   });
 
+  it("reports a notices file it cannot write as engine-failed-to-start, not as a network error", async () => {
+    const { store } = makeStore({
+      extract: async (_archive, dest) => {
+        await writeExtracted(dest);
+        await mkdir(join(dest, "..", "stage", "THIRD_PARTY_NOTICES.txt"), { recursive: true });
+      },
+    });
+    await expect(store.install({})).rejects.toMatchObject({ code: "engine-failed-to-start" });
+  });
+
   it("fails with engine-failed-to-start when the archive lacks one of the five files", async () => {
     const { store, handshake } = makeStore({
       extract: async (_archive, dest) => {
