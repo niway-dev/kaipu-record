@@ -824,11 +824,14 @@ export const IPC_CHANNELS = {
   videoEditLoadSession: "videoEdit:load-session",
   // Authentication (main → renderer bridge; implemented in src/preload)
   authGetStatus: "auth:get-status",
-  // Browser sign-in: begin (opens the system browser), cancel, paste-code fallback, and the
-  // main → renderer failure event for a deep link that did not complete.
+  // Sign-in: begin in the system browser, cancel, paste-code fallback, what the server offers,
+  // email and password, and the main → renderer failure event for a browser return that did not
+  // complete.
   authBeginBrowserSignIn: "auth:begin-browser-sign-in",
   authCancelBrowserSignIn: "auth:cancel-browser-sign-in",
   authSubmitCode: "auth:submit-code",
+  authSignInOptions: "auth:sign-in-options",
+  authEmailSignIn: "auth:email-sign-in",
   authBrowserSignInFailed: "auth:browser-sign-in-failed",
   authSignOut: "auth:sign-out",
   authStatusChanged: "auth:status-changed",

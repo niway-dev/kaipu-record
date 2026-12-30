@@ -73,6 +73,15 @@ describe("the app", () => {
     expect(history.location.pathname).toBe("/auth/login");
   });
 
+  it("a refused Google sign-up lands on its tab, with the reason and the redirect", async () => {
+    open("/auth/signup?redirect=%2Fvideos%2Fprofile&error=SIGNUP_NOT_ALLOWED");
+    expect(await screen.findByRole("heading", { name: "Create your account" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("invited");
+    expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe(
+      "/auth/login?redirect=%2Fvideos%2Fprofile",
+    );
+  });
+
   it("writes no token to storage after any sign-in answer", async () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem");
     const history = open("/auth/login");

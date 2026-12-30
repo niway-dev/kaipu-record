@@ -297,4 +297,70 @@ describe("useAuthStatus", () => {
       entitlements: FREE_ENTITLEMENTS,
     });
   });
+
+  it("signs in with email and password, and reports a refusal", async () => {
+    const credentials = { intent: "sign-in", email: "a@b.com", password: "secret-pw" } as const;
+    const submit = vi
+      .spyOn(window.electronAPI, "signInWithEmail")
+      .mockResolvedValueOnce({ ok: false, error: { kind: "invalid-credentials" } })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: {
+          kind: "signed-in",
+          userId: "user-1",
+          email: "a@b.com",
+          name: "A",
+          entitlements: FREE_ENTITLEMENTS,
+        },
+      });
+    const { result } = renderHook(() => useAuthStatus());
+
+    await act(async () => {
+      expect(await result.current.signInWithEmail(credentials)).toBe(false);
+    });
+    expect(result.current.error).toEqual({ kind: "invalid-credentials" });
+    expect(result.current.submittingEmail).toBe(false);
+
+    await act(async () => {
+      expect(await result.current.signInWithEmail(credentials)).toBe(true);
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.status).toMatchObject({ kind: "signed-in" });
+    expect(submit).toHaveBeenCalledWith(credentials);
+  });
+
+  it("Cancel while the browser is still opening keeps the first screen", async () => {
+    let opened!: (value: { ok: true }) => void;
+    vi.spyOn(window.electronAPI, "beginBrowserSignIn").mockReturnValue(
+      new Promise((resolve) => (opened = resolve)),
+    );
+    const { result } = renderHook(() => useAuthStatus());
+
+    await act(async () => {
+      const started = result.current.startBrowserSignIn("sign-in");
+      await result.current.cancelBrowserSignIn();
+      opened({ ok: true });
+      await started;
+    });
+
+    expect(result.current.phase).toBe("idle");
+  });
+
+  it("an answer that arrives after Cancel shows no error", async () => {
+    let answer!: (value: { ok: false; error: AuthError }) => void;
+    vi.spyOn(window.electronAPI, "submitSignInCode").mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    const { result } = renderHook(() => useAuthStatus());
+
+    await act(async () => {
+      const submitted = result.current.submitCode("code");
+      await result.current.cancelBrowserSignIn();
+      answer({ ok: false, error: { kind: "state-mismatch" } });
+      await submitted;
+    });
+
+    expect(result.current.error).toBeNull();
+    expect(result.current.submittingCode).toBe(false);
+  });
 });

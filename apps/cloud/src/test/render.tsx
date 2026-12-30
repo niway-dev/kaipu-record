@@ -20,8 +20,8 @@ export function renderWithProviders(
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, retryDelay: 0 } },
   });
+  // As a wrapper, so `rerender` keeps the providers and the component's state.
   const result = render(ui, {
-    // A wrapper, so that `rerender` keeps the providers.
     wrapper: ({ children }) => (
       <DiscoveryContext value={{ ...DISCOVERY, ...discovery }}>
         <I18nProvider initialLocale={locale} messagesByLocale={{ en, es }}>

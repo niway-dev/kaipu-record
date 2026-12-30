@@ -10,6 +10,10 @@ description: "How the desktop app signs in on kaipu.app and comes back through a
 > landed; the desktop no longer has a password form.
 > Decisions and gotchas: [Desktop sign-in through the browser](/features/desktop-browser-sign-in/).
 > Design: the [spec](/specs/2026-10-19-desktop-browser-sign-in-design/).
+>
+> **Superseded in part.** The browser now returns to a listener on `127.0.0.1`, not through a
+> `kaipu://` link, and the app has an email and password form. The text below records the first
+> version.
 
 The desktop never shows a password field. "Sign in" opens kaipu.app in the system browser; the
 person signs in there (email, Google when that is enabled, or "Continue" if they are already signed
