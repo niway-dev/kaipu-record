@@ -11,13 +11,12 @@ import { notFound } from "./api/http";
 import { clientAddress, tooManyRequests } from "./authRateLimit";
 import { getEnv, getOpsSecret } from "./env";
 import { sha256Hex } from "./hash";
-import { normalizeEmail } from "./signupGate";
+import { MAX_INVITES, normalizeEmail } from "./signupGate";
 
 /** Failed attempts per caller address. The correct secret is never counted and never refused. */
 const FAILURE_LIMIT = { windowMs: 60_000, max: 10 };
 /** The kit asks for 100 at most per call; `apps/ops` splits a longer list. */
 const MAX_IDS = 100;
-const MAX_INVITES = 50;
 const PEOPLE_PAGE_SIZE = 50;
 const SEARCH_LIMIT = 10;
 /** Shorter text matches almost everyone and would list accounts nobody asked for. */

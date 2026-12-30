@@ -1,8 +1,5 @@
-/**
- * Who may create an account and who may sign in. One row per normalized email, with no row
- * meaning "no opinion". Every write reads through `by_email` first because Convex has no unique
- * constraint.
- */
+// One row per normalized email; every write reads by_email first because Convex has no unique
+// constraint.
 import { ConvexError, v } from "convex/values";
 import { z } from "zod";
 
@@ -13,13 +10,9 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { normalizeEmail } from "./lib/signupGate";
+import { MAX_INVITES, normalizeEmail } from "./lib/signupGate";
 
-/** Most addresses one `invite` call accepts. */
-export const MAX_INVITES = 50;
-/** Largest pending invitation list `pending` returns. */
-export const MAX_PENDING = 500;
-/** Rows one session-deletion page removes. `deleteMany` is paginated, so block loops. */
+const MAX_PENDING = 500;
 const SESSION_PAGE = 100;
 
 type InviteResult = "invited" | "already_invited" | "has_account" | "blocked";
@@ -38,7 +31,6 @@ const ruleForEmail = async (ctx: QueryCtx | MutationCtx, email: string) =>
     .withIndex("by_email", (q) => q.eq("email", email))
     .first();
 
-/** The rule for one address, normalized first: `invited`, `blocked`, or no opinion. */
 export const ruleFor = internalQuery({
   args: { email: v.string() },
   returns: v.union(v.literal("invited"), v.literal("blocked"), v.null()),
@@ -48,11 +40,6 @@ export const ruleFor = internalQuery({
   },
 });
 
-/**
- * Invites one to fifty addresses, idempotently. Each result is one of `invited`,
- * `already_invited`, `has_account` or `blocked`; a blocked address is never turned into an
- * invitation. Duplicate addresses collapse to one result.
- */
 export const invite = internalMutation({
   args: { emails: v.array(v.string()) },
   returns: v.object({
@@ -97,7 +84,6 @@ export const invite = internalMutation({
   },
 });
 
-/** Deletes only an `invited` row; a `blocked` row is left alone. */
 export const cancel = internalMutation({
   args: { email: v.string() },
   returns: v.object({ cancelled: v.boolean() }),
@@ -109,6 +95,7 @@ export const cancel = internalMutation({
   },
 });
 
+// `deleteMany` returns one page per call, so block loops until the last page.
 async function deleteAllSessions(ctx: MutationCtx, userId: string): Promise<void> {
   let cursor: string | null = null;
   let isDone = false;
@@ -122,10 +109,6 @@ async function deleteAllSessions(ctx: MutationCtx, userId: string): Promise<void
   }
 }
 
-/**
- * Blocks an existing account: its rule becomes `blocked` (an invitation turns into a block), and
- * every session it has is deleted, page by page. An unknown account changes nothing.
- */
 export const block = internalMutation({
   args: { userId: v.string() },
   returns: v.object({ found: v.boolean() }),
@@ -144,7 +127,6 @@ export const block = internalMutation({
   },
 });
 
-/** Deletes only a `blocked` row for an existing account; an invitation is left alone. */
 export const unblock = internalMutation({
   args: { userId: v.string() },
   returns: v.object({ found: v.boolean() }),
@@ -160,7 +142,6 @@ export const unblock = internalMutation({
   },
 });
 
-/** Pending invitations, newest first, at most five hundred. */
 export const pending = internalQuery({
   args: {},
   returns: v.array(v.object({ email: v.string(), invitedAt: v.number() })),

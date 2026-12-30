@@ -1,7 +1,8 @@
 /** The access rules behind invitations and blocking, and what blocking does to a real account. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { components, internal } from "../convex/_generated/api";
+import { authComponent, createAuth } from "../convex/auth";
 import {
   authRows,
   bearerSession,
@@ -235,6 +236,11 @@ describe("blocking an account", () => {
     expect(await (await web.call("/get-session")).json()).toBeNull();
     expect(await bearerSession(t, token)).toBeNull();
 
+    // A blocked account has no session, so it cannot delete itself and clear its rule.
+    const selfDelete = await web.call("/delete-user", { body: {} });
+    expect(selfDelete.status).toBe(401);
+    expect(await ruleFor(t, EMAIL)).toBe("blocked");
+
     const refused = await browser(t, "198.51.100.12").call("/sign-in/email", {
       body: { email: EMAIL, password: PASSWORD },
     });
@@ -274,5 +280,97 @@ describe("blocking an account", () => {
     expect(restored.headers.get("location")).toBe("/dashboard");
     expect(await t.run((ctx) => ctx.db.query("cloudAssets").collect())).toHaveLength(1);
     expect(await authRows(t, "account")).toHaveLength(2);
+  });
+
+  it("removes the rule when the user is deleted, including a blocked account", async () => {
+    const t = deployment();
+    await signUp(browser(t), EMAIL);
+    const user = await userByEmail(t, EMAIL);
+    const userId = user._id as string;
+    await t.mutation(internal.accessRules.block, { userId });
+    expect(await ruleFor(t, EMAIL)).toBe("blocked");
+
+    await t.run(async (ctx) => {
+      const context = await createAuth(ctx).$context;
+      await context.internalAdapter.deleteUser(userId);
+    });
+
+    expect(await ruleFor(t, EMAIL)).toBeNull();
+    expect(await rules(t)).toEqual([]);
+  });
+
+  it("aborts a session whose account is blocked between the check and the insert", async () => {
+    const t = deployment();
+    await signUp(browser(t), EMAIL);
+    const user = await userByEmail(t, EMAIL);
+    const userId = user._id as string;
+    let raced = false;
+    const original = authComponent.adapter.bind(authComponent);
+    vi.spyOn(authComponent, "adapter").mockImplementation((ctx) => {
+      const factory = original(ctx);
+      return (options) => {
+        const adapter = factory(options);
+        return {
+          ...adapter,
+          create: async (args) => {
+            if (args.model === "session" && !raced) {
+              raced = true;
+              const runMutation = (
+                ctx as unknown as {
+                  runMutation: (
+                    reference: typeof internal.accessRules.block,
+                    args: { userId: string },
+                  ) => Promise<unknown>;
+                }
+              ).runMutation;
+              await runMutation(internal.accessRules.block, { userId });
+            }
+            return adapter.create(args);
+          },
+        };
+      };
+    });
+
+    const response = await browser(t, "198.51.100.40").call("/sign-in/email", {
+      body: { email: EMAIL, password: PASSWORD },
+    });
+
+    expect(raced).toBe(true);
+    expect(response.ok).toBe(false);
+    expect(await sessionsOf(t, userId)).toEqual([]);
+  });
+
+  it("fails closed when a session's user has no email", async () => {
+    const t = deployment();
+    const readError = (error: unknown) => (error as { body?: { code?: string } }).body?.code;
+    const attempt = (userId: string) =>
+      t.run(async (ctx) => {
+        const context = await createAuth(ctx).$context;
+        try {
+          await context.internalAdapter.createSession(userId);
+          return null;
+        } catch (error) {
+          return readError(error);
+        }
+      });
+
+    expect(await attempt("missing-user")).toBe("ACCOUNT_BLOCKED");
+
+    const blank = await t.run(async (ctx) => {
+      return (await ctx.runMutation(components.betterAuth.adapter.create, {
+        input: {
+          model: "user",
+          data: {
+            email: "",
+            name: "No Email",
+            emailVerified: true,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          },
+        },
+      })) as { _id: string };
+    });
+    expect(await attempt(blank._id)).toBe("ACCOUNT_BLOCKED");
+    expect(await authRows(t, "session")).toEqual([]);
   });
 });

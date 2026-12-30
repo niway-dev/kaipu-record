@@ -31,6 +31,14 @@ import { deleteUserData } from "./users";
 
 const authFunctions: AuthFunctions = internal.auth;
 
+const ACCOUNT_BLOCKED = "ACCOUNT_BLOCKED";
+
+const accountBlocked = () =>
+  new APIError("FORBIDDEN", {
+    code: ACCOUNT_BLOCKED,
+    message: "This account can't sign in to this server. Contact its owner.",
+  });
+
 export const authComponent = createClient<DataModel>(components.betterAuth, {
   authFunctions,
   triggers: {
@@ -45,7 +53,28 @@ export const authComponent = createClient<DataModel>(components.betterAuth, {
         if (row?.kind === "invited") await ctx.db.delete(row._id);
       },
       onDelete: async (ctx, user) => {
+        const email = normalizeEmail(user.email);
+        const row = await ctx.db
+          .query("accessRules")
+          .withIndex("by_email", (q) => q.eq("email", email))
+          .first();
+        if (row) await ctx.db.delete(row._id);
         await deleteUserData(ctx, user._id);
+      },
+    },
+    session: {
+      onCreate: async (ctx, session) => {
+        // Same transaction as the session insert: a block that landed after the before hook still
+        // aborts this new session.
+        const user = (await ctx.runQuery(components.betterAuth.adapter.findOne, {
+          model: "user",
+          where: [{ field: "_id", value: session.userId }],
+        })) as { email?: unknown } | null;
+        if (typeof user?.email !== "string" || user.email.trim() === "") throw accountBlocked();
+        const rule = await ctx.runQuery(internal.accessRules.ruleFor, {
+          email: user.email,
+        });
+        if (rule === "blocked") throw accountBlocked();
       },
     },
   },
@@ -69,14 +98,6 @@ const canRunQueries = (
   ctx: GenericCtx<DataModel>,
 ): ctx is Extract<typeof ctx, { runQuery: unknown }> =>
   "runQuery" in ctx && typeof ctx.runQuery === "function";
-
-const ACCOUNT_BLOCKED = "ACCOUNT_BLOCKED";
-
-const accountBlocked = () =>
-  new APIError("FORBIDDEN", {
-    code: ACCOUNT_BLOCKED,
-    message: "This account can't sign in to this server. Contact its owner.",
-  });
 
 /** What the route table is read with when there are no variables yet. It serves no request. */
 const PLACEHOLDER_ENV: Env = {
@@ -150,7 +171,7 @@ function authOptions(ctx: GenericCtx<DataModel>, env: Env) {
             } catch {
               throw accountBlocked();
             }
-            if (typeof email !== "string") return;
+            if (typeof email !== "string" || email.trim() === "") throw accountBlocked();
             let rule;
             try {
               rule = await ruleLookup(email);

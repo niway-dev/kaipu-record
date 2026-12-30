@@ -1,22 +1,30 @@
-/**
- * Who may create an account. Checked in `databaseHooks.user.create.before`, so email and Google
- * go through it, and once more ahead of `/sign-up/email`.
- */
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, formCsrfMiddleware } from "better-auth/api";
+import { z } from "zod";
 
 import type { Env } from "./env";
 
 export const SIGNUP_NOT_ALLOWED = "SIGNUP_NOT_ALLOWED";
+export const MAX_INVITES = 50;
 
 export const normalizeEmail = (email: string): string => email.trim().toLowerCase();
+
+// Mirrors Better Auth's `/sign-up/email` body schema so the hook knows whether the handler will
+// reject the request before the gate decision.
+const signUpEmailBody = z
+  .object({
+    name: z.string(),
+    email: z.email(),
+    password: z.string().nonempty(),
+    image: z.string().optional(),
+    callbackURL: z.string().optional(),
+    rememberMe: z.boolean().optional(),
+  })
+  .and(z.record(z.string(), z.any()));
 
 export type AccessRuleKind = "invited" | "blocked";
 export type RuleLookup = (email: string) => Promise<AccessRuleKind | null>;
 
-/**
- * A lookup that throws cannot tell us who is invited or blocked, so the gate refuses rather
- * than letting the sign-up through.
- */
+// A failed lookup cannot tell who is invited or blocked, so the gate refuses instead.
 async function readRule(
   email: string,
   lookup: RuleLookup,
@@ -56,28 +64,34 @@ export async function assertSignupAllowed(
 }
 
 /**
- * A `hooks.before` middleware. Better Auth looks the address up before the database hook runs and
- * answers `USER_ALREADY_EXISTS` for a registered one, which tells it apart from an unregistered
- * one. An unlisted address is refused before that lookup.
- *
- * Open mode does nothing here: refusing an address there would make a blocked one stand out.
- * A password that fails Better Auth's own length rules is left to the handler as well, so a short
- * password cannot tell an invited address (400) from an unknown one (422).
+ * Runs before the handler, so it must leave every request the handler would reject before
+ * `user.create.before` to the handler: otherwise a malformed sign-up tells an invited address
+ * apart from an unknown one. It still refuses an unlisted registered address before the
+ * duplicate lookup answers `USER_ALREADY_EXISTS`, which would enumerate accounts.
  */
 export const refuseUnlistedSignUp = (signup: Env["signup"], lookup: RuleLookup) =>
   createAuthMiddleware(async (ctx) => {
     if (ctx.path !== "/sign-up/email") return;
     if (signup.mode === "open") return;
-    const email: unknown = ctx.body?.email;
-    if (typeof email !== "string") return;
-    const password: unknown = ctx.body?.password;
-    const { minPasswordLength, maxPasswordLength } = ctx.context.password.config;
     if (
-      typeof password !== "string" ||
-      password.length < minPasswordLength ||
-      password.length > maxPasswordLength
+      !ctx.context.options.emailAndPassword?.enabled ||
+      ctx.context.options.emailAndPassword?.disableSignUp
     ) {
       return;
     }
-    await assertSignupAllowed(email, signup, lookup);
+    const body = signUpEmailBody.safeParse(ctx.body);
+    if (!body.success) return;
+    const { minPasswordLength, maxPasswordLength } = ctx.context.password.config;
+    if (
+      body.data.password.length < minPasswordLength ||
+      body.data.password.length > maxPasswordLength
+    ) {
+      return;
+    }
+    try {
+      await formCsrfMiddleware(ctx);
+    } catch {
+      return;
+    }
+    await assertSignupAllowed(body.data.email, signup, lookup);
   });
