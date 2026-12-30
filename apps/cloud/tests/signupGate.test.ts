@@ -46,6 +46,28 @@ describe("sign-up gate", () => {
     expect(await authRows(t, "session")).toEqual([]);
   });
 
+  it("an unlisted address gets the same answer whether or not it is registered", async () => {
+    vi.stubEnv("SIGNUP_ALLOWED_EMAILS", "ada@example.com");
+    const t = deployment();
+    await signUp(browser(t), "ada@example.com");
+    vi.stubEnv("SIGNUP_ALLOWED_EMAILS", "grace@example.com");
+    const answer = async (email: string) => {
+      const response = await signUpWith(t, email);
+      return {
+        status: response.status,
+        headers: [...response.headers],
+        body: await response.text(),
+      };
+    };
+
+    const registered = await answer("ada@example.com");
+
+    expect(registered.status).toBe(422);
+    expect(JSON.parse(registered.body)).toMatchObject({ code: "SIGNUP_NOT_ALLOWED" });
+    expect(await answer("nobody@example.com")).toEqual(registered);
+    expect(await answer("ADA@Example.com")).toEqual(registered);
+  });
+
   it("an allow-listed address signs up by email, compared without case or spaces", async () => {
     vi.stubEnv("SIGNUP_ALLOWED_EMAILS", " Ada@Example.com , grace@example.com");
     const t = deployment();

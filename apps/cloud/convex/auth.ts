@@ -20,7 +20,7 @@ import { authPath, limitFor, rateLimitKey, tooManyRequests } from "./lib/authRat
 import { withoutUnsignedBearer } from "./lib/bearer";
 import { buildResetUrl, buildVerifyUrl, emailLocale, sendAuthEmail } from "./lib/email";
 import { getEnv, type Env } from "./lib/env";
-import { assertSignupAllowed } from "./lib/signupGate";
+import { assertSignupAllowed, refuseUnlistedSignUp } from "./lib/signupGate";
 import { deleteUserData } from "./users";
 
 const authFunctions: AuthFunctions = internal.auth;
@@ -94,6 +94,7 @@ function authOptions(ctx: GenericCtx<DataModel>, env: Env) {
         });
       },
     },
+    hooks: { before: refuseUnlistedSignUp(env.signup) },
     databaseHooks: {
       user: {
         create: {
