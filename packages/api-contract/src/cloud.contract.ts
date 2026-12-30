@@ -67,6 +67,8 @@ export const cloudContract = {
         z.object({
           asset: cloudAssetSummarySchema,
           downloadUrl: z.string(),
+          /** The same object, answered as a file to save. Absent from an older server. */
+          attachmentUrl: z.string().optional(),
           expiresAt: z.date(),
         }),
       ),

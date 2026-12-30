@@ -1240,6 +1240,9 @@ describe("list / download / delete / usage", () => {
     expect(await getAssetDownloadUrl({ assets, storage, userId: "u2", assetId })).toBeNull();
     const dl = await getAssetDownloadUrl({ assets, storage, userId: "u1", assetId });
     expect(dl?.downloadUrl).toContain("sig=down");
+    // Only the second address asks storage to answer with a file to save.
+    expect(dl?.downloadUrl).not.toContain("filename=");
+    expect(new URL(dl!.attachmentUrl).searchParams.get("filename")).toMatch(/\.(mp4|webm|png)$/);
     expect(dl?.expiresAt.getTime()).toBeGreaterThan(Date.now());
   });
 

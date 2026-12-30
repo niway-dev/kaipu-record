@@ -2,8 +2,24 @@ import { useEffect, useState } from "react";
 import { RouterProvider } from "@tanstack/react-router";
 import { I18nProvider, type Locale } from "@kaipu/i18n";
 import { detectLocaleWeb, persistLocaleWeb } from "@kaipu/i18n/web";
-import { auth as authEn, desktopAuth as desktopAuthEn } from "@kaipu/i18n/messages/en";
-import { auth as authEs, desktopAuth as desktopAuthEs } from "@kaipu/i18n/messages/es";
+import {
+  account as accountEn,
+  auth as authEn,
+  dashboard as dashboardEn,
+  desktopAuth as desktopAuthEn,
+  recordings as recordingsEn,
+  storageCloud as storageCloudEn,
+  videos as videosEn,
+} from "@kaipu/i18n/messages/en";
+import {
+  account as accountEs,
+  auth as authEs,
+  dashboard as dashboardEs,
+  desktopAuth as desktopAuthEs,
+  recordings as recordingsEs,
+  storageCloud as storageCloudEs,
+  videos as videosEs,
+} from "@kaipu/i18n/messages/es";
 import type { ServerDiscovery } from "@kaipu/domain/schemas";
 
 import { DiscoveryContext } from "@/components/app/discovery-context";
@@ -13,8 +29,24 @@ import type { createAppRouter } from "@/router";
 
 /** Only the namespaces these pages use: the catalog also holds the desktop app's copy. */
 const MESSAGES = {
-  en: { auth: authEn, desktopAuth: desktopAuthEn },
-  es: { auth: authEs, desktopAuth: desktopAuthEs },
+  en: {
+    account: accountEn,
+    auth: authEn,
+    dashboard: dashboardEn,
+    desktopAuth: desktopAuthEn,
+    recordings: recordingsEn,
+    storageCloud: storageCloudEn,
+    videos: videosEn,
+  },
+  es: {
+    account: accountEs,
+    auth: authEs,
+    dashboard: dashboardEs,
+    desktopAuth: desktopAuthEs,
+    recordings: recordingsEs,
+    storageCloud: storageCloudEs,
+    videos: videosEs,
+  },
 };
 
 function changeLocale(locale: Locale): void {
