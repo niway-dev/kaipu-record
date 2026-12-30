@@ -5,8 +5,9 @@ import type { AuthStatus } from "./types/auth";
  * What the account is allowed to do, as the API reports it from
  * `GET /api/v1/me/entitlements`. Mirrors `entitlementsSchema` in `@kaipu/domain`
  * on the wire (dates arrive as ISO strings), once the server emits the cloud
- * fields; missing fields are defaulted in auth-client. Pure type + rules — safe
- * for main and renderer.
+ * fields; auth-client defaults a missing feature flag to false and rejects an
+ * answer without `cloudStorageBytes`. Pure type + rules — safe for main and
+ * renderer.
  *
  * `plan` is a name for display. Permissions are read from `features`, never by
  * comparing `plan` — that is what keeps a future tier or metered feature from
@@ -26,8 +27,8 @@ export interface Entitlements {
     watermarkRemoval: boolean;
     /** Whether the account can upload recordings to cloud storage. */
     cloudUploads: boolean;
-    /** The account's cloud storage quota, in bytes. */
-    cloudStorageBytes: number;
+    /** The account's cloud storage quota, in bytes. `null` means the server has no cap. */
+    cloudStorageBytes: number | null;
   };
 }
 

@@ -2,6 +2,7 @@ export {
   ALMOST_FULL_PERCENT,
   barSegments,
   committedPercent,
+  fitsIn,
   isAlmostFull,
   isOverQuota,
   toCapacityView,

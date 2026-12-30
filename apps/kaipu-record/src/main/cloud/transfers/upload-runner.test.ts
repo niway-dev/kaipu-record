@@ -303,6 +303,28 @@ describe("runUploadAttempt", () => {
     expect(fetchState.calls).toHaveLength(1);
   });
 
+  it("uploads to a server with no cap, however much is already used", async () => {
+    const uncapped = setup({
+      fetchUsage: async () =>
+        usage({ capacityBytes: null, availableBytes: null, usedBytes: 900_000_000_000 }),
+    });
+    await expect(run(uncapped.deps, uncapped.hooks)).resolves.toEqual({ kind: "done" });
+    expect(uncapped.createIntent).toHaveBeenCalledOnce();
+  });
+
+  it("refuses an upload against a cap of zero", async () => {
+    const zero = setup({
+      fetchUsage: async () => usage({ capacityBytes: 0, availableBytes: 0 }),
+    });
+    await expect(run(zero.deps, zero.hooks)).resolves.toEqual({
+      kind: "failed",
+      error: "quota-exceeded",
+      retryable: false,
+      missingBytes: mediaBytes.length + thumbBytes.length,
+    });
+    expect(zero.createIntent).not.toHaveBeenCalled();
+  });
+
   it("pre-check blocks quota, disabled uploads and no cloud access without an intent", async () => {
     const quota = setup({
       fetchUsage: async () => usage({ availableBytes: 5 }),
