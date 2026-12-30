@@ -28,6 +28,12 @@ explains.
   there is no `postinstall`, and native rebuilds are explicit by design.
 - **Say whether an AI tool wrote part of the change, and confirm you ran it.** An undisclosed
   generated pull request is closed.
+- **A person must be behind every pull request.** AI tools are fine as help: you choose the
+  issue, read and run the change, and answer review in your own words. A pull request that
+  appears to come from an autonomous agent or a bulk-submission account, or that is low-effort
+  generated code, is closed without a detailed review, even if it is disclosed and its checks
+  pass. The maintainer decides, and can be wrong: if you are a person and yours was closed,
+  comment on it, say how you tested the change, and it will be looked at again.
 - English for code, commits, pull requests and docs. Commit messages follow
   [Conventional Commits](https://www.conventionalcommits.org/), because release-please derives
   versions from them.
