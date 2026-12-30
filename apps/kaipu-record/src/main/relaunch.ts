@@ -47,7 +47,24 @@ export function startAppAgain(
     return;
   }
   app.releaseSingleInstanceLock();
-  spawnDetached(appImage, args, { detached: true, stdio: "ignore" }).unref();
+  if (!startDetached(spawnDetached, appImage, args)) app.relaunch({ args });
+}
+
+/**
+ * False when the file did not start. A failed spawn has no pid as soon as it returns; its 'error'
+ * event comes later, maybe after this process is gone, and unheard it would be uncaught.
+ */
+function startDetached(spawnDetached: typeof spawn, file: string, args: string[]): boolean {
+  try {
+    const child = spawnDetached(file, args, { detached: true, stdio: "ignore" });
+    child.on("error", (error) => console.error("app.relaunch.appimage_failed", error));
+    child.unref();
+    if (child.pid !== undefined) return true;
+    console.error("app.relaunch.appimage_not_started");
+  } catch (error) {
+    console.error("app.relaunch.appimage_failed", error);
+  }
+  return false;
 }
 
 /** Runs `relaunch` (`startAppAgain`) when a restart was requested. */

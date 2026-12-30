@@ -117,17 +117,28 @@ export class ServerProfiles {
     return true;
   }
 
-  /** Forget a server and delete its folder. Never Kaipu Cloud, never the one in use. */
+  /** The server of this run, or the one a pending switch gives the next launch. */
+  inUse(origin: string): boolean {
+    return origin === this.active.origin || origin === this.data.active;
+  }
+
+  /**
+   * Delete a server's folder and forget it. Never Kaipu Cloud, never one in use. The folder goes
+   * first: a server whose folder stays stays listed, so adding it again cannot bring back the
+   * session in it.
+   */
   remove(origin: string): boolean {
-    if (origin === this.cloudOrigin || origin === this.active.origin) return false;
+    if (origin === this.cloudOrigin || this.inUse(origin)) return false;
     const profile = this.profile(origin);
     if (!profile) return false;
-    this.write({
-      version: 1,
-      active: this.data.active === origin ? this.cloudOrigin : this.data.active,
-      servers: this.data.servers.filter((server) => server.origin !== origin),
-    });
-    rmSync(profile.directory, { recursive: true, force: true });
+    try {
+      rmSync(profile.directory, { recursive: true, force: true });
+    } catch (error) {
+      console.error("servers.remove.failed", error);
+      return false;
+    }
+    const servers = this.data.servers.filter((server) => server.origin !== origin);
+    this.write({ ...this.data, servers });
     return true;
   }
 

@@ -82,7 +82,7 @@ describe("startAppAgain", () => {
     const unref = vi.fn();
     return {
       app: { isPackaged, relaunch: vi.fn(), releaseSingleInstanceLock: vi.fn() },
-      spawn: vi.fn(() => ({ unref })),
+      spawn: vi.fn(() => ({ pid: 42, on: vi.fn(), unref })),
       unref,
     };
   }
@@ -100,6 +100,36 @@ describe("startAppAgain", () => {
       spawn.mock.invocationCallOrder[0]!,
     );
     expect(app.relaunch).not.toHaveBeenCalled();
+  });
+
+  it("falls back to Electron's relaunch when the AppImage does not start, and logs why", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { app } = fakes(true);
+
+    // The real spawn: the failure is known on return, the 'error' event follows.
+    startAppAgain(app, ["--x"], "/nonexistent/Kaipu.AppImage");
+
+    expect(app.relaunch).toHaveBeenCalledWith({ args: ["--x"] });
+    await vi.waitFor(() =>
+      expect(error).toHaveBeenCalledWith(
+        "app.relaunch.appimage_failed",
+        expect.objectContaining({ code: "ENOENT" }),
+      ),
+    );
+    error.mockRestore();
+  });
+
+  it("falls back to Electron's relaunch when starting the AppImage throws", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { app } = fakes(true);
+    const spawn = vi.fn(() => {
+      throw new Error("spawn refused");
+    });
+
+    startAppAgain(app, ["--x"], "/apps/Kaipu.AppImage", spawn as never);
+
+    expect(app.relaunch).toHaveBeenCalledWith({ args: ["--x"] });
+    error.mockRestore();
   });
 
   it.each([

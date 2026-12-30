@@ -75,6 +75,26 @@ describe("redactServer", () => {
     expect(sent.product).toBe("kaipu-recorder");
   });
 
+  it("replaces them in object keys too, and keeps the keys PostHog reads", () => {
+    const sent = redactServer(
+      {
+        token: "public",
+        distinct_id: "anon",
+        $session_id: "s1",
+        context: { "https://studio.example.com/api": 1, $set: { "Studio (North)": "x" } },
+      },
+      "custom",
+      [...serverIdentityStrings(STUDIO), "token", "distinct", "session"],
+    );
+    expect(sent).toEqual({
+      token: "public",
+      distinct_id: "anon",
+      $session_id: "s1",
+      context: { "[server]/api": 1, $set: { "[server]": "x" } },
+      server_kind: "custom",
+    });
+  });
+
   it("leaves this computer's own name alone", () => {
     expect(serverIdentityStrings({ origin: "http://localhost:3000", name: "" })).toEqual([
       "http://localhost:3000",

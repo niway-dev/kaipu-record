@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -99,6 +99,35 @@ describe("ServerProfiles", () => {
     expect(existsSync(directory)).toBe(false);
     expect((await savedFile()).servers).toEqual([]);
   });
+
+  it("never removes the server a pending switch is about to start on", () => {
+    const profiles = open();
+    profiles.add(STUDIO, "Studio", DETAILS);
+    profiles.setActive(STUDIO);
+
+    expect(profiles.remove(STUDIO)).toBe(false);
+    expect(open().active.origin).toBe(STUDIO);
+  });
+
+  // Permissions are how the deletion is made to fail: not on Windows, and root ignores them.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "keeps a server listed when its folder cannot be deleted",
+    async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const profiles = open();
+      profiles.add(STUDIO, "Studio", DETAILS);
+      const servers = join(userData, "servers");
+
+      await chmod(servers, 0o500);
+      const removed = profiles.remove(STUDIO);
+      await chmod(servers, 0o700);
+
+      expect(removed).toBe(false);
+      expect(open().profile(STUDIO)).not.toBeNull();
+      expect(error).toHaveBeenCalledWith("servers.remove.failed", expect.anything());
+      expect(profiles.remove(STUDIO)).toBe(true);
+    },
+  );
 
   it.each([
     ["not JSON", "{nope"],

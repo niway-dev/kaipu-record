@@ -135,7 +135,7 @@ export function registerServerIpc(deps: ServerIpcDeps): { refreshActive: () => P
     async (origin) => {
       if (typeof origin !== "string") return false;
       const server = profiles.profile(origin);
-      if (!server || server.kind !== "custom" || origin === profiles.active.origin) return false;
+      if (!server || server.kind !== "custom" || profiles.inUse(origin)) return false;
       // Best effort: an unreachable server must not keep its folder on this computer.
       await deps.signOut(server).catch(() => undefined);
       return profiles.remove(origin);

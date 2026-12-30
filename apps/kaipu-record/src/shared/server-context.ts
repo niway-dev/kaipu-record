@@ -72,7 +72,8 @@ const REDACTED_SERVER = "[server]";
 
 /**
  * What an event may say about the server: its kind, and never the address or name a person typed.
- * Every occurrence of `hidden` inside any string is replaced. A copy; the input is untouched.
+ * Every occurrence of `hidden` inside any string or key is replaced. A copy; the input is
+ * untouched.
  */
 export function redactServer<T extends Record<string, unknown>>(
   properties: T,
@@ -83,20 +84,28 @@ export function redactServer<T extends Record<string, unknown>>(
   const needles = [...hidden]
     .filter((value) => value.length >= 4)
     .sort((a, b) => b.length - a.length);
+  const scrubText = (value: string): string =>
+    needles.reduce(
+      (text, needle) => text.replace(new RegExp(escapeRegExp(needle), "gi"), REDACTED_SERVER),
+      value,
+    );
   const scrub = (value: unknown, depth: number): unknown => {
-    if (typeof value === "string") {
-      return needles.reduce(
-        (text, needle) => text.replace(new RegExp(escapeRegExp(needle), "gi"), REDACTED_SERVER),
-        value,
-      );
-    }
+    if (typeof value === "string") return scrubText(value);
     if (value === null || typeof value !== "object" || depth > 12) return value;
     if (Array.isArray(value)) return value.map((item) => scrub(item, depth + 1));
     return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, scrub(item, depth + 1)]),
+      Object.entries(value).map(([key, item]) => [
+        isPostHogKey(key) ? key : scrubText(key),
+        scrub(item, depth + 1),
+      ]),
     );
   };
   return { ...(scrub(properties, 0) as T), server_kind: kind };
+}
+
+/** PostHog reads these by name: renaming one loses the event or detaches it from its person. */
+function isPostHogKey(key: string): boolean {
+  return key.startsWith("$") || key === "token" || key === "distinct_id";
 }
 
 /** The strings that identify a server: its addresses, their hosts and the name its owner gave it. */

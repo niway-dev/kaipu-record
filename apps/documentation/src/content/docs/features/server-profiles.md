@@ -16,7 +16,8 @@ The app talks to one server at a time: Kaipu Cloud, built into the build, or a s
 in Settings → Server by its address. Adding reads the server's discovery document, shows its name
 and address, and warns that its owner can see everything uploaded to it. Switching restarts the app.
 Removing forgets a server and signs out of it; the library on this computer is never touched. The
-sign-in page names the server and links to change it.
+server in use, or about to be, cannot be removed, and one whose folder cannot be deleted stays
+listed. The sign-in page names the server and links to change it.
 
 ## How it works
 

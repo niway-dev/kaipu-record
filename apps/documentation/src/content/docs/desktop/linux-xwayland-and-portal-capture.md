@@ -31,8 +31,8 @@ later ones are silent. Status, packaging and the validation checklist live in
    because Electron adds its own auto-detected switch to the latter.
 2. When it applies, the app starts itself again with `--ozone-platform=x11` and exits. It does so
    through `startAppAgain` (`main/relaunch.ts`), as every restart does: inside a packaged AppImage
-   (`APPIMAGE` set) it spawns the `.AppImage` detached, otherwise it uses `app.relaunch`. Dev runs
-   are not relaunched: pass `-- --ozone-platform=x11` to the dev command.
+   (`APPIMAGE` set) it spawns the `.AppImage` detached, otherwise (or if that does not start) it
+   uses `app.relaunch`. Dev runs are not relaunched: pass `-- --ozone-platform=x11` to the dev command.
 3. Linux builds its screenshot provider as the Windows one (`WindowsProvider`) with
    `linuxWindowsDeps`. The overlay picks the display and rectangle, hides, and Kaipu crops the
    display image. The rest of the flow is in

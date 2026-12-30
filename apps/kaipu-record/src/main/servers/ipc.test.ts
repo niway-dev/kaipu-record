@@ -188,6 +188,16 @@ describe("server IPC", () => {
     expect(profiles.profile(STUDIO)).toBeNull();
   });
 
+  it("remove refuses the server a pending switch is about to start on, session and all", async () => {
+    const { invoke, profiles, deps } = setup();
+    profiles.add(STUDIO, "Studio", { webUrl: STUDIO, cloudUploads: true });
+    await invoke(IPC_CHANNELS.serversSwitch, STUDIO);
+
+    expect(await invoke(IPC_CHANNELS.serversRemove, STUDIO)).toBe(false);
+    expect(deps.signOut).not.toHaveBeenCalled();
+    expect(profiles.profile(STUDIO)).not.toBeNull();
+  });
+
   it("refuses every call that is not from the main window", async () => {
     const { invoke, profiles, deps } = setup();
     profiles.add(STUDIO, "Studio", { webUrl: STUDIO, cloudUploads: true });
