@@ -78,6 +78,29 @@ async function manifestOf(dir: string, entryId: string): Promise<TrashManifest> 
 }
 
 describe("VaultTrash — cloud copies", () => {
+  it("says a copy uploaded elsewhere is not this account's, and deletes it for nobody else", async () => {
+    const dir = join(root, "elsewhere");
+    const { vault, id, assetId } = await seed(dir);
+    const deleteCloudCopy = vi.fn(async () => {});
+    const onAnotherServer = new TrashCloudDeleter({
+      account: () => ({ userId: USER_B, token: "token-of-b" }),
+      deleteCloudCopy,
+    });
+    const trash = trashFor(vault, {
+      cloudUser: () => USER_B,
+      cloudDelete: (userId, asset) => onAnotherServer.delete(userId, asset),
+    });
+    const entryId = (await trash.trashItems([{ id, assetId }]))[0]!.entryId!;
+
+    const [listed] = await trash.list();
+    expect(listed).toMatchObject({ entryId, cloudElsewhere: true });
+    expect(listed).not.toHaveProperty("hasCloudCopy");
+
+    await trash.purgeExpired(T0 + TRASH_RETENTION_MS);
+    expect(deleteCloudCopy).not.toHaveBeenCalled();
+    expect((await manifestOf(dir, entryId)).cloud).toEqual({ userId: USER_A, deletePending: true });
+  });
+
   it("records the cloud owner on trash, keeps the cloud copy and restores it untouched", async () => {
     const dir = join(root, "round-trip");
     const { vault, id, assetId } = await seed(dir);

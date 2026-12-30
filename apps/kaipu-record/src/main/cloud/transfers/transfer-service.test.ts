@@ -11,6 +11,7 @@ import { createDownloadSourcePort } from "./download-source-port";
 import type { DownloadRunnerFs, DownloadSourcePort } from "./download-runner";
 import { LibraryVault } from "../../library/library-vault";
 import { withItemLock } from "../../library/item-lock";
+import { countQueuedUploads } from "../../servers/profiles";
 import { TransferStore } from "./transfer-store";
 import type { PersistedTransfer } from "./transfer-queue";
 import {
@@ -131,6 +132,8 @@ interface HarnessOptions {
   onUploadFinished?: () => Promise<void> | void;
   cancelRetryDelaysMs?: readonly number[];
   corruptStores?: string[];
+  /** Where the queue is kept: the active server's folder. Defaults to the harness's own. */
+  userDataDir?: string;
 }
 
 const harnesses: Array<{ dispose(): Promise<void> }> = [];
@@ -164,7 +167,8 @@ async function createHarness(options: HarnessOptions = {}) {
       await writeFile(join(dir, "cloud-transfers", `${userId}.json`), "{not json");
     }
   }
-  const store = new TransferStore(dir);
+  const userDataDir = options.userDataDir ?? dir;
+  const store = new TransferStore(userDataDir);
   for (const [userId, transfers] of Object.entries(options.initial ?? {})) {
     await store.save(userId, transfers);
   }
@@ -260,7 +264,7 @@ async function createHarness(options: HarnessOptions = {}) {
     account: () => account,
     onAccountChanged: () => () => {},
     flagOn: () => flag,
-    userDataDir: dir,
+    userDataDir,
     sources,
     downloads,
     fetchUsage: options.fetchUsage ?? (async () => usage()),
@@ -2923,5 +2927,47 @@ describe("CloudTransferService — download", () => {
     await expect(h.service.cancelUploadForAsset(WS, "Demo", ASSET_A)).resolves.toBe(true);
     expect(h.service.isUploading(WS, "Demo", ASSET_A)).toBe(false);
     expect(await h.service.subscribe()).toEqual({ ok: true, transfers: [] });
+  });
+});
+
+describe("CloudTransferService — one queue per server", () => {
+  const folders: string[] = [];
+  afterEach(async () => {
+    await Promise.all(folders.splice(0).map((f) => rm(f, { recursive: true, force: true })));
+  });
+  const serverFolder = async () => {
+    const folder = await mkdtemp(join(tmpdir(), "kaipu-server-queue-"));
+    folders.push(folder);
+    return folder;
+  };
+
+  it("an upload queued on one server waits while another is active and resumes on return", async () => {
+    const serverA = await serverFolder();
+    const serverB = await serverFolder();
+    const onA = await createHarness({ userDataDir: serverA, online: false });
+    expect(
+      await onA.service.enqueueUpload({ workspaceId: WS, localId: "Demo", assetId: ASSET_A }),
+    ).toMatchObject({ ok: true });
+    await waitUntil(() => countQueuedUploads(serverA) === 1);
+    await harnesses.pop()!.dispose();
+    const queueFile = join(serverA, "cloud-transfers", "u1.json");
+    const waiting = await readFile(queueFile, "utf-8");
+
+    const onB = await createHarness({ userDataDir: serverB, account: "u-on-b" });
+    expect(await onB.service.subscribe()).toEqual({ ok: true, transfers: [] });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(onB.createIntent).not.toHaveBeenCalled();
+    expect(onB.fetchCalls).toEqual([]);
+    expect(await readFile(queueFile, "utf-8")).toBe(waiting);
+    expect(countQueuedUploads(serverA)).toBe(1);
+    await harnesses.pop()!.dispose();
+
+    const backOnA = await createHarness({ userDataDir: serverA });
+    await waitUntil(() => backOnA.confirm.mock.calls.length === 1);
+    expect(backOnA.createIntent).toHaveBeenCalledWith(
+      "tok-1",
+      expect.objectContaining({ assetId: ASSET_A }),
+    );
+    await waitUntil(() => countQueuedUploads(serverA) === 0);
   });
 });

@@ -18,9 +18,6 @@ const mockState = vi.hoisted(() => ({
 }));
 
 vi.mock("electron", () => ({
-  app: {
-    getPath: (name: string) => (name === "userData" ? mockState.userDataDir : "/tmp"),
-  },
   safeStorage: {
     isEncryptionAvailable: () => mockState.encryptionAvailable,
     encryptString: (s: string) => Buffer.from(`ENC:${s}`),
@@ -45,15 +42,15 @@ import * as emailSignIn from "../services/email-sign-in";
 import {
   readStoredAccount,
   registerAuth as registerRealAuth,
+  type AuthStoreConfig,
   type AuthStoreDeps,
 } from "./auth-store";
-import type { AuthClientConfig } from "../services/auth-client";
 
 /** Stand-in for the plugin-backed browser hand-off (see services/browser-sign-in.ts). */
 const browser = vi.hoisted(() => ({ begin: vi.fn(), exchange: vi.fn(), close: vi.fn() }));
 
 function registerAuth(
-  config: AuthClientConfig,
+  config: AuthStoreConfig,
   getWindow: () => never | null,
   deps: AuthStoreDeps = {},
 ): ReturnType<typeof registerRealAuth> {
@@ -70,7 +67,13 @@ const OTHER_SENDER = { id: "other" };
 /** Sentinel used as the main window's `webContents`, so a fake main-window object can be built
  *  as `{ webContents: MAIN_SENDER }` and IPC calls sent with `{ sender: MAIN_SENDER }`. */
 const MAIN_SENDER = { id: "main" };
-const config = { serverUrl: "http://localhost:3000" };
+/** The session is kept in the active server's folder: here, the test's throwaway directory. */
+const config = {
+  serverUrl: "http://localhost:3000",
+  get directory(): string {
+    return mockState.userDataDir;
+  },
+};
 
 /** The on-disk shape readStoredSession expects: the fake safeStorage marker wrapped around the
  *  JSON envelope (token + identity), matching what writeStoredSession produces. */
@@ -103,9 +106,9 @@ describe("auth-store", () => {
   });
 
   it("readStoredAccount names the stored account, or nobody", async () => {
-    expect(readStoredAccount()).toBeNull();
+    expect(readStoredAccount(mockState.userDataDir)).toBeNull();
     await writeFile(join(mockState.userDataDir, "auth.enc"), storedBlob("tok_1"));
-    expect(readStoredAccount()).toEqual({ userId: "user-1", token: "tok_1" });
+    expect(readStoredAccount(mockState.userDataDir)).toEqual({ userId: "user-1", token: "tok_1" });
   });
 
   it("authGetStatus returns signed-out when no token is stored", async () => {
@@ -1265,7 +1268,7 @@ describe("auth-store", () => {
       expect(handle.getCurrentAccount()?.token ?? null).toBe(tokenAfter[how]);
       expect(signOutRemote).toHaveBeenCalledWith(config, "signed.tok");
       expect(sendToRenderer).not.toHaveBeenCalled();
-      expect(readStoredAccount()?.token ?? null).toBe(tokenAfter[how]);
+      expect(readStoredAccount(mockState.userDataDir)?.token ?? null).toBe(tokenAfter[how]);
     });
   }
 
@@ -1301,7 +1304,7 @@ describe("auth-store", () => {
 
     await expect(pasted).resolves.toEqual(DROPPED);
     expect(handle.getCurrentAccount()).toBeNull();
-    expect(readStoredAccount()).toBeNull();
+    expect(readStoredAccount(mockState.userDataDir)).toBeNull();
   });
 
   it("takes a browser that is back before the call that opened it returns", async () => {

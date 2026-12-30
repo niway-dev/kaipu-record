@@ -58,11 +58,42 @@ describe("scrubEventBeforeSend", () => {
         message: "open '/Users/ana/a.mp4' failed",
       },
     });
-    expect(sent?.properties).toEqual({ phase: "rename", message: "open '<user-path>' failed" });
+    expect(sent?.properties).toEqual({
+      phase: "rename",
+      message: "open '<user-path>' failed",
+      server_kind: "kaipu-cloud",
+    });
   });
 
   it("passes a dropped event through", () => {
     expect(scrubEventBeforeSend(null)).toBeNull();
+  });
+
+  it("says the server's kind and never another server's address or name", () => {
+    const api = window.electronAPI;
+    window.electronAPI = {
+      ...api,
+      server: {
+        kind: "custom",
+        origin: "https://studio.example.com",
+        name: "Studio North",
+        cloudUploads: true,
+      },
+    };
+    try {
+      const sent = scrubEventBeforeSend({
+        uuid: "u",
+        event: "$exception",
+        properties: {
+          message: "https://studio.example.com/api said no",
+          $exception_list: [{ value: "Studio North (studio.example.com) is down" }],
+        },
+      });
+      expect(sent?.properties.server_kind).toBe("custom");
+      expect(JSON.stringify(sent)).not.toMatch(/studio/i);
+    } finally {
+      window.electronAPI = api;
+    }
   });
 });
 

@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_SERVER_CONTEXT,
+  readServerContextArg,
+  redactServer,
+  resolveServerUploads,
+  serverContextArg,
+  serverIdentityStrings,
+  type ServerContext,
+} from "./server-context";
+
+const STUDIO: ServerContext = {
+  kind: "custom",
+  origin: "https://studio.example.com",
+  name: "Studio (North)",
+  cloudUploads: true,
+};
+
+describe("resolveServerUploads", () => {
+  it.each([
+    ["custom", true, false, true],
+    ["custom", true, true, true],
+    ["custom", false, true, false],
+    ["custom", null, true, false],
+    ["kaipu-cloud", null, true, true],
+    ["kaipu-cloud", null, false, false],
+    ["kaipu-cloud", true, false, false],
+    ["kaipu-cloud", true, true, true],
+    ["kaipu-cloud", false, true, false],
+  ] as const)("%s with capability %s and flag %s: %s", (kind, cloudUploads, flag, offered) => {
+    expect(resolveServerUploads({ kind, cloudUploads }, flag)).toBe(offered);
+  });
+});
+
+describe("the server argument main hands the preload", () => {
+  it("survives the trip through process.argv", () => {
+    expect(readServerContextArg(["electron", "--x", serverContextArg(STUDIO)])).toEqual(STUDIO);
+  });
+
+  it.each([[[]], [["--kaipu-server=%"]], [["--kaipu-server=%7B%22kind%22%3A%22other%22%7D"]]])(
+    "falls back to Kaipu Cloud for %j",
+    (argv) => {
+      expect(readServerContextArg(argv)).toEqual(DEFAULT_SERVER_CONTEXT);
+    },
+  );
+});
+
+describe("redactServer", () => {
+  it("replaces a server's address, host and name at any depth, and says only its kind", () => {
+    const sent = redactServer(
+      {
+        message: "fetch https://studio.example.com/api failed for STUDIO.EXAMPLE.COM",
+        stack: [{ context: "Studio (North) said no" }],
+        count: 3,
+      },
+      "custom",
+      serverIdentityStrings(STUDIO),
+    );
+    expect(sent).toEqual({
+      message: "fetch [server]/api failed for [server]",
+      stack: [{ context: "[server] said no" }],
+      count: 3,
+      server_kind: "custom",
+    });
+    expect(JSON.stringify(sent).toLowerCase()).not.toContain("studio");
+  });
+
+  it("leaves this computer's own name alone", () => {
+    expect(serverIdentityStrings({ origin: "http://localhost:3000", name: "" })).toEqual([
+      "http://localhost:3000",
+    ]);
+  });
+});

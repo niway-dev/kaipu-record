@@ -32,6 +32,22 @@ describe("relaunch on quit", () => {
     expect(relaunch).not.toHaveBeenCalled();
   });
 
+  it("a cancelled quit takes back what was changed for the restart, once", () => {
+    const takeBack = vi.fn();
+    requestRelaunchOnQuit(takeBack);
+    cancelRelaunchRequest();
+    cancelRelaunchRequest();
+    expect(takeBack).toHaveBeenCalledOnce();
+  });
+
+  it("a restart that happens takes nothing back", () => {
+    const takeBack = vi.fn();
+    requestRelaunchOnQuit(takeBack);
+    relaunchIfRequested(vi.fn());
+    cancelRelaunchRequest();
+    expect(takeBack).not.toHaveBeenCalled();
+  });
+
   it("a quit that hit the deadline still restarts, before the process exits", () => {
     const calls: string[] = [];
     requestRelaunchOnQuit();
