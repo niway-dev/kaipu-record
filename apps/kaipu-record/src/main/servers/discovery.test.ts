@@ -89,9 +89,8 @@ describe("fetchServerDiscovery", () => {
     const origin = await listen((req, res) => {
       if (req.url === "/.well-known/kaipu.json") {
         res.writeHead(301, { location: "/discovery.json" });
-        return res.end();
-      }
-      res.end(JSON.stringify(DOCUMENT));
+        res.end();
+      } else res.end(JSON.stringify(DOCUMENT));
     });
     expect(await fetchServerDiscovery(origin)).toMatchObject({ ok: true });
   });

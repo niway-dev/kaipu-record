@@ -81,7 +81,7 @@ describe("VaultTrash — cloud copies", () => {
   it("says a copy uploaded elsewhere is not this account's, and deletes it for nobody else", async () => {
     const dir = join(root, "elsewhere");
     const { vault, id, assetId } = await seed(dir);
-    const deleteCloudCopy = vi.fn(async () => {});
+    const deleteCloudCopy = vi.fn(async () => ({ deleted: true }));
     const onAnotherServer = new TrashCloudDeleter({
       account: () => ({ userId: USER_B, token: "token-of-b" }),
       deleteCloudCopy,
