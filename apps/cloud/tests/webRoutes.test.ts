@@ -27,6 +27,7 @@ describe("the web app's catch-all", () => {
     ["GET", "/api"],
     ["POST", "/api"],
     ["GET", "/ops"],
+    ["GET", "/ops/v1/users.findByEmail"],
     ["GET", "/.well-known/nope"],
     ["POST", "/.well-known/kaipu.json"],
   ])("answers %s %s with a JSON 404", async (method, path) => {
