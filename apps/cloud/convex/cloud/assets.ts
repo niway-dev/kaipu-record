@@ -472,6 +472,7 @@ export const usage = internalQuery({
   },
 });
 
+/** Reads all of the account's revisions in one transaction, so its read limit bounds it. */
 export const reconcile = internalMutation({
   args: { userId: v.string() },
   returns: usageRecord,
@@ -530,21 +531,22 @@ export const findRevisionsByStorageKeys = internalQuery({
   args: { userId: v.string(), keys: v.array(v.string()) },
   returns: v.array(revisionRecord),
   handler: async (ctx, { userId, keys }) => {
-    const found = new Map<string, Doc<"cloudRevisions">>();
-    for (const key of keys) {
-      const matches = [
-        ...(await ctx.db
+    // Concurrent: one lookup after another does not fit a page of keys in the query time limit.
+    const matches = await Promise.all(
+      keys.flatMap((key) => [
+        ctx.db
           .query("cloudRevisions")
           .withIndex("by_storage_key", (q) => q.eq("storageKey", key))
-          .collect()),
-        ...(await ctx.db
+          .collect(),
+        ctx.db
           .query("cloudRevisions")
           .withIndex("by_thumbnail_key", (q) => q.eq("thumbnailKey", key))
-          .collect()),
-      ];
-      for (const revision of matches) {
-        if (revision.userId === userId) found.set(revision.revisionId, revision);
-      }
+          .collect(),
+      ]),
+    );
+    const found = new Map<string, Doc<"cloudRevisions">>();
+    for (const revision of matches.flat()) {
+      if (revision.userId === userId) found.set(revision.revisionId, revision);
     }
     return [...found.values()].map(toRevisionRecord);
   },

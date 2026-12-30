@@ -94,7 +94,10 @@ describe("cross-site writes", () => {
     const response = await ada.browserCall(`/workspace-directory/${W}`, { ...put, headers });
 
     expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: "Cross-site request rejected" });
+    expect(await response.json()).toEqual({
+      data: null,
+      error: { message: "Cross-site request rejected" },
+    });
     expect((await listOf(ada)).entries).toEqual([]);
   });
 

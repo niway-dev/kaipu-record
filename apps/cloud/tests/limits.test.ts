@@ -168,6 +168,16 @@ describe("operator commands", () => {
     ).rejects.toThrow(/nobody@example.com/);
   });
 
+  it("names the plans when asked for one that does not exist", async () => {
+    const t = deployment();
+    await account(t);
+
+    await expect(
+      t.mutation(internal.subscriptions.grantManual, { email, plan: "gold" }),
+    ).rejects.toMatchObject({ data: expect.stringContaining("free, pro") });
+    expect(await rows(t)).toEqual([]);
+  });
+
   it("never touches a row a billing provider wrote", async () => {
     const t = deployment();
     const ada = await account(t);
