@@ -49,10 +49,19 @@ export function toCapacityView(result: StorageUsageResult | null): CapacityView 
   }
 }
 
+/**
+ * Whether `needed` bytes fit in what the server says is available. `null` is no cap. Compare
+ * through this: in JavaScript `needed > null` is `true`, which would refuse every upload.
+ */
+export function fitsIn(needed: number, available: number | null): boolean {
+  return available === null || needed <= available;
+}
+
 /** Bar segment widths in percent, clamped so bad server numbers can't overflow the track. */
 export function barSegments(usage: StorageUsage): { used: number; reserved: number } {
-  if (usage.capacityBytes <= 0) return { used: 0, reserved: 0 };
-  const pct = (bytes: number): number => Math.max(0, (bytes / usage.capacityBytes) * 100);
+  const { capacityBytes } = usage;
+  if (capacityBytes === null || capacityBytes <= 0) return { used: 0, reserved: 0 };
+  const pct = (bytes: number): number => Math.max(0, (bytes / capacityBytes) * 100);
   const used = Math.min(100, pct(usage.usedBytes));
   const reserved = Math.min(100 - used, pct(usage.reservedBytes));
   return { used, reserved };
@@ -60,13 +69,13 @@ export function barSegments(usage: StorageUsage): { used: number; reserved: numb
 
 /** Share of the capacity already committed (used + reserved), as a percentage. Not clamped. */
 export function committedPercent(usage: StorageUsage): number {
-  if (usage.capacityBytes <= 0) return 0;
+  if (usage.capacityBytes === null || usage.capacityBytes <= 0) return 0;
   return ((usage.usedBytes + usage.reservedBytes) / usage.capacityBytes) * 100;
 }
 
 /** More committed than the plan includes, e.g. after a capacity reduction. */
 export function isOverQuota(usage: StorageUsage): boolean {
-  return usage.usedBytes + usage.reservedBytes > usage.capacityBytes;
+  return !fitsIn(usage.usedBytes + usage.reservedBytes, usage.capacityBytes);
 }
 
 /** At this share of committed capacity the UI shows a passive "almost full" notice. */

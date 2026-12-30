@@ -150,20 +150,25 @@ function UsageQuota({
   const segments = barSegments(usage);
   const used = formatBytesDecimal(usage.usedBytes);
   const reserved = formatBytesDecimal(usage.reservedBytes);
-  const capacity = formatBytesDecimal(usage.capacityBytes);
+  // `null` is a server with no cap: the space used, with no bar, percentage or full state.
+  const capacity = usage.capacityBytes === null ? null : formatBytesDecimal(usage.capacityBytes);
   const level = quotaLevel(usage).level;
   return (
     <>
       <div className={styles.barRow}>
-        <div
-          className={styles.barTrack}
-          role="img"
-          aria-label={t("quotaBarLabel", { used, reserved, capacity })}
-        >
-          <span className={styles.barUsed} style={{ width: `${segments.used}%` }} />
-          <span className={styles.barReserved} style={{ width: `${segments.reserved}%` }} />
-        </div>
-        <span className={styles.summary}>{t("quotaLabel", { used, capacity })}</span>
+        {capacity !== null && (
+          <div
+            className={styles.barTrack}
+            role="img"
+            aria-label={t("quotaBarLabel", { used, reserved, capacity })}
+          >
+            <span className={styles.barUsed} style={{ width: `${segments.used}%` }} />
+            <span className={styles.barReserved} style={{ width: `${segments.reserved}%` }} />
+          </div>
+        )}
+        <span className={styles.summary}>
+          {capacity !== null ? t("quotaLabel", { used, capacity }) : t("quotaUsed", { used })}
+        </span>
         {(view.staleSince !== null || view.suspended) && (
           <button
             type="button"

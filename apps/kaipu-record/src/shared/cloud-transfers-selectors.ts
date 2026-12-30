@@ -70,18 +70,15 @@ export function uploadFit(item: UploadFitItem, usage: StorageUsage | null): Uplo
   const cap = item.kind === "screenshot" ? CLOUD_MAX_SCREENSHOT_BYTES : CLOUD_MAX_VIDEO_BYTES;
   if (item.fileSizeBytes > cap) return { kind: "too-big" };
   if (usage === null) return { kind: "unknown" };
-  const numbers = [usage.capacityBytes, usage.usedBytes, usage.reservedBytes, usage.availableBytes];
-  if (
-    !numbers.every((value) => Number.isFinite(value)) ||
-    usage.capacityBytes <= 0 ||
-    usage.usedBytes < 0 ||
-    usage.reservedBytes < 0 ||
-    usage.availableBytes < 0
-  ) {
+  const { capacityBytes, usedBytes, reservedBytes, availableBytes } = usage;
+  const isByteCount = (value: number): boolean => Number.isFinite(value) && value >= 0;
+  if (!isByteCount(usedBytes) || !isByteCount(reservedBytes)) return { kind: "unknown" };
+  // No cap: nothing to run out of. The per-file caps above still apply.
+  if (capacityBytes === null) return { kind: "fits" };
+  if (!isByteCount(capacityBytes) || availableBytes === null || !isByteCount(availableBytes)) {
     return { kind: "unknown" };
   }
-  const missingBytes =
-    usage.usedBytes + usage.reservedBytes + item.fileSizeBytes - usage.capacityBytes;
+  const missingBytes = usedBytes + reservedBytes + item.fileSizeBytes - capacityBytes;
   if (missingBytes > 0) return { kind: "over-quota", missingBytes };
   return { kind: "fits" };
 }

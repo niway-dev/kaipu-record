@@ -175,6 +175,37 @@ describe("CapacityCard", () => {
     expect(screen.getByText(/uploads are paused/i)).toBeInTheDocument();
   });
 
+  it("with no cap, shows the space used and nothing that implies a limit", () => {
+    const usage: StorageUsage = { ...USAGE, capacityBytes: null, availableBytes: null };
+    renderCard({ kind: "usage", usage, staleSince: null, suspended: false });
+    // The plan's name alone: no capacity to put beside it.
+    expect(screen.getByText("Free")).toBeInTheDocument();
+    expect(screen.getByText("610 MB")).toBeInTheDocument();
+    expect(screen.getByText("130 MB")).toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.queryByText("Available")).not.toBeInTheDocument();
+    expect(screen.queryByText(/250 MB/)).not.toBeInTheDocument();
+    expect(screen.getByText("Up to 1 GB per video.")).toBeInTheDocument();
+  });
+
+  it("names no capacity while loading when the entitlements say there is no cap", () => {
+    renderCard(
+      { kind: "loading" },
+      {
+        status: {
+          ...SIGNED_IN,
+          entitlements: {
+            ...FREE_ENTITLEMENTS,
+            features: { ...FREE_ENTITLEMENTS.features, cloudStorageBytes: null },
+          },
+        },
+      },
+    );
+    // The plan's name alone: no capacity to put beside it.
+    expect(screen.getByText("Free")).toBeInTheDocument();
+    expect(screen.queryByText(/250 MB/)).not.toBeInTheDocument();
+  });
+
   it("uses the last known email for an unverified session", () => {
     renderCard(
       { kind: "loading" },

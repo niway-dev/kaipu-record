@@ -54,7 +54,8 @@ export function StorageSummaryView({ view, plan, refreshing, onRefresh }: Storag
   }
 
   const { usage } = view;
-  const bytes = (n: number): string => formatBytesForLocale(n, locale);
+  // `null` is a server with no cap. This app's own server always sends numbers.
+  const bytes = (n: number | null): string => (n === null ? "—" : formatBytesForLocale(n, locale));
   const capacity = bytes(usage.capacityBytes);
   const used = bytes(usage.usedBytes);
   const reserved = bytes(usage.reservedBytes);

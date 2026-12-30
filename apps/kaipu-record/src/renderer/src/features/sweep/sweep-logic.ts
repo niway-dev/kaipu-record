@@ -89,16 +89,37 @@ export function isFavouriteOnlyStamp(offer: SweepCloudOffer): boolean {
   return offer.kind === "favourite-only";
 }
 
+const isByteCount = (value: number): boolean => Number.isFinite(value) && value >= 0;
+
+function plannedOrZero(plannedBytes: number): number {
+  return Number.isFinite(plannedBytes) && plannedBytes > 0 ? plannedBytes : 0;
+}
+
+/** What is left after the planned uploads. `null` when unknown, or when there is no cap. */
 export function sweepCloudRemainingBytes(
   usage: StorageUsage | null,
   plannedBytes: number,
 ): number | null {
   if (!usage) return null;
-  const values = [usage.capacityBytes, usage.usedBytes, usage.reservedBytes];
-  if (!values.every((value) => Number.isFinite(value))) return null;
-  if (usage.capacityBytes <= 0 || usage.usedBytes < 0 || usage.reservedBytes < 0) return null;
-  const planned = Number.isFinite(plannedBytes) && plannedBytes > 0 ? plannedBytes : 0;
-  return Math.max(0, usage.capacityBytes - usage.usedBytes - usage.reservedBytes - planned);
+  const { capacityBytes, usedBytes, reservedBytes } = usage;
+  if (capacityBytes === null) return null;
+  if (![capacityBytes, usedBytes, reservedBytes].every(isByteCount)) return null;
+  return Math.max(0, capacityBytes - usedBytes - reservedBytes - plannedOrZero(plannedBytes));
+}
+
+/**
+ * For a server with no cap, where there is nothing left to count down: the space used, or what
+ * will be used once the planned uploads finish. `null` for a capped or unknown server.
+ */
+export function sweepCloudUsedBytes(
+  usage: StorageUsage | null,
+  plannedBytes: number,
+): number | null {
+  if (!usage || usage.capacityBytes !== null) return null;
+  const { usedBytes, reservedBytes } = usage;
+  if (![usedBytes, reservedBytes].every(isByteCount)) return null;
+  const planned = plannedOrZero(plannedBytes);
+  return planned > 0 ? usedBytes + reservedBytes + planned : usedBytes;
 }
 
 export function sweepAgeDays(createdAt: number, now: number): number {

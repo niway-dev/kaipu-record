@@ -146,9 +146,39 @@ describe("uploadFit", () => {
       kind: "unknown",
     });
     expect(uploadFit({ kind: "recording", fileSizeBytes: 0 }, USAGE)).toEqual({ kind: "unknown" });
+  });
+
+  it("fits any file under the per-kind cap when the server has no cap", () => {
+    const uncapped: StorageUsage = {
+      ...USAGE,
+      capacityBytes: null,
+      availableBytes: null,
+      usedBytes: 900_000_000_000,
+    };
+    expect(uploadFit({ kind: "recording", fileSizeBytes: MAX_VIDEO_BYTES }, uncapped)).toEqual({
+      kind: "fits",
+    });
+    // The server still refuses files above its per-file limit.
+    expect(uploadFit({ kind: "recording", fileSizeBytes: MAX_VIDEO_BYTES + 1 }, uncapped)).toEqual({
+      kind: "too-big",
+    });
     expect(
-      uploadFit({ kind: "recording", fileSizeBytes: 1_000 }, { ...USAGE, capacityBytes: 0 }),
+      uploadFit({ kind: "recording", fileSizeBytes: 1_000 }, { ...uncapped, usedBytes: -1 }),
     ).toEqual({ kind: "unknown" });
+  });
+
+  it("refuses against a cap of zero", () => {
+    const zero: StorageUsage = {
+      ...USAGE,
+      capacityBytes: 0,
+      availableBytes: 0,
+      usedBytes: 0,
+      reservedBytes: 0,
+    };
+    expect(uploadFit({ kind: "recording", fileSizeBytes: 1_000 }, zero)).toEqual({
+      kind: "over-quota",
+      missingBytes: 1_000,
+    });
   });
 
   it("is unknown for NaN, Infinity or negative usage numbers", () => {

@@ -3,23 +3,24 @@ import type { CloudClientConfig } from "./catalog-client";
 
 export type StorageUsageError = { kind: "unauthorized" } | { kind: "not-available" };
 
-const FIELDS_NUMBER = [
-  "capacityBytes",
-  "usedBytes",
-  "reservedBytes",
-  "availableBytes",
-  "pendingUploads",
-] as const;
+const FIELDS_NUMBER = ["usedBytes", "reservedBytes", "pendingUploads"] as const;
+/** `null` here is a server with no cap. An absent field is an invalid answer, never "no cap". */
+const FIELDS_CAPACITY = ["capacityBytes", "availableBytes"] as const;
 const FIELDS_BOOLEAN = ["uploadsEnabled", "cloudUploads"] as const;
+
+function isByteCount(value: unknown): boolean {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
 
 function isStorageUsage(value: unknown): value is StorageUsage {
   if (!value || typeof value !== "object") return false;
   const record = value as Record<string, unknown>;
   return (
-    FIELDS_NUMBER.every((f) => {
-      const n = record[f];
-      return typeof n === "number" && Number.isFinite(n) && n >= 0;
-    }) && FIELDS_BOOLEAN.every((f) => typeof record[f] === "boolean")
+    FIELDS_NUMBER.every((f) => isByteCount(record[f])) &&
+    FIELDS_CAPACITY.every((f) => record[f] === null || isByteCount(record[f])) &&
+    // No cap is both or neither; one `null` alone is not an answer we can act on.
+    (record.capacityBytes === null) === (record.availableBytes === null) &&
+    FIELDS_BOOLEAN.every((f) => typeof record[f] === "boolean")
   );
 }
 

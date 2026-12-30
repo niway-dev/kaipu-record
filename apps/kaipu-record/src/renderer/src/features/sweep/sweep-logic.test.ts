@@ -9,6 +9,7 @@ import {
   sweepAgeDays,
   sweepCloudOffer,
   sweepCloudRemainingBytes,
+  sweepCloudUsedBytes,
   sweepDragDirection,
   sweepToastCounts,
   writeSweepNudgeShownAt,
@@ -126,6 +127,32 @@ describe("sweep helpers", () => {
     expect(sweepCloudRemainingBytes(USAGE, 500 * MB)).toBe(0);
     expect(sweepCloudRemainingBytes(null, 0)).toBeNull();
     expect(sweepCloudRemainingBytes({ ...USAGE, capacityBytes: Number.NaN }, 0)).toBeNull();
+  });
+
+  it("has nothing left to count down with no cap, and counts the used space instead", () => {
+    const uncapped: StorageUsage = { ...USAGE, capacityBytes: null, availableBytes: null };
+    expect(sweepCloudRemainingBytes(uncapped, 0)).toBeNull();
+    expect(sweepCloudUsedBytes(uncapped, 0)).toBe(100 * MB);
+    // With uploads planned, the figure is what will be there afterwards.
+    expect(sweepCloudUsedBytes(uncapped, 50 * MB)).toBe(170 * MB);
+    expect(sweepCloudOffer(ITEM, "ready", uncapped)).toEqual({ kind: "cloud" });
+  });
+
+  it("has no used-only figure for a capped or unknown server", () => {
+    expect(sweepCloudUsedBytes(USAGE, 0)).toBeNull();
+    expect(sweepCloudUsedBytes(null, 0)).toBeNull();
+    const bad: StorageUsage = {
+      ...USAGE,
+      capacityBytes: null,
+      availableBytes: null,
+      usedBytes: Number.NaN,
+    };
+    expect(sweepCloudUsedBytes(bad, 0)).toBeNull();
+  });
+
+  it("leaves nothing with a cap of zero", () => {
+    const zero: StorageUsage = { ...USAGE, capacityBytes: 0, availableBytes: 0 };
+    expect(sweepCloudRemainingBytes(zero, 0)).toBe(0);
   });
 
   it("maps drag distance to directions with a 12px dead zone", () => {

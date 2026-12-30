@@ -93,10 +93,12 @@ export const createUploadIntentSchema = z.object({
 export type CreateUploadIntent = z.infer<typeof createUploadIntentSchema>;
 
 export const storageUsageSchema = z.object({
-  capacityBytes: z.number().int().nonnegative(),
+  /** `null` means the server has no cap. `0` is a cap of zero. */
+  capacityBytes: z.number().int().nonnegative().nullable(),
   usedBytes: z.number().int().nonnegative(),
   reservedBytes: z.number().int().nonnegative(),
-  availableBytes: z.number().int().nonnegative(),
+  /** `null` exactly when `capacityBytes` is. */
+  availableBytes: z.number().int().nonnegative().nullable(),
   pendingUploads: z.number().int().nonnegative(),
   uploadsEnabled: z.boolean(),
   cloudUploads: z.boolean(),

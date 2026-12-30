@@ -26,8 +26,8 @@ export interface Entitlements {
     watermarkRemoval: boolean;
     /** Whether the account can upload recordings to cloud storage. */
     cloudUploads: boolean;
-    /** The account's cloud storage quota, in bytes. */
-    cloudStorageBytes: number;
+    /** The account's cloud storage quota, in bytes. `null` means the server has no cap. */
+    cloudStorageBytes: number | null;
   };
 }
 
