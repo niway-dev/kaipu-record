@@ -30,18 +30,31 @@ function toUsers(body: unknown): IdentityUserRef[] {
   return (body as { users: unknown[] }).users.map(toUser);
 }
 
+/**
+ * The origin of a bare `https` one, or of a loopback `http` one. A path, query, fragment or user
+ * would change where the secret goes, so null.
+ */
+function bareOrigin(address: string): string | null {
+  if (!URL.canParse(address)) return null;
+  const url = new URL(address);
+  if (url.protocol !== "https:" && !isLoopbackHttpOrigin(address)) return null;
+  // Compared as a whole: a bare `?` or `#` leaves `search` and `hash` empty.
+  return url.href === `${url.origin}/` ? url.origin : null;
+}
+
 /** Asks the API over HTTPS, or `undefined` when the link is not set up. */
 export function kaipuUsersClient(env: KaipuUsersEnv): KaipuUsers | undefined {
-  const base = env.KAIPU_API_URL?.trim().replace(/\/+$/, "");
+  const address = env.KAIPU_API_URL?.trim();
   const secret = opsApiSecret(env);
-  if (!base || !secret) return undefined;
-  if (!base.startsWith("https://") && !isLoopbackHttpOrigin(base)) {
-    console.error("ops: KAIPU_API_URL must be an https URL, so nobody can be looked up");
+  if (!address || !secret) return undefined;
+  const origin = bareOrigin(address);
+  if (!origin) {
+    console.error("ops: KAIPU_API_URL must be a bare https origin, so nobody can be looked up");
     return undefined;
   }
 
   async function ask(route: string, body: object): Promise<unknown> {
-    const response = await fetch(`${base}/ops/v1/${route}`, {
+    const response = await fetch(`${origin}/ops/v1/${route}`, {
       method: "POST",
       headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
       body: JSON.stringify(body),

@@ -29,8 +29,8 @@ export async function readFlagDecisions(
   return decisions;
 }
 
-const answer = (body: unknown, status: number) =>
-  Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+const answer = (body: unknown, status: number, headers: Record<string, string> = {}) =>
+  Response.json(body, { status, headers: { ...headers, "Cache-Control": "no-store" } });
 
 /**
  * `GET /internal/flag-decisions?userId=…`, for the API. Access does not stand in front of it, so
@@ -42,7 +42,7 @@ export async function answerFlagDecisions(
   secret: string,
 ): Promise<Response> {
   if (!(await bearerMatches(request.headers.get("authorization"), secret))) {
-    return answer({ error: "unauthorized" }, 401);
+    return answer({ error: "unauthorized" }, 401, { "WWW-Authenticate": "Bearer" });
   }
   try {
     const userId = new URL(request.url).searchParams.get("userId") ?? undefined;

@@ -165,8 +165,11 @@ jobs:
             failures.push('vars.BETTER_AUTH_URL must be "https://ops.kaipu.app"');
           }
 
-          if (!String(config.vars?.KAIPU_API_URL ?? "").startsWith("https://")) {
-            failures.push("vars.KAIPU_API_URL must be the https URL of the Kaipu API");
+          // A bare origin: a path, query, fragment or user would change where the secret goes.
+          const apiUrl = String(config.vars?.KAIPU_API_URL ?? "");
+          const api = URL.canParse(apiUrl) ? new URL(apiUrl) : null;
+          if (api?.protocol !== "https:" || api.href !== `${api.origin}/`) {
+            failures.push("vars.KAIPU_API_URL must be the bare https origin of the Kaipu API");
           }
 
           const hasRoute =
@@ -198,6 +201,9 @@ jobs:
           }
           if (secrets.OPS_API_SECRET.trim() && secrets.OPS_API_SECRET.trim().length < 32) {
             failures.push("GitHub production secret OPS_API_SECRET must be at least 32 characters");
+          }
+          if (secrets.OPS_API_SECRET.trim() && secrets.OPS_API_SECRET.trim() === secrets.OPS_BETTER_AUTH_SECRET.trim()) {
+            failures.push("GitHub production secrets OPS_API_SECRET and OPS_BETTER_AUTH_SECRET must differ");
           }
 
           if (failures.length > 0) {

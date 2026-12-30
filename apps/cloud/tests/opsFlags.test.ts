@@ -70,12 +70,42 @@ describe("flags from ops", () => {
     ["a short secret", { OPS_API_SECRET: "short" }],
     ["a URL that is not one", { OPS_URL: "ops.example.test" }],
     ["plain http to another machine", { OPS_URL: "http://ops.example.test" }],
+    ["a path", { OPS_URL: "https://ops.example.test/panel" }],
+    ["a query", { OPS_URL: "https://ops.example.test?a=1" }],
+    ["a bare ?", { OPS_URL: "https://ops.example.test?" }],
+    ["a fragment", { OPS_URL: "https://ops.example.test#a" }],
+    ["a bare #", { OPS_URL: "https://ops.example.test/#" }],
+    ["a user and password", { OPS_URL: "https://ada:hunter2@ops.example.test" }],
   ])("decides nothing, and asks nothing, with %s", async (_name, env) => {
     const t = deployment();
     for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
 
     expect(await data(await api(t, "/flags"))).toEqual(NONE);
     expect(asked).toEqual([]);
+  });
+
+  it("builds the request from the origin, plain http on this machine included", async () => {
+    const t = deployment();
+    vi.stubEnv("OPS_URL", "HTTP://LocalHost:3002");
+
+    await api(t, "/flags");
+
+    expect(asked.map((call) => call.url.href)).toEqual([
+      "http://localhost:3002/internal/flag-decisions",
+    ]);
+  });
+
+  it("warns about a bad OPS_URL once, without its value", async () => {
+    vi.stubEnv("OPS_URL", "https://ada:hunter2@ops.example.test");
+    // A fresh module: the cases above have warned already.
+    vi.resetModules();
+    const { getOpsLink } = await import("../convex/lib/env");
+
+    expect([getOpsLink(), getOpsLink(), getOpsLink()]).toEqual([null, null, null]);
+
+    const complaints = network.logs.filter((line) => line.includes("OPS_URL"));
+    expect(complaints).toHaveLength(1);
+    expect(complaints[0]).not.toContain("hunter2");
   });
 
   it.each<[string, () => Promise<Response>]>([

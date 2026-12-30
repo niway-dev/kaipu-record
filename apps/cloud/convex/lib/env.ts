@@ -216,22 +216,34 @@ export function getOpsSecret(): string | null {
   return null;
 }
 
-/** `https`, or `http` on this machine: the secret never crosses a network in clear. */
-function isOpsUrl(value: string): boolean {
-  if (!URL.canParse(value)) return false;
+let warnedBadOpsUrl = false;
+
+/**
+ * The origin of a bare one: `https`, or `http` on this machine, so the secret never crosses a
+ * network in clear. A path, query, fragment or user would change where a request goes, so null.
+ */
+function bareOrigin(value: string): string | null {
+  if (!URL.canParse(value)) return null;
   const url = new URL(value);
-  if (url.protocol === "https:") return true;
-  return url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
+  const local = url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
+  if (url.protocol !== "https:" && !local) return null;
+  // Compared as a whole: a bare `?` or `#` leaves `search` and `hash` empty.
+  return url.href === `${url.origin}/` ? url.origin : null;
 }
 
 /** Where to ask for the flag decisions, or null when this server has no ops panel. */
-export function getOpsLink(): { url: string; secret: string } | null {
+export function getOpsLink(): { origin: string; secret: string } | null {
   const url = read(process.env.OPS_URL);
   const secret = getOpsSecret();
   if (url === undefined || secret === null) return null;
-  if (!isOpsUrl(url)) {
-    console.error("OPS_URL: must be an https URL, so the ops link is off");
-    return null;
+  const origin = bareOrigin(url);
+  if (origin !== null) return { origin, secret };
+  // Every flags request reads this, so once. The value is not logged: it can carry a password.
+  if (!warnedBadOpsUrl) {
+    warnedBadOpsUrl = true;
+    console.error(
+      "OPS_URL: must be a bare https origin, with no path or query, so no flags are read",
+    );
   }
-  return { url: url.replace(/\/+$/, ""), secret };
+  return null;
 }

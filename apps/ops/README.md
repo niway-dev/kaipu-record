@@ -66,8 +66,9 @@ Ops and the API (`apps/cloud`, on Convex) call each other over HTTPS, each provi
 | `POST {KAIPU_API_URL}/ops/v1/users.{findByEmail,findByIds,search}` | Ops  | The people a flag is for |
 | `GET {OPS_URL}/internal/flag-decisions?userId=…`                   | API  | The saved switches       |
 
-`KAIPU_API_URL` is a var in `wrangler.jsonc`; `OPS_URL` is set on the API. Without the secret, ops
-names nobody and offers no picker, and neither route exists.
+`KAIPU_API_URL` is a var in `wrangler.jsonc`; `OPS_URL` is set on the API. Both are bare https
+origins (no path, query or user; `http` on localhost only). Without the secret, ops names nobody and
+offers no picker, and neither route exists.
 
 To try both locally: run `npx convex dev` in `apps/cloud`, set `OPS_API_SECRET` and
 `OPS_URL=http://localhost:3002` there with `npx convex env set`, and put the same secret and
@@ -92,6 +93,12 @@ Run from `apps/ops`, logged in to the Cloudflare account that owns `kaipu.app`.
      and set it on the Convex production deployment with `OPS_URL=https://ops.kaipu.app`.
    - In Cloudflare Access, add a Bypass policy for the single path
      `ops.kaipu.app/internal/flag-decisions`. Nothing else under `/internal` may skip Access.
+   - `OPS_API_SECRET` must differ from `OPS_BETTER_AUTH_SECRET`; the release refuses otherwise.
+   - Recommended: a Cloudflare rate-limiting rule on `/internal/flag-decisions`. Every flag read by
+     every user arrives there from Convex's addresses, so set it well above that traffic (a tripped
+     rule reads as flags unavailable), or count only 401 answers if your plan can.
+   - The failure limiter on the Convex side (`/ops/v1/*`) signals a flood but does not stop guesses,
+     because the right secret is always let through. The secret's length is what stops them.
 5. Release ops: merge the release pull request or push an `ops-v*` tag. `release-ops.yml` writes
    the five Worker secrets and applies `migrations/` to the remote D1 before deploying.
 6. Verify: `https://ops.kaipu.app` opens the panel with both flags; a private window is stopped by

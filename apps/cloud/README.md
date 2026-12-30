@@ -80,10 +80,10 @@ stays `pending` with its last error.
 The operator panel (`apps/ops`) and this server call each other over HTTPS. Both send
 `Authorization: Bearer <OPS_API_SECRET>`, the same value on each side.
 
-| Variable         | What it does                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------- |
-| `OPS_API_SECRET` | 32 characters or more. Without it `/ops/v1/*` answers 404 and no flags are read       |
-| `OPS_URL`        | Where the panel is. `GET /api/v1/flags` asks it, and publishes nothing when it cannot |
+| Variable         | What it does                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| `OPS_API_SECRET` | 32 characters or more. Without it `/ops/v1/*` answers 404 and no flags are read                  |
+| `OPS_URL`        | The panel's bare https origin. `GET /api/v1/flags` asks it, and publishes nothing when it cannot |
 
 ```bash
 openssl rand -base64 32 | npx convex env set OPS_API_SECRET

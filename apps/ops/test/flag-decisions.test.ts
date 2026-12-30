@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFlagDecisions } from "../src/flag-decisions";
 import type { Env } from "../src/worker";
-import { api, API_SECRET } from "./fake-api";
+import { api, API_SECRET, API_URL } from "./fake-api";
 import {
   accessJwt,
   call,
@@ -112,6 +112,7 @@ describe("GET /internal/flag-decisions", () => {
         expect(res.status, authorization).toBe(401);
         expect(await res.json()).toEqual({ error: "unauthorized" });
         expect(res.headers.get("cache-control")).toBe("no-store");
+        expect(res.headers.get("www-authenticate")).toBe("Bearer");
       }
     }
   });
@@ -245,6 +246,30 @@ describe("Manage people", () => {
     expect([route, body]).toEqual(["users.findByEmail", { email: "ana@example.com" }]);
     expect(init).toMatchObject({ method: "POST", redirect: "manual" });
     expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("sends the secret to a bare https origin only", async () => {
+    const complained = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const KAIPU_API_URL of [
+      `${API_URL}?`,
+      `${API_URL}#`,
+      `${API_URL}?a=1`,
+      `${API_URL}#a`,
+      `${API_URL}/base`,
+      "https://ada:hunter2@api.test",
+      "http://api.test",
+      "api.test",
+    ]) {
+      const config = await panel("config", undefined, { KAIPU_API_URL });
+      expect(await config.json(), KAIPU_API_URL).toMatchObject({ peopleSearch: false });
+    }
+    expect(api.asked).toEqual([]);
+    expect(complained.mock.calls.join()).not.toContain("hunter2");
+
+    // A trailing slash or capitals are the same origin.
+    const found = await panel("people?q=ana", undefined, { KAIPU_API_URL: "HTTPS://API.test/" });
+    expect(found.status).toBe(200);
+    expect(api.asked).toHaveLength(1);
   });
 
   it("names more people than one request may ask about", async () => {

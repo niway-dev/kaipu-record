@@ -61,8 +61,8 @@ which the desktop app reads at launch, before PostHog ([flags](/desktop/analytic
   that method and exact path and is checked against `OPS_API_SECRET` instead (401 when wrong).
 - **`OPS_API_SECRET` is 32+ characters, or the link is off:** ops names nobody and offers no picker,
   the API publishes no decisions and `/ops/v1/*` answers 404.
-- **`/ops/v1/*` answers carry only `id`, `email`, `name`.** Search takes two characters or more,
-  matches the middle of an email or name ignoring case, and returns ten at most, ordered by email.
+- **`/ops/v1/*` answers carry only `id`, `email`, `name`.** Search takes 2+ characters, matches
+  mid-text ignoring case, returns ten at most by email, and stops reading after 5 s (503).
 - **`POST /api/auth/cf-access/session` is the only session creator.** No password, social, anonymous
   or sign-up route creates one. Sign-out ends it, then goes to `/cdn-cgi/access/logout`.
 - **Admin routes require both proofs:** an operator session and a valid Access JWT for that same
@@ -71,7 +71,7 @@ which the desktop app reads at launch, before PostHog ([flags](/desktop/analytic
   or short `BETTER_AUTH_SECRET` return 503 (`access_not_configured`/`not_configured`); never logged.
 - **`release-ops.yml` refuses** an all-zero or missing `database_id`, `REPLACE_ME`,
   `ACCESS_JWKS_JSON`, a missing route, an empty or short secret, `workers_dev`/`preview_urls` not
-  false, or a `BETTER_AUTH_URL`/`KAIPU_API_URL` that is not the production https one.
+  false, equal secrets, a wrong `BETTER_AUTH_URL`, or a `KAIPU_API_URL` not a bare https origin.
 
 ## Decisions
 
@@ -93,7 +93,7 @@ which the desktop app reads at launch, before PostHog ([flags](/desktop/analytic
   data. _Reopen when:_ ops has to work while the API is down.
 - **The people search reads every user and filters in code:** a Convex search index matches whole
   words and prefixes, not the middle. _Rejected:_ that index, or a lowercased copy of names to keep.
-  _Reopen when:_ the user count makes that read approach a Convex limit (500 per page today).
+  _Reopen when:_ a search logs that it gave up at 5 s (500 users per page today).
 - **A wrong secret is rate-limited by address; the right one never is:** callers can share an address
   (Cloudflare Workers egress), so a stranger must not lock ops out. The secret's length, not the
   limit, stops guessing. _Reopen when:_ the secret may be short or typed by a person.

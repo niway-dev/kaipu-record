@@ -32,7 +32,7 @@ export async function readOpsFlags(userId: () => Promise<string | undefined>): P
   const abort = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const url = new URL(`${link.url}/internal/flag-decisions`);
+    const url = new URL("/internal/flag-decisions", link.origin);
     const user = await userId();
     if (user) url.searchParams.set("userId", user);
     // A race as well as the signal: the answer is late whether or not the runtime cancels it.

@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { components } from "../convex/_generated/api";
-import { SEARCH_PAGE_SIZE } from "../convex/lib/opsRoutes";
+import { SEARCH_DEADLINE_MS, SEARCH_PAGE_SIZE } from "../convex/lib/opsRoutes";
 import { deployment, network, setupTestDeployment, type Deployment } from "./helpers";
 
 setupTestDeployment();
@@ -233,6 +233,27 @@ describe("looking people up", () => {
     await seed(t, [...[...late].reverse(), ...filler]);
 
     expect(await searched(t, "late")).toEqual(late.slice(0, 10).map(([email]) => email));
+  });
+
+  it("stops reading once the caller has stopped waiting, and answers no partial list", async () => {
+    const t = deployment();
+    configure();
+    const filler = Array.from({ length: SEARCH_PAGE_SIZE }, (_, i): [string, string] => [
+      `a${String(i).padStart(4, "0")}@fill.test`,
+      "Filler",
+    ]);
+    await seed(t, [["z@late.test", "Late"], ...filler]);
+    // Every look at the clock finds another deadline gone by.
+    let now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => (now += SEARCH_DEADLINE_MS));
+
+    const response = await ops(t, "users.search", { query: "late" });
+
+    expect(SEARCH_DEADLINE_MS).toBe(5_000);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: { message: "Search timed out" } });
+    // Ten matches on the first page are a whole answer, however late.
+    expect(await searched(t, "fill")).toHaveLength(10);
   });
 
   it("logs no email, name or secret", async () => {
