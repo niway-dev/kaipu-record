@@ -165,7 +165,6 @@ export interface AccountLinkingDeps {
   recordCredentialDropped: (userId: string) => Promise<void>;
 }
 
-/** `databaseHooks.account` for the Better Auth instance. */
 export function accountLinkingHooks(deps: AccountLinkingDeps) {
   return {
     create: {
@@ -219,7 +218,6 @@ export function accountLinkingHooks(deps: AccountLinkingDeps) {
   };
 }
 
-/** `account` options. */
 export const accountOptions = {
   accountLinking: {
     enabled: true,

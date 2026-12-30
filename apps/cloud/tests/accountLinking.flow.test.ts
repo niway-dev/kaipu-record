@@ -13,6 +13,7 @@ import {
   browser,
   deployment,
   events,
+  fakeIdToken,
   googleRoundTrip,
   GOOGLE_ENV,
   network,
@@ -119,7 +120,6 @@ describe("Continue with Google — implicit sign-in", () => {
     const session = (await (await owner.call("/get-session")).json()) as { user: { id: string } };
     expect(session.user.id).toBe(user._id);
     expect(await signInStatus(t, email)).toBe(401);
-    // The one-time notice, and the event with ids only.
     expect(await notices(t)).toMatchObject([{ userId: user._id, kind: "credential-dropped" }]);
     const event = events().find((e) => e.name === "auth.link.unverified_credential_dropped");
     expect(event).toMatchObject({ userId: user._id });
@@ -254,6 +254,23 @@ describe("Sign-in methods — manual link, unlink, set password", () => {
       path: "/link-social",
       body: { callbackURL: "/profile", errorCallbackURL: "/profile" },
     });
+
+  it("/link-social takes no id-token from the client", async () => {
+    const t = deployment();
+    const email = "owner@example.com";
+    const client = await signedIn(t, email, false);
+    const token = fakeIdToken({ sub: "g-forged", email, email_verified: true });
+
+    const response = await client.call("/link-social", {
+      body: { provider: "google", idToken: { token } },
+    });
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ code: "ID_TOKEN_NOT_SUPPORTED" });
+    const user = await userByEmail(t, email);
+    expect(await providers(t, user._id)).toEqual(["credential"]);
+    expect(user.emailVerified).toBe(false);
+  });
 
   it("links a Google account with a different email and keeps the password", async () => {
     const t = deployment();

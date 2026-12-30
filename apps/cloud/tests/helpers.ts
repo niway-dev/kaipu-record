@@ -48,19 +48,18 @@ export const network = {
   logs: [] as string[],
 };
 
-const fakeIdToken = (claims: object): string => {
+export const fakeIdToken = (claims: object): string => {
   const b64 = (value: object) =>
     btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   return `${b64({ alg: "RS256", kid: "test" })}.${b64(claims)}.not-a-signature`;
 };
 
-/** Stubs the environment, the two network calls and the console for every test of the file. */
 export function setupTestDeployment(env: Record<string, string> = {}) {
   beforeEach(() => {
     network.emails = [];
     network.emailFails = false;
     network.logs = [];
-    // `TEST` also turns Better Auth's origin checks off (see vitest.config.ts).
+    // Vitest sets `TEST`, which turns Better Auth's origin checks off just as NODE_ENV=test does.
     for (const [name, value] of Object.entries({ TEST: "", ...BASE_ENV, ...env })) {
       vi.stubEnv(name, value);
     }
@@ -170,7 +169,6 @@ export async function signInStatus(t: Deployment, email: string, password = PASS
   return response.status;
 }
 
-/** `/get-session` as the holder of this bearer token, with no cookie. */
 export async function bearerSession(t: Deployment, token: string) {
   const response = await browser(t).call("/get-session", {
     headers: { authorization: `Bearer ${token}` },
@@ -178,7 +176,6 @@ export async function bearerSession(t: Deployment, token: string) {
   return (await response.json()) as { user: { id: string; email: string } } | null;
 }
 
-/** Runs the Google redirect: start (sign-in or link) → Google → callback. */
 export async function googleRoundTrip(
   client: Browser,
   start: { path: "/sign-in/social" | "/link-social"; body: object },
@@ -228,7 +225,6 @@ export async function setEmailVerified(t: Deployment, userId: string, emailVerif
   );
 }
 
-/** The JSON event lines `logEvent` printed. */
 export const events = () =>
   network.logs.flatMap((line) => {
     try {
