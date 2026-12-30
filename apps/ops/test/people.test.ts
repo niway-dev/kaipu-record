@@ -327,12 +327,29 @@ describe("ops people API routes", () => {
     expect(api.asked[0]?.body).toEqual({ query: "ana", cursor: "next" });
   });
 
+  it("answers 400, not 502, when the API rejects the request as invalid", async () => {
+    const { jwt, cookie } = await operatorLogin();
+    const before = await snapshotDb();
+    const logs = captureLogs();
+    api.answer = async () =>
+      Response.json({ error: { message: "Invalid request" } }, { status: 400 });
+    const res = await fire(ROUTES[1]!, { jwt, cookie, headers: { origin: ORIGIN } });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid_request" });
+    expectNoSecrets(logs.text());
+    expect(await snapshotDb()).toEqual(before);
+  });
+
   it("accepts only the declared write bodies", async () => {
     const { jwt, cookie } = await operatorLogin();
     for (const [route, body] of [
       [ROUTES[1]!, { emails: [] }],
       [ROUTES[1]!, { emails: Array.from({ length: 51 }, (_, i) => `a${i}@example.com`) }],
+      [ROUTES[1]!, { emails: ["ana@example..com"] }],
+      [ROUTES[1]!, { emails: ["ana@example.c"] }],
+      [ROUTES[1]!, { emails: ["not-an-email"] }],
       [ROUTES[2]!, { email: "" }],
+      [ROUTES[2]!, { email: "ana@example..com" }],
       [ROUTES[4]!, { id: "" }],
       [ROUTES[5]!, {}],
     ] as [Route, unknown][]) {

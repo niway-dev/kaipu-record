@@ -46,7 +46,7 @@ paths:
 - **Only `GET /healthz` and `GET /internal/flag-decisions` skip the Access JWT.** The second matches that method and exact path and is checked against `OPS_API_SECRET` instead (401 when wrong).
 - **`OPS_API_SECRET` is 32+ characters, or the link is off:** ops names nobody and offers no picker, the API publishes no decisions and `/ops/v1/*` answers 404.
 - **`POST /ops/v1/*` carries only `id`, `email`, `name` for users; accounts also carry `createdAt` and `blocked`.** `invites.list` answers `{ mode, signUpUrl, invites: [{ email, invitedAt }] }`, `invites.add` `{ results: [{ email, result }] }`, `invites.cancel` `{ cancelled }`, `people.list` `{ people, nextCursor }` (search returns ten at most, by email) and `people.block`/`people.unblock` `{ found }`.
-- **`/api/ops/*` routes:** `GET|POST /api/ops/invites`, `POST /api/ops/invites/cancel`, `GET /api/ops/people`, `POST /api/ops/people/block` and `POST /api/ops/people/unblock`. Writes accept only the declared fields.
+- **`/api/ops/*` routes:** `GET|POST /api/ops/invites`, `POST /api/ops/invites/cancel`, `GET /api/ops/people`, `POST /api/ops/people/block` and `POST /api/ops/people/unblock`. The Worker forwards only the declared fields.
 - **`POST /api/auth/cf-access/session` is the only session creator.** No password, social, anonymous or sign-up route creates one. Sign-out ends it, then goes to `/cdn-cgi/access/logout`.
 - **Admin routes require both proofs:** an operator session and a valid Access JWT for that same email. `Cf-Access-Authenticated-User-Email` is never read.
 - **`OPERATOR_EMAILS` is a comma list; empty means nobody.** Missing `ACCESS_TEAM_DOMAIN`/`ACCESS_AUD` or short `BETTER_AUTH_SECRET` return 503 (`access_not_configured`/`not_configured`); never logged.

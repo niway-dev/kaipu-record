@@ -74,7 +74,8 @@ export function PeopleSection() {
   const [inviting, setInviting] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [outcomes, setOutcomes] = useState<InviteOutcome[]>([]);
-  const [cancelling, setCancelling] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState<ReadonlySet<string>>(() => new Set());
+  const cancellingRef = useRef(new Set<string>());
   const inviteRequest = useRef(0);
 
   const [query, setQuery] = useState("");
@@ -182,8 +183,17 @@ export function PeopleSection() {
     }
   }
 
+  function markCancelling(email: string, active: boolean) {
+    const next = new Set(cancellingRef.current);
+    if (active) next.add(email);
+    else next.delete(email);
+    cancellingRef.current = next;
+    setCancelling(next);
+  }
+
   async function cancelInvitation(email: string) {
-    setCancelling(email);
+    if (cancellingRef.current.has(email)) return;
+    markCancelling(email, true);
     try {
       const result = await cancelInviteRequest(email);
       if (!result.cancelled) {
@@ -199,7 +209,7 @@ export function PeopleSection() {
         description: describeOpsError(error),
       });
     } finally {
-      setCancelling((current) => (current === email ? null : current));
+      markCancelling(email, false);
     }
   }
 
@@ -245,22 +255,27 @@ export function PeopleSection() {
   async function confirmAccessChange() {
     if (!pending) return;
     const { person, action } = pending;
-    let result: { found: boolean };
+    let result: { found: boolean } | null = null;
+    let failure: string | null = null;
     try {
       result = action === "block" ? await blockPerson(person.id) : await unblockPerson(person.id);
     } catch (error) {
-      throw new Error(describeOpsError(error));
+      failure = describeOpsError(error);
+    } finally {
+      setPeopleVersion((version) => version + 1);
     }
-    if (!result.found) throw new Error("That account no longer exists.");
+    if (failure) throw new Error(failure);
+    if (!result?.found) throw new Error("That account no longer exists.");
     toast({
       tone: "success",
       title:
         action === "block" ? `${person.name} is blocked.` : `${person.name} can sign in again.`,
     });
-    setPeopleVersion((version) => version + 1);
   }
 
   const queryLength = query.trim().length;
+  const searchTruncated =
+    queryLength >= 2 && nextCursor === null && people !== null && people.length === 10;
 
   return (
     <PanelContent>
@@ -353,7 +368,7 @@ export function PeopleSection() {
               <Button
                 size="sm"
                 variant="secondary"
-                loading={cancelling === row.email}
+                loading={cancelling.has(row.email)}
                 onClick={() => void cancelInvitation(row.email)}
               >
                 Cancel
@@ -375,6 +390,11 @@ export function PeopleSection() {
               />
             </FilterField>
           </FilterBar>
+          {searchTruncated ? (
+            <Text muted small>
+              Showing the first 10 matches. Refine your search.
+            </Text>
+          ) : null}
           <DataTable
             aria-label="Accounts"
             rows={people}

@@ -4,6 +4,7 @@ import type { AccessClaims } from "./access";
 import { isAuthConfigured, makeAuth } from "./auth";
 import { KaipuApiError, kaipuUsersClient } from "./kaipu-people";
 import type { Env } from "./worker";
+import { isValidEmail } from "../shared/email";
 
 type AppEnv = { Bindings: Env; Variables: { access: AccessClaims } };
 type App = Hono<AppEnv>;
@@ -14,7 +15,6 @@ const sameEmail = (a: string, b: string) => a.trim().toLowerCase() === b.trim().
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Access is already verified globally; this is the inner proof, like admin-kit's `all` policy. */
 const requireOperator: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!isAuthConfigured(c.env)) {
     return c.json(
@@ -40,7 +40,7 @@ const requireOperator: MiddlewareHandler<AppEnv> = async (c, next) => {
   return next();
 };
 
-/** A cookie write must come from an origin we serve, like Better Auth's own check. */
+/** Cookie writes must come from an origin we serve. */
 const sameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
   const method = c.req.method;
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return next();
@@ -67,6 +67,9 @@ async function jsonObject(c: Context<AppEnv>): Promise<Record<string, unknown> |
 }
 
 function apiFailed(c: Context<AppEnv>, error: unknown) {
+  if (error instanceof KaipuApiError && error.status === 400) {
+    return c.json({ error: "invalid_request" }, 400);
+  }
   const route = error instanceof KaipuApiError ? error.route : "unknown";
   const status = error instanceof KaipuApiError ? error.status : 0;
   if (!(error instanceof KaipuApiError)) {
@@ -100,10 +103,7 @@ export function registerOpsApi(app: App) {
       return invalid(c);
     }
     if (
-      !emails.every(
-        (email): email is string =>
-          typeof email === "string" && email.trim().length > 0 && email.length <= 320,
-      )
+      !emails.every((email): email is string => typeof email === "string" && isValidEmail(email))
     ) {
       return invalid(c);
     }
@@ -119,9 +119,7 @@ export function registerOpsApi(app: App) {
     if (!users) return notLinked(c);
     const body = await jsonObject(c);
     const email = body?.email;
-    if (typeof email !== "string" || email.trim().length === 0 || email.length > 320) {
-      return invalid(c);
-    }
+    if (typeof email !== "string" || !isValidEmail(email)) return invalid(c);
     try {
       return c.json(await users.cancelInvite(email));
     } catch (error) {

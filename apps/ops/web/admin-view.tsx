@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { AdminPanel, createAdminKitClient } from "niway-admin-kit/admin";
-import type { AddonId, AdminSection } from "niway-admin-kit/admin";
+import type { AdminSection } from "niway-admin-kit/admin";
 import "niway-admin-kit/admin.css";
+import { pathForSection, sectionFromPath } from "./panel-section";
+import type { PanelSection } from "./panel-section";
 import { PeopleSection } from "./people-section";
 
 const client = createAdminKitClient();
@@ -10,24 +12,18 @@ const sections: readonly AdminSection<"people">[] = [
   { id: "people", title: "People", icon: "users", render: () => <PeopleSection /> },
 ];
 
-type PanelSection = "people" | AddonId;
-
-function sectionFromPath(): PanelSection | undefined {
-  return location.pathname.replace(/\/+$/, "") === "/people" ? "people" : undefined;
-}
-
 export default function AdminView({ user }: { user: { email: string } }) {
-  const [section, setSection] = useState<PanelSection | undefined>(() => sectionFromPath());
+  const [section, setSection] = useState<PanelSection>(() => sectionFromPath(location.pathname));
 
   useEffect(() => {
-    const onPopState = () => setSection(sectionFromPath());
+    const onPopState = () => setSection(sectionFromPath(location.pathname));
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
   const onSectionChange = useCallback((id: PanelSection) => {
     setSection(id);
-    const path = id === "people" ? "/people" : "/";
+    const path = pathForSection(id);
     if (location.pathname !== path) window.history.pushState(null, "", path);
   }, []);
 
