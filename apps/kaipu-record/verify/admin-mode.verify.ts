@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
 import { dismissOnboarding, launchApp } from "../e2e/helpers/launch";
+import { seedServerData } from "../e2e/helpers/server-data";
 import { startScenario, type Scenario } from "./helpers";
 
 // Admin mode (NIW2-900): an admin account with the preference on launches in Admin mode, shows
@@ -75,7 +76,8 @@ test("after: an admin launches in Admin mode, and turning it off asks for a rest
   const blob = await encryptedSession();
   const s = await startScenario("admin-mode-after", {
     settings: { adminMode: true },
-    seedUserData: (userDataDir) => writeFile(path.join(userDataDir, "auth.enc"), blob),
+    seedUserData: async (userDataDir) =>
+      writeFile(path.join(await seedServerData(userDataDir), "auth.enc"), blob),
   });
   try {
     await openSettingsApp(s);

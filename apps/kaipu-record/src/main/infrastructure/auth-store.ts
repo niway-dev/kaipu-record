@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, safeStorage } from "electron";
+import { BrowserWindow, ipcMain, safeStorage } from "electron";
 import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -28,8 +28,13 @@ import {
 import type { BrowserSignInClient } from "../services/browser-sign-in";
 import { signInWithEmail } from "../services/email-sign-in";
 
-function tokenFilePath(): string {
-  return join(app.getPath("userData"), "auth.enc");
+/** The session lives in its server's folder (features/server-profiles): a token never leaves it. */
+export interface AuthStoreConfig extends AuthClientConfig {
+  directory: string;
+}
+
+function tokenFilePath(directory: string): string {
+  return join(directory, "auth.enc");
 }
 
 /** What survives a restart. The identity is stored alongside the token, not just the token,
@@ -82,9 +87,9 @@ export interface AuthStoreDeps {
   sendToRenderer?: (channel: string, payload?: unknown) => void;
 }
 
-function readStoredSession(): StoredSession | null {
+function readStoredSession(directory: string): StoredSession | null {
   if (!safeStorage.isEncryptionAvailable()) return null;
-  const path = tokenFilePath();
+  const path = tokenFilePath(directory);
   if (!existsSync(path)) return null;
   try {
     const decrypted = safeStorage.decryptString(readFileSync(path));
@@ -107,27 +112,27 @@ function readStoredSession(): StoredSession | null {
 }
 
 /** The account on disk, for the launch steps that run before `registerAuth`. Main only. */
-export function readStoredAccount(): { userId: string; token: string } | null {
-  const stored = readStoredSession();
+export function readStoredAccount(directory: string): { userId: string; token: string } | null {
+  const stored = readStoredSession(directory);
   return stored && { userId: stored.userId, token: stored.token };
 }
 
-function writeStoredSession(session: StoredSession): void {
+function writeStoredSession(directory: string, session: StoredSession): void {
   if (!safeStorage.isEncryptionAvailable()) {
     throw new Error("Cannot store the session: OS-level encryption is unavailable");
   }
-  const path = tokenFilePath();
+  const path = tokenFilePath(directory);
   const tmp = `${path}.tmp`;
   writeFileSync(tmp, safeStorage.encryptString(JSON.stringify(session)));
   renameSync(tmp, path); // atomic — a crash mid-write can't corrupt the real file
 }
 
-function clearStoredSession(): void {
+function clearStoredSession(directory: string): void {
   // In-memory state and the sign-out broadcast already flipped before this runs, so a throwing
   // unlink would otherwise leave a usable token on disk that silently restores the session on
   // the next launch — after the user explicitly signed out. Log and continue instead.
   try {
-    const path = tokenFilePath();
+    const path = tokenFilePath(directory);
     if (existsSync(path)) unlinkSync(path);
   } catch (err) {
     console.error("failed to remove the stored auth session", err);
@@ -161,11 +166,11 @@ function readCredentials(input: unknown): EmailCredentials | null {
 }
 
 export function registerAuth(
-  config: AuthClientConfig,
+  config: AuthStoreConfig,
   getMainWindow: () => BrowserWindow | null,
   deps: AuthStoreDeps = {},
 ): AuthHandle {
-  const stored = readStoredSession();
+  const stored = readStoredSession(config.directory);
   let token: string | null = stored?.token ?? null;
   // Seeded from disk, not left null until the first successful getSession: the whole point of
   // `unknown`'s lastKnownEmail is the "app restarted, token on disk, server unreachable" case,
@@ -230,7 +235,7 @@ export function registerAuth(
     cachedAdmin = admin;
     if (changed) notifyAdminChanged();
     try {
-      writeStoredSession({
+      writeStoredSession(config.directory, {
         token: current,
         ...identity,
         entitlements: fresh,
@@ -297,7 +302,7 @@ export function registerAuth(
         cachedEntitlements = null;
         cachedAdmin = false;
         verificationEmailSentAt = undefined;
-        clearStoredSession();
+        clearStoredSession(config.directory);
         notifyAccountChanged(null);
         notifyAdminChanged();
         return { kind: "signed-out" };
@@ -348,7 +353,7 @@ export function registerAuth(
     }
     if (!stillWanted()) return null;
     const replaced = token;
-    writeStoredSession({ ...result, entitlements, admin });
+    writeStoredSession(config.directory, { ...result, entitlements, admin });
     token = result.token;
     cachedIdentity = { userId: result.userId, email: result.email, name: result.name };
     cachedEntitlements = entitlements;
@@ -535,7 +540,7 @@ export function registerAuth(
       // the same behaviour as before this existed, and strictly better than claiming the
       // send failed and prompting the user to trigger a second email.
       try {
-        writeStoredSession({
+        writeStoredSession(config.directory, {
           token,
           userId: cachedIdentity.userId,
           email: cachedIdentity.email,
@@ -559,7 +564,7 @@ export function registerAuth(
     cachedEntitlements = null;
     cachedAdmin = false;
     verificationEmailSentAt = undefined;
-    clearStoredSession();
+    clearStoredSession(config.directory);
     abandonAttempt();
     deps.browser?.close();
     broadcast({ kind: "signed-out" });

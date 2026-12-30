@@ -5,6 +5,7 @@ import { PLANS } from "@kaipu/domain/constants";
 import { useTranslations, type Translator } from "@kaipu/i18n";
 import type { AuthStatus } from "@shared/types/auth";
 import { entitlementsFromStatus } from "@shared/entitlements";
+import { serverContext } from "@renderer/features/servers/use-server";
 import { Button } from "@kaipu/ui";
 import { Badge } from "@kaipu/ui";
 import { barSegments, type CapacityView } from "@kaipu/domain/capacity";
@@ -121,9 +122,12 @@ export function CapacityCard({
         <div className={styles.accountText}>
           <span className={styles.accountEmail}>{email}</span>
           <span className={styles.accountPlan}>
-            {capacityBytes !== null
-              ? t("planLabel", { plan, capacity: formatBytesDecimal(capacityBytes) })
-              : plan}
+            {/* Plans are Kaipu Cloud's; another server only says how much room there is. */}
+            {serverContext().kind === "custom"
+              ? capacityBytes !== null && formatBytesDecimal(capacityBytes)
+              : capacityBytes !== null
+                ? t("planLabel", { plan, capacity: formatBytesDecimal(capacityBytes) })
+                : plan}
           </span>
           {status.kind === "unknown" && (
             <span className={styles.accountUnknown}>{ts("accountUnknown")}</span>

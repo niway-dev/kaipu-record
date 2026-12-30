@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "ele
 import { electronAPI } from "@electron-toolkit/preload";
 import { IPC_CHANNELS } from "@shared/types";
 import { readAdminModeArg, type AdminModeState } from "@shared/admin-mode";
+import { readServerContextArg } from "@shared/server-context";
 import { parseFlagOverrides, readFlagOverridesArg } from "@shared/flag-overrides";
 import { readOpsFlagsArg } from "@shared/ops-flags";
 import type { AppSettings, ReconcileProgress, ShortcutAction } from "@shared/types";
@@ -155,6 +156,15 @@ const kaipuApi: KaipuElectronAPI = {
   // The mode this window was launched in (features/admin-mode), read from the launch argument main
   // sets before any window exists: synchronous, fixed for the session.
   adminMode: readAdminModeArg(process.argv),
+  server: readServerContextArg(process.argv),
+  servers: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.serversList),
+    check: (address) => ipcRenderer.invoke(IPC_CHANNELS.serversCheck, address),
+    add: (address) => ipcRenderer.invoke(IPC_CHANNELS.serversAdd, address),
+    switchTo: (origin) => ipcRenderer.invoke(IPC_CHANNELS.serversSwitch, origin),
+    remove: (origin) => ipcRenderer.invoke(IPC_CHANNELS.serversRemove, origin),
+    reachable: () => ipcRenderer.invoke(IPC_CHANNELS.serversReachable),
+  },
   getAdminModeState: () => ipcRenderer.invoke(IPC_CHANNELS.adminModeGetState),
   setAdminMode: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.adminModeSet, enabled === true),
   relaunchApp: () => ipcRenderer.invoke(IPC_CHANNELS.adminModeRelaunch),

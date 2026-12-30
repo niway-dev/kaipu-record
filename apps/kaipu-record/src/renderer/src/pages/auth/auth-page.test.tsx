@@ -63,12 +63,32 @@ describe("AuthPage", () => {
     await signedOutPage();
 
     const buttons = screen.getAllByRole("button").map((button) => button.textContent?.trim());
-    expect(buttons).toEqual(["Back", "Continue with Google", "Sign in", "Create account"]);
+    expect(buttons).toEqual([
+      "Back",
+      "Change server",
+      "Continue with Google",
+      "Sign in",
+      "Create account",
+    ]);
     expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");
     expect(screen.getByLabelText("Email")).toBeInTheDocument();
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
     // The cloud promo copy stays.
     expect(screen.getByText(/250 MB free/i)).toBeInTheDocument();
+  });
+
+  it("names another server and never offers Kaipu Cloud there", async () => {
+    const builtIn = window.electronAPI.server;
+    Object.assign(window.electronAPI, { server: { ...builtIn, kind: "custom", name: "Studio" } });
+    try {
+      await signedOutPage();
+
+      expect(screen.getByText(/signing in to studio/i)).toBeInTheDocument();
+      expect(screen.getByText(/share links and uploads/i)).toBeInTheDocument();
+      expect(screen.queryByText(/kaipu cloud/i)).not.toBeInTheDocument();
+    } finally {
+      Object.assign(window.electronAPI, { server: builtIn });
+    }
   });
 
   it("signs in with the form and returns to the route that opened it", async () => {

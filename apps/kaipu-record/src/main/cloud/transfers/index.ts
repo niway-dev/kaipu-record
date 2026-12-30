@@ -1,5 +1,5 @@
 // Rationale and contracts: features/cloud-transfers.md
-import { app, ipcMain, net } from "electron";
+import { ipcMain, net } from "electron";
 import { IPC_CHANNELS } from "@shared/types";
 import type { AuthHandle } from "../../infrastructure/auth-store";
 import { appShutdown } from "../../app-shutdown";
@@ -22,6 +22,8 @@ import { CloudTransferService } from "./transfer-service";
 export interface CloudTransferRegistrationDeps {
   auth: AuthHandle;
   serverUrl: string;
+  /** The server's folder: its queue and caches live there (features/server-profiles). */
+  directory: string;
   refreshCatalog?: () => Promise<unknown>;
   cache?: CatalogCache;
 }
@@ -34,12 +36,12 @@ export function registerCloudTransferHandlers(
   deps: CloudTransferRegistrationDeps,
 ): CloudTransferRegistration {
   const config = { serverUrl: deps.serverUrl };
-  const cache = deps.cache ?? new CatalogCache(app.getPath("userData"));
+  const cache = deps.cache ?? new CatalogCache(deps.directory);
   const service = new CloudTransferService({
     account: deps.auth.getCurrentAccount,
     onAccountChanged: deps.auth.onAccountChanged,
     flagOn: () => cloudUploadsEnabled(),
-    userDataDir: app.getPath("userData"),
+    userDataDir: deps.directory,
     sources: createSourcePort({
       uploadMode: effectiveUploadModeFor,
       resolveVault: uploadVaultForWorkspace,

@@ -27,8 +27,8 @@ The allowlist variable's place in Infisical is in [secrets layout](/deployment/s
 
 ## How it works
 
-1. server-hono reads `ADMIN_USER_IDS` (comma-separated user ids). `GET /me/entitlements` adds `userId`
-   and `admin` for the session's user; `isAdminUser` is true only when the id is in the list, so a
+1. The [active server](/features/server-profiles/) reads `ADMIN_USER_IDS` (comma-separated user ids).
+   `GET /me/entitlements` adds `userId` and `admin` for the session's user; `isAdminUser` is true only when the id is in the list, so a
    missing, empty or blank variable makes nobody an admin.
 2. On every successful session check the desktop's auth store takes the answer through
    `adminAnswerFor`: `admin` counts only when the answer names the current session's user. The

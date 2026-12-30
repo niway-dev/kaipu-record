@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ADMIN_MODE_ARG, readAdminModeArg } from "@shared/admin-mode";
 import { launchAdminMode, setLaunchAdminMode } from "./admin-mode";
 import { readOpsFlagsArg } from "@shared/ops-flags";
+import { DEFAULT_SERVER_CONTEXT, serverContextArg } from "@shared/server-context";
 import { setActiveFlagOverrides, withFlagOverrides } from "./flag-overrides";
 import { setLaunchOpsFlags } from "./ops-flags";
 
@@ -46,9 +47,13 @@ describe("withFlagOverrides carries the launch mode to a window", () => {
     expect(readOpsFlagsArg(args)).toEqual({ "synced-workspaces": "off" });
   });
 
-  it("User mode adds nothing: the preferences come back untouched", () => {
+  it("User mode adds no admin argument, only the server's, and leaves the input alone", () => {
     const prefs = { sandbox: true };
-    expect(withFlagOverrides(prefs)).toBe(prefs);
+    expect(withFlagOverrides(prefs)).toEqual({
+      sandbox: true,
+      additionalArguments: [serverContextArg(DEFAULT_SERVER_CONTEXT)],
+    });
+    expect(prefs).toEqual({ sandbox: true });
     expect((withFlagOverrides({}).additionalArguments ?? []).join(" ")).not.toContain(
       ADMIN_MODE_ARG,
     );

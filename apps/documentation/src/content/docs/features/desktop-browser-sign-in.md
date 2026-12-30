@@ -40,8 +40,8 @@ browser, only when the server says it can send the email.
    shows the code to copy.
 4. The listener checks the request, closes, hands the code to the auth store and answers with a
    static page. The app comes to the front, except while a recording hides it.
-5. The exchange creates a new session for that device. The signed bearer token goes into `auth.enc`,
-   encrypted with `safeStorage`; every API caller sends `Authorization: Bearer`.
+5. The exchange creates a new session for that device. The signed bearer token goes into `auth.enc`
+   in the active [server's folder](/features/server-profiles/), encrypted with `safeStorage`; every API caller sends `Authorization: Bearer`.
 6. A pasted code is the same exchange, completed by hand. It is the way through when no port could
    be opened, or the browser will not reach this computer.
 7. Email and password: the renderer sends the form once over IPC, and the main process posts it to
@@ -110,8 +110,9 @@ browser, only when the server says it can send the email.
   window mid-recording. A test in `deep-link-router.test.ts` fails if it appears.
 - **`kaipu-record://app` must stay a trusted origin:** email sign-in, sign-up and resend-verification
   send it.
-- **`MAIN_VITE_WEB_URL` names the web origin.** When it is missing, browser sign-in reports "not
-  configured"; email sign-in still works.
+- **The web origin is the active server's:** `MAIN_VITE_WEB_URL` for Kaipu Cloud, the discovery
+  document for a custom server. When it is missing, browser sign-in reports "not configured"; email
+  sign-in still works.
 - **The pasted value is the readable cookie value** (base64url of identifier and state), not the
   bare 32-character code. The first exchange attempt consumes the PKCE verifier even when it fails,
   so after a failed paste the person starts again from the app.

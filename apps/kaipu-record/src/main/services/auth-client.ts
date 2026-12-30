@@ -1,6 +1,6 @@
-import { SERVER_DISCOVERY_PATH, serverDiscoverySchema } from "@kaipu/domain/schemas";
 import type { Entitlements, EntitlementsAnswer } from "@shared/entitlements";
 import type { SignInOptions } from "@shared/types/auth";
+import { fetchServerDiscovery } from "../servers/discovery";
 
 export interface AuthClientConfig {
   serverUrl: string;
@@ -31,24 +31,18 @@ export async function getSignInOptions(
   config: AuthClientConfig,
   webUrl: string | undefined,
 ): Promise<SignInOptions> {
-  const unknown: SignInOptions = { google: true, emailPassword: true, forgotPasswordUrl: null };
-  try {
-    const res = await fetch(`${config.serverUrl}${SERVER_DISCOVERY_PATH}`, {
-      signal: AbortSignal.timeout(5_000),
-    });
-    if (!res.ok) return unknown;
-    const { authMethods } = serverDiscoverySchema.parse(await res.json());
-    return {
-      google: authMethods.google,
-      emailPassword: authMethods.emailPassword,
-      forgotPasswordUrl:
-        authMethods.passwordReset && webUrl
-          ? new URL("/auth/forgot-password", webUrl).toString()
-          : null,
-    };
-  } catch {
-    return unknown;
-  }
+  // The same bounded read as adding a server: size and time limits, no cross-origin redirect.
+  const result = await fetchServerDiscovery(config.serverUrl);
+  if (!result.ok) return { google: true, emailPassword: true, forgotPasswordUrl: null };
+  const { authMethods } = result.discovery;
+  return {
+    google: authMethods.google,
+    emailPassword: authMethods.emailPassword,
+    forgotPasswordUrl:
+      authMethods.passwordReset && webUrl
+        ? new URL("/auth/forgot-password", webUrl).toString()
+        : null,
+  };
 }
 
 /** What a completed browser sign-in yields: the session token plus who it belongs to. */
@@ -150,11 +144,16 @@ export async function resendVerificationEmail(
 
 /** Best-effort — never rejects. A failed remote sign-out just means the orphaned server-side
  *  session expires on its own schedule; it must never block the caller's local sign-out. */
-export async function signOutRemote(config: AuthClientConfig, token: string): Promise<void> {
+export async function signOutRemote(
+  config: AuthClientConfig,
+  token: string,
+  signal?: AbortSignal,
+): Promise<void> {
   try {
     await fetch(`${config.serverUrl}/api/auth/sign-out`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
+      ...(signal ? { signal } : {}),
     });
   } catch {
     // best-effort, see docstring

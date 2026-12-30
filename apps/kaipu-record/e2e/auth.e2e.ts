@@ -8,6 +8,7 @@ import {
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { seedServerData } from "./helpers/server-data";
 
 const APP_ROOT = path.resolve(__dirname, "..");
 const MAIN_ENTRY = path.join(APP_ROOT, "out", "main", "index.js");
@@ -99,7 +100,7 @@ test.describe("Desktop authentication", () => {
     // Garbage bytes where auth-store.ts's readStoredToken expects a safeStorage-encrypted
     // blob — its decryptString try/catch must swallow this as "no token", not crash launch.
     await writeFile(
-      path.join(userDataDir, "auth.enc"),
+      path.join(await seedServerData(userDataDir), "auth.enc"),
       Buffer.from([0x00, 0xff, 0x13, 0x37, 0xde, 0xad]),
     );
 

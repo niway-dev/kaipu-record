@@ -44,6 +44,7 @@ vi.mock("@kaipu/i18n", async (importOriginal) => {
     useSetLocale: () => () => {},
   };
 });
+import { DEFAULT_SERVER_CONTEXT } from "../../../shared/server-context";
 import { STUB_SETTINGS } from "./stub-settings";
 import { resetSettingsStoreForTests } from "../features/settings/settings-store";
 
@@ -85,6 +86,15 @@ window.electronAPI = {
     resume: async () => {},
     stop: async () => {},
     cancel: async () => {},
+  },
+  server: DEFAULT_SERVER_CONTEXT,
+  servers: {
+    list: async () => [],
+    check: async () => ({ ok: false, reason: "no-connection" }),
+    add: async () => ({ ok: false, reason: "no-connection" }),
+    switchTo: async () => true,
+    remove: async () => true,
+    reachable: async () => true,
   },
   flagOverrides: {},
   // Main has not answered: the launch set stays in force unless a test pushes a change.

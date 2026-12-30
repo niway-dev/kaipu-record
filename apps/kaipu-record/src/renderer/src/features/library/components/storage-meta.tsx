@@ -1,7 +1,7 @@
 import { useTranslations, type Messages } from "@kaipu/i18n";
 import type { Availability } from "@shared/types/library-item";
 import type { LibraryVideo } from "@renderer/features/library/types";
-import { useFlag } from "@renderer/features/analytics/use-flag";
+import { useCloudUploads } from "@renderer/features/servers/use-server";
 import { uiArea } from "@renderer/lib/ui-area";
 import { transferLine } from "@renderer/features/transfers/transfer-copy";
 import styles from "./storage-meta.module.css";
@@ -20,7 +20,7 @@ const AVAILABILITY_LABEL_KEYS: Record<Availability, LibraryMessageKey> = {
 export function StorageMeta({ video }: { video: LibraryVideo }): React.JSX.Element {
   const t = useTranslations("library");
   const tt = useTranslations("transfers");
-  const cloudTransfers = useFlag("cloud-uploads");
+  const cloudTransfers = useCloudUploads();
   const line = cloudTransfers
     ? transferLine(tt, {
         state: video.transfer.state,
