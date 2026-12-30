@@ -51,7 +51,8 @@ is no `production` branch. Each release workflow also has a `workflow_dispatch` 
    ([UI state catalog](/features/ui-state-catalog/)).
 
 `kaipu-web` reaches `kaipu-api` via the `API_SERVICE` binding, so on a fresh Cloudflare account
-the API Worker must exist first, deployed by hand (`bash scripts/deploy-worker.sh apps/server-hono`).
+the API Worker must exist first, deployed by hand: write `apps/server-hono/worker-secrets.json` with
+its runtime values, then run `bash scripts/deploy-worker.sh apps/server-hono`.
 See [Web preview](/deployment/web-preview/) and [PR checks](/deployment/pr-checks/).
 
 ## Contracts

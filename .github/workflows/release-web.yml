@@ -117,8 +117,6 @@ jobs:
             --arg VITE_SERVER_URL "$VITE_SERVER_URL" \
             '$ARGS.named | with_entries(select(.value != ""))' > worker-secrets.json
 
-      # The script uses the pinned wrangler by absolute path, and it is the same one the
-      # release-candidate PR check runs with --dry-run.
       - name: Deploy to Cloudflare Workers
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
