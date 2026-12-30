@@ -63,7 +63,13 @@ describe("AuthPage", () => {
     await signedOutPage();
 
     const buttons = screen.getAllByRole("button").map((button) => button.textContent?.trim());
-    expect(buttons).toEqual(["Back", "Continue with Google", "Sign in", "Create account"]);
+    expect(buttons).toEqual([
+      "Back",
+      "Change server",
+      "Continue with Google",
+      "Sign in",
+      "Create account",
+    ]);
     expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");
     expect(screen.getByLabelText("Email")).toBeInTheDocument();
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
