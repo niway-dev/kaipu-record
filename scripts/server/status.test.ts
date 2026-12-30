@@ -77,6 +77,16 @@ describe("server:status", () => {
     expect(screen()).toContain("deployed with local changes");
   });
 
+  it("does not count two sets of local changes on one commit as the same version", async () => {
+    world.dirty = true;
+    world.variables.set("KAIPU_DEPLOYED_COMMIT", `${world.head}-dirty`);
+
+    expect(await runStatus(world.context().context)).toBe(false);
+
+    expect(screen()).toContain("✖ Deployed version");
+    expect(screen()).toContain("cannot be compared");
+  });
+
   it("does not count a clean server as this checkout with local changes", async () => {
     world.dirty = true;
 

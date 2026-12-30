@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
 
@@ -7,7 +7,7 @@ import { parseFlags } from "./context";
 import { ConvexCli } from "./convex";
 import { FakeWorld } from "./fakes";
 import { InputClosedError, Prompter, readLine } from "./prompts";
-import { corsAllows, parseAccounts, r2Endpoint, UPLOAD_HEADERS } from "./r2";
+import { corsAllows, parseAccounts, probeBucket, r2Endpoint, UPLOAD_HEADERS } from "./r2";
 import { Redactor } from "./redact";
 import { type Runner, spawnRunner } from "./run";
 import { linkedProject, redirectProblem } from "./state";
@@ -72,6 +72,40 @@ describe("corsAllows", () => {
     // A browser sets the length itself, and CORS does not ask about it.
     const sent = Object.keys(ticket.headers).filter((name) => name !== "content-length");
     expect(sent.sort()).toEqual([...UPLOAD_HEADERS].sort());
+  });
+});
+
+describe("probeBucket", () => {
+  const bucket = {
+    endpoint: r2Endpoint("abc"),
+    bucket: "bucket",
+    accessKeyId: "access",
+    secretAccessKey: "secret",
+  };
+
+  it.each(["PUT", "HEAD", "DELETE"])("gives up on a %s that is never answered", async (silent) => {
+    const asked: string[] = [];
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      const { method } = new Request(input, init);
+      asked.push(method);
+      if (method === silent) return new Promise<Response>(() => {});
+      return new Response(null, {
+        status: method === "DELETE" ? 204 : 200,
+        headers: method === "HEAD" ? { "content-length": "11" } : {},
+      });
+    }) as typeof fetch);
+    try {
+      expect(await probeBucket(bucket, new Redactor(), 20)).toBe(
+        "R2 did not answer within 0.02 seconds.",
+      );
+      // An object that was uploaded is still deleted when reading it back is what hangs.
+      if (silent === "HEAD") expect(asked).toEqual(["PUT", "HEAD", "DELETE"]);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });
 
@@ -225,7 +259,9 @@ describe("readLine", () => {
   const open = (hidden = false) => {
     const input = new PassThrough();
     const output = new PassThrough();
-    return { input, answer: readLine("Name: ", hidden, input, output) };
+    let shown = "";
+    output.on("data", (chunk) => (shown += String(chunk)));
+    return { input, answer: readLine("Name: ", hidden, input, output), screen: () => shown };
   };
 
   it("gives back the line that was typed", async () => {
@@ -233,6 +269,27 @@ describe("readLine", () => {
     input.write("Kaipu\r");
 
     expect(await answer).toBe("Kaipu");
+  });
+
+  it("draws a visible prompt again when the line is edited", async () => {
+    const { input, answer, screen } = open();
+    input.write("ab");
+    input.write("\x1b[D");
+    input.write("\x7f");
+    input.write("\r");
+
+    expect(await answer).toBe("b");
+    // Readline clears from the start of the line to redraw it.
+    const redrawn = screen().split("\x1b[0J").at(-1);
+    expect(redrawn).toContain("Name: b");
+  });
+
+  it("shows the prompt of a hidden question once, and not the answer", async () => {
+    const { input, answer, screen } = open(true);
+    input.write("secret\r");
+
+    expect(await answer).toBe("secret");
+    expect(screen()).toBe("Name: \n");
   });
 
   it("is an error on Ctrl-D, shown or hidden", async () => {

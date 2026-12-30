@@ -22,7 +22,8 @@ export function readLine(
   input: NodeJS.ReadableStream = process.stdin,
   output: NodeJS.WritableStream = process.stdout,
 ): Promise<string> {
-  output.write(prompt);
+  // Readline redraws the line on Backspace and the arrows, so it has to know a visible prompt.
+  if (hidden) output.write(prompt);
   // Readline echoes through `output`, so a sink hides the answer.
   const sink = new Writable({ write: (_chunk, _encoding, done) => done() });
   const reader = createInterface({ input, output: hidden ? sink : output, terminal: true });
@@ -39,7 +40,7 @@ export function readLine(
       output.write("\n");
       reject(new InputClosedError());
     });
-    reader.question("", (answer) => {
+    reader.question(hidden ? "" : prompt, (answer) => {
       answered = true;
       reader.close();
       if (hidden) output.write("\n");

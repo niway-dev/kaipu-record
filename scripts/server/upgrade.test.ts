@@ -89,6 +89,15 @@ describe("server:upgrade", () => {
     expect(world.variables.get("KAIPU_DEPLOYED_COMMIT")).toBe(`${world.head}-dirty`);
   });
 
+  it("checks the tools and names the target once", async () => {
+    expect(await runUpgrade(world.context().context)).toBe(true);
+
+    expect(world.output.filter((line) => line.startsWith("Target:"))).toHaveLength(1);
+    expect(world.calls.filter((call) => call.command.join(" ") === "node --version")).toHaveLength(
+      1,
+    );
+  });
+
   it("refuses a deployment that has no server yet", async () => {
     world.variables.clear();
 

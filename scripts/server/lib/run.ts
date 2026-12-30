@@ -16,6 +16,7 @@ export interface RunResult {
   stderr: string;
 }
 
+/** No time limit, on purpose: a build or a deploy takes as long as it takes, and a login waits. */
 export type Runner = (command: string[], options: RunOptions) => Promise<RunResult>;
 
 export const spawnRunner: Runner = async (command, options) => {

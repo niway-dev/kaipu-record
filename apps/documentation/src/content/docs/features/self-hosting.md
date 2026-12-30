@@ -101,6 +101,8 @@ Without a terminal, a question with no answer is an error, never a wait.
   `PUT` and the headers `content-type`, `if-none-match` and `x-amz-checksum-sha256`.
 - A shallow clone may not have the server's commit, so `server:upgrade` asks for `--force`.
 - Outside a git checkout the "Deployed version" check cannot pass.
+- After a deploy with local changes, `server:status` fails that check even from the same checkout:
+  one set of changes cannot be compared with another.
 - On Convex's free plan, what runs out first is 1 GB of outgoing traffic a month or 1 million
   function calls ([limits](https://docs.convex.dev/production/state/limits)). Videos do not count:
   they are served by R2.

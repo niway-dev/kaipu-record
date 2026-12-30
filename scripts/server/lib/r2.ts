@@ -189,8 +189,35 @@ function reason(error: unknown, redactor: Redactor): string {
   return message;
 }
 
+/** How long each request of the probe may take. */
+const REQUEST_DEADLINE_MS = 30_000;
+
+/**
+ * `request`, given up on after `ms`. The server's storage adapter takes no signal, so its request is
+ * only left behind, and it ends with the command.
+ */
+async function within<T>(ms: number, request: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`R2 did not answer within ${ms / 1000} seconds.`));
+      controller.abort();
+    }, ms);
+  });
+  try {
+    return await Promise.race([request(controller.signal), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Uploads, reads back and deletes a small object with a signed URL. Returns what failed, or null. */
-export async function probeBucket(bucket: Bucket, redactor: Redactor): Promise<string | null> {
+export async function probeBucket(
+  bucket: Bucket,
+  redactor: Redactor,
+  deadlineMs = REQUEST_DEADLINE_MS,
+): Promise<string | null> {
   const storage = createR2Storage(bucket);
   const key = `kaipu-probe/${randomBytes(8).toString("hex")}`;
   const body = new TextEncoder().encode("kaipu probe");
@@ -201,15 +228,17 @@ export async function probeBucket(bucket: Bucket, redactor: Redactor): Promise<s
       checksumSha256: createHash("sha256").update(body).digest("base64"),
       expiresInSeconds: 60,
     });
-    const put = await fetch(ticket.url, { method: "PUT", headers: ticket.headers, body });
+    const put = await within(deadlineMs, (signal) =>
+      fetch(ticket.url, { method: "PUT", headers: ticket.headers, body, signal }),
+    );
     if (!put.ok) throw new Error(`R2 upload failed: ${put.status} ${put.statusText}`);
     try {
-      const found = await storage.headObject(key);
+      const found = await within(deadlineMs, () => storage.headObject(key));
       if (found?.sizeBytes !== body.byteLength) {
         throw new Error("R2 did not give back the object that was just uploaded.");
       }
     } finally {
-      await storage.deleteObject(key);
+      await within(deadlineMs, () => storage.deleteObject(key));
     }
     return null;
   } catch (error) {

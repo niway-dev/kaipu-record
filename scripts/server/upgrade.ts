@@ -14,7 +14,7 @@ import {
   toolProblems,
   variable,
 } from "./lib/state";
-import { runStatus } from "./status";
+import { checkServer } from "./status";
 
 /**
  * Builds the web app, so that a build that fails leaves the server as it was, then deploys the
@@ -86,7 +86,7 @@ export async function runUpgrade(context: Context): Promise<boolean> {
     throw new Error(`${risk} Pass --force to deploy this checkout anyway.`);
   }
   await deploy(context, names);
-  return runStatus(context);
+  return checkServer(context, true);
 }
 
 if (import.meta.main) await main(runUpgrade, ["force"]);

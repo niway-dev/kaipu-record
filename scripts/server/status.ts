@@ -42,7 +42,14 @@ export async function runStatus(context: Context): Promise<boolean> {
     context.log(`Would check: ${CHECKS.join(", ")}. Nothing was checked.`);
     return true;
   }
+  return checkServer(context);
+}
 
+/**
+ * The checks alone, for a command that has already checked the tools and announced its target.
+ * `justDeployed`: this checkout was deployed a moment ago, so its local changes are the server's.
+ */
+export async function checkServer(context: Context, justDeployed = false): Promise<boolean> {
   let ok = true;
   const report = (check: Check, problem: string | null) => {
     if (problem) ok = false;
@@ -78,16 +85,23 @@ export async function runStatus(context: Context): Promise<boolean> {
 
   const deployed = await variable(context.convex, names, COMMIT_VARIABLE);
   const local = await checkoutCommit(context.root, context.run);
-  report("Deployed version", versionProblem(deployed, local));
+  report("Deployed version", versionProblem(deployed, local, justDeployed));
 
   context.log(ok ? `\nThe server at ${url} is fine.` : `\nThe server at ${url} needs attention.`);
   return ok;
 }
 
-export function versionProblem(deployed: string | undefined, local: string | null): string | null {
+export function versionProblem(
+  deployed: string | undefined,
+  local: string | null,
+  justDeployed = false,
+): string | null {
   if (!deployed) return "unknown: this server was not deployed by server:init or server:upgrade";
   if (!local) return "this folder is not a git checkout, so there is nothing to compare with";
-  if (deployed === local) return null;
+  if (deployed === local) {
+    if (justDeployed || !local.endsWith("-dirty")) return null;
+    return "the server was deployed with local changes and this checkout has some, and they cannot be compared. Commit them, then run: bun run server:upgrade";
+  }
   if (deployed.replace("-dirty", "") !== local.replace("-dirty", "")) {
     return `the server runs ${shortCommit(deployed)} and this checkout is ${shortCommit(local)}. Run: bun run server:upgrade`;
   }
