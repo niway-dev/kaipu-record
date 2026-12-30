@@ -264,7 +264,7 @@ export function ServerSettings(): React.JSX.Element | null {
       ))}
       {unreachable && (
         <p className={styles.notice} role="status">
-          {t("unreachable")}
+          {t("unreachable", { name: serverContext().name })}
         </p>
       )}
       <div className={styles.add}>

@@ -77,6 +77,20 @@ describe("AuthPage", () => {
     expect(screen.getByText(/250 MB free/i)).toBeInTheDocument();
   });
 
+  it("names another server and never offers Kaipu Cloud there", async () => {
+    const builtIn = window.electronAPI.server;
+    Object.assign(window.electronAPI, { server: { ...builtIn, kind: "custom", name: "Studio" } });
+    try {
+      await signedOutPage();
+
+      expect(screen.getByText(/signing in to studio/i)).toBeInTheDocument();
+      expect(screen.getByText(/share links and uploads/i)).toBeInTheDocument();
+      expect(screen.queryByText(/kaipu cloud/i)).not.toBeInTheDocument();
+    } finally {
+      Object.assign(window.electronAPI, { server: builtIn });
+    }
+  });
+
   it("signs in with the form and returns to the route that opened it", async () => {
     const submit = vi
       .spyOn(window.electronAPI, "signInWithEmail")

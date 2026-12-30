@@ -179,7 +179,15 @@ export function AuthPage(): React.JSX.Element {
           <h1 className={styles.title}>
             {t(waiting ? "waitingTitle" : creating ? "signUpHeading" : "browserTitle")}
           </h1>
-          <p className={styles.subtitle}>{t(waiting ? "waitingSubtitle" : "accountOptional")}</p>
+          <p className={styles.subtitle}>
+            {t(
+              waiting
+                ? "waitingSubtitle"
+                : kaipuCloud
+                  ? "accountOptional"
+                  : "accountOptionalCustom",
+            )}
+          </p>
           <p {...uiArea("signIn.server")} className={styles.server}>
             {servers("signingInTo", { name: server.name })}{" "}
             <button
