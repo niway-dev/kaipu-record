@@ -480,6 +480,18 @@ describe("the engine downloads with the model", () => {
     expect(info.sizeBytes).toBe(MODEL);
   });
 
+  it("downloads nothing on an unsupported machine, even when asked to", async () => {
+    const h = makeHarness({
+      locateEngine: async () => ({ available: false, reason: "unsupported-platform" }),
+    });
+    expect(await h.service.downloadModel(MODEL_ID)).toEqual({
+      status: "failed",
+      code: "engine-failed-to-start",
+    });
+    expect(h.engineStore.install).not.toHaveBeenCalled();
+    expect(h.modelStore.download).not.toHaveBeenCalled();
+  });
+
   it("force-reinstalls a failing engine on download, and a missing one without force", async () => {
     const h = makeHarness();
     h.engine.broken = true;

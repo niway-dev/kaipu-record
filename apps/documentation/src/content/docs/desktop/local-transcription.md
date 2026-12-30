@@ -59,7 +59,7 @@ The `transcription` release flag has been retired; transcription is enabled by d
 
 ## Gotchas
 
-- **The CLI garbles non-ASCII arguments on Windows:** it takes the ANSI `argv` and reads it as UTF-8, so a user name with an accent breaks every path. `runBatch` therefore runs it inside the model directory with relative names and copies the batch's WAVs into `batch-wavs/` there. A copy that could not be deleted goes with the next batch. Any new argument must stay ASCII. The Windows `tar.exe` reads ANSI arguments too, so it also gets relative names.
+- **The CLI garbles non-ASCII arguments on Windows:** it takes the ANSI `argv` and reads it as UTF-8, so a user name with an accent breaks every path. `runBatch` therefore runs it inside the model directory with relative names and copies the batch's WAVs into its own `batch-wavs-<random>/` folder there. The folder is deleted when the batch ends; one a crash or a file lock left behind is deleted at the next launch (`ModelStore.cleanStale`). Any new argument must stay ASCII. The Windows `tar.exe` reads ANSI arguments too, so it also gets relative names.
 - **Windows locks fresh files:** an antivirus can hold a file that was just written or run, so the final rename of the engine and the model retries for a few seconds (`renameWhenUnlocked`).
 - **Linux needs the `bzip2` program:** GNU `tar` calls it. Without it the install fails with "Could not unpack the speech engine" and the app reports `engine-failed-to-start`.
 - **A language change inside a 30 s window can drop words:** with English and Spanish clips back to back, Parakeet v3 lost the first Spanish sentence at two of three changes (Linux, 2026-12-29).

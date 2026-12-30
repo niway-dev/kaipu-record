@@ -421,6 +421,9 @@ export class TranscriptionService {
     try {
       const engine = await this.locate();
       const engineMissing = needsEngine(engine);
+      if (!engine.available && !engineMissing) {
+        return { status: "failed", code: "engine-failed-to-start" };
+      }
       const modelInstalled = this.deps.modelStore.locate(model.id) !== null;
       // The check is over: the model's own status now reports the progress (an install moves on first).
       run.phase = "model";

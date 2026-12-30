@@ -1,6 +1,6 @@
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
-import { copyFile, mkdir, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
 /** What `sherpa-onnx-offline` prints on stdout for one input file (one JSON line each). */
@@ -73,8 +73,8 @@ export interface RunBatchOptions {
   platform?: NodeJS.Platform;
 }
 
-/** Inside the model directory, on Windows only: the batch's WAVs under plain ASCII names. */
-const WINDOWS_BATCH_DIR = "batch-wavs";
+/** Folders inside the model directory, on Windows only: one batch's WAVs under ASCII names. */
+export const BATCH_DIR_PREFIX = "batch-wavs-";
 
 export function buildCliArgs(modelDir: string, wavPaths: string[], threads: number): string[] {
   const model = (file: string) => (modelDir === "." ? file : `${modelDir}/${file}`);
@@ -122,16 +122,14 @@ export async function runBatch(options: RunBatchOptions): Promise<CliResult[]> {
   if ((options.platform ?? process.platform) !== "win32") return runCli(options);
 
   // Relative ASCII names only: see desktop/local-transcription, Gotchas.
-  const batchDir = join(options.modelDir, WINDOWS_BATCH_DIR);
-  const clean = () => rm(batchDir, { recursive: true, force: true, maxRetries: 5 });
+  let batchDir: string | null = null;
   try {
     const names: string[] = [];
     try {
-      await clean();
-      await mkdir(batchDir, { recursive: true });
+      batchDir = await mkdtemp(join(options.modelDir, BATCH_DIR_PREFIX));
       for (const [index, wavPath] of options.wavPaths.entries()) {
         await copyFile(wavPath, join(batchDir, `${index}.wav`));
-        names.push(`${WINDOWS_BATCH_DIR}/${index}.wav`);
+        names.push(`${basename(batchDir)}/${index}.wav`);
       }
     } catch (error) {
       throw new SherpaError(
@@ -141,7 +139,9 @@ export async function runBatch(options: RunBatchOptions): Promise<CliResult[]> {
     }
     return await runCli({ ...options, modelDir: ".", wavPaths: names }, options.modelDir);
   } finally {
-    await clean().catch(() => {});
+    if (batchDir) {
+      await rm(batchDir, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+    }
   }
 }
 

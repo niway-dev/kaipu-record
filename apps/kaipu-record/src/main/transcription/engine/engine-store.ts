@@ -196,7 +196,7 @@ export class EngineStore {
         `The speech engine ${release.version}`,
         this.statfsImpl,
       );
-      await rm(partial, { recursive: true, force: true });
+      await rm(partial, { recursive: true, force: true, maxRetries: 5 });
       await mkdir(partial, { recursive: true });
 
       for (const archive of release.archives) {
@@ -246,11 +246,11 @@ export class EngineStore {
       await renameWhenUnlocked(staged, this.installDir);
       // The engine is installed: a leftover the delete cannot remove is for `cleanStale`, and
       // must not turn a finished install into a failed one.
-      await rm(partial, { recursive: true, force: true }).catch(() => {});
+      await rm(partial, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
       return this.installDir;
     } catch (error) {
       // A failed cleanup must not replace the error that ended the install (a cancel stays one).
-      await rm(partial, { recursive: true, force: true }).catch(() => {});
+      await rm(partial, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
       throw toDownloadError(error, signal);
     } finally {
       outer?.removeEventListener("abort", onAbort);

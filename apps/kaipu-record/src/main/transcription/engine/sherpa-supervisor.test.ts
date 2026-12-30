@@ -129,6 +129,21 @@ wavs.forEach(() => process.stdout.write(JSON.stringify({ text, tokens: [], times
     expect(await readdir(modelDir)).toEqual([]);
   });
 
+  it("keeps the audio of two overlapping batches apart", async () => {
+    const { modelDir, wav } = await setup();
+    const other = join(modelDir, "..", "otra.wav");
+    await writeFile(other, "other speech");
+    const cli = await fakeCli(
+      `const fs = require("node:fs");
+setTimeout(() => wavs.forEach((w) => process.stdout.write(JSON.stringify({ text: fs.readFileSync(w, "utf8"), tokens: [], timestamps: [] }) + "\\n")), 200);`,
+    );
+    const batch = (wavPath: string) =>
+      run(cli, { platform: "win32", modelDir, wavPaths: [wavPath] }).promise;
+    const results = await Promise.all([batch(wav), batch(other)]);
+    expect(results.map(([result]) => result!.text)).toEqual(["speech", "other speech"]);
+    expect(await readdir(modelDir)).toEqual([]);
+  });
+
   it("fails before starting the engine when the audio cannot be copied, and cleans up", async () => {
     const { modelDir } = await setup();
     const { promise, pid } = run("/no/engine", {

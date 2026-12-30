@@ -339,6 +339,18 @@ describe("ModelStore", () => {
     expect(existsSync(join(root, "keep"))).toBe(true);
   });
 
+  it("deletes the audio copies a crashed Windows batch left inside a model", async () => {
+    const leftover = join(root, "m1", "batch-wavs-a1B2c3");
+    await mkdir(leftover, { recursive: true });
+    await writeFile(join(leftover, "0.wav"), "speech");
+    await writeFile(join(root, "m1", "keep.onnx"), "model");
+
+    makeStore([makeEntry("m1", smallFiles())]);
+
+    expect(existsSync(leftover)).toBe(false);
+    expect(existsSync(join(root, "m1", "keep.onnx"))).toBe(true);
+  });
+
   it("cleanStale removes a partial left after construction", async () => {
     const store = makeStore([makeEntry("m1", smallFiles())]);
     await mkdir(join(root, "m1.partial"), { recursive: true });
