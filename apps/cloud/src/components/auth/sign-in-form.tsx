@@ -17,7 +17,7 @@ import {
 } from "./auth-ui";
 import { isEmail, MIN_PASSWORD } from "./validation";
 
-type Failure = "credentials" | "throttled" | "network" | "other";
+type Failure = "credentials" | "blocked" | "throttled" | "network" | "other";
 
 /**
  * The email half of the sign-in tab, revealed by "Continue with email".
@@ -73,7 +73,8 @@ export default function SignInForm({
         setPending(false);
         // 401 INVALID_EMAIL_OR_PASSWORD covers both a wrong password and an unknown email.
         // 429 is the API's per-address limit on sign-in attempts: say so, or the user retries.
-        if (error.status === 429) setFailure("throttled");
+        if (error.code === "ACCOUNT_BLOCKED") setFailure("blocked");
+        else if (error.status === 429) setFailure("throttled");
         else setFailure(error.status === 401 || error.status === 400 ? "credentials" : "other");
         return;
       }
@@ -133,6 +134,8 @@ export default function SignInForm({
                 {t("createWithThisEmail")}
               </AccentButton>
             </>
+          ) : failure === "blocked" ? (
+            t("accountBlocked")
           ) : failure === "throttled" ? (
             t("tooManyAttempts")
           ) : failure === "network" ? (

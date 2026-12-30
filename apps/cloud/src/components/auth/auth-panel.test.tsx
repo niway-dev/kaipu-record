@@ -73,6 +73,13 @@ describe("AuthPanel — sign in", () => {
     expect(screen.getByRole("button", { name: "Continue with Google" })).toBeTruthy();
   });
 
+  it("says the account is blocked after a blocked Google sign-in", () => {
+    renderWithProviders(<AuthPanel mode="sign-in" oauthError="ACCOUNT_BLOCKED" />);
+    expect(screen.getByRole("alert").textContent).toBe(
+      "This account can't sign in to this server. Contact its owner.",
+    );
+  });
+
   it("shows a closed Google window with the design's words, never the raw code", () => {
     renderWithProviders(<AuthPanel mode="sign-in" oauthError="access_denied" />);
     const alert = screen.getByRole("alert");

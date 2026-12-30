@@ -12,6 +12,12 @@ const ROUTES = [
   ["users.findByEmail", { email: "ana@example.com" }],
   ["users.findByIds", { ids: [] }],
   ["users.search", { query: "ana" }],
+  ["invites.list", {}],
+  ["invites.add", { emails: ["new@example.com"] }],
+  ["invites.cancel", { email: "new@example.com" }],
+  ["people.list", {}],
+  ["people.block", { id: "some-id" }],
+  ["people.unblock", { id: "some-id" }],
 ] as const;
 
 interface Options {
@@ -265,10 +271,198 @@ describe("looking people up", () => {
     await ops(t, "users.findByEmail", { email: "ana@example.com" });
     await ops(t, "users.findByIds", { ids: [ana!] });
     await ops(t, "users.search", { query: "ana" }, { authorization: "Bearer nope" });
+    await ops(t, "invites.list", {});
+    await ops(t, "invites.add", { emails: ["ana@example.com", "new@example.com"] });
+    await ops(t, "invites.cancel", { email: "new@example.com" });
+    await ops(t, "people.list", { query: "ana" });
+    await ops(t, "people.block", { id: ana! });
+    await ops(t, "people.unblock", { id: ana! });
 
     const logs = network.logs.join("\n");
     for (const secret of [SECRET, "ana@example.com", "Ana Torres", "nope"]) {
       expect(logs).not.toContain(secret);
     }
+  });
+});
+
+describe("invitations through the API", () => {
+  it("lists the mode, sign-up link and pending invitations newest first", async () => {
+    const t = deployment();
+    configure();
+    vi.stubEnv("SIGNUP_MODE", "allowlist");
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-19T12:00:00Z") });
+
+    const empty = await ops(t, "invites.list", {});
+    expect(empty.status).toBe(200);
+    expect(empty.headers.get("cache-control")).toBe("no-store");
+    expect(await empty.json()).toEqual({
+      mode: "allowlist",
+      signUpUrl: "https://kaipu.test/auth/signup",
+      invites: [],
+    });
+
+    await ops(t, "invites.add", { emails: ["first@example.com"] });
+    vi.setSystemTime(Date.now() + 1000);
+    await ops(t, "invites.add", { emails: ["second@example.com"] });
+
+    const listed = (await (await ops(t, "invites.list", {})).json()) as {
+      invites: Array<{ email: string; invitedAt: number }>;
+    };
+    expect(listed.invites).toEqual([
+      { email: "second@example.com", invitedAt: Date.now() },
+      { email: "first@example.com", invitedAt: Date.now() - 1000 },
+    ]);
+  });
+
+  it("adds normalized addresses with one result each and refuses a bad batch", async () => {
+    const t = deployment();
+    configure();
+    const [, ana] = await seed(t, PEOPLE);
+
+    const added = await ops(t, "invites.add", {
+      emails: [" New@Example.com ", "new@example.com", "ana@example.com"],
+    });
+    expect(added.status).toBe(200);
+    expect(await added.json()).toEqual({
+      results: [
+        { email: "new@example.com", result: "invited" },
+        { email: "ana@example.com", result: "has_account" },
+      ],
+    });
+    expect(await (await ops(t, "invites.add", { emails: ["new@example.com"] })).json()).toEqual({
+      results: [{ email: "new@example.com", result: "already_invited" }],
+    });
+
+    await ops(t, "people.block", { id: ana! });
+    expect(await (await ops(t, "invites.add", { emails: ["ana@example.com"] })).json()).toEqual({
+      results: [{ email: "ana@example.com", result: "blocked" }],
+    });
+
+    for (const body of [
+      { emails: [] },
+      { emails: ["not-an-email"] },
+      { emails: Array.from({ length: 51 }, (_, i) => `person-${i}@example.com`) },
+    ]) {
+      expect((await ops(t, "invites.add", body)).status).toBe(400);
+    }
+  });
+
+  it("cancels only a pending invitation, never a block", async () => {
+    const t = deployment();
+    configure();
+    const [, ana] = await seed(t, PEOPLE);
+    await ops(t, "invites.add", { emails: ["new@example.com"] });
+
+    const cancelled = await ops(t, "invites.cancel", { email: " NEW@example.com " });
+    expect(cancelled.status).toBe(200);
+    expect(await cancelled.json()).toEqual({ cancelled: true });
+    expect(await (await ops(t, "invites.cancel", { email: "new@example.com" })).json()).toEqual({
+      cancelled: false,
+    });
+
+    await ops(t, "people.block", { id: ana! });
+    expect(await (await ops(t, "invites.cancel", { email: "ana@example.com" })).json()).toEqual({
+      cancelled: false,
+    });
+    const listed = (await (await ops(t, "people.list", {})).json()) as {
+      people: Array<{ id: string; blocked: boolean }>;
+    };
+    expect(listed.people.find((person) => person.id === ana)?.blocked).toBe(true);
+  });
+});
+
+describe("people through the API", () => {
+  it("pages fifty by email with createdAt and blocked, and block/unblock toggle it", async () => {
+    const t = deployment();
+    configure();
+    const people: [string, string][] = Array.from({ length: 55 }, (_, i) => [
+      `user${String(i).padStart(2, "0")}@example.com`,
+      `User ${i}`,
+    ]);
+    const ids = await seed(t, people);
+
+    const first = await ops(t, "people.list", {});
+    expect(first.status).toBe(200);
+    expect(first.headers.get("cache-control")).toBe("no-store");
+    const page1 = (await first.json()) as {
+      people: Array<Record<string, unknown>>;
+      nextCursor: string | null;
+    };
+    expect(page1.people).toHaveLength(50);
+    expect(page1.people.map((person) => person.email)).toEqual(
+      people.slice(0, 50).map(([email]) => email),
+    );
+    expect(page1.nextCursor).toBeTruthy();
+    expect(Object.keys(page1.people[0]!).sort()).toEqual([
+      "blocked",
+      "createdAt",
+      "email",
+      "id",
+      "name",
+    ]);
+    expect(page1.people[0]).toMatchObject({
+      id: ids[0],
+      email: people[0]![0],
+      name: people[0]![1],
+      blocked: false,
+      createdAt: expect.any(Number),
+    });
+
+    expect(await (await ops(t, "people.block", { id: ids[0]! })).json()).toEqual({ found: true });
+    const second = await ops(t, "people.list", { cursor: page1.nextCursor! });
+    const page2 = (await second.json()) as {
+      people: Array<{ email: string }>;
+      nextCursor: string | null;
+    };
+    expect(page2.people.map((person) => person.email)).toEqual(
+      people.slice(50).map(([email]) => email),
+    );
+    expect(page2.nextCursor).toBeNull();
+
+    const afterBlock = (await (await ops(t, "people.list", {})).json()) as {
+      people: Array<{ id: string; blocked: boolean }>;
+    };
+    expect(afterBlock.people[0]?.blocked).toBe(true);
+
+    expect(await (await ops(t, "people.unblock", { id: ids[0]! })).json()).toEqual({
+      found: true,
+    });
+    expect(await (await ops(t, "people.block", { id: "missing-id" })).json()).toEqual({
+      found: false,
+    });
+    expect(await (await ops(t, "people.unblock", { id: "missing-id" })).json()).toEqual({
+      found: false,
+    });
+  });
+
+  it("reuses the bounded search for query, with nextCursor null and blocked flags", async () => {
+    const t = deployment();
+    configure();
+    const [, ana] = await seed(t, PEOPLE);
+
+    const found = await ops(t, "people.list", { query: "ana" });
+    expect(found.status).toBe(200);
+    expect(await found.json()).toEqual({
+      people: [
+        {
+          id: ana,
+          email: "ana@example.com",
+          name: "Ana Torres",
+          createdAt: expect.any(Number),
+          blocked: false,
+        },
+      ],
+      nextCursor: null,
+    });
+
+    await ops(t, "people.block", { id: ana! });
+    const blocked = (await (await ops(t, "people.list", { query: "  ANA  " })).json()) as {
+      people: Array<{ email: string; blocked: boolean }>;
+      nextCursor: string | null;
+    };
+    expect(blocked).toMatchObject({
+      people: [{ email: "ana@example.com", blocked: true }],
+      nextCursor: null,
+    });
   });
 });

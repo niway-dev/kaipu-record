@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as accessRules from "../accessRules.js";
 import type * as auth from "../auth.js";
 import type * as cloud_access from "../cloud/access.js";
 import type * as cloud_assets from "../cloud/assets.js";
@@ -55,6 +56,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  accessRules: typeof accessRules;
   auth: typeof auth;
   "cloud/access": typeof cloud_access;
   "cloud/assets": typeof cloud_assets;

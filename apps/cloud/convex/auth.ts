@@ -9,6 +9,7 @@ import { electron } from "@better-auth/electron";
 import { createClient, type AuthFunctions, type GenericCtx } from "@convex-dev/better-auth";
 import { convex } from "@convex-dev/better-auth/plugins";
 import { DESKTOP_AUTH_CLIENT_ID, DESKTOP_AUTH_ORIGIN } from "@kaipu/domain/constants";
+import { APIError } from "better-auth/api";
 import { betterAuth, type BetterAuthOptions } from "better-auth/minimal";
 import { bearer } from "better-auth/plugins";
 
@@ -20,7 +21,12 @@ import { authPath, limitFor, rateLimitKey, tooManyRequests } from "./lib/authRat
 import { withoutUnsignedBearer } from "./lib/bearer";
 import { buildResetUrl, buildVerifyUrl, emailLocale, sendAuthEmail } from "./lib/email";
 import { getEnv, type Env } from "./lib/env";
-import { assertSignupAllowed, refuseUnlistedSignUp } from "./lib/signupGate";
+import {
+  assertSignupAllowed,
+  normalizeEmail,
+  refuseUnlistedSignUp,
+  type RuleLookup,
+} from "./lib/signupGate";
 import { deleteUserData } from "./users";
 
 const authFunctions: AuthFunctions = internal.auth;
@@ -29,6 +35,15 @@ export const authComponent = createClient<DataModel>(components.betterAuth, {
   authFunctions,
   triggers: {
     user: {
+      onCreate: async (ctx, user) => {
+        // Same transaction as the insert: an invitation is spent when its account is created.
+        const email = normalizeEmail(user.email);
+        const row = await ctx.db
+          .query("accessRules")
+          .withIndex("by_email", (q) => q.eq("email", email))
+          .first();
+        if (row?.kind === "invited") await ctx.db.delete(row._id);
+      },
       onDelete: async (ctx, user) => {
         await deleteUserData(ctx, user._id);
       },
@@ -50,6 +65,19 @@ const canRunMutations = (
 ): ctx is Extract<typeof ctx, { runMutation: unknown }> =>
   "runMutation" in ctx && typeof ctx.runMutation === "function";
 
+const canRunQueries = (
+  ctx: GenericCtx<DataModel>,
+): ctx is Extract<typeof ctx, { runQuery: unknown }> =>
+  "runQuery" in ctx && typeof ctx.runQuery === "function";
+
+const ACCOUNT_BLOCKED = "ACCOUNT_BLOCKED";
+
+const accountBlocked = () =>
+  new APIError("FORBIDDEN", {
+    code: ACCOUNT_BLOCKED,
+    message: "This account can't sign in to this server. Contact its owner.",
+  });
+
 /** What the route table is read with when there are no variables yet. It serves no request. */
 const PLACEHOLDER_ENV: Env = {
   authSecret: "placeholder-while-loading-routes",
@@ -62,6 +90,11 @@ const PLACEHOLDER_ENV: Env = {
 };
 
 function authOptions(ctx: GenericCtx<DataModel>, env: Env) {
+  const ruleLookup: RuleLookup = async (email) => {
+    if (!canRunQueries(ctx)) throw new Error("cannot read access rules without a query context");
+    return await ctx.runQuery(internal.accessRules.ruleFor, { email });
+  };
+
   return {
     appName: "Kaipu Record",
     secret: env.authSecret,
@@ -94,12 +127,37 @@ function authOptions(ctx: GenericCtx<DataModel>, env: Env) {
         });
       },
     },
-    hooks: { before: refuseUnlistedSignUp(env.signup) },
+    hooks: { before: refuseUnlistedSignUp(env.signup, ruleLookup) },
     databaseHooks: {
       user: {
         create: {
           before: async (user) => {
-            assertSignupAllowed(user.email, env.signup);
+            await assertSignupAllowed(user.email, env.signup, ruleLookup);
+          },
+        },
+      },
+      session: {
+        create: {
+          before: async (session) => {
+            let email: unknown;
+            try {
+              if (!canRunQueries(ctx)) throw new Error("no query context");
+              const user = (await ctx.runQuery(components.betterAuth.adapter.findOne, {
+                model: "user",
+                where: [{ field: "_id", value: session.userId }],
+              })) as { email?: unknown } | null;
+              email = user?.email;
+            } catch {
+              throw accountBlocked();
+            }
+            if (typeof email !== "string") return;
+            let rule;
+            try {
+              rule = await ruleLookup(email);
+            } catch {
+              throw accountBlocked();
+            }
+            if (rule === "blocked") throw accountBlocked();
           },
         },
       },

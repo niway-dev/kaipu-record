@@ -12,6 +12,7 @@ export type OAuthErrorKey =
   | "oauthErrorExpired"
   | "oauthErrorGeneric"
   | "signUpInviteOnly"
+  | "accountBlocked"
   | "googleUnavailable";
 
 /**
@@ -36,6 +37,8 @@ const CODES: Record<string, OAuthErrorKey> = {
   please_restart_the_process: "oauthErrorExpired",
   // The server's own sign-up gate (convex/lib/signupGate.ts).
   SIGNUP_NOT_ALLOWED: "signUpInviteOnly",
+  // The server's own sign-in gate (convex/auth.ts).
+  ACCOUNT_BLOCKED: "accountBlocked",
 };
 
 export function oauthErrorKey(code: string): OAuthErrorKey {

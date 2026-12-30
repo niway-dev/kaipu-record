@@ -773,6 +773,7 @@
     "backToSignIn": "Volver a iniciar sesión",
     "forgotSentTitle": "Revisa tu correo",
     "signUpInviteOnly": "Este servidor solo acepta direcciones invitadas.",
+    "accountBlocked": "Esta cuenta no puede entrar a este servidor. Contacta a su dueño.",
     "resetUnavailableTitle": "No se puede restablecer la contraseña",
     "resetUnavailableBody": "Este servidor no envía correos. Pide ayuda a quien lo administra.",
     "unreachableTitle": "No se pudo conectar con el servidor",
