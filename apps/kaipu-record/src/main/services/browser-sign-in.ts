@@ -176,7 +176,11 @@ export function createBrowserSignInClient(
           attempt === generation && !!pluginStore()?.has(state) && codeState(code) === state,
         onCode: async (code) => {
           const signedIn = await onCode(code);
-          browserReturn.onReturn?.();
+          try {
+            browserReturn.onReturn?.();
+          } catch {
+            // Bringing the window forward must not turn a finished sign-in into the failed page.
+          }
           return signedIn;
         },
         pages: browserReturn.pages,
