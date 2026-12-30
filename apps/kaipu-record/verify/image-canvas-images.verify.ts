@@ -37,16 +37,18 @@ async function solidPng(page: Page, color: string, w: number, h: number): Promis
 
 async function openFromLibrary(s: Scenario): Promise<void> {
   await s.page.evaluate((assetId) => (location.hash = `#/library/${assetId}`), SCREENSHOT_ASSET_ID);
-  await s.page.getByRole("button", { name: "Edit image", exact: true }).click();
+  await s.page.getByRole("button", { name: "Edit image", exact: true }).first().click();
   await expect(s.page.getByRole("button", { name: /^Save/ })).toBeEnabled({ timeout: 15_000 });
   await expect(s.page.locator('[data-canvas="true"]')).toBeVisible();
 }
 
 async function leaveEditor(s: Scenario): Promise<void> {
   await s.page.evaluate((assetId) => (location.hash = `#/library/${assetId}`), SCREENSHOT_ASSET_ID);
-  await expect(s.page.getByRole("button", { name: "Edit image", exact: true })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(s.page.getByRole("button", { name: "Edit image", exact: true }).first()).toBeVisible(
+    {
+      timeout: 15_000,
+    },
+  );
 }
 
 /** Click Copy and read the size of the image the app put on the clipboard. */
@@ -123,14 +125,14 @@ test("image-canvas images: paste, add from the Library, move, copy, save, reopen
     if (!BEFORE) sizes.copyBase = await copiedSize(s);
 
     // Paste a distinct image: the clipboard gets a solid 320x200 PNG; click the canvas
-    // background (not an object) so the focus is on the page, then Meta+V.
+    // background (not an object) so the focus is on the page, then paste.
     const pasteDataUrl = await solidPng(page, "#c62828", 320, 200);
     await s.app.evaluate(
       ({ clipboard, nativeImage }, url) => clipboard.writeImage(nativeImage.createFromDataURL(url)),
       pasteDataUrl,
     );
     await page.mouse.click(300, 700);
-    await page.keyboard.press("Meta+V");
+    await page.keyboard.press("ControlOrMeta+V");
     await page.waitForTimeout(2_000);
     await s.shot("after-paste");
     const pasted = await objects.count();
@@ -199,7 +201,7 @@ test("image-canvas images: paste, add from the Library, move, copy, save, reopen
     await leaveEditor(s);
 
     const doc = await readDoc();
-    expect(doc.schemaVersion).toBe(2);
+    expect(doc.schemaVersion).toBe(3);
     expect(doc.items.filter((i) => i.kind === "image")).toHaveLength(3);
     const assetsDir = path.join(s.vaultDir, ".kaipu", `${id}.assets`);
     const assets = (await readdir(assetsDir)).sort();

@@ -67,8 +67,11 @@ test("delete removes the vault file and navigates back to the list", async () =>
     await page.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: "Delete…" }).click();
 
-    // Confirm inside the alertdialog, the only place a plain "Delete" button exists now.
-    await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+    // "Delete now" leaves the Trash out and asks a second time, in the same alertdialog.
+    const dialog = page.getByRole("alertdialog");
+    await dialog.getByRole("button", { name: "Delete now" }).click();
+    await expect(dialog).toContainText("Delete permanently?");
+    await dialog.getByRole("button", { name: "Delete now" }).click();
 
     // doDelete() navigates back to the list after removing the file.
     await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/#\/library$/);

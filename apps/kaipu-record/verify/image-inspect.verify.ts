@@ -304,7 +304,6 @@ async function inspectRun(
     });
     if (tag) {
       await png(s, `${tag}-b-inspect-on-hud`);
-      await hud.screenshot({ path: path.join(s.outDir, `${tag}-c-hud-crop.png`) });
       const dataUrl = await loupe.evaluate((el) =>
         (el as HTMLCanvasElement).toDataURL("image/png"),
       );
@@ -312,6 +311,7 @@ async function inspectRun(
         path.join(s.outDir, `${tag}-c-loupe-raw-15x15.png`),
         Buffer.from(dataUrl.split(",")[1]!, "base64"),
       );
+      await hud.screenshot({ path: path.join(s.outDir, `${tag}-c-hud-crop.png`) });
     }
 
     // Out-of-sRGB mark on a wide-gamut swatch (screenshot; asserted per swatch above).
