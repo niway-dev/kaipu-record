@@ -78,6 +78,14 @@ describe("deployment variables", () => {
     });
   });
 
+  it.each(["https://cloud.example.com#settings", "https://cloud.example.com?a=1"])(
+    "refuses a SITE_URL that a path cannot be appended to: %s",
+    (url) => {
+      vi.stubEnv("SITE_URL", url);
+      expect(() => getEnv()).toThrow(/SITE_URL/);
+    },
+  );
+
   it("reads the explicit values", () => {
     vi.stubEnv("SITE_URL", "https://cloud.example.com/");
     vi.stubEnv("SERVER_NAME", "Home server");

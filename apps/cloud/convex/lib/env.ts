@@ -20,7 +20,11 @@ const rawSchema = z
   .object({
     BETTER_AUTH_SECRET: z.string().min(32),
     CONVEX_SITE_URL: z.url(),
-    SITE_URL: z.url().optional(),
+    SITE_URL: z
+      .url()
+      // Email links are built by appending a path to it.
+      .refine((url) => !/[?#]/.test(url), "must not have a query string or a fragment")
+      .optional(),
     SERVER_NAME: optionalText,
     GOOGLE_CLIENT_ID: optionalText,
     GOOGLE_CLIENT_SECRET: optionalText,
