@@ -2,11 +2,19 @@
  * The variables of Kaipu Cloud, the server the Kaipu team runs. Infisical holds them; `env:push`
  * and the release carry them to GitHub and to Convex. A self-hosted server uses `server:init`.
  */
-import { getEnv, getLimits, getStorageEnv } from "../../../apps/cloud/convex/lib/env";
+import {
+  getEnv,
+  getLimits,
+  getStorageEnv,
+  MIN_SHARED_SECRET_LENGTH,
+} from "../../../apps/cloud/convex/lib/env";
 import type { Context } from "./context";
 import { quoted } from "./convex";
 
 export type Values = Record<string, string>;
+
+/** Held by another service too. The server ignores a short one, which would turn its link off. */
+const SHARED_SECRETS = ["OPS_API_SECRET", "WEB_PROXY_SECRET"];
 
 interface Variable {
   required?: boolean;
@@ -31,6 +39,7 @@ export const CLOUD_VARIABLES: Record<string, Variable> = {
   STORAGE_QUOTA_ENFORCED: { plain: true },
   OPS_API_SECRET: {},
   OPS_URL: { plain: true },
+  WEB_PROXY_SECRET: {},
   // The server reads R2_ENDPOINT, which is made from this one.
   R2_ACCOUNT_ID: { required: true },
   R2_BUCKET: { required: true },
@@ -77,6 +86,12 @@ export function valuesProblem(values: Values): string | null {
       quoted(value);
     } catch (error) {
       return `${name}: ${(error as Error).message}`;
+    }
+  }
+  for (const name of SHARED_SECRETS) {
+    const value = values[name];
+    if (value !== undefined && value.length < MIN_SHARED_SECRET_LENGTH) {
+      return `${name}: shorter than ${MIN_SHARED_SECRET_LENGTH} characters, so the server would ignore it`;
     }
   }
   // The server reads `process.env` and nothing else.

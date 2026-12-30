@@ -7,6 +7,7 @@ import {
   auth as authEn,
   dashboard as dashboardEn,
   desktopAuth as desktopAuthEn,
+  legal as legalEn,
   recordings as recordingsEn,
   storageCloud as storageCloudEn,
   videos as videosEn,
@@ -16,6 +17,7 @@ import {
   auth as authEs,
   dashboard as dashboardEs,
   desktopAuth as desktopAuthEs,
+  legal as legalEs,
   recordings as recordingsEs,
   storageCloud as storageCloudEs,
   videos as videosEs,
@@ -27,13 +29,17 @@ import { ThemeProvider } from "@/components/app/theme-context";
 import { Unreachable } from "@/components/app/unreachable";
 import type { createAppRouter } from "@/router";
 
-/** Only the namespaces these pages use: the catalog also holds the desktop app's copy. */
+/**
+ * Only the namespaces these pages use: the catalog also holds the desktop app's copy.
+ * The build cuts `legal` down to its notices (`vite.config.ts`).
+ */
 const MESSAGES = {
   en: {
     account: accountEn,
     auth: authEn,
     dashboard: dashboardEn,
     desktopAuth: desktopAuthEn,
+    legal: legalEn,
     recordings: recordingsEn,
     storageCloud: storageCloudEn,
     videos: videosEn,
@@ -43,6 +49,7 @@ const MESSAGES = {
     auth: authEs,
     dashboard: dashboardEs,
     desktopAuth: desktopAuthEs,
+    legal: legalEs,
     recordings: recordingsEs,
     storageCloud: storageCloudEs,
     videos: videosEs,

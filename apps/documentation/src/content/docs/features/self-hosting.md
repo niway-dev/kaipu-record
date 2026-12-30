@@ -55,7 +55,8 @@ redirect URI.
 
 `server:status` checks that the deployment answers, that the required variables are there (by name),
 that the R2 keys work, that discovery, health and the web app are served, and that the server runs
-this checkout's commit. It exits 0 only when all of them pass.
+this checkout's commit. It exits 0 only when all of them pass. It and `server:init` ask the
+deployment's own address; a different `SITE_URL` is reported by `server:status` and never fails it.
 
 `server:upgrade` shows the target, the commit the server runs and this checkout's. It builds the web
 app, so that a failed build changes nothing, deploys the backend and then the web app, and runs the

@@ -11,7 +11,7 @@ import {
 } from "../../packages/domain/src/schemas/server-discovery";
 import { type Context, main } from "./lib/context";
 import { ConvexCli } from "./lib/convex";
-import { eventually, publicUrl, toolProblems } from "./lib/state";
+import { eventually, toolProblems } from "./lib/state";
 import {
   applyChanges,
   cloudValues,
@@ -26,8 +26,8 @@ import { checkServer } from "./status";
 import { deploy } from "./upgrade";
 
 /** Whether the server came up with the sign-in options these values ask for, or what differs. */
-export async function configurationProblem(url: string, values: Values): Promise<string | null> {
-  const response = await fetch(`${url}${SERVER_DISCOVERY_PATH}`, {
+export async function configurationProblem(site: string, values: Values): Promise<string | null> {
+  const response = await fetch(`${site}${SERVER_DISCOVERY_PATH}`, {
     signal: AbortSignal.timeout(15_000),
   }).catch(() => null);
   if (!response?.ok) return "the discovery document did not answer";
@@ -89,8 +89,7 @@ export async function runRelease(base: Context): Promise<boolean> {
   }
 
   const healthy = await checkServer(context, true);
-  const url = await publicUrl(context.convex, names, site);
-  const wrong = await eventually(() => configurationProblem(url, values), context.retryDelayMs, 3);
+  const wrong = await eventually(() => configurationProblem(site, values), context.retryDelayMs, 3);
   context.log(wrong ? `✖ Sign-in options: ${wrong}` : "✔ Sign-in options");
   return healthy && !wrong;
 }

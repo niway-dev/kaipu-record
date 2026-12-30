@@ -109,6 +109,8 @@ A server with no panel sets neither.
 - **The caller address comes from `X-Forwarded-For`.** Convex Cloud sets it. If you host the
   backend yourself, put it behind a proxy that sets or appends that header. Without one, every
   caller shares a single rate limit bucket, and a caller who sends the header picks their own.
+  A website that proxies to the server can name the visitor instead, by holding the same
+  `WEB_PROXY_SECRET` (optional, 32 characters or more; `.env.example`).
 - **Rate limits are per route and caller address**, never per email address, so nobody can lock
   an account out by knowing its address.
 

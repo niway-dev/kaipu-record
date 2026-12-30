@@ -111,3 +111,33 @@ describe("server:status", () => {
     expect(screen()).not.toContain("Required variables");
   });
 });
+
+describe("server:status with a website in front of the server", () => {
+  beforeEach(() => {
+    world.variables.set("SITE_URL", "https://website.example");
+  });
+
+  it("passes while the website is down, and says so", async () => {
+    world.website = { host: "website.example", up: false };
+
+    expect(await runStatus(world.context().context)).toBe(true);
+
+    expect(screen()).not.toContain("✖");
+    expect(screen().match(/✔/g)).toHaveLength(7);
+    expect(screen()).toContain(
+      "ℹ Public address, not part of the result: https://website.example/.well-known/kaipu.json answered 503.",
+    );
+  });
+
+  it("fails when the deployment serves no web app, whatever the website answers", async () => {
+    world.website = { host: "website.example", up: true };
+    world.uploaded = false;
+
+    expect(await runStatus(world.context().context)).toBe(false);
+
+    expect(screen()).toContain(
+      "✖ Web app: https://happy-otter-123.convex.site/ does not serve the web app (404).",
+    );
+    expect(screen()).toContain("ℹ Public address: https://website.example answers");
+  });
+});
