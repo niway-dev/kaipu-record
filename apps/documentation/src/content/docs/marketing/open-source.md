@@ -139,6 +139,15 @@ collaborators: nobody should have to be added by hand to send a small fix.
   ([PR checks](/deployment/pr-checks/)).
 - **Disclose generated code.** A PR must say whether it was produced with an AI tool and
   confirm the author ran it. Undisclosed generated PRs are closed.
+- **A person behind every pull request (owner decision · 2026-12-29).** AI help is fine; a PR
+  that appears to come from an autonomous agent or a bulk-submission account, or that is
+  low-effort generated code, is closed without a detailed review, even when disclosed and green.
+  The aim is contributors who use Kaipu and can answer for their change, and review time is the
+  scarce resource. The maintainer judges by signals (many PRs across unrelated repositories in
+  days, no answer to a question), which are not proof, so a closed author can ask for another
+  look. _Rejected:_ banning AI tools, which cannot be checked and turns away people who use them
+  well; accepting any PR that passes. _Reopen when:_ real people are closed by mistake more than
+  once, or agent PRs stop arriving.
 - **No drive-by dependency changes.** Adding or upgrading a dependency needs its own issue,
   because there is no `postinstall` and native rebuilds are explicit by design.
 - **Maintainer bandwidth is the limit.** Response time is best-effort; the roadmap is the
