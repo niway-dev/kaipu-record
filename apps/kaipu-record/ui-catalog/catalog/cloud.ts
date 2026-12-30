@@ -71,6 +71,10 @@ export const cloud = catalog(
       "cloud.usage:shown": nc("needsApi", OFFLINE),
       "cloud.usage:stale": nc("needsApi", OFFLINE),
       "cloud.usage:unavailable": nc("needsApi", OFFLINE),
+      "cloud.usage:noCap": nc(
+        "needsApi",
+        `${OFFLINE}: the card shows it only for a server that answers with no capacity cap`,
+      ),
     },
     oneSided: {
       "cloud.account": "the signed-in side needs the API; the catalog runs offline",

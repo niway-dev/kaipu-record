@@ -499,6 +499,22 @@ describe("LibrarySweep cloud sheet", () => {
     expect(applySweep).toHaveBeenCalledWith([{ assetId: "asset-pricing", action: "favoriteOnly" }]);
   });
 
+  it("with no cap, says how much is used instead of how much is left", async () => {
+    const usage: StorageUsage = { ...USAGE, capacityBytes: null, availableBytes: null };
+    renderSweep(
+      oldVideos(),
+      readyCloud({
+        usage,
+        capacity: { kind: "usage", usage, staleSince: null, suspended: false },
+      }),
+    );
+    await openDeck();
+    expect(screen.getByText("100 MB used in Cloud")).toBeInTheDocument();
+    expect(screen.queryByText(/left in Cloud|left after/)).not.toBeInTheDocument();
+    await decide("ArrowUp");
+    expect(screen.getByText("102 MB used after these uploads")).toBeInTheDocument();
+  });
+
   it("over-quota says how much is missing and offers the favourite", async () => {
     const usage: StorageUsage = {
       ...USAGE,

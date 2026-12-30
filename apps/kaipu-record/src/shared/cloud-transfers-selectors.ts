@@ -60,6 +60,12 @@ export type UploadFit =
   | { kind: "over-quota"; missingBytes: number }
   | { kind: "unknown" };
 
+// A copy of `fitsIn` in `@kaipu/domain/capacity`: `src/shared` takes no value import from a
+// workspace package (the preload cannot load it). The test pins the two together.
+export function fitsIn(needed: number, available: number | null): boolean {
+  return available === null || needed <= available;
+}
+
 export interface UploadFitItem {
   kind: "recording" | "screenshot";
   fileSizeBytes: number;
@@ -70,20 +76,16 @@ export function uploadFit(item: UploadFitItem, usage: StorageUsage | null): Uplo
   const cap = item.kind === "screenshot" ? CLOUD_MAX_SCREENSHOT_BYTES : CLOUD_MAX_VIDEO_BYTES;
   if (item.fileSizeBytes > cap) return { kind: "too-big" };
   if (usage === null) return { kind: "unknown" };
-  const numbers = [usage.capacityBytes, usage.usedBytes, usage.reservedBytes, usage.availableBytes];
-  if (
-    !numbers.every((value) => Number.isFinite(value)) ||
-    usage.capacityBytes <= 0 ||
-    usage.usedBytes < 0 ||
-    usage.reservedBytes < 0 ||
-    usage.availableBytes < 0
-  ) {
-    return { kind: "unknown" };
+  const { capacityBytes, usedBytes, reservedBytes, availableBytes } = usage;
+  const isByteCount = (value: number): boolean => Number.isFinite(value) && value >= 0;
+  if (!isByteCount(usedBytes) || !isByteCount(reservedBytes)) return { kind: "unknown" };
+  if (capacityBytes === null || availableBytes === null) {
+    return capacityBytes === availableBytes ? { kind: "fits" } : { kind: "unknown" };
   }
-  const missingBytes =
-    usage.usedBytes + usage.reservedBytes + item.fileSizeBytes - usage.capacityBytes;
-  if (missingBytes > 0) return { kind: "over-quota", missingBytes };
-  return { kind: "fits" };
+  if (!isByteCount(capacityBytes) || !isByteCount(availableBytes)) return { kind: "unknown" };
+  const free = capacityBytes - usedBytes - reservedBytes;
+  if (fitsIn(item.fileSizeBytes, free)) return { kind: "fits" };
+  return { kind: "over-quota", missingBytes: item.fileSizeBytes - free };
 }
 
 const CANCELLABLE: ReadonlySet<TransferState> = new Set([

@@ -64,16 +64,20 @@ describe("signOutRemote", () => {
 });
 
 describe("getEntitlements", () => {
-  // The server does not send `cloudUploads`/`cloudStorageBytes` yet (see
-  // src/shared/entitlements.ts) — a real response body today carries only this.
+  // An answer without `cloudUploads`: it is defaulted. `cloudStorageBytes` is required.
   const PRO_BODY = {
     plan: "pro",
     status: "active",
     currentPeriodEnd: null,
-    features: { watermarkRemoval: true },
+    features: { watermarkRemoval: true, cloudStorageBytes: 15_000_000_000 },
   };
 
-  it("unwraps the { data } envelope, sends the bearer token, and defaults the cloud fields the server does not send yet", async () => {
+  const answer = (features: Record<string, unknown>): Response =>
+    new Response(JSON.stringify({ data: { ...PRO_BODY, features }, error: null }), {
+      status: 200,
+    });
+
+  it("unwraps the { data } envelope, sends the bearer token, and defaults the feature flags the body omits", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValue(
@@ -86,7 +90,7 @@ describe("getEntitlements", () => {
       features: {
         watermarkRemoval: true,
         cloudUploads: false,
-        cloudStorageBytes: FREE_ENTITLEMENTS.features.cloudStorageBytes,
+        cloudStorageBytes: 15_000_000_000,
       },
     });
 
@@ -94,6 +98,20 @@ describe("getEntitlements", () => {
     expect(url).toBe("http://localhost:3000/api/v1/me/entitlements");
     expect(new Headers(init.headers).get("Authorization")).toBe("Bearer tok");
   });
+
+  it.each([null, 0])("keeps a cloud capacity of %s as the server sent it", async (capacity) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(answer({ cloudStorageBytes: capacity })));
+    const entitlements = await getEntitlements(config, "tok");
+    expect(entitlements.features.cloudStorageBytes).toBe(capacity);
+  });
+
+  it.each([{}, { cloudStorageBytes: "250" }, { cloudStorageBytes: -1 }])(
+    "rejects an answer whose capacity is missing or not a capacity (%j)",
+    async (features) => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(answer(features)));
+      await expect(getEntitlements(config, "tok")).rejects.toThrow("cloudStorageBytes");
+    },
+  );
 
   it("rejects on a network failure so the caller keeps its cached copy", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
@@ -106,7 +124,12 @@ describe("getEntitlements", () => {
   });
 
   it("defaults watermarkRemoval to false too when the body omits it", async () => {
-    const bare = { plan: "free", status: "active", currentPeriodEnd: null, features: {} };
+    const bare = {
+      plan: "free",
+      status: "active",
+      currentPeriodEnd: null,
+      features: { cloudStorageBytes: FREE_ENTITLEMENTS.features.cloudStorageBytes },
+    };
     vi.stubGlobal(
       "fetch",
       vi
