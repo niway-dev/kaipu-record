@@ -53,4 +53,32 @@ describe("fetchStorageUsage", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ data: null, error: null })));
     await expect(fetchStorageUsage(config, "tok")).rejects.toThrow("invalid body");
   });
+
+  it("returns a null capacity as it came: the server has no cap", async () => {
+    const uncapped = { ...USAGE, capacityBytes: null, availableBytes: null };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ data: uncapped, error: null })));
+    await expect(fetchStorageUsage(config, "tok")).resolves.toEqual(uncapped);
+  });
+
+  it("returns a cap of zero as a number", async () => {
+    const zero = { ...USAGE, capacityBytes: 0, availableBytes: 0 };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ data: zero, error: null })));
+    await expect(fetchStorageUsage(config, "tok")).resolves.toEqual(zero);
+  });
+
+  it.each(["capacityBytes", "availableBytes"])(
+    "rejects a body without %s: missing is unknown, not no cap",
+    async (field) => {
+      const body: Record<string, unknown> = { ...USAGE };
+      delete body[field];
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ data: body, error: null })));
+      await expect(fetchStorageUsage(config, "tok")).rejects.toThrow("invalid body");
+    },
+  );
+
+  it("rejects a cap that is null on one side only", async () => {
+    const mixed = { ...USAGE, availableBytes: null };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ data: mixed, error: null })));
+    await expect(fetchStorageUsage(config, "tok")).rejects.toThrow("invalid body");
+  });
 });

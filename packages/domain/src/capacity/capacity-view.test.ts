@@ -4,6 +4,7 @@ import { formatBytesDecimal } from "../constants/cloud-limits";
 import {
   barSegments,
   committedPercent,
+  fitsIn,
   isAlmostFull,
   isOverQuota,
   toCapacityView,
@@ -65,7 +66,7 @@ describe("barSegments", () => {
   it("never overflows the track on inconsistent numbers", () => {
     const s = barSegments({ ...USAGE, usedBytes: 900_000_000, reservedBytes: 500_000_000 });
     expect(s.used + s.reserved).toBeLessThanOrEqual(100);
-    expect(barSegments({ ...USAGE, capacityBytes: 0 })).toEqual({ used: 0, reserved: 0 });
+    expect(barSegments({ ...USAGE, capacityBytes: 0 })).toEqual({ used: 100, reserved: 0 });
   });
 });
 
@@ -90,7 +91,10 @@ describe("over quota and the almost-full notice", () => {
 
   it("counts reserved bytes toward the committed share", () => {
     expect(committedPercent(USAGE)).toBeCloseTo(74);
-    expect(committedPercent({ ...USAGE, capacityBytes: 0 })).toBe(0);
+    expect(committedPercent({ ...USAGE, capacityBytes: 0 })).toBe(100);
+    // An empty account under a cap of zero is full: nothing more fits.
+    const empty = { ...USAGE, capacityBytes: 0, usedBytes: 0, reservedBytes: 0 };
+    expect(isAlmostFull(empty)).toBe(true);
   });
 
   it("warns passively from 90% committed, but not when already over quota", () => {
@@ -109,5 +113,43 @@ describe("over quota and the almost-full notice", () => {
   it("clamps the bar at 100% when over quota", () => {
     const s = barSegments({ ...USAGE, usedBytes: 1_400_000_000, reservedBytes: 100_000_000 });
     expect(s).toEqual({ used: 100, reserved: 0 });
+  });
+});
+
+describe("a server with no cap", () => {
+  const uncapped: StorageUsage = {
+    ...USAGE,
+    capacityBytes: null,
+    availableBytes: null,
+    usedBytes: 900_000_000_000,
+  };
+
+  it("draws no bar, is never over quota and never almost full", () => {
+    expect(barSegments(uncapped)).toEqual({ used: 0, reserved: 0 });
+    expect(committedPercent(uncapped)).toBe(0);
+    expect(isOverQuota(uncapped)).toBe(false);
+    expect(isAlmostFull(uncapped)).toBe(false);
+  });
+
+  it("keeps the usage view, with the numbers as the server sent them", () => {
+    expect(toCapacityView({ kind: "ok", usage: uncapped, fetchedAt: 1 })).toMatchObject({
+      kind: "usage",
+      usage: { capacityBytes: null, availableBytes: null },
+    });
+  });
+});
+
+describe("fitsIn", () => {
+  it("fits anything when there is no cap", () => {
+    expect(fitsIn(1_000_000_000_000, null)).toBe(true);
+  });
+
+  it("fits nothing in a cap of zero", () => {
+    expect(fitsIn(1, 0)).toBe(false);
+  });
+
+  it("fits up to and including the available bytes", () => {
+    expect(fitsIn(100, 100)).toBe(true);
+    expect(fitsIn(101, 100)).toBe(false);
   });
 });

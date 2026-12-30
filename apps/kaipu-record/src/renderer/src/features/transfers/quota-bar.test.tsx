@@ -40,6 +40,34 @@ describe("quotaLevel", () => {
   });
 });
 
+describe("QuotaBar with no cap", () => {
+  const uncapped = { capacityBytes: null, availableBytes: null, usedBytes: 900_000_000_000 };
+
+  it("shows the used space alone: no bar, percentage or full state", () => {
+    renderBar(usageView(uncapped));
+    expect(screen.getByText("900 GB used")).toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByText(/%|almost full| of /i)).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Cloud space" })).toHaveAttribute(
+      "data-state",
+      "noCap",
+    );
+  });
+
+  it("still says that uploads are paused", () => {
+    renderBar(usageView({ ...uncapped, uploadsEnabled: false }));
+    expect(screen.getByRole("status")).toHaveTextContent("Uploads are paused right now");
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+
+  it("is unknown, not uncapped, when the answer was invalid", () => {
+    renderBar({ kind: "error" });
+    expect(screen.getByText("Couldn't load cloud space")).toBeInTheDocument();
+    expect(screen.queryByText(/used$/)).not.toBeInTheDocument();
+  });
+});
+
 describe("QuotaBar", () => {
   it("shows the compact bar and usage below 75 % without a notice", () => {
     renderBar(usageView({ usedBytes: 100_000_000 }));
