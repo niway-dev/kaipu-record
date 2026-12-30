@@ -2,53 +2,22 @@ import { describe, expect, it } from "vitest";
 import { findDeepLinkInArgv, parseDeepLink } from "./deep-link";
 
 describe("parseDeepLink", () => {
-  it("reads the token of the auth callback the server emits", () => {
+  it("reads the path, never the query or fragment", () => {
     expect(parseDeepLink("kaipu:/auth/callback#token=abc_DEF-123")).toEqual({
-      kind: "auth-callback",
-      token: "abc_DEF-123",
-    });
-  });
-
-  it("accepts the double-slash spelling of the same link", () => {
-    expect(parseDeepLink("kaipu://auth/callback#token=abc")).toEqual({
-      kind: "auth-callback",
-      token: "abc",
-    });
-  });
-
-  it("percent-decodes the token", () => {
-    expect(parseDeepLink("kaipu:/auth/callback#token=a%3Db")).toEqual({
-      kind: "auth-callback",
-      token: "a=b",
-    });
-  });
-
-  it("does not treat a callback without a token as a sign-in", () => {
-    expect(parseDeepLink("kaipu:/auth/callback")).toEqual({
-      kind: "unhandled",
       path: "/auth/callback",
     });
-    expect(parseDeepLink("kaipu:/auth/callback#token=")).toEqual({
-      kind: "unhandled",
-      path: "/auth/callback",
-    });
+    expect(parseDeepLink("kaipu://billing/refresh?code=abc")).toEqual({ path: "/billing/refresh" });
   });
 
-  it("routes the reserved billing link and unknown paths to unhandled", () => {
-    expect(parseDeepLink("kaipu://billing/refresh")).toEqual({
-      kind: "unhandled",
-      path: "/billing/refresh",
-    });
-    expect(parseDeepLink("kaipu:/something/else")).toEqual({
-      kind: "unhandled",
-      path: "/something/else",
-    });
+  it("accepts either slash spelling", () => {
+    expect(parseDeepLink("kaipu:/something/else")).toEqual({ path: "/something/else" });
+    expect(parseDeepLink("kaipu://something/else")).toEqual({ path: "/something/else" });
   });
 
   it("ignores anything that is not a Kaipu link", () => {
     expect(parseDeepLink("https://kaipu.app/auth/callback#token=abc")).toBeNull();
     expect(parseDeepLink("/Applications/Kaipu.app")).toBeNull();
-    expect(parseDeepLink("kaipu:")).toEqual({ kind: "unhandled", path: "" });
+    expect(parseDeepLink("kaipu:")).toEqual({ path: "" });
   });
 });
 

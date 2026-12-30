@@ -1,7 +1,54 @@
+import { SERVER_DISCOVERY_PATH, serverDiscoverySchema } from "@kaipu/domain/schemas";
 import type { Entitlements, EntitlementsAnswer } from "@shared/entitlements";
+import type { SignInOptions } from "@shared/types/auth";
 
 export interface AuthClientConfig {
   serverUrl: string;
+}
+
+/** The `Origin` of the app's own requests to Better Auth; every Kaipu server trusts it. */
+export const DESKTOP_APP_ORIGIN = "kaipu-record://app";
+
+/** The signed session token from a `Set-Cookie` header, URL-decoded — the same `token.signature`
+ *  string the server hands out in `set-auth-token`. Fallback for when the header is missing. */
+export function sessionTokenFromSetCookie(setCookie: string | null): string | null {
+  if (!setCookie) return null;
+  const match = /(?:^|[,;]\s*)(?:__Secure-)?[\w.-]*session_token=([^;,\s]+)/.exec(setCookie);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What the sign-in screen offers, from the server's discovery document. When it cannot be read
+ * (offline, or a server without one) both ways are offered and the server answers for itself;
+ * the reset link is shown only when the server says it can send it.
+ */
+export async function getSignInOptions(
+  config: AuthClientConfig,
+  webUrl: string | undefined,
+): Promise<SignInOptions> {
+  const unknown: SignInOptions = { google: true, emailPassword: true, forgotPasswordUrl: null };
+  try {
+    const res = await fetch(`${config.serverUrl}${SERVER_DISCOVERY_PATH}`, {
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!res.ok) return unknown;
+    const { authMethods } = serverDiscoverySchema.parse(await res.json());
+    return {
+      google: authMethods.google,
+      emailPassword: authMethods.emailPassword,
+      forgotPasswordUrl:
+        authMethods.passwordReset && webUrl
+          ? new URL("/auth/forgot-password", webUrl).toString()
+          : null,
+    };
+  } catch {
+    return unknown;
+  }
 }
 
 /** What a completed browser sign-in yields: the session token plus who it belongs to. */
@@ -91,7 +138,7 @@ export async function resendVerificationEmail(
   try {
     const res = await fetch(`${config.serverUrl}/api/auth/send-verification-email`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Origin: "kaipu-record://app" },
+      headers: { "Content-Type": "application/json", Origin: DESKTOP_APP_ORIGIN },
       body: JSON.stringify({ email, callbackURL: "/auth/email-verified" }),
       signal: AbortSignal.timeout(15_000),
     });

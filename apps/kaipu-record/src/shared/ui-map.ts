@@ -792,9 +792,10 @@ export const UI_MAP = {
     kind: "route",
     route: ROUTES.signIn,
     areas: {
-      page: { states: ["browser", "waiting"] },
-      card: { states: ["browser", "waiting"] },
-      error: { states: ["invalidCode", "network"] },
+      page: { states: ["signIn", "signUp", "waiting"] },
+      card: { states: ["signIn", "signUp", "waiting"] },
+      emailForm: { states: ["signIn", "signUp", "filled"] },
+      error: { states: ["wrongCredentials", "invalidCode", "network"] },
       codeForm: { states: ["empty", "filled"] },
     },
   },
