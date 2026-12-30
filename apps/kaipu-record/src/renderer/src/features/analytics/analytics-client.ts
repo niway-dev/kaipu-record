@@ -10,6 +10,7 @@ import {
   scrubPersonalPathsDeep,
   type FlagName,
 } from "@shared/analytics";
+import { redactServer, serverIdentityStrings } from "@shared/server-context";
 import type { FlagOverrides } from "@shared/flag-overrides";
 
 /**
@@ -41,7 +42,12 @@ export interface PosthogConfigInput {
  */
 export function scrubEventBeforeSend(event: CaptureResult | null): CaptureResult | null {
   if (!event?.properties) return event;
-  return { ...event, properties: scrubEventProperties(event.properties) };
+  const properties = scrubEventProperties(event.properties);
+  // The server this window was opened for (features/server-profiles).
+  const server = typeof window === "undefined" ? undefined : window.electronAPI?.server;
+  if (!server) return { ...event, properties };
+  const hidden = server.kind === "custom" ? serverIdentityStrings(server) : [];
+  return { ...event, properties: redactServer(properties, server.kind, hidden) };
 }
 
 /** Where PostHog keeps the first page's URL and referrer, and the two older shapes it replaced. */

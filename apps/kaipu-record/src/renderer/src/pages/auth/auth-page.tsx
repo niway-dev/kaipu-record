@@ -9,6 +9,7 @@ import { Button, Input } from "@kaipu/ui";
 import { tokens } from "@kaipu/tokens/kaipu.stylex";
 import type { AuthError, SignInOptions } from "@shared/types/auth";
 import { useAuthStatus } from "@renderer/features/auth/use-auth-status";
+import { serverContext } from "@renderer/features/servers/use-server";
 import styles from "./auth-page.module.css";
 import { uiArea } from "@renderer/lib/ui-area";
 
@@ -99,6 +100,7 @@ function errorCopyKey(
 export function AuthPage(): React.JSX.Element {
   const t = useTranslations("auth");
   const legal = useTranslations("legal");
+  const servers = useTranslations("servers");
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as AuthPageLocationState | null)?.from ?? DEFAULT_RETURN_TO;
@@ -156,6 +158,9 @@ export function AuthPage(): React.JSX.Element {
 
   const waiting = phase === "waiting";
   const creating = intent === "sign-up";
+  const server = serverContext();
+  // Cloud plans and terms are Kaipu Cloud's; another server has its own.
+  const kaipuCloud = server.kind === "kaipu-cloud";
   const busy = pending || submittingEmail;
   const incomplete = !email.trim() || !password || (creating && !name.trim());
 
@@ -175,16 +180,28 @@ export function AuthPage(): React.JSX.Element {
             {t(waiting ? "waitingTitle" : creating ? "signUpHeading" : "browserTitle")}
           </h1>
           <p className={styles.subtitle}>{t(waiting ? "waitingSubtitle" : "accountOptional")}</p>
-          <p className={styles.cloudTerms}>
-            <strong>{t("cloudPromotion", planCopyValues())}</strong> {t("cloudPromotionNote")}{" "}
-            <a
-              href={`${LEGAL_WEB_URL}/legal/cloud-terms`}
-              target="_blank"
-              rel="noopener noreferrer"
+          <p {...uiArea("signIn.server")} className={styles.server}>
+            {servers("signingInTo", { name: server.name })}{" "}
+            <button
+              type="button"
+              className={styles.switchLink}
+              onClick={() => navigate("/settings/app")}
             >
-              {legal("readTerms")}
-            </a>
+              {servers("change")}
+            </button>
           </p>
+          {kaipuCloud && (
+            <p className={styles.cloudTerms}>
+              <strong>{t("cloudPromotion", planCopyValues())}</strong> {t("cloudPromotionNote")}{" "}
+              <a
+                href={`${LEGAL_WEB_URL}/legal/cloud-terms`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {legal("readTerms")}
+              </a>
+            </p>
+          )}
 
           {error && (
             <p {...uiArea("signIn.error")} className={styles.error} role="alert">

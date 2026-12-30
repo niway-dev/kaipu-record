@@ -26,6 +26,10 @@ import { loadOpsFlags, setLaunchOpsFlags } from "./ops-flags";
 import { isLaunchAdminModeSet, launchAdminMode, setLaunchAdminMode } from "./admin-mode";
 import { registerAdminModeIpc } from "./admin-mode-ipc";
 import { cancelRelaunchRequest, relaunchIfRequested, requestRelaunchOnQuit } from "./relaunch";
+import { serverIdentityStrings } from "@shared/server-context";
+import { registerServerIpc } from "./servers/ipc";
+import { openServerProfiles } from "./servers/kaipu-cloud";
+import { setLaunchServer } from "./servers/launch";
 import { computeAdminMode } from "@shared/admin-mode";
 import { parseFlagOverrides } from "@shared/flag-overrides";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
@@ -103,6 +107,7 @@ import {
   updateAppSettings,
 } from "./infrastructure/settings-store";
 import { readStoredAccount, registerAuth } from "./infrastructure/auth-store";
+import { signOutRemote } from "./services/auth-client";
 import { createBrowserSignInClient } from "./services/browser-sign-in";
 import { createDeepLinkRouter } from "./deep-link-router";
 import { DEEP_LINK_SCHEME } from "./services/deep-link";
@@ -114,7 +119,9 @@ import {
 } from "./shortcuts/global-shortcuts";
 import { decideWidgetShortcut, type WidgetShortcutKey } from "./shortcuts/widget-shortcut";
 import {
+  hideFromAnalytics,
   initMainAnalytics,
+  setAnalyticsServerKind,
   setMainAnalyticsEnabled,
   shutdownMainAnalytics,
 } from "./services/analytics.service";
@@ -1026,16 +1033,24 @@ app.whenReady().then(async () => {
     return;
   }
 
-  // Checked explicitly rather than asserted non-null: an unset value would otherwise reach
-  // auth-client as `undefined` in the request URL and surface much later as a generic "network"
-  // error the user cannot act on. Fail loudly at startup, naming the variable.
-  const authServerUrl = import.meta.env.MAIN_VITE_SERVER_URL;
-  if (!authServerUrl) throw new Error("MAIN_VITE_SERVER_URL is not set — check .env");
+  // One server per run (features/server-profiles): the session, the upload queue, the caches and
+  // the flags below all come from this one profile, so they cannot disagree.
+  const servers = openServerProfiles(app.getPath("userData"));
+  const server = servers.active;
+  setLaunchServer(server);
+  // Before anything can report an error: analytics never carries another server's address.
+  setAnalyticsServerKind(server.kind);
+  hideFromAnalytics(
+    servers
+      .list()
+      .filter((entry) => entry.kind === "custom")
+      .flatMap(serverIdentityStrings),
+  );
   // The ops panel's switches (features/ops-panel): the saved answer; the API is asked behind it.
   const opsFlags = loadOpsFlags({
-    serverUrl: authServerUrl,
-    file: join(app.getPath("userData"), "ops-flags.json"),
-    account: readStoredAccount(),
+    serverUrl: server.origin,
+    file: join(server.directory, "ops-flags.json"),
+    account: readStoredAccount(server.directory),
   });
 
   // The workspace registry first (features/workspaces): the first launch after the upgrade migrates
@@ -1102,14 +1117,12 @@ app.whenReady().then(async () => {
   // The website origin that hosts the browser sign-in page. Not fatal when missing: the app
   // still runs, email sign-in works, and starting a browser sign-in reports "not configured"
   // instead of failing silently.
-  const webUrl = import.meta.env.MAIN_VITE_WEB_URL;
-  let webOrigin: string | undefined;
+  const webOrigin = server.webUrl ?? undefined;
   let browserSignIn: ReturnType<typeof createBrowserSignInClient> | undefined;
   try {
-    if (!webUrl) throw new Error("MAIN_VITE_WEB_URL is not set — check .env");
-    webOrigin = new URL(webUrl).origin;
+    if (!webOrigin) throw new Error("this server has no known web address");
     browserSignIn = createBrowserSignInClient(
-      { serverUrl: authServerUrl.replace(/\/$/, ""), webUrl: webOrigin },
+      { serverUrl: server.origin, webUrl: webOrigin },
       {
         // The page the browser gets back, in the app's language at that moment.
         pages: () => {
@@ -1137,7 +1150,8 @@ app.whenReady().then(async () => {
   } catch (error) {
     console.error("browser sign-in is disabled", error);
   }
-  const auth = registerAuth({ serverUrl: authServerUrl }, () => mainWindow, {
+  const sessionConfig = { serverUrl: server.origin, directory: server.directory };
+  const auth = registerAuth(sessionConfig, () => mainWindow, {
     browser: browserSignIn,
     webUrl: webOrigin,
     sendToRenderer,
@@ -1168,6 +1182,24 @@ app.whenReady().then(async () => {
   });
   auth.onAdminChanged(adminModeIpc.notifyChanged);
   onSettingsKeysChanged(["adminMode"], adminModeIpc.notifyChanged);
+  const serverIpc = registerServerIpc({
+    profiles: servers,
+    getMainWindow: () => mainWindow,
+    // Through the quit guards, like Admin mode: a recording or an export asks first.
+    relaunch: (onCancel) => {
+      requestRelaunchOnQuit(onCancel);
+      app.quit();
+    },
+    signOut: async (other) => {
+      const account = readStoredAccount(other.directory);
+      if (!account) return;
+      const limit = AbortSignal.timeout(5_000);
+      await signOutRemote({ serverUrl: other.origin }, account.token, limit);
+    },
+    hideFromAnalytics,
+  });
+  // What the server offers now is read behind the launch, and used by the next one.
+  void serverIpc.refreshActive().catch(() => {});
   deepLinks.start();
   initMainAnalytics(getDeviceId(), getAppSettings().diagnosticsEnabled);
   onSettingsChanged((settings) => setMainAnalyticsEnabled(settings.diagnosticsEnabled));
@@ -1291,10 +1323,11 @@ app.whenReady().then(async () => {
 
   // Cloud transfers (features/cloud-transfers): the persistent upload queue and its IPC.
   let refreshCloudCatalog: (() => Promise<unknown>) | null = null;
-  const catalogCache = new CatalogCache(app.getPath("userData"));
+  const catalogCache = new CatalogCache(server.directory);
   const cloudTransfers = registerCloudTransferHandlers({
     auth,
-    serverUrl: authServerUrl,
+    serverUrl: server.origin,
+    directory: server.directory,
     refreshCatalog: async () => {
       await refreshCloudCatalog?.();
     },
@@ -1303,7 +1336,7 @@ app.whenReady().then(async () => {
   // Library: local recordings vault + cloud catalog.
   const libraryHandlers = registerLibraryVaultHandlers({
     auth,
-    serverUrl: authServerUrl,
+    serverUrl: server.origin,
     isExportActive: () => exportActive,
     isRecordingActive: () => recordingBlocksTrash(hub),
     transferFor: (assetId) => cloudTransfers.service.transferForAsset(assetId),
@@ -1317,7 +1350,7 @@ app.whenReady().then(async () => {
   };
   // Recover any interrupted Trash move before the first list; the 30-day purge runs in background.
   await initializeVaultTrash().catch((error) => console.error("vault trash startup failed", error));
-  registerCloudStorageHandlers({ auth, serverUrl: authServerUrl });
+  registerCloudStorageHandlers({ auth, serverUrl: server.origin });
   registerSaveTextFileIpc();
   transcription = registerTranscriptionIpc({
     engineRoot: join(app.getPath("userData"), "speech-engine"),
@@ -1360,7 +1393,7 @@ app.whenReady().then(async () => {
   // A bounded wait, before the window: its IPC handlers must exist when the renderer asks. A
   // failure leaves the directory off this session.
   try {
-    await startWorkspaceDirectory({ auth, serverUrl: authServerUrl.replace(/\/$/, "") });
+    await startWorkspaceDirectory({ auth, serverUrl: server.origin });
   } catch (error) {
     console.error("[directory] could not start; it stays off this session", error);
   }

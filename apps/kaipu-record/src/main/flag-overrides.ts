@@ -1,9 +1,11 @@
 import type { WebPreferences } from "electron";
 import { adminModeArg } from "@shared/admin-mode";
+import { serverContextArg } from "@shared/server-context";
 import { applyFlagOverride, flagOverridesArg, type FlagOverrides } from "@shared/flag-overrides";
 import { opsFlagsArg } from "@shared/ops-flags";
 import { launchAdminMode } from "./admin-mode";
 import { launchOpsFlags } from "./ops-flags";
+import { launchServer } from "./servers/launch";
 
 let active: FlagOverrides = {};
 
@@ -45,19 +47,18 @@ export function changeFlagOverride(
 
 /**
  * `webPreferences` for a window that loads the renderer: passes the launch arguments to its
- * preload, keeping any `additionalArguments` the window already had. Three things ride
+ * preload, keeping any `additionalArguments` the window already had. Four things ride
  * here, and EVERY window must take them so main and all renderers agree for the whole session:
  * the active feature-flag overrides, the launch mode (`--kaipu-admin-mode=1` in Admin mode,
- * features/admin-mode) and what ops decided at launch. With none the preferences come back
- * untouched.
+ * features/admin-mode), what ops decided at launch and the server this run talks to
+ * (features/server-profiles).
  */
 export function withFlagOverrides(webPreferences: WebPreferences): WebPreferences {
-  const extra: string[] = [];
+  const extra: string[] = [serverContextArg(launchServer())];
   if (Object.keys(active).length > 0) extra.push(flagOverridesArg(active));
   if (launchAdminMode()) extra.push(adminModeArg(true));
   const opsFlags = launchOpsFlags();
   if (Object.keys(opsFlags).length > 0) extra.push(opsFlagsArg(opsFlags));
-  if (extra.length === 0) return webPreferences;
   return {
     ...webPreferences,
     additionalArguments: [...(webPreferences.additionalArguments ?? []), ...extra],

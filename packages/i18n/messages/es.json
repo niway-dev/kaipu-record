@@ -1402,7 +1402,8 @@
     "confirmEmptyBody": "{count, plural, one {El # elemento de la Papelera se borrará definitivamente. Esto no se puede deshacer.} other {Los # elementos de la Papelera se borrarán definitivamente. Esto no se puede deshacer.}}",
     "errorRestore": "No pudimos restaurar el elemento.",
     "skipUploading": "Se está subiendo a la nube. Cancela la subida primero y vuelve a intentarlo.",
-    "cloudCopyDeletedOn": "La copia en la nube también se borra el {date}."
+    "cloudCopyDeletedOn": "La copia en la nube también se borra el {date}.",
+    "uploadedElsewhere": "Subido a otra cuenta o servidor"
   },
   "prepare": {
     "pageTitle": "¿A dónde va?",
@@ -4260,5 +4261,42 @@
     "refusal_switch-refused": "Se añadió a este equipo, pero Kaipu no pudo cambiar a él. Elígelo desde tus espacios de trabajo.",
     "refusal_other": "No se pudo abrir este espacio de trabajo. Inténtalo de nuevo.",
     "loadFailed": "No se pudieron cargar tus espacios de trabajo. Inténtalo de nuevo."
+  },
+  "servers": {
+    "title": "Servidor",
+    "description": "Donde viven tu cuenta y tus subidas. Las grabaciones se quedan en este equipo.",
+    "active": "Activo",
+    "switch": "Cambiar",
+    "remove": "Quitar",
+    "add": "Añadir un servidor",
+    "unreachable": "Kaipu no puede conectar con este servidor ahora. Puedes seguir grabando y editando.",
+    "addTitle": "Añadir un servidor",
+    "addressLabel": "Dirección del servidor",
+    "addressPlaceholder": "kaipu.ejemplo.com",
+    "check": "Comprobar",
+    "checking": "Comprobando…",
+    "foundWarning": "El dueño de este servidor puede ver todo lo que subas a él.",
+    "addConfirm": "Añadir servidor",
+    "addedTitle": "{name} se añadió",
+    "addedBody": "¿Cambiar a él ahora? Kaipu se reinicia.",
+    "switchNow": "Cambiar ahora",
+    "later": "Más tarde",
+    "switchTitle": "¿Cambiar a {name}?",
+    "switchBody": "Kaipu se reinicia. Tus grabaciones se quedan en este equipo e inicias sesión en cada servidor por separado.",
+    "removeTitle": "¿Quitar {name}?",
+    "removeBody": "Kaipu cierra la sesión allí y lo olvida. Tus grabaciones se quedan en este equipo.",
+    "removeQueued": "{count, plural, one {# subida sigue en espera y se descartará.} other {# subidas siguen en espera y se descartarán.}}",
+    "removeConfirm": "Quitar servidor",
+    "invalidAddress": "Eso no es una dirección de servidor. Usa algo como kaipu.ejemplo.com.",
+    "insecureAddress": "Solo valen direcciones https, salvo en este equipo.",
+    "notKaipu": "No hay un servidor Kaipu en esa dirección.",
+    "newerProtocol": "Ese servidor es más nuevo que esta app. Actualiza Kaipu y añádelo.",
+    "noConnection": "Kaipu no pudo conectar con esa dirección. Revísala y revisa tu conexión.",
+    "alreadyAdded": "Ese servidor ya está en tu lista.",
+    "redirected": "Esa dirección redirige a {origin}. Añade esa dirección si confías en ella.",
+    "failed": "No funcionó. Inténtalo de nuevo.",
+    "signingInTo": "Iniciando sesión en {name}",
+    "change": "Cambiar servidor",
+    "customAccount": "Inicia sesión en {name} para subir. Grabar, editar y exportar no necesitan cuenta."
   }
 }

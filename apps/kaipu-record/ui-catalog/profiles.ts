@@ -54,6 +54,8 @@ export interface Profile {
   readonly sweep?: boolean;
   /** Tag the workspace's identity file so the app detects it as a synced folder (Drive xattr). */
   readonly synced?: boolean;
+  /** Save two more servers (`fixtures/seed-servers.ts`), with Kaipu Cloud or “Studio” active. */
+  readonly servers?: "saved" | "custom-active";
   /** Forced feature flags, passed as `KAIPU_FLAG_OVERRIDES` (ignored by packaged builds). */
   readonly flags?: FlagOverrides;
   readonly env?: Readonly<Record<string, string>>;
@@ -337,6 +339,18 @@ export const PROFILES = {
       "The demo workspace with “Release demo” and “Settings page” starred: the favourites chip, the card badge and the item menu toggle.",
     seed: "demo",
     favorites: true,
+  },
+  servers: {
+    description:
+      "The demo workspace with two more servers saved, “Studio” (two uploads waiting in its queue) and “Archive”; Kaipu Cloud stays active.",
+    seed: "demo",
+    servers: "saved",
+  },
+  "custom-server": {
+    description:
+      "Like servers, with “Studio” active. Its address never resolves, so the app cannot reach it.",
+    seed: "demo",
+    servers: "custom-active",
   },
   "library-sweep": {
     description:

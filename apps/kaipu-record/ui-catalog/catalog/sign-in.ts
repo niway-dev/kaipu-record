@@ -22,7 +22,18 @@ export const signIn = catalog(
     "sign-in": {
       profile: "default",
       steps: [page],
-      demonstrates: ["signIn.page:signIn", "signIn.card:signIn", "signIn.emailForm:signIn"],
+      demonstrates: [
+        "signIn.page:signIn",
+        "signIn.card:signIn",
+        "signIn.emailForm:signIn",
+        "signIn.server:kaipuCloud",
+      ],
+    },
+    "custom-server": {
+      profile: "custom-server",
+      how: "Open the sign-in screen with another server active: it is named, and the Kaipu Cloud offer is not shown.",
+      steps: [page],
+      demonstrates: ["signIn.page:signIn", "signIn.card:signIn", "signIn.server:custom"],
     },
     "sign-up": {
       profile: "default",

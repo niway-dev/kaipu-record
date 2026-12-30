@@ -6,6 +6,7 @@ import { Button } from "@kaipu/ui";
 import { Row } from "@kaipu/ui";
 import type { AuthPageLocationState } from "@renderer/pages/auth/auth-page";
 import type { AuthStatus } from "@shared/types/auth";
+import { serverContext } from "@renderer/features/servers/use-server";
 import { useAuthStatus } from "./use-auth-status";
 import styles from "./account-panel.module.css";
 
@@ -20,6 +21,7 @@ export function AccountPanel({
   statusOverride?: AuthStatus;
 } = {}): React.JSX.Element {
   const t = useTranslations("settings");
+  const tServers = useTranslations("servers");
   const navigate = useNavigate();
   const auth = useAuthStatus();
   const { refresh, signOut } = auth;
@@ -57,11 +59,16 @@ export function AccountPanel({
   // use-auth-status.ts). Rendering nothing for that brief window avoids flashing the
   // signed-out row for a user who turns out to already be signed in.
   if (pending) return <></>;
+  const server = serverContext();
   return (
     <Row
       label={t("accountTitle")}
       description={
-        <span className={styles.accountNote}>{t("accountDescription", planCopyValues())}</span>
+        <span className={styles.accountNote}>
+          {server.kind === "custom"
+            ? tServers("customAccount", { name: server.name })
+            : t("accountDescription", planCopyValues())}
+        </span>
       }
       action={
         <Button size="sm" onClick={() => navigate("/sign-in", { state: RETURN_TO })}>

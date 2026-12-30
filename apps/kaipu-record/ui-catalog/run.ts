@@ -16,6 +16,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { dismissOnboarding, launchApp } from "../e2e/helpers/launch";
+import { seedServers } from "./fixtures/seed-servers";
 import {
   ALL_AREA_IDS,
   UI_MAP,
@@ -1236,8 +1237,10 @@ async function runProfile(name: ProfileName, entries: CatalogEntry[]): Promise<v
   let vaultSnapshot = "";
   removeSecondWorkspaceFolder();
   try {
+    const servers = profile.servers;
     launched = await launchApp({
       settings: profile.settings,
+      seedUserData: servers ? (userDataDir) => seedServers(userDataDir, servers) : undefined,
       seedVault: (dir) =>
         seedCatalogVault(dir, {
           now: STARTED_AT,

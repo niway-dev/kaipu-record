@@ -141,11 +141,12 @@ function configureTrashCloud(auth: AuthHandle, serverUrl: string, cache: Catalog
   };
 }
 
-function cloudTrashDeps(): Pick<TrashDeps, "cloudOwnerFor" | "cloudDelete"> {
+function cloudTrashDeps(): Pick<TrashDeps, "cloudOwnerFor" | "cloudDelete" | "cloudUser"> {
   const runtime = trashCloudRuntime;
   if (!runtime || !trashCloudDelete) return {};
   const cloudDelete = trashCloudDelete;
   return {
+    cloudUser: () => runtime.auth.getCurrentAccount()?.userId ?? null,
     cloudOwnerFor: async (assetId) => {
       const account = runtime.auth.getCurrentAccount();
       if (!account) return null;

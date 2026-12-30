@@ -79,6 +79,8 @@ export interface TrashDeps {
   cancelUpload?: (id: string, assetId: string) => Promise<boolean>;
   /** The signed-in account's id when its catalog holds this asset, else null. */
   cloudOwnerFor?: (assetId: string) => string | null | Promise<string | null>;
+  /** The signed-in account's id, to tell a cloud copy that only another account can delete. */
+  cloudUser?: () => string | null;
   /** Deletes the cloud copy only when the signed-in account matches `userId`. */
   cloudDelete?: (userId: string, assetId: string) => Promise<"deleted" | "wait" | "retry">;
   /** Test seam for a failing or locked rename while moving files. */
@@ -1310,6 +1312,7 @@ export class VaultTrash {
         visible = mediaRel !== null && (await this.entryMediaExists(entryId, mediaRel));
       }
       if (!visible) continue;
+      const user = this.deps.cloudUser?.() ?? null;
       entries.push({
         entryId,
         assetId: manifest.assetId,
@@ -1319,7 +1322,12 @@ export class VaultTrash {
         bytes: manifest.bytes,
         trashedAt: manifest.trashedAt,
         expiresAt: manifest.trashedAt + TRASH_RETENTION_MS,
-        ...(manifest.cloud ? { hasCloudCopy: true } : {}),
+        // Ids are random per server, so another id also means another server.
+        ...(!manifest.cloud
+          ? {}
+          : user !== null && manifest.cloud.userId !== user
+            ? { cloudElsewhere: true }
+            : { hasCloudCopy: true }),
       });
     }
     return entries.sort((a, b) => b.trashedAt - a.trashedAt || a.entryId.localeCompare(b.entryId));

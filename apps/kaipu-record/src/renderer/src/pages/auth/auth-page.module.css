@@ -97,6 +97,13 @@
   text-decoration: underline;
 }
 
+.server {
+  margin: 0 0 var(--space-md);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
 .cloudTerms {
   margin-bottom: 20px;
   font-size: 12px;

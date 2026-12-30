@@ -1402,7 +1402,8 @@
     "confirmEmptyBody": "{count, plural, one {The # item in Trash will be permanently removed. This can't be undone.} other {All # items in Trash will be permanently removed. This can't be undone.}}",
     "errorRestore": "We couldn't restore the item.",
     "skipUploading": "It's uploading to cloud. Cancel the upload first, then try again.",
-    "cloudCopyDeletedOn": "The cloud copy is deleted too on {date}."
+    "cloudCopyDeletedOn": "The cloud copy is deleted too on {date}.",
+    "uploadedElsewhere": "Uploaded to another account or server"
   },
   "prepare": {
     "pageTitle": "Where is it going?",
@@ -4260,5 +4261,42 @@
     "refusal_switch-refused": "Added to this machine, but Kaipu couldn't switch to it. Pick it from your workspaces.",
     "refusal_other": "Couldn't open this workspace. Try again.",
     "loadFailed": "Couldn't load your workspaces. Try again."
+  },
+  "servers": {
+    "title": "Server",
+    "description": "Where your account and uploads live. Recordings stay on this computer.",
+    "active": "Active",
+    "switch": "Switch",
+    "remove": "Remove",
+    "add": "Add a server",
+    "unreachable": "Kaipu can't reach this server right now. Recording and editing keep working.",
+    "addTitle": "Add a server",
+    "addressLabel": "Server address",
+    "addressPlaceholder": "kaipu.example.com",
+    "check": "Check",
+    "checking": "Checking…",
+    "foundWarning": "This server's owner can see everything you upload to it.",
+    "addConfirm": "Add server",
+    "addedTitle": "{name} was added",
+    "addedBody": "Switch to it now? Kaipu restarts.",
+    "switchNow": "Switch now",
+    "later": "Later",
+    "switchTitle": "Switch to {name}?",
+    "switchBody": "Kaipu restarts. Your recordings stay on this computer, and you sign in to each server separately.",
+    "removeTitle": "Remove {name}?",
+    "removeBody": "Kaipu signs out there and forgets it. Your recordings stay on this computer.",
+    "removeQueued": "{count, plural, one {# upload is still waiting and will be dropped.} other {# uploads are still waiting and will be dropped.}}",
+    "removeConfirm": "Remove server",
+    "invalidAddress": "That isn't a server address. Use something like kaipu.example.com.",
+    "insecureAddress": "Only https addresses work, except on this computer.",
+    "notKaipu": "There is no Kaipu server at that address.",
+    "newerProtocol": "That server is newer than this app. Update Kaipu, then add it.",
+    "noConnection": "Kaipu couldn't reach that address. Check it and your connection.",
+    "alreadyAdded": "That server is already in your list.",
+    "redirected": "That address redirects to {origin}. Add that address if you trust it.",
+    "failed": "That didn't work. Try again.",
+    "signingInTo": "Signing in to {name}",
+    "change": "Change server",
+    "customAccount": "Sign in to {name} to upload. Recording, editing and exporting need no account."
   }
 }

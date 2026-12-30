@@ -328,7 +328,8 @@ export const UI_MAP = {
     areas: {
       page: { states: ["items", "empty", "loading", "error"] },
       header: { states: ["items", "empty"] },
-      grid: { states: ["items"] },
+      // `elsewhere`: a card whose cloud copy belongs to another account or server.
+      grid: { states: ["items", "elsewhere"] },
       emptyState: { states: ["empty", "loading", "error"] },
       confirmDialog: { states: ["deleteNow", "emptyTrash"] },
     },
@@ -797,6 +798,8 @@ export const UI_MAP = {
       emailForm: { states: ["signIn", "signUp", "filled"] },
       error: { states: ["wrongCredentials", "invalidCode", "network"] },
       codeForm: { states: ["empty", "filled"] },
+      // Which server this signs in to, with the link to change it (features/server-profiles).
+      server: { states: ["kaipuCloud", "custom"] },
     },
   },
   settings: { kind: "route", route: ROUTES.settings, redirect: true },
@@ -918,6 +921,24 @@ export const UI_MAP = {
       // Admin accounts only (features/admin-mode); absent for everyone else, which is the default
       // look.
       adminMode: { states: ["on", "restartPending"] },
+      // The servers of this computer (features/server-profiles) and its three dialogs.
+      server: { states: ["cloudOnly", "several", "unreachable"] },
+      serverAdd: {
+        states: [
+          "empty",
+          "checking",
+          "found",
+          "added",
+          "invalidAddress",
+          "notKaipu",
+          "newerProtocol",
+          "noConnection",
+          "alreadyAdded",
+          "redirected",
+        ],
+      },
+      serverSwitch: { states: ["confirm"] },
+      serverRemove: { states: ["confirm", "queuedUploads"] },
       app: { states: ["default"], gatedBy: [{ setting: "showInDock" }] },
       privacy: { states: ["default"] },
       updates: { states: ["idle", "available", "ready"] },

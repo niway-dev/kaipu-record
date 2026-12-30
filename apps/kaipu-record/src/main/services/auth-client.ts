@@ -150,11 +150,16 @@ export async function resendVerificationEmail(
 
 /** Best-effort — never rejects. A failed remote sign-out just means the orphaned server-side
  *  session expires on its own schedule; it must never block the caller's local sign-out. */
-export async function signOutRemote(config: AuthClientConfig, token: string): Promise<void> {
+export async function signOutRemote(
+  config: AuthClientConfig,
+  token: string,
+  signal?: AbortSignal,
+): Promise<void> {
   try {
     await fetch(`${config.serverUrl}/api/auth/sign-out`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
+      ...(signal ? { signal } : {}),
     });
   } catch {
     // best-effort, see docstring

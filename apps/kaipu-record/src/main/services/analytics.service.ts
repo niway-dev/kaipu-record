@@ -5,10 +5,33 @@ import {
   scrubEventProperties,
   type SerializedError,
 } from "@shared/analytics";
+import { redactServer, type ServerKind } from "@shared/server-context";
 
 let client: PostHog | null = null;
 let distinctId = "anonymous";
 let handlersInstalled = false;
+let serverKind: ServerKind | null = null;
+const hiddenStrings = new Set<string>();
+
+/** Which kind of server this run talks to; every event then says it (features/server-profiles). */
+export function setAnalyticsServerKind(kind: ServerKind): void {
+  serverKind = kind;
+}
+
+/** Keep these strings (another server's address or name) out of every event from now on. */
+export function hideFromAnalytics(strings: readonly string[]): void {
+  for (const value of strings) hiddenStrings.add(value);
+}
+
+/** Pure but for the two settings above: what `before_send` does, server rules included. Tested. */
+export function prepareMainEvent(event: EventMessage | null): EventMessage | null {
+  const scrubbed = scrubMainEvent(event);
+  if (!scrubbed?.properties || serverKind === null) return scrubbed;
+  return {
+    ...scrubbed,
+    properties: redactServer(scrubbed.properties, serverKind, [...hiddenStrings]),
+  };
+}
 
 /** Pure: identity super-properties merged into every exception. Tested. */
 export function buildExceptionProperties(
@@ -42,7 +65,7 @@ function startClient(key: string): void {
     host: resolvePosthogHost(import.meta.env.MAIN_VITE_POSTHOG_HOST),
     flushAt: 1,
     flushInterval: 0,
-    before_send: scrubMainEvent,
+    before_send: prepareMainEvent,
   });
 }
 

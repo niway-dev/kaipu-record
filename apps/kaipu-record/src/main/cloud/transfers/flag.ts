@@ -1,6 +1,8 @@
 // Rationale and contracts: features/cloud-transfers.md
 import { flagDefault, isReleaseFlag } from "@shared/analytics";
+import { resolveServerUploads } from "@shared/server-context";
 import { launchAdminMode } from "../../admin-mode";
+import { launchServer } from "../../servers/launch";
 import { activeFlagOverrides } from "../../flag-overrides";
 
 let reported: boolean | null = null;
@@ -26,12 +28,13 @@ export function resolveCloudUploadsEnabled(input: {
 }
 
 export function cloudUploadsEnabled(platform: NodeJS.Platform = process.platform): boolean {
-  return resolveCloudUploadsEnabled({
+  const flag = resolveCloudUploadsEnabled({
     platform,
     override: activeFlagOverrides()["cloud-uploads"],
     reported,
     adminMode: launchAdminMode(),
   });
+  return resolveServerUploads(launchServer(), flag);
 }
 
 export function resetCloudUploadsFlagForTest(): void {

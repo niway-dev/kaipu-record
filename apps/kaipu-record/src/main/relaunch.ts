@@ -6,19 +6,26 @@
  * calls `cancelRelaunchRequest`.
  */
 let requested = false;
+let undo: (() => void) | null = null;
 
-export function requestRelaunchOnQuit(): void {
+/** `onCancel` takes back what the caller changed for the restart, if the person keeps the app. */
+export function requestRelaunchOnQuit(onCancel?: () => void): void {
   requested = true;
+  undo = onCancel ?? null;
 }
 
 export function cancelRelaunchRequest(): void {
+  const takeBack = requested ? undo : null;
   requested = false;
+  undo = null;
+  takeBack?.();
 }
 
 /** Runs `relaunch` (Electron's `app.relaunch`) when a restart was requested. */
 export function relaunchIfRequested(relaunch: () => void): void {
   if (!requested) return;
   requested = false;
+  undo = null;
   relaunch();
 }
 

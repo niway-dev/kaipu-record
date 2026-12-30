@@ -1,0 +1,63 @@
+/* Settings → App → Server (server-settings.tsx). Helper lines are inset like a Row. */
+.description,
+.notice {
+  margin: 0;
+  padding: var(--space-md) var(--space-lg);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.notice {
+  color: var(--accent-yellow);
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.add {
+  padding: var(--space-md) var(--space-lg);
+}
+
+/* Inside the dialogs, which center their text. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-bottom: 20px;
+  text-align: left;
+}
+
+.error {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--accent-red);
+}
+
+.found {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  font-size: var(--font-size-base);
+  overflow-wrap: anywhere;
+}
+
+.address {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.warning {
+  color: var(--accent-yellow);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+}
+
+.queued {
+  display: block;
+  margin-top: var(--space-sm);
+  color: var(--accent-red);
+}

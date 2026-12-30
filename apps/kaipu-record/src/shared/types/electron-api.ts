@@ -1,3 +1,5 @@
+import type { ServerContext } from "../server-context";
+import type { ServersApi } from "./servers";
 import type { NativeCaptureBridge } from "../native-capture";
 import type { WindowPresetName } from "../window-size";
 /**
@@ -401,6 +403,9 @@ export interface KaipuElectronAPI {
    * launch argument, so it is there before the first render and never changes while the app runs.
    */
   readonly adminMode: boolean;
+  /** The server this run talks to (features/server-profiles), fixed until a restart. */
+  readonly server: ServerContext;
+  readonly servers: ServersApi;
   /** Stored permission, preference, launch value and whether a restart is pending. */
   getAdminModeState(): Promise<AdminModeState>;
   /**

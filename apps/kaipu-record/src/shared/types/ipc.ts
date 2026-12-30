@@ -660,6 +660,13 @@ export const IPC_CHANNELS = {
   adminModeRelaunch: "admin-mode:relaunch",
   // Main → every renderer window: the stored permission or the preference changed.
   adminModeChanged: "admin-mode:changed",
+  // Server profiles (features/server-profiles), all renderer → main (invoke).
+  serversList: "servers:list",
+  serversCheck: "servers:check",
+  serversAdd: "servers:add",
+  serversSwitch: "servers:switch",
+  serversRemove: "servers:remove",
+  serversReachable: "servers:reachable",
   // Main → renderer: global hotkey fired, run the region capture flow.
   screenshotHotkey: "screenshot:hotkey",
   // Capture overlay: one window per display (main/screenshots/capture-overlay-windows.ts).
