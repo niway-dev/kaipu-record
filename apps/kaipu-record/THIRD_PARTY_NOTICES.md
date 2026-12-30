@@ -26,21 +26,23 @@ upstream's published terms and not re-read against the pinned artifact.
 - The files are fetched at the person's request, stored in the app's data folder and never part of
   the installer.
 
-## Speech engine (downloaded by the app into its data folder, macOS arm64)
+## Speech engine (downloaded by the app into its data folder: macOS arm64, Windows x64, Linux x64)
 
 ### sherpa-onnx `sherpa-onnx-offline`, release `v1.13.8`
 
 - License: Apache-2.0, <https://www.apache.org/licenses/LICENSE-2.0>. Upstream:
   <https://github.com/k2-fsa/sherpa-onnx> (the full text in `THIRD_PARTY_NOTICES.txt` matches the
   `LICENSE` at tag `v1.13.8`, checked 2026-12-09; the release archive ships no license file of its own).
-- Pinned in `src/main/transcription/engine/engine-catalog.ts` with the SHA-256 of the release archive (verified).
+- Pinned in `src/main/transcription/engine/engine-catalog.ts` with the SHA-256 of each archive (verified):
+  the GitHub release archive on macOS and Linux, the project's PyPI wheels `sherpa_onnx_bin` and
+  `sherpa_onnx_core` on Windows.
 - Kaipu runs it as a separate process; it does not link it.
 
-### ONNX Runtime `libonnxruntime.dylib`
+### ONNX Runtime (`libonnxruntime.dylib`, `libonnxruntime.so`, `onnxruntime.dll`)
 
 - License: MIT. Upstream: <https://github.com/microsoft/onnxruntime> (the MIT text matches upstream's
   `LICENSE`, checked 2026-12-09; the sherpa-onnx archive ships no license file for it).
-- Comes inside the sherpa-onnx release archive; the app keeps it next to the CLI in its data folder.
+- Comes inside the sherpa-onnx archives; the app keeps it next to the CLI in its data folder.
 
 ## Where the notices are
 

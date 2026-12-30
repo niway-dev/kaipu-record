@@ -2,13 +2,16 @@ import { afterEach, describe, expect, it } from "vitest";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { ENGINE_ARCHIVE, ENGINE_LIBRARIES } from "./engine-catalog";
 import {
-  inspectEngineDir,
-  locateEngine,
-  parseEngineVersion,
+  ENGINE_RELEASES,
+  engineFiles,
+  engineFor,
   PINNED_ENGINE_VERSION,
-} from "./engine-locator";
+  type EngineRelease,
+} from "./engine-catalog";
+import { inspectEngineDir, locateEngine, parseEngineVersion } from "./engine-locator";
+
+const MAC_ENGINE = engineFor("darwin", "arm64")!;
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -17,31 +20,33 @@ afterEach(async () => {
   );
 });
 
-/** An install-style tree (`bin/` and `lib/`) with scripted stand-in binaries; returns its root. */
+/** An install-style tree (the release's files) with scripted stand-in binaries; returns its root. */
 async function fakeEngine(options: {
   versionScript?: string | null;
   cliScript?: string | null;
   skipLibrary?: string;
+  release?: EngineRelease;
 }): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "kaipu-engine-locator-"));
   directories.push(dir);
-  const bin = join(dir, "bin");
-  await mkdir(bin, { recursive: true });
-  await mkdir(join(dir, "lib"), { recursive: true });
-  for (const library of ENGINE_LIBRARIES) {
-    if (library !== options.skipLibrary) await writeFile(join(dir, library), "");
+  const release = options.release ?? MAC_ENGINE;
+  for (const file of engineFiles(release)) {
+    if (file === release.cli || file === release.versionTool) continue;
+    await mkdir(dirname(join(dir, file)), { recursive: true });
+    if (file !== options.skipLibrary) await writeFile(join(dir, file), "");
   }
+  await mkdir(join(dir, "bin"), { recursive: true });
   const write = async (name: string, script: string | null | undefined, fallback: string) => {
     if (script === null) return;
-    await writeFile(join(bin, name), `#!/bin/sh\n${script ?? fallback}\n`);
-    await chmod(join(bin, name), 0o755);
+    await writeFile(join(dir, name), `#!/bin/sh\n${script ?? fallback}\n`);
+    await chmod(join(dir, name), 0o755);
   };
   await write(
-    "sherpa-onnx-version",
+    release.versionTool,
     options.versionScript,
     `echo "sherpa-onnx version : ${PINNED_ENGINE_VERSION}"`,
   );
-  await write("sherpa-onnx-offline", options.cliScript, "echo usage >&2");
+  await write(release.cli, options.cliScript, "echo usage >&2");
   return dir;
 }
 
@@ -58,12 +63,12 @@ function alive(pid: number): boolean {
 const arm = { platform: "darwin", arch: "arm64" } as const;
 
 describe("locateEngine", () => {
-  it("is unsupported anywhere but macOS arm64, without looking at the disk", async () => {
+  it("is unsupported where there is no engine build, without looking at the disk", async () => {
     const existsSync = () => {
       throw new Error("must not touch the disk");
     };
     for (const target of [
-      { platform: "win32", arch: "x64" },
+      { platform: "win32", arch: "arm64" },
       { platform: "linux", arch: "arm64" },
       { platform: "darwin", arch: "x64" },
     ] as const) {
@@ -97,6 +102,17 @@ describe("locateEngine", () => {
       available: true,
       cliPath: join(engineDir, "bin", "sherpa-onnx-offline"),
       libDir: join(engineDir, "lib"),
+      version: PINNED_ENGINE_VERSION,
+    });
+  });
+
+  it.each(["linux", "win32"] as const)("finds the %s engine by its own file names", async (os) => {
+    const release = engineFor(os, "x64")!;
+    const engineDir = await fakeEngine({ release });
+    expect(await locateEngine({ engineDir, platform: os, arch: "x64" })).toEqual({
+      available: true,
+      cliPath: join(engineDir, release.cli),
+      libDir: join(engineDir, release.libDir),
       version: PINNED_ENGINE_VERSION,
     });
   });
@@ -181,20 +197,24 @@ describe("parseEngineVersion", () => {
 });
 
 describe("the pinned release", () => {
-  it("names the archive, URL and top directory after the pinned version", () => {
-    expect(ENGINE_ARCHIVE.url).toContain(`/download/v${ENGINE_ARCHIVE.version}/`);
-    expect(ENGINE_ARCHIVE.url.endsWith(`/${ENGINE_ARCHIVE.archiveName}`)).toBe(true);
-    expect(ENGINE_ARCHIVE.archiveName).toBe(`${ENGINE_ARCHIVE.topDir}.tar.bz2`);
-    expect(ENGINE_ARCHIVE.topDir).toContain(`v${ENGINE_ARCHIVE.version}-`);
-    expect(ENGINE_ARCHIVE.sha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(ENGINE_ARCHIVE.url.startsWith("https://")).toBe(true);
+  it.each(Object.entries(ENGINE_RELEASES))("pins every %s archive to one version", (_, release) => {
+    expect(release.version).toBe(PINNED_ENGINE_VERSION);
+    expect(engineFiles(release)).toEqual(
+      expect.arrayContaining([release.cli, release.versionTool]),
+    );
+    for (const archive of release.archives) {
+      expect(archive.url.startsWith("https://")).toBe(true);
+      expect(archive.url.endsWith(`/${archive.archiveName}`)).toBe(true);
+      expect(archive.archiveName).toContain(PINNED_ENGINE_VERSION);
+      expect(archive.sha256).toMatch(/^[0-9a-f]{64}$/);
+    }
   });
 });
 
 describe("inspectEngineDir", () => {
   it("runs the handshake without a platform check", async () => {
     const engineDir = await fakeEngine({});
-    expect(await inspectEngineDir(engineDir)).toMatchObject({
+    expect(await inspectEngineDir(engineDir, { release: MAC_ENGINE })).toMatchObject({
       available: true,
       version: PINNED_ENGINE_VERSION,
     });

@@ -187,7 +187,7 @@ describe("ModelOffer", () => {
       ["hash-mismatch", /corrupt/i],
       ["size-mismatch", /corrupt/i],
       ["insufficient-disk-space", /not enough free disk space/i],
-      ["engine-failed-to-start", /downloaded but does not start on this Mac/i],
+      ["engine-failed-to-start", /downloaded but does not start on this computer/i],
       ["busy", /already running/i],
       ["unknown", /could not be downloaded/i],
     ])("explains a %s failure", (failure, message) => {
@@ -204,7 +204,7 @@ describe("ModelOffer", () => {
       );
 
       expect(screen.getByRole("alert")).toHaveTextContent(
-        "The speech engine downloaded but does not start on this Mac. Try again; if it keeps failing, this Mac may not support it yet.",
+        "The speech engine downloaded but does not start on this computer. Try again; if it keeps failing, this computer may not support it yet.",
       );
       fireEvent.click(screen.getByRole("button", { name: "Try again" }));
       expect(onDownload).toHaveBeenCalledOnce();
@@ -234,10 +234,7 @@ describe("ModelOffer", () => {
 
   describe("unavailable", () => {
     it.each<[Extract<TranscriptionAvailability, { status: "unavailable" }>["reason"], RegExp]>([
-      [
-        "unsupported-platform",
-        /Local transcription is not available on this Mac or this platform yet/,
-      ],
+      ["unsupported-platform", /Local transcription is not available on this computer yet/],
       ["unreachable", /Local transcription is not responding\. Close and reopen Kaipu Record/],
     ])("explains %s and offers no download", (reason, message) => {
       setup({ state: "missing" }, { availability: { status: "unavailable", reason } });

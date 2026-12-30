@@ -27,14 +27,17 @@ person who takes screenshots.
 
 ## Scope of the beta
 
-| In                                                    | Out (labelled "coming soon")                                                          |
+| In                                                    | Out of the first beta (2026-09-27; see the parity page for today)                     |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | Screen recording, camera bubble, mic and system audio | Screenshot capture and the screenshot editor                                          |
 | The video editor and export                           | Global screenshot shortcut                                                            |
 | The library and vault                                 | Anything that depends on macOS-only APIs (Dock policy, content-protected control bar) |
 | Auto-update via the existing release pipeline         |                                                                                       |
 
-## What exists today (checked 2026-09-27)
+## What existed at the start (checked 2026-09-27)
+
+History only. The Windows job, the update feed and the screenshot backends have shipped since;
+[Platform parity](/desktop/platform-parity/) has the current state of each capability.
 
 | Piece                                                                   | State                                                                                                                                                                                                |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

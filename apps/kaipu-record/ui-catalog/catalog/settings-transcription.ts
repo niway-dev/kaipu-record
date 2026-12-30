@@ -33,7 +33,7 @@ export const settingsTranscription = catalog("settingsTranscription", {
   },
   "model-ready": {
     profile: "transcription-ready",
-    how: "With the model pinned as installed, open the page: the Speech model section carries the “Installed” badge, “Installed. Transcribing runs on this Mac, offline.” and a Remove button.",
+    how: "With the model pinned as installed, open the page: the Speech model section carries the “Installed” badge, “Installed. Transcribing runs on this computer, offline.” and a Remove button.",
     steps: [page],
     demonstrates: ["settingsTranscription.model:ready", "settingsTranscription.autoTranscribe:on"],
   },
@@ -45,7 +45,7 @@ export const settingsTranscription = catalog("settingsTranscription", {
   },
   "model-unavailable": {
     profile: "transcription-unavailable",
-    how: "With the engine pinned as unable to run here, open the page: the Speech model section carries the “Not available” badge and says local transcription is not available on this Mac or platform yet.",
+    how: "With the engine pinned as unable to run here, open the page: the Speech model section carries the “Not available” badge and says local transcription is not available on this computer yet.",
     steps: [page],
     demonstrates: ["settingsTranscription.model:unavailable"],
   },

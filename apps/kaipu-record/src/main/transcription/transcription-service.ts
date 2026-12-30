@@ -26,7 +26,7 @@ import type {
   TranscriptionStatus,
 } from "@shared/types/transcription";
 import { atomicWriteFile } from "../library/atomic-write";
-import { ENGINE_ARCHIVE, type EngineArchive } from "./engine/engine-catalog";
+import { engineSizeBytes, hostEngine, type EngineRelease } from "./engine/engine-catalog";
 import type { EngineStore } from "./engine/engine-store";
 import type { EngineLocation } from "./engine/engine-locator";
 import { SherpaError, type CliResult, type RunBatchOptions } from "./engine/sherpa-supervisor";
@@ -89,7 +89,7 @@ export interface TranscriptionServiceDeps {
   /** Installs the engine the first time a model is downloaded (desktop/local-transcription). */
   engineStore: EngineStoreApi;
   /** Defaults to the pinned release; its size is part of the first download's size. */
-  engineArchive?: Pick<EngineArchive, "archiveName" | "sizeBytes">;
+  engineRelease?: EngineRelease;
   modelStore: ModelStoreApi;
   /** The vault of the active workspace. Called from `begin`, inside the workspace gate. */
   openVault: () => TranscriptionVault;
@@ -298,7 +298,7 @@ export class TranscriptionService {
   private readonly catalog: readonly ModelCatalogEntry[];
   private readonly setTimer: NonNullable<TranscriptionServiceDeps["setTimer"]>;
   private readonly newJobId: () => string;
-  private readonly engineArchive: NonNullable<TranscriptionServiceDeps["engineArchive"]>;
+  private readonly engineRelease: EngineRelease;
   private download: ModelDownload | null = null;
   private engineCache: EngineLocation | null = null;
   private engineInflight: Promise<EngineLocation> | null = null;
@@ -325,13 +325,13 @@ export class TranscriptionService {
         return () => clearTimeout(handle);
       });
     this.newJobId = deps.newJobId ?? randomUUID;
-    this.engineArchive = deps.engineArchive ?? ENGINE_ARCHIVE;
+    this.engineRelease = deps.engineRelease ?? hostEngine();
   }
 
   async status(): Promise<TranscriptionStatus> {
     const engine = await this.locate();
     const engineMissing = needsEngine(engine);
-    const engineSize = this.engineArchive.sizeBytes;
+    const engineSize = engineSizeBytes(this.engineRelease);
     return {
       availability: availabilityOf(engine),
       defaultModelId: DEFAULT_MODEL_ID,
@@ -460,9 +460,10 @@ export class TranscriptionService {
     modelInstalled: boolean,
     force: boolean,
   ): Promise<void> {
-    const archive = this.engineArchive;
+    const engineSize = engineSizeBytes(this.engineRelease);
+    const fileName = this.engineRelease.archives[0]!.archiveName;
     run.phase = "engine";
-    run.totalBytes = archive.sizeBytes + (modelInstalled ? 0 : model.sizeBytes);
+    run.totalBytes = engineSize + (modelInstalled ? 0 : model.sizeBytes);
     let lastEmitAt = Number.NEGATIVE_INFINITY;
     let lastEmittedBytes = -1;
     const emit = () => {
@@ -472,7 +473,7 @@ export class TranscriptionService {
         id: model.id,
         receivedBytes: run.engineReceived,
         totalBytes: run.totalBytes,
-        fileName: archive.archiveName,
+        fileName,
       });
     };
     try {
@@ -492,8 +493,8 @@ export class TranscriptionService {
       this.engineInflight = null;
     }
     this.engineFailures.clear();
-    run.engineBytes = archive.sizeBytes;
-    run.engineReceived = archive.sizeBytes;
+    run.engineBytes = engineSize;
+    run.engineReceived = engineSize;
     if (lastEmittedBytes !== run.engineReceived) emit();
     run.phase = "model";
   }

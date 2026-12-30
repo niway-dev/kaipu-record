@@ -8,8 +8,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DownloadError } from "../download-file";
-import { ENGINE_FILES, type EngineArchive } from "./engine-catalog";
+import {
+  engineFiles,
+  engineFor,
+  engineSizeBytes,
+  type EngineArchive,
+  type EngineRelease,
+} from "./engine-catalog";
 import { EngineStore, extractWithTar, type EngineStoreOptions } from "./engine-store";
+
+const MAC_ENGINE = engineFor("darwin", "arm64")!;
 
 const sha = (buf: Buffer) => createHash("sha256").update(buf).digest("hex");
 
@@ -51,19 +59,24 @@ describe("EngineStore", () => {
   });
 
   const archive = (overrides: Partial<EngineArchive> = {}): EngineArchive => ({
-    version: "9.9.9",
     archiveName: "engine.tar.bz2",
     url: `${baseUrl}/engine.tar.bz2`,
     sizeBytes: body.length,
     sha256: sha(body),
-    topDir: "engine-top",
+    files: Object.fromEntries(engineFiles(MAC_ENGINE).map((file) => [file, `engine-top/${file}`])),
     ...overrides,
+  });
+
+  const release = (...archives: EngineArchive[]): EngineRelease => ({
+    ...MAC_ENGINE,
+    version: "9.9.9",
+    archives: archives.length > 0 ? archives : [archive()],
   });
 
   /** What `tar` would leave behind: the top directory with the five files plus noise to drop. */
   async function writeExtracted(dest: string, topDir = "engine-top"): Promise<void> {
     for (const file of [
-      ...ENGINE_FILES,
+      ...engineFiles(MAC_ENGINE),
       "bin/sherpa-onnx-offline-websocket-server",
       "lib/extra.a",
     ]) {
@@ -77,7 +90,7 @@ describe("EngineStore", () => {
     const handshake = vi.fn(async (_dir: string) => true);
     const store = new EngineStore({
       rootDir: join(root, "speech-engine"),
-      archive: archive(),
+      release: release(),
       allowInsecureHttpForTests: true,
       extract,
       handshake,
@@ -165,7 +178,7 @@ describe("EngineStore", () => {
   });
 
   it("rejects a hash mismatch, removes the partial and never extracts", async () => {
-    const { store, extract } = makeStore({ archive: archive({ sha256: "0".repeat(64) }) });
+    const { store, extract } = makeStore({ release: release(archive({ sha256: "0".repeat(64) })) });
     await expect(store.install({})).rejects.toMatchObject({ code: "hash-mismatch" });
     expect(extract).not.toHaveBeenCalled();
     expect(existsSync(finalDir())).toBe(false);
@@ -175,16 +188,56 @@ describe("EngineStore", () => {
 
   it("rejects a size mismatch (declared and real), and never extracts", async () => {
     for (const sizeBytes of [body.length + 10, body.length - 10]) {
-      const { store, extract } = makeStore({ archive: archive({ sizeBytes }) });
+      const { store, extract } = makeStore({ release: release(archive({ sizeBytes })) });
       await expect(store.install({})).rejects.toMatchObject({ code: "size-mismatch" });
       expect(extract).not.toHaveBeenCalled();
       expect(await rootEntries()).toEqual([]);
     }
   });
 
+  it("installs an engine that comes in two archives, and checks both before unpacking either", async () => {
+    const cli = archive({
+      archiveName: "cli.whl",
+      files: { "bin/engine.exe": "data/engine.exe", "bin/version.exe": "data/version.exe" },
+    });
+    const runtime = archive({
+      archiveName: "runtime.whl",
+      files: { "bin/runtime.dll": "data/runtime.dll" },
+    });
+    const twoPart = (second: EngineArchive): EngineRelease => ({
+      ...release(cli, second),
+      cli: "bin/engine.exe",
+      versionTool: "bin/version.exe",
+      libDir: "bin",
+    });
+    const extract = vi.fn(async (archivePath: string, dest: string) => {
+      await mkdir(join(dest, "data"));
+      const names = archivePath.endsWith("cli.whl")
+        ? ["engine.exe", "version.exe", "unused.exe"]
+        : ["runtime.dll"];
+      for (const name of names) await writeFile(join(dest, "data", name), name);
+    });
+
+    const bad = makeStore({ release: twoPart({ ...runtime, sha256: "0".repeat(64) }), extract });
+    await expect(bad.store.install({})).rejects.toMatchObject({ code: "hash-mismatch" });
+    expect(extract).not.toHaveBeenCalled();
+    expect(await rootEntries()).toEqual([]);
+
+    const good = makeStore({ release: twoPart(runtime), extract });
+    let received = 0;
+    await good.store.install({ onBytes: (bytes) => (received += bytes) });
+    expect(received).toBe(engineSizeBytes(twoPart(runtime)));
+    expect(good.store.locate()).toBe(finalDir());
+    expect((await readdir(join(finalDir(), "bin"))).sort()).toEqual([
+      "engine.exe",
+      "runtime.dll",
+      "version.exe",
+    ]);
+  });
+
   it("refuses a non-https URL without touching the network", async () => {
     const { store } = makeStore({
-      archive: archive({ url: "http://example.test/engine.tar.bz2" }),
+      release: release(archive({ url: "http://example.test/engine.tar.bz2" })),
     });
     await expect(store.install({})).rejects.toMatchObject({ code: "network" });
     expect(requests).toBe(0);
@@ -348,7 +401,7 @@ describe("EngineStore", () => {
     then?.();
   };
   const restoreExtracted = async () => {
-    const partial = join(root, "speech-engine", "9.9.9.partial", "extracted");
+    const partial = join(root, "speech-engine", "9.9.9.partial", "extracted-0");
     await chmod(partial, 0o755).catch(() => {});
   };
 
@@ -427,7 +480,7 @@ describe("EngineStore", () => {
   });
 });
 
-describe.skipIf(process.platform !== "darwin")("extractWithTar", () => {
+describe.skipIf(process.platform === "win32")("extractWithTar", () => {
   let dir: string;
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), "engine-tar-"));

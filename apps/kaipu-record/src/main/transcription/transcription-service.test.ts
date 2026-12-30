@@ -7,7 +7,7 @@ import type {
   TranscriptionJobProgress,
   TranscriptionModelProgress,
 } from "@shared/types/transcription";
-import { ENGINE_ARCHIVE } from "./engine/engine-catalog";
+import { engineSizeBytes, hostEngine } from "./engine/engine-catalog";
 import { DownloadError } from "./download-file";
 import type { EngineLocation } from "./engine/engine-locator";
 import { SherpaError, type CliResult, type RunBatchOptions } from "./engine/sherpa-supervisor";
@@ -26,6 +26,8 @@ import {
   type TranscriptionServiceDeps,
   type TranscriptionVault,
 } from "./transcription-service";
+
+const ENGINE_BYTES = engineSizeBytes(hostEngine());
 
 const MODEL_ID = DEFAULT_MODEL_ID;
 const AVAILABLE: EngineLocation = {
@@ -129,9 +131,9 @@ function makeHarness(overrides: Partial<TranscriptionServiceDeps> = {}) {
         signal?: AbortSignal;
         onBytes?: (bytes: number) => void;
       }) => {
-        const half = Math.floor(ENGINE_ARCHIVE.sizeBytes / 2);
+        const half = Math.floor(ENGINE_BYTES / 2);
         options.onBytes?.(half);
-        options.onBytes?.(ENGINE_ARCHIVE.sizeBytes - half);
+        options.onBytes?.(ENGINE_BYTES - half);
         engine.missing = false;
         engine.broken = false;
         return "/engine";
@@ -397,7 +399,7 @@ describe("models", () => {
 });
 
 describe("the engine downloads with the model", () => {
-  const ENGINE = ENGINE_ARCHIVE.sizeBytes;
+  const ENGINE = ENGINE_BYTES;
   const MODEL = getModel(MODEL_ID)!.sizeBytes;
   const OTHER_ID = "parakeet-tdt-0.6b-v2-int8";
 
@@ -529,7 +531,7 @@ describe("the engine downloads with the model", () => {
     expect(new Set(h.modelEvents.map((e) => e.totalBytes))).toEqual(new Set([ENGINE + MODEL]));
     expect(received).toContain(ENGINE);
     expect(received.at(-1)).toBe(ENGINE + MODEL);
-    expect(h.modelEvents[0]!.fileName).toBe(ENGINE_ARCHIVE.archiveName);
+    expect(h.modelEvents[0]!.fileName).toBe(hostEngine().archives[0]!.archiveName);
     expect(h.modelEvents.at(-1)!.fileName).toBe("tokens");
     // The install happened before the model's first byte.
     expect(h.engineStore.install.mock.invocationCallOrder[0]!).toBeLessThan(

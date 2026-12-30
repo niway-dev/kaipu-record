@@ -1,5 +1,5 @@
 import { readdirSync, rmSync, statSync } from "node:fs";
-import { mkdir, rename, rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
   assertAllowedUrl,
@@ -12,6 +12,7 @@ import {
   type DownloadErrorCode,
   type StatfsImpl,
 } from "../download-file";
+import { renameWhenUnlocked } from "../rename-when-unlocked";
 import { listModels, type ModelCatalogEntry } from "./catalog";
 
 /**
@@ -98,7 +99,8 @@ export class ModelStore {
     this.catalog = options.catalog ?? listModels();
     this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
     this.statfsImpl = options.statfsImpl ?? defaultStatfs;
-    this.rmImpl = options.rmImpl ?? ((path, rmOptions) => rm(path, rmOptions));
+    this.rmImpl =
+      options.rmImpl ?? ((path, rmOptions) => rm(path, { ...rmOptions, maxRetries: 5 }));
     this.now = options.now ?? Date.now;
     this.allowInsecureHttp = options.allowInsecureHttpForTests ?? false;
     this.progressIntervalMs = options.progressIntervalMs ?? 200;
@@ -332,7 +334,7 @@ export class ModelStore {
 
       // A leftover (incomplete) install would make the rename fail on a non-empty directory.
       await rm(finalDir, { recursive: true, force: true });
-      await rename(partial, finalDir);
+      await renameWhenUnlocked(partial, finalDir);
       return finalDir;
     } catch (error) {
       await rm(partial, { recursive: true, force: true });

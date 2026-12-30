@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { getEventListeners } from "node:events";
 import { tmpdir } from "node:os";
@@ -98,6 +98,47 @@ describe("buildCliArgs", () => {
       "/a.wav",
       "/b.wav",
     ]);
+  });
+});
+
+describe("runBatch on Windows", () => {
+  /** A model directory and one recording, both under names the Windows CLI cannot take. */
+  async function setup() {
+    const root = await mkdtemp(join(tmpdir(), "kaipu-señal-日本語-"));
+    directories.push(root);
+    const modelDir = join(root, "modelo ñ");
+    await mkdir(modelDir);
+    const wav = join(root, "grabación.wav");
+    await writeFile(wav, "speech");
+    return { modelDir, wav };
+  }
+
+  it("runs in the model directory with only ASCII arguments, and leaves no copies", async () => {
+    const { modelDir, wav } = await setup();
+    const cli = await fakeCli(
+      `const fs = require("node:fs");
+const text = JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2), wavs: wavs.map((w) => fs.readFileSync(w, "utf8")) });
+wavs.forEach(() => process.stdout.write(JSON.stringify({ text, tokens: [], timestamps: [] }) + "\\n"));`,
+    );
+    const [result] = await run(cli, { platform: "win32", modelDir, wavPaths: [wav] }).promise;
+    const seen = JSON.parse(result!.text) as { cwd: string; args: string[]; wavs: string[] };
+    expect(seen.cwd.endsWith("modelo ñ")).toBe(true);
+    expect(seen.wavs).toEqual(["speech"]);
+    expect(seen.args).toContain("--tokens=tokens.txt");
+    expect(seen.args.join(" ")).toMatch(/^[\x20-\x7e]+$/);
+    expect(await readdir(modelDir)).toEqual([]);
+  });
+
+  it("fails before starting the engine when the audio cannot be copied, and cleans up", async () => {
+    const { modelDir } = await setup();
+    const { promise, pid } = run("/no/engine", {
+      platform: "win32",
+      modelDir,
+      wavPaths: ["/no/such.wav"],
+    });
+    expect((await rejection(promise)).code).toBe("spawn-failed");
+    expect(pid()).toBeUndefined();
+    expect(await readdir(modelDir)).toEqual([]);
   });
 });
 
