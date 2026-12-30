@@ -23,6 +23,26 @@ describe("the web app's catch-all", () => {
     expect(response.headers.get("content-type")).toContain("application/json");
   });
 
+  it.each([
+    ["GET", "/api"],
+    ["POST", "/api"],
+    ["GET", "/ops"],
+    ["GET", "/ops/v1/users.findByEmail"],
+    ["GET", "/.well-known/nope"],
+    ["POST", "/.well-known/kaipu.json"],
+  ])("answers %s %s with a JSON 404", async (method, path) => {
+    const response = await hosted().fetch(path, { method });
+    expect(response.status).toBe(404);
+    expect(response.headers.get("content-type")).toContain("application/json");
+  });
+
+  it("leaves Better Auth its own well-known route", async () => {
+    const response = await hosted().fetch("/.well-known/openid-configuration", {
+      redirect: "manual",
+    });
+    expect(response.status).toBe(302);
+  });
+
   it("leaves the auth routes to Better Auth", async () => {
     const response = await hosted().fetch("/api/auth/get-session");
     expect(response.status).toBe(200);

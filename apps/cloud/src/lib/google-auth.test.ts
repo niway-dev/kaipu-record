@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { googleStartErrorKey, oauthErrorKey, parseOAuthErrorParam } from "./google-auth";
+import { SIGNUP_NOT_ALLOWED } from "../../convex/lib/signupGate";
+import {
+  googleStartErrorKey,
+  oauthErrorKey,
+  parseOAuthErrorParam,
+  signInOAuthErrorKey,
+} from "./google-auth";
 
 describe("oauthErrorKey", () => {
   it.each([
@@ -21,6 +27,13 @@ describe("oauthErrorKey", () => {
     expect(oauthErrorKey("signup_disabled")).toBe("oauthErrorGeneric");
     expect(oauthErrorKey("toString")).toBe("oauthErrorGeneric");
     expect(oauthErrorKey("")).toBe("oauthErrorGeneric");
+  });
+});
+
+describe("the server's sign-up gate", () => {
+  it("gives a Google address that was not invited the copy email sign-up uses", () => {
+    expect(parseOAuthErrorParam(SIGNUP_NOT_ALLOWED)).toBe(SIGNUP_NOT_ALLOWED);
+    expect(signInOAuthErrorKey(SIGNUP_NOT_ALLOWED)).toBe("signUpInviteOnly");
   });
 });
 

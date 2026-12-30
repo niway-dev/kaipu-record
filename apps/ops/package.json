@@ -16,7 +16,7 @@
     "better-auth": "catalog:",
     "hono": "catalog:",
     "jose": "^6.2.12",
-    "niway-admin-kit": "1.1.1",
+    "niway-admin-kit": "1.2.0",
     "react": "19.2.3",
     "react-dom": "19.2.3"
   },

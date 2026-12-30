@@ -73,7 +73,26 @@ npx convex run cloud/access:setUploadsEnabled '{"enabled":false}'  # stop new up
 | `purgeAccountObjects`        | hour       | Removes the objects of deleted accounts                 |
 | `sweepOrphanObjects`         | day        | Removes objects that no revision names, after 3 h 5 min |
 
-A purge that fails 10 times stays `pending` in `cloudPurge` with its last error.
+A deleted account's purge stays `pending` in `cloudPurge` for 3 h 5 min, while an upload link signed
+before the deletion can still write, and is then checked once more. A purge that fails 10 times
+stays `pending` with its last error.
+
+## Ops panel
+
+The operator panel (`apps/ops`) and this server call each other over HTTPS. Both send
+`Authorization: Bearer <OPS_API_SECRET>`, the same value on each side.
+
+| Variable         | What it does                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| `OPS_API_SECRET` | 32 characters or more. Without it `/ops/v1/*` answers 404 and no flags are read                  |
+| `OPS_URL`        | The panel's bare https origin. `GET /api/v1/flags` asks it, and publishes nothing when it cannot |
+
+```bash
+openssl rand -base64 32 | npx convex env set OPS_API_SECRET
+npx convex env set OPS_URL https://ops.example.com
+```
+
+A server with no panel sets neither.
 
 ## Operating it
 

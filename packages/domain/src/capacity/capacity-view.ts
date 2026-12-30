@@ -60,7 +60,8 @@ export function fitsIn(needed: number, available: number | null): boolean {
 /** Bar segment widths in percent, clamped so bad server numbers can't overflow the track. */
 export function barSegments(usage: StorageUsage): { used: number; reserved: number } {
   const { capacityBytes } = usage;
-  if (capacityBytes === null || capacityBytes <= 0) return { used: 0, reserved: 0 };
+  if (capacityBytes === null) return { used: 0, reserved: 0 };
+  if (capacityBytes <= 0) return { used: 100, reserved: 0 };
   const pct = (bytes: number): number => Math.max(0, (bytes / capacityBytes) * 100);
   const used = Math.min(100, pct(usage.usedBytes));
   const reserved = Math.min(100 - used, pct(usage.reservedBytes));
@@ -69,7 +70,8 @@ export function barSegments(usage: StorageUsage): { used: number; reserved: numb
 
 /** Share of the capacity already committed (used + reserved), as a percentage. Not clamped. */
 export function committedPercent(usage: StorageUsage): number {
-  if (usage.capacityBytes === null || usage.capacityBytes <= 0) return 0;
+  if (usage.capacityBytes === null) return 0;
+  if (usage.capacityBytes <= 0) return 100;
   return ((usage.usedBytes + usage.reservedBytes) / usage.capacityBytes) * 100;
 }
 

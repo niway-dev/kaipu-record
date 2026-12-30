@@ -7,7 +7,7 @@ import { isOperatorEmail, verifyAccessJwt } from "./access";
 import type { AccessEnv } from "./access";
 import { cfAccess } from "./cf-access-plugin";
 import { featureRegistry } from "./feature-registry";
-import { kaipuPeople } from "./kaipu-people";
+import { kaipuPeople, kaipuUsersClient } from "./kaipu-people";
 import type { KaipuUsersEnv } from "./kaipu-people";
 
 export type AuthEnv = AccessEnv &
@@ -57,7 +57,10 @@ export function makeAuth(env: AuthEnv) {
       cfAccess(env),
       // `features()` looks people up among ops' own users; its definition takes the host that does it.
       toBetterAuthPlugin(
-        featuresDefinition({ registry: featureRegistry, host: kaipuPeople(env, betterAuthHost) }),
+        featuresDefinition({
+          registry: featureRegistry,
+          host: kaipuPeople(kaipuUsersClient(env), betterAuthHost),
+        }),
         { admin: featuresAccess(env) },
       ),
     ],

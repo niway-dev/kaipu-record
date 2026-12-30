@@ -17,28 +17,11 @@ export default defineConfig(async () => {
       cloudflareTest({
         wrangler: { configPath: "./wrangler.jsonc" },
         miniflare: {
-          // Stands in for the API Worker, so the lookups cross a real service binding.
-          workers: [
-            {
-              name: "kaipu-api",
-              modules: true,
-              compatibilityDate: "2026-07-15",
-              script: `
-                import { WorkerEntrypoint } from "cloudflare:workers";
-                const users = [
-                  { id: "kaipu-ana", email: "ana@example.com", name: "Ana" },
-                  { id: "kaipu-bea", email: "bea@example.com", name: "Bea" },
-                ];
-                export class UserDirectory extends WorkerEntrypoint {
-                  findByEmail(email) { return users.find((user) => user.email === email) ?? null; }
-                  findByIds(ids) { return users.filter((user) => ids.includes(user.id)); }
-                }
-                export default { fetch: () => new Response(null, { status: 404 }) };
-              `,
-            },
-          ],
           bindings: {
             TEST_MIGRATIONS: migrations,
+            // The link to the API, which test/fake-api.ts answers.
+            KAIPU_API_URL: "https://api.test",
+            OPS_API_SECRET: "test-ops-api-secret-0123456789abcdef",
             BETTER_AUTH_SECRET: "test-secret-0123456789abcdef0123456789abcdef",
             BETTER_AUTH_URL: "http://localhost:8787",
             ACCESS_TEAM_DOMAIN: "https://test.cloudflareaccess.com",
@@ -51,6 +34,9 @@ export default defineConfig(async () => {
         },
       }),
     ],
-    test: { include: ["test/**/*.test.ts"], setupFiles: ["./test/apply-migrations.ts"] },
+    test: {
+      include: ["test/**/*.test.ts"],
+      setupFiles: ["./test/apply-migrations.ts", "./test/fake-api.ts"],
+    },
   };
 });

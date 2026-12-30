@@ -28,35 +28,16 @@ const session = {
 } as unknown as AuthSession;
 
 const DONE_PATH = "/auth/desktop/done";
-const realLocation = window.location;
-const assign = vi.fn<(url: string) => void>();
-/** The address bar's query at the moment the page leaves. */
-let queryOnLeave: string | null = null;
 
 beforeEach(() => {
   vi.useFakeTimers();
   mocks.getAuthorizationCode.mockReset().mockReturnValue(COOKIE_VALUE);
   window.history.replaceState(null, "", `${DONE_PATH}?client_id=kaipu-desktop&port=43117`);
   document.cookie = `better-auth.kaipu-desktop=${COOKIE_VALUE}; path=/`;
-  queryOnLeave = null;
-  assign.mockReset().mockImplementation(() => {
-    queryOnLeave = realLocation.search;
-  });
-  // jsdom does not navigate; only `assign` is replaced, the address is still the real one.
-  Object.defineProperty(window, "location", {
-    value: {
-      assign,
-      get pathname() {
-        return realLocation.pathname;
-      },
-    },
-    configurable: true,
-  });
 });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
-  Object.defineProperty(window, "location", { value: realLocation, configurable: true });
   document.cookie = "better-auth.kaipu-desktop=; max-age=0; path=/";
 });
 
@@ -65,25 +46,32 @@ const advance = (ms: number) =>
     await vi.advanceTimersByTimeAsync(ms);
   });
 
+const appLink = () => screen.queryByRole("link", { name: "Open Kaipu" });
+
 const codeField = () => screen.getByLabelText("Sign-in code") as HTMLTextAreaElement;
 
 describe("DesktopDonePage", () => {
-  it("leaves for the app's port on this computer with the code and the state", async () => {
+  it("offers the app's port on this computer, in a new tab, with the code and the state", async () => {
     renderWithProviders(<DesktopDonePage query={withPort} session={session} />);
     expect(screen.getByRole("heading", { name: "Returning to Kaipu…" })).toBeTruthy();
     await advance(CODE_POLL_INTERVAL_MS);
-    expect(assign).toHaveBeenCalledExactlyOnceWith(
+    const link = appLink()!;
+    expect(link.getAttribute("href")).toBe(
       `http://127.0.0.1:43117/callback?code=${COOKIE_VALUE}&state=${query.state}`,
     );
+    // A new tab keeps this page, and the code, when no app is listening.
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
-  it("clears the code cookie and the query before it leaves", async () => {
+  it("clears the code cookie and the query, and keeps the code to paste beside the link", async () => {
     renderWithProviders(<DesktopDonePage query={withPort} session={session} />);
     expect(document.cookie).toContain("better-auth.kaipu-desktop=");
     await advance(CODE_POLL_INTERVAL_MS);
     expect(document.cookie).not.toContain("better-auth.kaipu-desktop=");
-    expect(queryOnLeave).toBe("");
-    expect(realLocation.pathname).toBe(DONE_PATH);
+    expect(window.location.search).toBe("");
+    expect(window.location.pathname).toBe(DONE_PATH);
+    expect(codeField().value).toBe(COOKIE_VALUE);
   });
 
   it("always shows the code to paste, with the account", async () => {
@@ -110,7 +98,7 @@ describe("DesktopDonePage", () => {
   it("only shows the code to an app that sent no port", async () => {
     renderWithProviders(<DesktopDonePage query={query} session={session} />);
     await advance(CODE_POLL_INTERVAL_MS);
-    expect(assign).not.toHaveBeenCalled();
+    expect(appLink()).toBeNull();
     expect(codeField().value).toBe(COOKIE_VALUE);
     expect(screen.queryByRole("heading", { name: /Nothing happened/ })).toBeNull();
     expect(document.cookie).not.toContain("better-auth.kaipu-desktop=");
@@ -121,7 +109,7 @@ describe("DesktopDonePage", () => {
     await advance(CODE_WAIT_MS);
     expect(screen.getByRole("heading", { name: "Open sign-in from the Kaipu app" })).toBeTruthy();
     expect(mocks.getAuthorizationCode).not.toHaveBeenCalled();
-    expect(assign).not.toHaveBeenCalled();
+    expect(appLink()).toBeNull();
   });
 
   it("after an email sign-up, also says to check the email without holding the app back", async () => {
@@ -129,22 +117,23 @@ describe("DesktopDonePage", () => {
     await advance(CODE_POLL_INTERVAL_MS);
     expect(screen.getByText("Check your email")).toBeTruthy();
     expect(screen.getByText(/Open it to activate Kaipu Cloud/)).toBeTruthy();
-    expect(assign).toHaveBeenCalledTimes(1);
+    expect(appLink()).toBeTruthy();
   });
 
   it("speaks Spanish", async () => {
     renderWithProviders(<DesktopDonePage query={withPort} session={session} />, "es");
     await advance(CODE_POLL_INTERVAL_MS);
     expect(screen.getByRole("button", { name: "Copiar código" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Abrir Kaipu" })).toBeTruthy();
   });
 
   it("waits for a cookie that arrives late", async () => {
     mocks.getAuthorizationCode.mockReturnValueOnce(null).mockReturnValueOnce(null);
     renderWithProviders(<DesktopDonePage query={withPort} />);
     await advance(CODE_POLL_INTERVAL_MS * 2);
-    expect(assign).not.toHaveBeenCalled();
+    expect(appLink()).toBeNull();
     await advance(CODE_POLL_INTERVAL_MS);
-    expect(assign).toHaveBeenCalledTimes(1);
+    expect(appLink()).toBeTruthy();
   });
 
   it("says there is no code when none shows up", async () => {
@@ -152,6 +141,6 @@ describe("DesktopDonePage", () => {
     renderWithProviders(<DesktopDonePage query={withPort} />);
     await advance(CODE_WAIT_MS + CODE_POLL_INTERVAL_MS);
     expect(screen.getByRole("heading", { name: "No sign-in code here" })).toBeTruthy();
-    expect(assign).not.toHaveBeenCalled();
+    expect(appLink()).toBeNull();
   });
 });

@@ -25,7 +25,9 @@ export function EmailVerified({ error }: { error?: string }) {
   const [email, setEmail] = useState("");
   const [fieldError, setFieldError] = useState<string | undefined>();
   const [resent, setResent] = useState(false);
-  const [throttled, setThrottled] = useState(false);
+  const [failure, setFailure] = useState<
+    "tooManyAttempts" | "errorNetwork" | "errorUnknown" | null
+  >(null);
   const [pending, setPending] = useState(false);
   const { passwordReset: sendsEmail } = useDiscovery().authMethods;
 
@@ -50,13 +52,14 @@ export function EmailVerified({ error }: { error?: string }) {
     }
     setFieldError(undefined);
     setPending(true);
-    setThrottled(false);
+    setFailure(null);
     const result = await authClient
       .sendVerificationEmail({ email: email.trim(), callbackURL: "/auth/email-verified" })
-      .catch(() => undefined);
+      .catch(() => null);
     setPending(false);
-    if (result?.error?.status === 429) setThrottled(true);
-    else setResent(true);
+    if (!result) setFailure("errorNetwork");
+    else if (!result.error) setResent(true);
+    else setFailure(result.error.status === 429 ? "tooManyAttempts" : "errorUnknown");
   }
 
   return (
@@ -79,7 +82,7 @@ export function EmailVerified({ error }: { error?: string }) {
                 error={fieldError}
               />
             </FormBlock>
-            {throttled ? <ErrorBanner>{t("tooManyAttempts")}</ErrorBanner> : null}
+            {failure ? <ErrorBanner>{t(failure)}</ErrorBanner> : null}
             <PrimaryButton type="submit" disabled={pending}>
               {pending ? t("submitting") : t("verifiedResend")}
             </PrimaryButton>

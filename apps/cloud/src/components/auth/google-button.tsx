@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { useTranslations } from "@kaipu/i18n";
 
@@ -58,7 +58,18 @@ export interface GoogleButtonProps {
 export function GoogleButton({ mode, redirectTo, desktop }: GoogleButtonProps) {
   const t = useTranslations("auth");
   const [redirecting, setRedirecting] = useState(false);
-  const [errorKey, setErrorKey] = useState<ReturnType<typeof googleStartErrorKey> | null>(null);
+  const [errorKey, setErrorKey] = useState<
+    ReturnType<typeof googleStartErrorKey> | "errorNetwork" | null
+  >(null);
+
+  // Back from Google can restore this page from the back/forward cache, state and all.
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) setRedirecting(false);
+    };
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, []);
 
   async function start() {
     setRedirecting(true);
@@ -66,17 +77,22 @@ export function GoogleButton({ mode, redirectTo, desktop }: GoogleButtonProps) {
     const destination = desktop
       ? desktopDonePath(desktop)
       : resolvePostSignInPath({ redirect: redirectTo });
-    const result = await authClient.signIn.social({
-      provider: "google",
-      callbackURL: destination,
-      newUserCallbackURL: destination,
-      // Better Auth appends `?error=<code>` (`&error=` after the desktop query); both pages map it
-      // to copy.
-      errorCallbackURL: desktop ? `/auth/desktop${desktopAuthSearch(desktop)}` : "/auth/login",
-      fetchOptions: desktop ? { query: desktopApiQuery(desktop) } : undefined,
-    });
+    const result = await authClient.signIn
+      .social({
+        provider: "google",
+        callbackURL: destination,
+        newUserCallbackURL: destination,
+        // Better Auth appends `?error=<code>` (`&error=` after the desktop query); both pages map
+        // it to copy.
+        errorCallbackURL: desktop ? `/auth/desktop${desktopAuthSearch(desktop)}` : "/auth/login",
+        fetchOptions: desktop ? { query: desktopApiQuery(desktop) } : undefined,
+      })
+      .catch(() => null);
     // On success the browser is already navigating to Google; only a failure comes back here.
-    if (result?.error) {
+    if (result === null) {
+      setRedirecting(false);
+      setErrorKey("errorNetwork");
+    } else if (result?.error) {
       setRedirecting(false);
       setErrorKey(googleStartErrorKey(result.error));
     }

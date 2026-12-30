@@ -100,6 +100,8 @@ export default defineSchema({
     attempts: v.number(),
     lastError: v.optional(v.string()),
     doneAt: v.optional(v.number()),
+    /** No purge chain takes the job before this: one holds it, or it waits for upload links. */
+    leasedUntil: v.optional(v.number()),
     createdAt: v.number(),
   })
     /** Attempts first, so jobs that used theirs up never hide the ones still to run. */

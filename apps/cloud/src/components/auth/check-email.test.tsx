@@ -57,6 +57,26 @@ describe("CheckEmail", () => {
     expect(screen.queryByRole("button", { name: "Resend" })).toBeNull();
   });
 
+  it.each([
+    ["no answer", () => Promise.reject(new TypeError("Failed to fetch")), "%s"],
+    ["a server error", () => Promise.resolve({ data: null, error: { status: 500 } }), "%u"],
+  ])("never claims it sent after %s, and offers Resend again", async (_, answer, copy) => {
+    mocks.sendVerificationEmail.mockImplementationOnce(answer as never);
+    renderWithProviders(<CheckEmail email="ada@example.com" onChangeEmail={() => {}} />);
+    await advance(RESEND_COOLDOWN_S * 1000);
+    fireEvent.click(screen.getByRole("button", { name: "Resend" }));
+    await advance(0);
+    expect(
+      screen.getByText(
+        copy === "%s"
+          ? "Couldn't reach the server — check your connection."
+          : "Something went wrong. Try again.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("Sent again. Check your inbox.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Resend" })).toBeTruthy();
+  });
+
   it("Change it signs out before handing back to the form", async () => {
     const onChangeEmail = vi.fn();
     renderWithProviders(<CheckEmail email="ada@example.com" onChangeEmail={onChangeEmail} />);

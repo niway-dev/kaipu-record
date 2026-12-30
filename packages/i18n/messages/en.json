@@ -3943,7 +3943,8 @@
     "fallbackBodyCode": "Copy the code and paste it in the app.",
     "continueAs": "Continue as {name}",
     "useAnotherAccount": "Use another account",
-    "loopbackBody": "Kaipu should finish signing in on its own.",
+    "loopbackBody": "Open Kaipu to finish signing in. It opens in a new tab, and this page stays here.",
+    "openKaipu": "Open Kaipu",
     "pasteTitle": "Nothing happened? Copy this code into Kaipu.",
     "codeOnlyTitle": "Copy this code into Kaipu."
   },

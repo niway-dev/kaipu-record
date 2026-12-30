@@ -46,14 +46,14 @@ export const cloudRouter = impl.router({
   createUploadIntent: impl.createUploadIntent
     .use(authMiddleware)
     .handler(async ({ input, context }) => {
-      const { ctx, userId } = context;
+      const { ctx, limits, userId } = context;
       try {
         const data = await createUploadIntent({
           assets: new ConvexCloudAssetRepository(ctx),
           access: new ConvexCloudAccessRepository(ctx),
           storage: bucket(),
           userId,
-          entitlements: await entitlementsFor(ctx, userId),
+          entitlements: await entitlementsFor(ctx, userId, limits),
           input,
         });
         logEvent({

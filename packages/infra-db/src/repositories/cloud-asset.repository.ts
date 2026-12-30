@@ -190,7 +190,10 @@ export class CloudAssetRepository implements ICloudAssetRepository {
       throw new AssetConflictError("The cloud asset was deleted; it cannot receive new revisions");
     }
     const current = await this.usage(data.userId);
-    if (current.pendingUploads >= data.maxPending) return { kind: "too-many-pending" };
+    // With no cap only the pending limit can refuse, even if an upload finished since the update.
+    if (data.capacityBytes === null || current.pendingUploads >= data.maxPending) {
+      return { kind: "too-many-pending" };
+    }
     return {
       kind: "quota-exceeded",
       usedBytes: current.usedBytes,

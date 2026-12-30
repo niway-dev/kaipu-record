@@ -57,7 +57,7 @@ async function answer(ctx: ActionCtx, request: Request): Promise<Response> {
 
   // The host that can sign in is the host that can write: `trustedOrigins` in auth.ts.
   if (!isRequestAllowed(request, { allowedOrigins: [config.env.siteUrl] })) {
-    return Response.json({ error: "Cross-site request rejected" }, { status: 403 });
+    return refusal(403, "Cross-site request rejected");
   }
 
   const { matched, response } = await openApi.handle(request, {
@@ -76,5 +76,10 @@ function uncached(response: Response): Response {
 
 export const apiV1 = httpAction(async (ctx, request) => uncached(await answer(ctx, request)));
 
+/** What a path that does not exist answers. */
+export function notFound(): Response {
+  return uncached(refusal(404, "Not found"));
+}
+
 /** So an unknown API path is never answered by a page. */
-export const jsonNotFound = httpAction(async () => uncached(refusal(404, "Not found")));
+export const jsonNotFound = httpAction(async () => notFound());
