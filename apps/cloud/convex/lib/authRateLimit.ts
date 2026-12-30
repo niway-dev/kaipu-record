@@ -2,7 +2,8 @@
  * Rate limits for the auth routes. Better Auth's own limiter keeps counters in memory, and a
  * Convex function has none to keep, so the counters live in the `rateLimits` table.
  *
- * A window belongs to one route and one caller address, as in `apps/server-hono`. Nothing is
+ * A window belongs to one caller address and one route, as in `apps/server-hono`; routes without
+ * their own limit share one window. Nothing is
  * counted by email or account: that would let anyone lock a known address out of sign-in and
  * password reset.
  *

@@ -20,6 +20,7 @@ import { internalAction } from "../_generated/server";
 import { ConvexCloudAccessRepository } from "../lib/cloudAccessRepository";
 import { ConvexCloudAssetRepository } from "../lib/cloudAssetRepository";
 import { entitlementsFor } from "../lib/entitlements";
+import { getLimits } from "../lib/env";
 import { getStorage } from "../lib/storage";
 
 const owner = { userId: v.string() };
@@ -45,7 +46,7 @@ export const createIntent = internalAction({
         access: new ConvexCloudAccessRepository(ctx),
         storage: requireStorage(),
         userId,
-        entitlements: await entitlementsFor(ctx, userId),
+        entitlements: await entitlementsFor(ctx, userId, getLimits()),
         input: createUploadIntentSchema.parse(input),
       }),
     ),
@@ -100,7 +101,7 @@ export const usage = internalAction({
         assets: new ConvexCloudAssetRepository(ctx),
         access: new ConvexCloudAccessRepository(ctx),
         userId,
-        entitlements: await entitlementsFor(ctx, userId),
+        entitlements: await entitlementsFor(ctx, userId, getLimits()),
       }),
     ),
 });

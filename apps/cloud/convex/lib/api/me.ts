@@ -22,18 +22,18 @@ function takeCredentialNotice(ctx: ActionCtx, userId: string): Promise<boolean> 
 
 export const meRouter = impl.router({
   entitlements: impl.entitlements.use(authMiddleware).handler(async ({ context }) => {
-    const { ctx, env, userId } = context;
-    const data = await entitlementsFor(ctx, userId);
+    const { ctx, env, limits, userId } = context;
+    const data = await entitlementsFor(ctx, userId, limits);
     return { data: { ...data, userId, admin: env.adminUserIds.includes(userId) }, error: null };
   }),
 
   storage: impl.storage.use(authMiddleware).handler(async ({ context }) => {
-    const { ctx, userId } = context;
+    const { ctx, limits, userId } = context;
     const data = await getStorageUsage({
       assets: new ConvexCloudAssetRepository(ctx),
       access: new ConvexCloudAccessRepository(ctx),
       userId,
-      entitlements: await entitlementsFor(ctx, userId),
+      entitlements: await entitlementsFor(ctx, userId, limits),
     });
     return { data, error: null };
   }),

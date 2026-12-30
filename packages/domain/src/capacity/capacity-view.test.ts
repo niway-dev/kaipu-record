@@ -66,7 +66,7 @@ describe("barSegments", () => {
   it("never overflows the track on inconsistent numbers", () => {
     const s = barSegments({ ...USAGE, usedBytes: 900_000_000, reservedBytes: 500_000_000 });
     expect(s.used + s.reserved).toBeLessThanOrEqual(100);
-    expect(barSegments({ ...USAGE, capacityBytes: 0 })).toEqual({ used: 0, reserved: 0 });
+    expect(barSegments({ ...USAGE, capacityBytes: 0 })).toEqual({ used: 100, reserved: 0 });
   });
 });
 
@@ -91,7 +91,10 @@ describe("over quota and the almost-full notice", () => {
 
   it("counts reserved bytes toward the committed share", () => {
     expect(committedPercent(USAGE)).toBeCloseTo(74);
-    expect(committedPercent({ ...USAGE, capacityBytes: 0 })).toBe(0);
+    expect(committedPercent({ ...USAGE, capacityBytes: 0 })).toBe(100);
+    // An empty account under a cap of zero is full: nothing more fits.
+    const empty = { ...USAGE, capacityBytes: 0, usedBytes: 0, reservedBytes: 0 };
+    expect(isAlmostFull(empty)).toBe(true);
   });
 
   it("warns passively from 90% committed, but not when already over quota", () => {

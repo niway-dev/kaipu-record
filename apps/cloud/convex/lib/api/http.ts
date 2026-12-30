@@ -57,7 +57,7 @@ async function answer(ctx: ActionCtx, request: Request): Promise<Response> {
 
   // The host that can sign in is the host that can write: `trustedOrigins` in auth.ts.
   if (!isRequestAllowed(request, { allowedOrigins: [config.env.siteUrl] })) {
-    return Response.json({ error: "Cross-site request rejected" }, { status: 403 });
+    return refusal(403, "Cross-site request rejected");
   }
 
   const { matched, response } = await openApi.handle(request, {
