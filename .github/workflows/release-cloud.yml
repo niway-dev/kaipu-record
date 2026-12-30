@@ -86,7 +86,6 @@ jobs:
           SITE_URL: ${{ vars.CLOUD_SITE_URL }}
           SERVER_NAME: ${{ vars.CLOUD_SERVER_NAME }}
           SIGNUP_MODE: ${{ vars.CLOUD_SIGNUP_MODE }}
-          SIGNUP_ALLOWED_EMAILS: ${{ secrets.CLOUD_SIGNUP_ALLOWED_EMAILS }}
           ADMIN_USER_IDS: ${{ secrets.CLOUD_ADMIN_USER_IDS }}
           GOOGLE_CLIENT_ID: ${{ vars.CLOUD_GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.CLOUD_GOOGLE_CLIENT_SECRET }}

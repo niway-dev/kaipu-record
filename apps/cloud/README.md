@@ -23,8 +23,11 @@ Variables are stored on the deployment. [`.env.example`](.env.example) lists all
 
 ```bash
 openssl rand -base64 32 | npx convex env set BETTER_AUTH_SECRET
-npx convex env set SIGNUP_ALLOWED_EMAILS you@example.com
+npx convex run accessRules:invite '{"emails":["you@example.com"]}'
 ```
+
+For a production deployment, run
+`npx convex run --prod accessRules:invite '{"emails":["you@example.com"]}'`.
 
 Without `BETTER_AUTH_SECRET`, or with half of a pair such as the Google client, every auth request
 answers `503 SERVER_NOT_CONFIGURED` and the deployment's logs name the variable.
@@ -98,11 +101,11 @@ A server with no panel sets neither.
 
 ## Operating it
 
-- **Sign-up is closed by default.** Add addresses to `SIGNUP_ALLOWED_EMAILS`, or set
-  `SIGNUP_MODE=open`.
+- **Sign-up is closed by default.** Invite addresses with
+  `npx convex run accessRules:invite '{"emails":["you@example.com"]}'`, or set `SIGNUP_MODE=open`.
 - **With `EMAIL_PROVIDER=none` nobody proves who owns an address.** Whoever signs up first with an
-  allow-listed address gets it, so create your own account right after you add it. There is no
-  password reset either.
+  invited address gets it, so invite your own address and create your account right away. There is
+  no password reset either.
 - **The caller address comes from `X-Forwarded-For`.** Convex Cloud sets it. If you host the
   backend yourself, put it behind a proxy that sets or appends that header. Without one, every
   caller shares a single rate limit bucket, and a caller who sends the header picks their own.

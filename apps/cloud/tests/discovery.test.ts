@@ -40,7 +40,6 @@ describe("discovery", () => {
       ...EMAIL_ENV,
       SITE_URL: "https://record.example.test/",
       SERVER_NAME: "Acme recordings",
-      SIGNUP_ALLOWED_EMAILS: "secret@example.test",
       ADMIN_USER_IDS: "admin-id",
     });
 

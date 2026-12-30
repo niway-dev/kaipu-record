@@ -19,9 +19,8 @@ paths:
 ## What it does
 
 Secrets are organised in Infisical on two axes: the **folder** says what a leak allows, the **tag**
-says who uses the value. `bun env:pull` turns the `dev` environment into one `.env` per consumer.
-A release never calls Infisical: it reads the GitHub `production` environment, which
-`bun env:push prod` fills from Infisical's `prod`.
+says who uses the value. `bun env:pull` turns `dev` into one `.env` per consumer. A release never
+calls Infisical: it reads GitHub `production`, which `bun env:push prod` fills from Infisical `prod`.
 
 ## How it works
 
@@ -44,8 +43,8 @@ need, and `scripts/env-pull.sh` what each file is built from.
 
 `env-pull.sh` filters by tag and lists the four folders one by one, because `infisical export` has no
 `--recursive`; a new folder must be added there and in `scripts/server/lib/infisical.ts`. A folder
-that an environment does not have counts as empty. It replaces the `.env` files only if every fetch succeeds. `scripts/with-env.sh` wraps
-a live `infisical run` (`--tags` is recursive, `--path` is not) and passes through when `CI` is set.
+that an environment lacks counts as empty; `.env` files are replaced only if every fetch succeeds.
+`scripts/with-env.sh` runs live `infisical run` (`--tags` is recursive, `--path` is not), passing when `CI` is set.
 
 ### Kaipu Cloud: Infisical → GitHub → Convex
 
@@ -64,12 +63,12 @@ Values are changed only in Infisical. `scripts/server/lib/variables.ts` lists th
 - `release-cloud.yml` runs `scripts/server/release.ts`: build, set the variables, deploy, check. A
   missing required value stops it before anything changes. `R2_ENDPOINT` comes from `R2_ACCOUNT_ID`.
 
-`apps/ops` is outside Infisical by design: production uses four GitHub `production` secrets
-(`OPS_BETTER_AUTH_SECRET` written as `BETTER_AUTH_SECRET`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`,
-`OPERATOR_EMAILS`) with none shared with the API; locally copy `apps/ops/.env.example` and generate
-a dev Access key with `cd apps/ops && bun scripts/dev-access-token.ts owner@example.com`
-([ops panel](/features/ops-panel/)). Also outside Infisical: `RELEASE_PLEASE_TOKEN` (GitHub only)
-and optional `AUTH_EMAIL_FROM`, `VITE_PUBLIC_WEB_URL`, `KAIPU_DISABLE_SCREEN_CAPTURE`.
+`apps/ops` has four GitHub `production` secrets of its own, shared with no API value:
+`OPS_BETTER_AUTH_SECRET` (written as `BETTER_AUTH_SECRET`), `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and
+`OPERATOR_EMAILS`; its link secret `CLOUD_OPS_API_SECRET` is written by `env:push prod`. Locally
+copy `apps/ops/.env.example` and run `cd apps/ops && bun scripts/dev-access-token.ts owner@example.com`
+for a dev Access key ([ops panel](/features/ops-panel/)). Outside Infisical: `RELEASE_PLEASE_TOKEN`
+(GitHub only) and optional `AUTH_EMAIL_FROM`, `VITE_PUBLIC_WEB_URL`, `KAIPU_DISABLE_SCREEN_CAPTURE`.
 
 ## Decisions
 
@@ -94,12 +93,13 @@ and optional `AUTH_EMAIL_FROM`, `VITE_PUBLIC_WEB_URL`, `KAIPU_DISABLE_SCREEN_CAP
   _Reopen when:_ Infisical syncs to Convex itself.
 - **A `cloud` variable that leaves Infisical is removed everywhere:** from GitHub by `env:push prod`
   and from Convex by the next release, so deleting `ADMIN_USER_IDS` revokes it. _Rejected:_
-  additive, as the Workers are. The release empties them together before it removes them one by one,
+  additive, as the Workers are. A name the server no longer reads is listed as retired: only removed, never read or set. The release empties them together before it removes them one by one,
   because the server refuses half of a pair (Google) and reads an empty value as unset.
   _Reopen when:_ a value has to live on Convex alone.
-- **Kaipu Cloud's GitHub names start with `CLOUD_`:** the API, desktop and ops releases read some
-  plain names, and `env:push prod` would overwrite or remove them. _Rejected:_ sharing the names.
-  _Reopen when:_ no other release reads them.
+- **Kaipu Cloud's GitHub names start with `CLOUD_`:** the API and desktop releases read plain names,
+  and `env:push prod` would overwrite or remove them. `release-ops.yml` reads `CLOUD_OPS_API_SECRET`
+  on purpose, because both ends must hold the same value (`env:push prod` writes it; the Worker keeps
+  `OPS_API_SECRET`). _Rejected:_ sharing the names. _Reopen when:_ no other release reads them.
 - **The root folder stays empty:** a fetch without `--path` then returns nothing.
   _Reopen when:_ a tool can only read `/`.
 - **`RELEASE_PLEASE_TOKEN` stays in GitHub:** it is used there only, so a store adds no protection.

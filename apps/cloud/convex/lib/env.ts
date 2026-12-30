@@ -34,7 +34,6 @@ const rawSchema = z
     AUTH_EMAIL_FROM: optionalText,
     AUTH_EMAIL_REPLY_TO: optionalText,
     SIGNUP_MODE: z.enum(["allowlist", "open"]).default("allowlist"),
-    SIGNUP_ALLOWED_EMAILS: list,
     ADMIN_USER_IDS: list,
   })
   .superRefine((raw, ctx) => {
@@ -59,7 +58,7 @@ export interface Env {
   serverName: string;
   google: { clientId: string; clientSecret: string } | null;
   email: { apiKey: string; from: string; replyTo?: string } | null;
-  signup: { mode: "allowlist" | "open"; allowedEmails: string[] };
+  signup: { mode: "allowlist" | "open" };
   adminUserIds: string[];
 }
 
@@ -88,7 +87,6 @@ export function getEnv(): Env {
     AUTH_EMAIL_FROM: read(process.env.AUTH_EMAIL_FROM),
     AUTH_EMAIL_REPLY_TO: read(process.env.AUTH_EMAIL_REPLY_TO),
     SIGNUP_MODE: read(process.env.SIGNUP_MODE),
-    SIGNUP_ALLOWED_EMAILS: read(process.env.SIGNUP_ALLOWED_EMAILS),
     ADMIN_USER_IDS: read(process.env.ADMIN_USER_IDS),
   });
   if (!parsed.success) {
@@ -115,7 +113,7 @@ export function getEnv(): Env {
             ...(raw.AUTH_EMAIL_REPLY_TO ? { replyTo: raw.AUTH_EMAIL_REPLY_TO } : {}),
           }
         : null,
-    signup: { mode: raw.SIGNUP_MODE, allowedEmails: raw.SIGNUP_ALLOWED_EMAILS },
+    signup: { mode: raw.SIGNUP_MODE },
     adminUserIds: raw.ADMIN_USER_IDS,
   };
 }

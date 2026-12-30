@@ -200,6 +200,18 @@ describe("accessRules functions", () => {
     expect(pending[0]).toEqual({ email: "e504@example.com", invitedAt: 1504 });
     expect(pending.at(-1)).toEqual({ email: "e005@example.com", invitedAt: 1005 });
   });
+
+  it("hasAnyone is true with a pending invitation or an account, and false on a fresh server", async () => {
+    const fresh = deployment();
+    expect(await fresh.query(internal.accessRules.hasAnyone, {})).toBe(false);
+
+    await invite(fresh, ["pending@example.com"]);
+    expect(await fresh.query(internal.accessRules.hasAnyone, {})).toBe(true);
+
+    const withAccount = deployment();
+    await signUp(browser(withAccount), "member@example.com");
+    expect(await withAccount.query(internal.accessRules.hasAnyone, {})).toBe(true);
+  });
 });
 
 describe("blocking an account", () => {

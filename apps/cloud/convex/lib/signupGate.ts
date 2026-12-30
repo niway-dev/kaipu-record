@@ -45,9 +45,7 @@ export async function isSignupAllowed(
   const rule = await readRule(email, lookup);
   if (rule === "unavailable" || rule === "blocked") return false;
   if (signup.mode === "open") return true;
-  if (rule === "invited") return true;
-  const wanted = normalizeEmail(email);
-  return signup.allowedEmails.some((allowed) => normalizeEmail(allowed) === wanted);
+  return rule === "invited";
 }
 
 export async function assertSignupAllowed(

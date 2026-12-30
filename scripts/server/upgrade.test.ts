@@ -98,6 +98,34 @@ describe("server:upgrade", () => {
     );
   });
 
+  it("removes a retired variable, says so, and never prints its value", async () => {
+    world.variables.set("SIGNUP_ALLOWED_EMAILS", "leftover@example.com");
+
+    expect(await runUpgrade(world.context().context)).toBe(true);
+
+    expect(world.variables.has("SIGNUP_ALLOWED_EMAILS")).toBe(false);
+    expect(world.changes().some((line) => line.includes("env remove SIGNUP_ALLOWED_EMAILS"))).toBe(
+      true,
+    );
+    const screen = world.output.join("\n");
+    expect(world.output.filter((line) => line.includes("not carried over"))).toHaveLength(1);
+    expect(screen).toContain("SIGNUP_ALLOWED_EMAILS was removed");
+    expect(screen).toContain("npx convex run --prod accessRules:invite");
+    expect(screen).not.toContain("leftover@example.com");
+    const remove = lines().findIndex((line) => line.includes("env remove SIGNUP_ALLOWED_EMAILS"));
+    const backend = lines().findIndex((line) => line === "convex deploy --yes --codegen disable");
+    expect(remove).toBeGreaterThan(backend);
+  });
+
+  it("keeps a retired variable when the backend deploy fails", async () => {
+    world.variables.set("SIGNUP_ALLOWED_EMAILS", "leftover@example.com");
+    world.failAt = "convex deploy";
+
+    await expect(runUpgrade(world.context().context)).rejects.toThrow("Deploying the backend");
+    expect(world.variables.get("SIGNUP_ALLOWED_EMAILS")).toBe("leftover@example.com");
+    expect(world.output.join("\n")).not.toContain("not carried over");
+  });
+
   it("refuses a deployment that has no server yet", async () => {
     world.variables.clear();
 

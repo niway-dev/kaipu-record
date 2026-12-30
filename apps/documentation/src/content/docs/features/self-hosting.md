@@ -34,8 +34,8 @@ the local tools and tell you what to install; they install nothing.
 `server:init` runs these steps, and can be stopped and run again at any of them:
 
 1. Signs in to Convex and links a project, unless one is linked (`apps/cloud/.env.local`).
-2. Asks for the server name and the email addresses that can sign up. Google sign-in and Resend
-   email are optional.
+2. Asks for the server name; Google sign-in and Resend email are optional. Sets
+   `SIGNUP_MODE=allowlist`.
 3. Generates `BETTER_AUTH_SECRET`, unless the server has one.
 4. Signs in to Cloudflare with `wrangler`, creates the bucket and allows the web app's address in
    its CORS rules (`GET`, `HEAD`, `PUT`).
@@ -43,11 +43,15 @@ the local tools and tell you what to install; they install nothing.
    limited to that bucket. Paste both; they stay hidden.
 6. Uploads, reads and deletes a small object to prove the keys.
 7. Sets the variables, builds the web app, then deploys the backend and the web app.
-8. Reads `/.well-known/kaipu.json` and `/api/v1/health`, then prints the address.
+8. Reads `/.well-known/kaipu.json` and `/api/v1/health`, then asks for the email addresses to
+   invite. A server that already has an account or a pending invitation takes an empty answer; a
+   first run without a terminal fails after the deploy and prints the invite command.
 
-Create your account right away at `<address>/auth/signup`. In a desktop build with server profiles,
-add the address under Settings → Server. For Google, register
-`<address>/api/auth/callback/google` as a redirect URI.
+Create your account right away at `<address>/auth/signup`. With no ops panel, invite more people
+from `apps/cloud` with `npx convex run --prod accessRules:invite '{"emails":["a@b.com"]}'`
+(drop `--prod` on a development deployment). In a desktop build with server profiles, add the
+address under Settings → Server. For Google, register `<address>/api/auth/callback/google` as a
+redirect URI.
 
 `server:status` checks that the deployment answers, that the required variables are there (by name),
 that the R2 keys work, that discovery, health and the web app are served, and that the server runs
@@ -60,13 +64,13 @@ checkout, and a checkout that does not contain the server's commit.
 
 ## Modes & flags
 
-| Flag                    | Commands | Effect                                                          |
-| ----------------------- | -------- | --------------------------------------------------------------- |
-| `--dev`                 | all      | Uses the linked development deployment instead of production    |
-| `--yes`                 | all      | Keeps current and default answers; new keys are still asked for |
-| `--dry-run`             | all      | Prints what would happen and changes nothing                    |
-| `--force`               | upgrade  | Deploys what it would otherwise refuse                          |
-| `--jurisdiction <name>` | init     | A bucket restricted to a region, such as `eu` or `fedramp`      |
+| Flag                    | Commands | Effect                                                                      |
+| ----------------------- | -------- | --------------------------------------------------------------------------- |
+| `--dev`                 | all      | Uses the linked development deployment instead of production                |
+| `--yes`                 | all      | Keeps current and default answers; first invitations and new keys are asked |
+| `--dry-run`             | all      | Prints what would happen and changes nothing                                |
+| `--force`               | upgrade  | Deploys what it would otherwise refuse                                      |
+| `--jurisdiction <name>` | init     | A bucket restricted to a region, such as `eu` or `fedramp`                  |
 
 Without a terminal, a question with no answer is an error, never a wait.
 
@@ -87,16 +91,17 @@ Without a terminal, a question with no answer is an error, never a wait.
   production link. Rejected: ignoring them, which would act on a server the person did not ask for.
   Kaipu Cloud's own release is a separate command that takes only the key
   ([secrets layout](/deployment/secrets-layout/)). Reopen if self-hosters want unattended upgrades.
-- **No limits are turned on.** `PLANS_ENFORCED` and `STORAGE_QUOTA_ENFORCED` stay unset, and only
-  the listed addresses can sign up.
+- **No limits are turned on.** `PLANS_ENFORCED` and `STORAGE_QUOTA_ENFORCED` stay unset, and in the
+  default `allowlist` mode only invited addresses can sign up: `server:init` invites the first
+  ones after the deploy, because `accessRules:invite` exists only then, and that command invites more.
 
 ## Gotchas
 
 - Give the bucket to one server only: a daily job deletes objects it has no record of under this
   server's account prefixes.
 - `BETTER_AUTH_SECRET` is never replaced. Changing it signs everyone out.
-- Without an email provider nobody can reset a password and addresses are not verified, so anyone
-  who knows an allowed address could register it first.
+- Without an email provider nobody can reset a password and addresses are not verified, so invite
+  your own address and register it first: anyone who knows it could otherwise claim it.
 - `server:init` does not look at CORS again while the saved keys work. After changing `SITE_URL`, or
   if you set the `R2_*` variables by hand, add to the bucket's CORS rules that address, `GET`, `HEAD`,
   `PUT` and the headers `content-type`, `if-none-match` and `x-amz-checksum-sha256`.

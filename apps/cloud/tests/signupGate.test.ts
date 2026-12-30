@@ -81,10 +81,9 @@ describe("sign-up gate", () => {
   });
 
   it("an unlisted address gets the same answer whether or not it is registered", async () => {
-    vi.stubEnv("SIGNUP_ALLOWED_EMAILS", "ada@example.com");
     const t = deployment();
+    await invite(t, ["ada@example.com"]);
     await signUp(browser(t), "ada@example.com");
-    vi.stubEnv("SIGNUP_ALLOWED_EMAILS", "grace@example.com");
     const answer = async (email: string) => {
       const response = await signUpWith(t, email);
       return {
@@ -102,29 +101,19 @@ describe("sign-up gate", () => {
     expect(await answer("ADA@Example.com")).toEqual(registered);
   });
 
-  it("an allow-listed address signs up by email, compared without case or spaces", async () => {
-    vi.stubEnv("SIGNUP_ALLOWED_EMAILS", " Ada@Example.com , grace@example.com");
+  it("several invited addresses sign up by email, compared without case or spaces", async () => {
     const t = deployment();
+    await invite(t, [" Ada@Example.com ", "grace@example.com"]);
 
     expect((await signUpWith(t, "ADA@example.COM")).status).toBe(200);
     expect((await signUpWith(t, "eve@example.com")).status).toBe(422);
     expect(await emails(t)).toEqual(["ada@example.com"]);
   });
 
-  it("an allow-listed address signs up with Google", async () => {
-    vi.stubEnv("SIGNUP_ALLOWED_EMAILS", "grace@example.com");
+  it("an existing account keeps signing in after its invitation is consumed", async () => {
     const t = deployment();
-
-    const callback = await google(t, "Grace@example.com");
-    expect(callback.headers.get("location")).toBe("/dashboard");
-    expect(await emails(t)).toEqual(["grace@example.com"]);
-  });
-
-  it("an existing account keeps signing in after it leaves the list", async () => {
-    vi.stubEnv("SIGNUP_ALLOWED_EMAILS", "ada@example.com");
-    const t = deployment();
+    await invite(t, ["ada@example.com"]);
     await signUp(browser(t), "ada@example.com");
-    vi.stubEnv("SIGNUP_ALLOWED_EMAILS", "");
 
     const response = await browser(t).call("/sign-in/email", {
       body: { email: "ada@example.com", password: PASSWORD },
@@ -160,13 +149,12 @@ describe("sign-up gate", () => {
   });
 
   it("registered, unknown and blocked addresses get the identical refusal in allowlist mode", async () => {
-    vi.stubEnv("SIGNUP_ALLOWED_EMAILS", "ada@example.com,blocked@example.com");
     const t = deployment();
+    await invite(t, ["ada@example.com", "blocked@example.com"]);
     await signUp(browser(t), "ada@example.com");
     await signUp(browser(t), "blocked@example.com");
     const blocked = await userByEmail(t, "blocked@example.com");
     await t.mutation(internal.accessRules.block, { userId: blocked._id as string });
-    vi.stubEnv("SIGNUP_ALLOWED_EMAILS", "");
 
     const registered = await answer(t, "ada@example.com");
     expect(registered.status).toBe(422);

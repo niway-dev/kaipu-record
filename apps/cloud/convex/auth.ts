@@ -106,7 +106,7 @@ const PLACEHOLDER_ENV: Env = {
   serverName: "localhost",
   google: null,
   email: null,
-  signup: { mode: "allowlist", allowedEmails: [] },
+  signup: { mode: "allowlist" },
   adminUserIds: [],
 };
 

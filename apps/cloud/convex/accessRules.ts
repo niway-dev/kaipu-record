@@ -154,3 +154,20 @@ export const pending = internalQuery({
     return rows.map((row) => ({ email: row.email, invitedAt: row.createdAt }));
   },
 });
+
+export const hasAnyone = internalQuery({
+  args: {},
+  returns: v.boolean(),
+  handler: async (ctx) => {
+    const invitation = await ctx.db
+      .query("accessRules")
+      .withIndex("by_kind_created", (q) => q.eq("kind", "invited"))
+      .first();
+    if (invitation) return true;
+    const { page } = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
+      model: "user",
+      paginationOpts: { cursor: null, numItems: 1 },
+    })) as { page: unknown[] };
+    return page.length > 0;
+  },
+});

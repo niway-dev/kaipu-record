@@ -81,7 +81,7 @@ jobs:
           ACCESS_TEAM_DOMAIN: ${{ secrets.ACCESS_TEAM_DOMAIN }}
           ACCESS_AUD: ${{ secrets.ACCESS_AUD }}
           OPERATOR_EMAILS: ${{ secrets.OPERATOR_EMAILS }}
-          OPS_API_SECRET: ${{ secrets.OPS_API_SECRET }}
+          OPS_API_SECRET: ${{ secrets.CLOUD_OPS_API_SECRET }}
         run: |
           set -euo pipefail
           node <<'NODE'
@@ -193,17 +193,24 @@ jobs:
             OPERATOR_EMAILS: process.env.OPERATOR_EMAILS ?? "",
             OPS_API_SECRET: process.env.OPS_API_SECRET ?? "",
           };
+          const githubSecret = {
+            OPS_BETTER_AUTH_SECRET: "OPS_BETTER_AUTH_SECRET",
+            ACCESS_TEAM_DOMAIN: "ACCESS_TEAM_DOMAIN",
+            ACCESS_AUD: "ACCESS_AUD",
+            OPERATOR_EMAILS: "OPERATOR_EMAILS",
+            OPS_API_SECRET: "CLOUD_OPS_API_SECRET",
+          };
           for (const [name, value] of Object.entries(secrets)) {
-            if (!value.trim()) failures.push(`GitHub production secret ${name} is empty`);
+            if (!value.trim()) failures.push(`GitHub production secret ${githubSecret[name]} is empty`);
           }
           if (secrets.OPS_BETTER_AUTH_SECRET.trim() && secrets.OPS_BETTER_AUTH_SECRET.trim().length < 32) {
             failures.push("GitHub production secret OPS_BETTER_AUTH_SECRET must be at least 32 characters");
           }
           if (secrets.OPS_API_SECRET.trim() && secrets.OPS_API_SECRET.trim().length < 32) {
-            failures.push("GitHub production secret OPS_API_SECRET must be at least 32 characters");
+            failures.push("GitHub production secret CLOUD_OPS_API_SECRET must be at least 32 characters");
           }
           if (secrets.OPS_API_SECRET.trim() && secrets.OPS_API_SECRET.trim() === secrets.OPS_BETTER_AUTH_SECRET.trim()) {
-            failures.push("GitHub production secrets OPS_API_SECRET and OPS_BETTER_AUTH_SECRET must differ");
+            failures.push("GitHub production secrets CLOUD_OPS_API_SECRET and OPS_BETTER_AUTH_SECRET must differ");
           }
 
           if (failures.length > 0) {
@@ -231,7 +238,7 @@ jobs:
           ACCESS_TEAM_DOMAIN: ${{ secrets.ACCESS_TEAM_DOMAIN }}
           ACCESS_AUD: ${{ secrets.ACCESS_AUD }}
           OPERATOR_EMAILS: ${{ secrets.OPERATOR_EMAILS }}
-          OPS_API_SECRET: ${{ secrets.OPS_API_SECRET }}
+          OPS_API_SECRET: ${{ secrets.CLOUD_OPS_API_SECRET }}
         run: |
           umask 077
           jq -n \

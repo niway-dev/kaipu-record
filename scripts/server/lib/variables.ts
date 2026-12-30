@@ -20,7 +20,6 @@ export const CLOUD_VARIABLES: Record<string, Variable> = {
   SITE_URL: { plain: true },
   SERVER_NAME: { required: true, plain: true },
   SIGNUP_MODE: { required: true, plain: true },
-  SIGNUP_ALLOWED_EMAILS: {},
   ADMIN_USER_IDS: {},
   GOOGLE_CLIENT_ID: { plain: true },
   GOOGLE_CLIENT_SECRET: {},
@@ -38,6 +37,9 @@ export const CLOUD_VARIABLES: Record<string, Variable> = {
   R2_ACCESS_KEY_ID: { required: true },
   R2_SECRET_ACCESS_KEY: { required: true },
 };
+
+/** Retired names. Why: deployment/secrets-layout.md, Decisions. */
+export const RETIRED_VARIABLES = ["SIGNUP_ALLOWED_EMAILS"];
 
 /** The name in the GitHub `production` environment. Why: deployment/secrets-layout.md, Decisions. */
 export const githubName = (name: string): string => `CLOUD_${name}`;
@@ -70,10 +72,6 @@ export function valuesProblem(values: Values): string | null {
     .filter(([name, { required }]) => required && !values[name])
     .map(([name]) => name);
   if (missing.length > 0) return `missing ${missing.join(", ")}`;
-  // The server accepts this one, and nobody could ever sign up.
-  if (values.SIGNUP_MODE === "allowlist" && !values.SIGNUP_ALLOWED_EMAILS) {
-    return "missing SIGNUP_ALLOWED_EMAILS, which SIGNUP_MODE=allowlist needs";
-  }
   for (const [name, value] of Object.entries(values)) {
     try {
       quoted(value);
@@ -109,7 +107,8 @@ export function deploymentChanges(values: Values, names: Set<string>): Changes {
   const set = deploymentValues(values);
   const managed = Object.keys(CLOUD_VARIABLES)
     .filter((name) => name !== "R2_ACCOUNT_ID")
-    .concat("R2_ENDPOINT");
+    .concat("R2_ENDPOINT")
+    .concat(RETIRED_VARIABLES);
   return { set, remove: managed.filter((name) => names.has(name) && !set[name]) };
 }
 
@@ -126,4 +125,15 @@ export function describeValues(context: Context, values: Values, remove: string[
   if (remove.length > 0) context.log(`Remove: ${remove.join(", ")}`);
   const absent = Object.keys(CLOUD_VARIABLES).filter((name) => !values[name]);
   if (absent.length > 0) context.log(`Not set, so off or at their default: ${absent.join(", ")}`);
+}
+
+export const inviteCommand = (convexFlag: string): string =>
+  `cd apps/cloud && npx convex run${convexFlag} accessRules:invite '{"emails":["a@example.com"]}'`;
+
+export function describeRetired(context: Context, remove: string[], convexFlag: string): void {
+  for (const name of remove.filter((name) => RETIRED_VARIABLES.includes(name))) {
+    context.log(
+      `${name} was removed: its addresses are not carried over. Invite them: ${inviteCommand(convexFlag)}`,
+    );
+  }
 }
