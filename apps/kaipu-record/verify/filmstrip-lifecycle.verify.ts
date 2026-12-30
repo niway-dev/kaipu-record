@@ -97,6 +97,11 @@ test("filmstrip pauses for a real export and clears on a real workspace switch",
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
     }
+    // The privacy notice mounts a moment after the tour detaches, over the whole window.
+    const gotIt = page
+      .locator('[data-ui-area="onboarding.privacyNotice"]')
+      .getByRole("button", { name: /Got it|Entendido/ });
+    await gotIt.click({ timeout: 5_000 }).catch(() => {});
     await page.evaluate((id) => {
       location.hash = `#/library/${id}`;
     }, ID);

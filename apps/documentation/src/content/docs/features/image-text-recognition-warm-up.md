@@ -59,7 +59,7 @@ one-click hide are in [image editor text recognition](/backlog/image-editor-text
 
 | Setting                              | Effect                                                                                                                                                                                                 |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `image-text` flag                    | Defaults on only for macOS. The Windows backend is in code but the flag is off.                                                                                                                        |
+| `image-text` flag                    | Defaults on for macOS and Windows, off for Linux, which has no backend.                                                                                                                                |
 | `KAIPU_TEXT_RECOGNITION=unavailable` | Unpackaged builds only: the port answers "unavailable"; no warm-up runs.                                                                                                                               |
 | `KAIPU_TEXT_RECOGNITION=delay:<ms>`  | Unpackaged builds only: delays the answer. The UI catalog uses 60 s to hold the "reading" state. The warm-up never runs with either value: a delayed warm-up would make every request queue behind it. |
 

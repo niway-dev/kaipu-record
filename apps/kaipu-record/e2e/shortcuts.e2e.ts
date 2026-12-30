@@ -12,6 +12,9 @@ import { launchApp, dismissOnboarding } from "./helpers/launch";
  * events inside the renderer that never reach the OS hotkey layer, so that path is
  * not headless-testable (see docs/testing/shortcuts.md).
  */
+const MAC = process.platform === "darwin";
+const RECORDING_LABEL = MAC ? "⇧⌘2" : process.platform === "win32" ? "CtrlAlt2" : "ShiftWin2";
+
 test("rebinding a shortcut on /shortcuts persists the new accelerator", async () => {
   const { page, teardown } = await launchApp();
   try {
@@ -24,10 +27,10 @@ test("rebinding a shortcut on /shortcuts persists the new accelerator", async ()
 
     // The page lists the shortcuts in SHORTCUT_DEFINITIONS order: ⇧⌘1 (Screenshot) first, then
     // "Open capture widget · Recording", still on its default ⇧⌘2. The rebind control is the
-    // ShortcutInput button (aria-label "Change shortcut"); its text is the macOS-symbol label
+    // ShortcutInput button (aria-label "Change shortcut"); its text is the platform's label
     // of the current accelerator.
     const control = page.getByRole("button", { name: "Change shortcut" }).nth(1);
-    await expect(control).toHaveText("⇧⌘2");
+    await expect(control).toHaveText(RECORDING_LABEL);
 
     // Click to enter capture mode: ShortcutInput toggles `listening`, suspends the
     // global shortcuts (so the combo reaches the renderer instead of firing), and
@@ -42,8 +45,8 @@ test("rebinding a shortcut on /shortcuts persists the new accelerator", async ()
     // flags, producing the Electron accelerator "Control+D".
     await page.keyboard.press("Control+D");
 
-    // The DOM immediately reflects the captured binding (⌃D).
-    await expect(control).toHaveText("⌃D");
+    // The DOM immediately reflects the captured binding (⌃D, or Ctrl D).
+    await expect(control).toHaveText(MAC ? "⌃D" : "CtrlD");
 
     // Deterministic boundary: the accelerator round-trips through the real
     // updateSettings → settings.json → getSettings path. Poll because the write is

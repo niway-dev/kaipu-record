@@ -80,6 +80,25 @@ function toJpeg(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<Blob> {
   );
 }
 
+/** The hint to decode with. `prefer-hardware` is a demand: see the feature doc's decoder decision. */
+export async function filmstripAcceleration(
+  track: Pick<InputVideoTrack, "getDecoderConfig">,
+  decoder: DecoderPreference,
+): Promise<HardwareAcceleration> {
+  if (decoder === "software") return "prefer-software";
+  try {
+    const config = await track.getDecoderConfig();
+    if (!config) return "no-preference";
+    const { supported } = await VideoDecoder.isConfigSupported({
+      ...config,
+      hardwareAcceleration: "prefer-hardware",
+    });
+    return supported ? "prefer-hardware" : "no-preference";
+  } catch {
+    return "no-preference";
+  }
+}
+
 /** Binds an open mediabunny `Input` to the engine's file. Owns the input: `close()` disposes it. */
 export async function openFilmstripFileFrom(
   input: Input,
@@ -93,7 +112,7 @@ export async function openFilmstripFileFrom(
       width: THUMBNAIL_WIDTH,
       poolSize: CANVAS_POOL_SIZE,
       decoderOptions: {
-        hardwareAcceleration: decoder === "hardware" ? "prefer-hardware" : "prefer-software",
+        hardwareAcceleration: await filmstripAcceleration(track, decoder),
       },
     });
     // Reading the first key packet makes the demuxer read the index (the moov box, which a

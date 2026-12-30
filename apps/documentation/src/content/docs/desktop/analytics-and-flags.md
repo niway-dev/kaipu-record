@@ -34,17 +34,17 @@ The app reports crashes, errors and a few product events to PostHog when **Share
 
 ## Modes & flags
 
-| Flag                      | Default              | Purpose                                       |
-| ------------------------- | -------------------- | --------------------------------------------- |
-| `native-cursor-capture`   | on everywhere        | Cursor-free capture with an editable cursor   |
-| `capture-while-recording` | on macOS, off others | Screenshots during a take                     |
-| `image-canvas`            | on macOS, off others | Image editor canvas                           |
-| `image-inspect`           | on macOS, off others | Image editor Inspect mode                     |
-| `image-text`              | on macOS, off others | Text recognition in the image editor          |
-| `timeline-levels`         | on macOS, off others | Add from Library in the video editor captures |
-| `zoom-filmstrip`          | on macOS, off others | Per-tile frames on a zoomed filmstrip         |
-| `synced-workspaces`       | off                  | Labels for workspaces in synced folders       |
-| `workspace-directory`     | off                  | Account directory of workspaces               |
+| Flag                      | Default                 | Purpose                                       |
+| ------------------------- | ----------------------- | --------------------------------------------- |
+| `native-cursor-capture`   | on everywhere           | Cursor-free capture with an editable cursor   |
+| `capture-while-recording` | on macOS, off others    | Screenshots during a take                     |
+| `image-canvas`            | on everywhere           | Image editor canvas                           |
+| `image-inspect`           | on everywhere           | Image editor Inspect mode                     |
+| `image-text`              | off on Linux, on others | Text recognition in the image editor          |
+| `timeline-levels`         | on everywhere           | Add from Library in the video editor captures |
+| `zoom-filmstrip`          | on everywhere           | Per-tile frames on a zoomed filmstrip         |
+| `synced-workspaces`       | off                     | Labels for workspaces in synced folders       |
+| `workspace-directory`     | off                     | Account directory of workspaces               |
 
 - **Platform defaults:** `FLAG_PLATFORM_DEFAULTS` maps a flag to a boolean or `{ default, darwin?, win32?, linux? }`. A **release flag** is one whose default is `false` on the running OS.
 - **Admin mode:** an account with the admin permission turns every release flag on. It is fixed at launch ("Restart to apply"), shown by a title-bar badge and tray line. See [Admin mode](/features/admin-mode/).
