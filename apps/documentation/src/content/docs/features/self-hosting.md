@@ -42,7 +42,7 @@ the local tools and tell you what to install; they install nothing.
 5. Opens the page where **you** create the S3 keys, with the permission _Object Read & Write_,
    limited to that bucket. Paste both; they stay hidden.
 6. Uploads, reads and deletes a small object to prove the keys.
-7. Sets the variables, then deploys the backend and the web app.
+7. Sets the variables, builds the web app, then deploys the backend and the web app.
 8. Reads `/.well-known/kaipu.json` and `/api/v1/health`, then prints the address.
 
 Create your account right away at `<address>/auth/signup`. In a desktop build with server profiles,
@@ -53,17 +53,19 @@ add the address under Settings → Server. For Google, register
 that the R2 keys work, that discovery, health and the web app are served, and that the server runs
 this checkout's commit. It exits 0 only when all of them pass.
 
-`server:upgrade` shows the target, deploys the backend and then the web app, and runs the status
-checks. It refuses a checkout with local changes unless you pass `--force`.
+`server:upgrade` shows the target, the commit the server runs and this checkout's. It builds the web
+app, so that a failed build changes nothing, deploys the backend and then the web app, and runs the
+status checks. Without `--force` it refuses a checkout with local changes, a folder that is not a git
+checkout, and a checkout that does not contain the server's commit.
 
 ## Modes & flags
 
 | Flag                    | Commands | Effect                                                          |
 | ----------------------- | -------- | --------------------------------------------------------------- |
-| `--dev`                 | all      | Uses the development deployment instead of production           |
+| `--dev`                 | all      | Uses the linked development deployment instead of production    |
 | `--yes`                 | all      | Keeps current and default answers; new keys are still asked for |
 | `--dry-run`             | all      | Prints what would happen and changes nothing                    |
-| `--force`               | upgrade  | Deploys a checkout with local changes                           |
+| `--force`               | upgrade  | Deploys what it would otherwise refuse                          |
 | `--jurisdiction <name>` | init     | A bucket restricted to a region, such as `eu` or `fedramp`      |
 
 Without a terminal, a question with no answer is an error, never a wait.
@@ -80,6 +82,10 @@ Without a terminal, a question with no answer is an error, never a wait.
 - **The deployed commit is a deployment variable** (`KAIPU_DEPLOYED_COMMIT`), written after each
   deploy. Rejected: a version route in the server, which nothing else needs. Reopen when a client
   needs the server's version.
+- **The printed target is the real one.** The commands refuse `CONVEX_DEPLOY_KEY`, the self-hosted
+  Convex variables, a `CONVEX_DEPLOYMENT` that is not the linked one, and `--dev` on a production
+  link. Rejected: ignoring them, which would act on a server the person did not ask for. Reopen if
+  an unattended upgrade with a deploy key is wanted.
 - **No limits are turned on.** `PLANS_ENFORCED` and `STORAGE_QUOTA_ENFORCED` stay unset, and only
   the listed addresses can sign up.
 
@@ -91,7 +97,10 @@ Without a terminal, a question with no answer is an error, never a wait.
 - Without an email provider nobody can reset a password and addresses are not verified, so anyone
   who knows an allowed address could register it first.
 - `server:init` does not look at CORS again while the saved keys work. After changing `SITE_URL`, or
-  if you set the `R2_*` variables by hand, add the address to the bucket's CORS rules yourself.
+  if you set the `R2_*` variables by hand, add to the bucket's CORS rules that address, `GET`, `HEAD`,
+  `PUT` and the headers `content-type`, `if-none-match` and `x-amz-checksum-sha256`.
+- A shallow clone may not have the server's commit, so `server:upgrade` asks for `--force`.
+- Outside a git checkout the "Deployed version" check cannot pass.
 - On Convex's free plan, what runs out first is 1 GB of outgoing traffic a month or 1 million
   function calls ([limits](https://docs.convex.dev/production/state/limits)). Videos do not count:
   they are served by R2.

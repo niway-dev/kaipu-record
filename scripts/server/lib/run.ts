@@ -5,6 +5,8 @@ export interface RunOptions {
   input?: string;
   /** The command talks to the person itself (a login, a project picker). Nothing is captured. */
   interactive?: boolean;
+  /** Started and not waited for, with no streams: a program that opens a window. */
+  background?: boolean;
   env?: Record<string, string>;
 }
 
@@ -19,6 +21,16 @@ export type Runner = (command: string[], options: RunOptions) => Promise<RunResu
 export const spawnRunner: Runner = async (command, options) => {
   const env = { ...process.env, ...options.env };
   try {
+    if (options.background) {
+      Bun.spawn(command, {
+        cwd: options.cwd,
+        env,
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "ignore",
+      }).unref();
+      return { code: 0, stdout: "", stderr: "" };
+    }
     if (options.interactive) {
       const child = Bun.spawn(command, {
         cwd: options.cwd,

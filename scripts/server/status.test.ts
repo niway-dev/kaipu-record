@@ -69,6 +69,29 @@ describe("server:status", () => {
     expect(screen()).toContain("✖ Deployed version: the server runs aaaaaaaaa");
   });
 
+  it("does not count a server with local changes as this clean checkout", async () => {
+    world.variables.set("KAIPU_DEPLOYED_COMMIT", `${world.head}-dirty`);
+
+    expect(await runStatus(world.context().context)).toBe(false);
+
+    expect(screen()).toContain("deployed with local changes");
+  });
+
+  it("does not count a clean server as this checkout with local changes", async () => {
+    world.dirty = true;
+
+    expect(await runStatus(world.context().context)).toBe(false);
+
+    expect(screen()).toContain("local changes that the server does not have");
+  });
+
+  it("refuses to check while a deploy key points elsewhere", async () => {
+    world.env.CONVEX_DEPLOY_KEY = "prod:other-deployment-1|key";
+
+    await expect(runStatus(world.context().context)).rejects.toThrow("CONVEX_DEPLOY_KEY");
+    expect(world.output).toEqual([]);
+  });
+
   it("stops at the first check when the deployment does not answer", async () => {
     world.failAt = "--inline-query";
 

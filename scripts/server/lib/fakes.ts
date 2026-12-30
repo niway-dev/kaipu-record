@@ -17,6 +17,7 @@ export const GOOD_SECRET = "fake-secret-access-key-0001";
 export interface Call {
   command: string[];
   input?: string;
+  background?: boolean;
 }
 
 const done = (stdout = "", code = 0, stderr = ""): RunResult => ({ code, stdout, stderr });
@@ -37,6 +38,13 @@ export class FakeWorld {
   uploaded = false;
   dirty = false;
   head = "a".repeat(40);
+  /** Commits that HEAD contains, besides itself. */
+  ancestors = new Set<string>(["a".repeat(40)]);
+  git = true;
+  env: Record<string, string> = {};
+  newline = "\n";
+  /** What `cors list` prints for a bucket, instead of its rules. */
+  corsText = new Map<string, string>();
   /** A command line containing this fails, as when the person stops the run there. */
   failAt: string | null = null;
 
@@ -80,13 +88,17 @@ export class FakeWorld {
   readonly run: Runner = async (command, options) => {
     const program = basename(command[0]!);
     const line = [program, ...command.slice(1)].join(" ");
-    this.calls.push({ command: [program, ...command.slice(1)], input: options.input });
+    this.calls.push({
+      command: [program, ...command.slice(1)],
+      input: options.input,
+      background: options.background,
+    });
     // A failing tool may repeat what it was given, so the fake does.
     if (this.failAt && line.includes(this.failAt)) {
       return done("", 1, `${line}: stopped ${options.input ?? ""}`);
     }
     if (program === "node") return done("v24.1.0\n");
-    if (program === "git") return this.git(command);
+    if (program === "git") return this.runGit(command);
     if (program === "convex") return this.convex(command.slice(1), options);
     if (program === "wrangler") return this.wrangler(command.slice(1), options);
     if (program === "bun") return done();
@@ -97,8 +109,13 @@ export class FakeWorld {
     return done();
   };
 
-  private git(command: string[]): RunResult {
+  private runGit(command: string[]): RunResult {
+    if (!this.git) return done("", 128, "fatal: not a git repository");
     if (command[1] === "rev-parse") return done(`${this.head}\n`);
+    if (command[1] === "merge-base") {
+      const commit = command[3]!;
+      return done("", commit === this.head || this.ancestors.has(commit) ? 0 : 1);
+    }
     return done(this.dirty ? " M apps/cloud/convex/http.ts\n" : "");
   }
 
@@ -115,14 +132,25 @@ export class FakeWorld {
     }
     if (first === "run") return done(JSON.stringify({ site: SITE, cloud: CLOUD }));
     if (first === "env" && second === "list") {
-      return done([...this.variables.keys()].map((key) => `${key}\n`).join(""));
+      return done([...this.variables.keys()].map((key) => `${key}${this.newline}`).join(""));
     }
     if (first === "env" && second === "get") {
       const value = this.variables.get(name!);
       return value === undefined ? done("", 0, `✖ not found`) : done(`${value}\n`);
     }
+    if (first === "env" && second === "remove") {
+      this.variables.delete(name!);
+      return done();
+    }
     if (first === "env" && second === "set") {
       if (options.input === undefined) return done("", 1, "no value on standard input");
+      if (name === "--force") {
+        // Several at once, as `.env` text.
+        for (const [, key, , value] of options.input.matchAll(/^(\w+)=(['`])(.*)\2$/gm)) {
+          this.variables.set(key!, value!);
+        }
+        return done();
+      }
       this.variables.set(name!, options.input);
       return done();
     }
@@ -155,10 +183,12 @@ export class FakeWorld {
       return done();
     }
     if (action === "cors" && args[3] === "list") {
+      const text = this.corsText.get(args[4]!);
+      if (text !== undefined) return done(text);
       const origins = this.cors.get(args[4]!);
       return origins
         ? done(
-            `Listing CORS rules\nallowed_origins:  ${origins.join(", ")}\nallowed_methods:  GET, HEAD, PUT\n`,
+            `Listing CORS rules\nallowed_origins:  ${origins.join(", ")}\nallowed_methods:  GET, HEAD, PUT\nallowed_headers:  *\n`,
           )
         : done(`There is no CORS configuration defined for bucket '${args[4]}'.\n`);
     }
@@ -231,6 +261,7 @@ export class FakeWorld {
         run: this.run,
         terminal,
         print: (line) => this.output.push(line),
+        env: this.env,
         retryDelayMs: 0,
       },
       { dev: false, yes: false, dryRun: false, force: false, ...flags },

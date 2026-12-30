@@ -6,7 +6,7 @@ import { ConvexCli } from "./convex";
 import { processTerminal, Prompter, type Terminal } from "./prompts";
 import { Redactor } from "./redact";
 import { type Runner, spawnRunner } from "./run";
-import { describeProject, type LinkedProject, linkedProject } from "./state";
+import { describeProject, type LinkedProject, linkedProject, redirectProblem } from "./state";
 
 export interface Deps {
   /** The repository root. */
@@ -14,6 +14,8 @@ export interface Deps {
   run: Runner;
   terminal: Terminal;
   print: (line: string) => void;
+  /** The environment the commands inherit. */
+  env: Record<string, string | undefined>;
   /** Pause between the checks that follow a deploy. */
   retryDelayMs: number;
 }
@@ -75,22 +77,36 @@ export function createContext(deps: Deps, flags: Flags): Context {
 
 /** The linked cloud project, for the commands that only work on an existing server. */
 export function requireProject(context: Context): LinkedProject {
+  refuseRedirect(context);
   const linked = linkedProject(context.root);
   if (!linked)
     throw new Error("No Convex project is linked to this checkout. Run: bun run server:init");
-  refuseLocal(linked);
   return linked;
 }
 
-export function refuseLocal(linked: LinkedProject): void {
+export function refuseRedirect(context: Context): void {
+  const problem = redirectProblem(context.root, context.env);
+  if (problem) throw new Error(problem);
+}
+
+/** Prints what the command acts on, after refusing everything that would make that line wrong. */
+export function announceTarget(context: Context, linked: LinkedProject): void {
+  refuseRedirect(context);
   if (linked.local) {
     throw new Error(
       `${linked.deployment} is a backend on this machine, not a server others can reach. Delete CONVEX_DEPLOYMENT from apps/cloud/.env.local and run: bun run server:init`,
     );
   }
+  // Without --prod, convex acts on the linked deployment itself, whatever its type.
+  if (context.flags.dev && !linked.deployment.startsWith("dev:")) {
+    throw new Error(
+      `--dev acts on the linked deployment, and ${linked.deployment} is not a development deployment. Run without --dev, or link a development deployment.`,
+    );
+  }
+  context.log(targetLine(context, linked));
 }
 
-export function targetLine(context: Context, linked: LinkedProject): string {
+function targetLine(context: Context, linked: LinkedProject): string {
   // The linked name is the development deployment's, so it is not the target in production.
   if (context.flags.dev) return `Target: the development deployment of ${describeProject(linked)}`;
   const project = linked.project
@@ -107,6 +123,7 @@ export async function main(
   const deps: Deps = {
     root: resolve(import.meta.dir, "../../.."),
     run: spawnRunner,
+    env: process.env,
     terminal: processTerminal,
     print: (line) => console.log(line),
     retryDelayMs: 2000,

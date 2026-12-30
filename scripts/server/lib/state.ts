@@ -3,7 +3,7 @@
  * `convex` wrote in `apps/cloud/.env.local`, and everything else is what the deployment reports.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import {
   SERVER_DISCOVERY_PATH,
@@ -24,19 +24,67 @@ export interface LinkedProject {
   local: boolean;
 }
 
+/** Every value `name` is given in an env file that `convex` loads. The last one wins. */
+function assignments(file: string, name: string): RegExpMatchArray[] {
+  if (!existsSync(file)) return [];
+  const pattern = new RegExp(
+    `^[ \\t]*(?:export[ \\t]+)?${name}[ \\t]*=[ \\t]*["'\`]?([^\\s#"'\`]*)(.*)$`,
+    "gm",
+  );
+  return [...readFileSync(file, "utf8").matchAll(pattern)];
+}
+
+function assigned(file: string, name: string): string | undefined {
+  return assignments(file, name).at(-1)?.[1] || undefined;
+}
+
 export function linkedProject(root: string): LinkedProject | null {
-  const file = join(cloudDir(root), ".env.local");
-  if (!existsSync(file)) return null;
-  const line = readFileSync(file, "utf8").match(/^CONVEX_DEPLOYMENT=([^\s#]+)(.*)$/m);
-  if (!line) return null;
+  const line = assignments(join(cloudDir(root), ".env.local"), "CONVEX_DEPLOYMENT").at(-1);
+  const deployment = line?.[1];
+  if (!deployment) return null;
   const comment = line[2]?.match(/#\s*team:\s*([^,]+),\s*project:\s*(\S+)/);
-  const deployment = line[1]!;
   return {
     deployment,
     team: comment?.[1]?.trim() ?? null,
     project: comment?.[2] ?? null,
     local: /^(anonymous|local):/.test(deployment),
   };
+}
+
+/** With any of these, `convex` acts on what they name and not on the linked project. */
+const REDIRECTING = [
+  "CONVEX_DEPLOY_KEY",
+  "CONVEX_DEPLOYMENT_TOKEN",
+  "CONVEX_SELF_HOSTED_URL",
+  "CONVEX_SELF_HOSTED_ADMIN_KEY",
+];
+
+/**
+ * Why `convex` would not act on the deployment in `apps/cloud/.env.local`, or null. It reads its
+ * environment first, then that file, then `apps/cloud/.env`. Names only: no value is repeated.
+ */
+export function redirectProblem(
+  root: string,
+  env: Record<string, string | undefined>,
+): string | null {
+  const local = join(cloudDir(root), ".env.local");
+  const other = join(cloudDir(root), ".env");
+  const shell = "your shell, or a .env file at the repository root";
+  for (const name of REDIRECTING) {
+    const file = [local, other].find((path) => assigned(path, name));
+    const where = env[name] ? shell : file && relative(root, file);
+    if (where) {
+      return `${name} is set in ${where}. It would make convex act on another server than the linked one. Remove it and run again.`;
+    }
+  }
+  const linked = assigned(local, "CONVEX_DEPLOYMENT");
+  if (env.CONVEX_DEPLOYMENT && env.CONVEX_DEPLOYMENT !== linked) {
+    return `CONVEX_DEPLOYMENT is set in ${shell}, and it is not the deployment in ${relative(root, local)}. Remove it and run again.`;
+  }
+  if (!linked && assigned(other, "CONVEX_DEPLOYMENT")) {
+    return `CONVEX_DEPLOYMENT is set in ${relative(root, other)}. Remove it and run again.`;
+  }
+  return null;
 }
 
 export function describeProject(linked: LinkedProject): string {
@@ -74,7 +122,18 @@ export async function checkoutCommit(root: string, run: Runner): Promise<string 
   return `${head.stdout.trim()}${(await hasLocalChanges(root, run)) ? "-dirty" : ""}`;
 }
 
-export async function hasLocalChanges(root: string, run: Runner): Promise<boolean> {
+/** A recorded commit as it is shown: nine characters, and whether it had local changes. */
+export function shortCommit(commit: string): string {
+  return `${commit.slice(0, 9)}${commit.endsWith("-dirty") ? "-dirty" : ""}`;
+}
+
+/** Whether HEAD contains `commit`. A commit git does not know is not contained. */
+export async function isAncestor(root: string, run: Runner, commit: string): Promise<boolean> {
+  const result = await run(["git", "merge-base", "--is-ancestor", commit, "HEAD"], { cwd: root });
+  return result.code === 0;
+}
+
+async function hasLocalChanges(root: string, run: Runner): Promise<boolean> {
   const status = await run(["git", "status", "--porcelain"], { cwd: root });
   if (status.code !== 0) throw new Error("git could not report the state of this checkout.");
   return status.stdout.trim() !== "";

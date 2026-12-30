@@ -155,6 +155,67 @@ describe("server:init", () => {
     expect(world.cors.get(BUCKET)).toEqual(["https://other.example.com"]);
   });
 
+  it("asks before replacing CORS output it does not understand", async () => {
+    world.buckets.add(BUCKET);
+    world.corsText.set(BUCKET, "rule 1: https://other.example.com may PUT\n");
+
+    await expect(runInit(world.context({}, FIRST_RUN).context)).rejects.toThrow("CORS rule");
+
+    expect(world.changes().join("\n")).not.toContain("cors set");
+    expect(world.output.join("\n")).toContain("rule 1: https://other.example.com");
+  });
+
+  it("does not count a rule that refuses the upload's headers", async () => {
+    world.buckets.add(BUCKET);
+    world.corsText.set(
+      BUCKET,
+      `allowed_origins:  ${SITE}\nallowed_methods:  GET, HEAD, PUT\nallowed_headers:  content-type\n`,
+    );
+
+    await expect(runInit(world.context({}, FIRST_RUN).context)).rejects.toThrow("CORS rule");
+  });
+
+  it("opens the token page without waiting for the opener", async () => {
+    await runInit(world.context({}, FIRST_RUN).context);
+
+    const opener = world.calls.find((call) => call.command.join(" ").includes("/r2/api-tokens"));
+    expect(opener?.background).toBe(true);
+  });
+
+  it("keeps the secret when the variable names come on CRLF lines", async () => {
+    await runInit(world.context({}, FIRST_RUN).context);
+    const secret = world.variables.get("BETTER_AUTH_SECRET");
+    world.newline = "\r\n";
+
+    await runInit(world.context().context);
+
+    expect(world.variables.get("BETTER_AUTH_SECRET")).toBe(secret);
+  });
+
+  it("refuses a deploy key in the environment before doing anything", async () => {
+    world.env.CONVEX_DEPLOY_KEY = "prod:other-deployment-1|key";
+
+    for (const flags of [{}, { dryRun: true }]) {
+      await expect(runInit(world.context(flags, FIRST_RUN).context)).rejects.toThrow(
+        "CONVEX_DEPLOY_KEY",
+      );
+    }
+
+    expect(world.calls.map((call) => call.command[0])).toEqual(["node", "node"]);
+    expect(world.output.join("\n")).not.toContain("Target:");
+  });
+
+  it("refuses --dev when the linked deployment is a production one", async () => {
+    world.linkProject("prod:happy-otter-123");
+
+    await expect(runInit(world.context({ dev: true }, FIRST_RUN).context)).rejects.toThrow(
+      "not a development deployment",
+    );
+
+    expect(world.changes()).toEqual([]);
+    expect(world.output.join("\n")).not.toContain("Target:");
+  });
+
   it("asks again after wrong keys and saves only keys that work", async () => {
     const answers = {
       ...FIRST_RUN,
@@ -206,9 +267,12 @@ describe("server:init", () => {
   it("leaves the bucket alone without a terminal, where no key can be pasted", async () => {
     world.variables.set("SIGNUP_ALLOWED_EMAILS", "owner@example.com");
 
-    await expect(runInit(world.context({ yes: true }, {}, false).context)).rejects.toThrow(
-      "Access Key ID",
+    const failure = await runInit(world.context({ yes: true }, {}, false).context).catch(
+      (error: Error) => error.message,
     );
+
+    expect(failure).toContain("Access Key ID");
+    expect(failure).not.toContain("--yes");
 
     expect(world.changes().join("\n")).not.toMatch(/bucket create|cors set|deploy/);
   });
@@ -262,6 +326,69 @@ describe("server:init", () => {
     expect(shownBeforeAsking).toBe(true);
     expect(world.variables.get("GOOGLE_CLIENT_SECRET")).toBe("google-client-secret-value");
     expectNoSecretShown("google-client-secret-value");
+  });
+
+  const GOOGLE = {
+    ...FIRST_RUN,
+    "Set up Google": "y",
+    "Google client id": "client-id.apps.googleusercontent.com",
+    "Google client secret": "google-client-secret-value",
+  };
+
+  it("sets the Google id and secret in one change", async () => {
+    await runInit(world.context({}, GOOGLE).context);
+
+    const sets = world.calls.filter((call) => call.input?.includes("GOOGLE_CLIENT"));
+    expect(sets).toHaveLength(1);
+    expect(sets[0]!.command).toEqual(["convex", "env", "set", "--force", "--prod"]);
+  });
+
+  it("continues after a run that stopped while setting up Google", async () => {
+    world.failAt = "env set --force";
+    const failure = await runInit(world.context({}, GOOGLE).context).catch(
+      (error: Error) => error.message,
+    );
+    expect(failure).toContain("[redacted]");
+    expect(failure).not.toContain("google-client-secret-value");
+    expect([...world.variables.keys()].filter((name) => name.startsWith("GOOGLE"))).toEqual([]);
+    world.failAt = null;
+
+    expect(await runInit(world.context({}, GOOGLE).context)).toBe(true);
+    expect(world.variables.get("GOOGLE_CLIENT_SECRET")).toBe("google-client-secret-value");
+  });
+
+  for (const [present, missing] of [
+    ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+    ["GOOGLE_CLIENT_SECRET", "GOOGLE_CLIENT_ID"],
+  ]) {
+    it(`completes a server that has ${present} without ${missing}`, async () => {
+      world.variables.set(present!, "already-there-value");
+
+      await runInit(world.context({}, GOOGLE).context);
+
+      expect(world.variables.get(missing!)).toBeDefined();
+    });
+  }
+
+  it("never reads a secret back to compare it before saving", async () => {
+    const answers = {
+      ...GOOGLE,
+      "with Resend": "y",
+      "Resend API key": "re_fake_resend_api_key",
+      Sender: "Kaipu <noreply@example.com>",
+    };
+    await runInit(world.context({}, answers).context);
+    await runInit(world.context({}, answers).context);
+
+    const read = world.calls
+      .map((call) => call.command.join(" "))
+      .filter((line) => line.startsWith("convex env get"))
+      .map((line) => line.split(" ")[3]);
+    for (const name of ["BETTER_AUTH_SECRET", "GOOGLE_CLIENT_SECRET", "RESEND_API_KEY"]) {
+      expect(read).not.toContain(name);
+    }
+    // The R2 keys are read once, on the second run, to prove that they still work.
+    expect(read.filter((name) => name === "R2_SECRET_ACCESS_KEY")).toHaveLength(1);
   });
 
   it("sets up Resend and names the provider last", async () => {

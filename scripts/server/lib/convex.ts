@@ -12,6 +12,15 @@ export function cloudBin(root: string, name: string): string {
   return join(cloudDir(root), "node_modules/.bin", name);
 }
 
+/** Quoted so that `convex` reads the value back exactly: it takes these quotes literally. */
+function quoted(value: string): string {
+  const quote = ["'", "`"].find((candidate) => !value.includes(candidate));
+  if (!quote || /[\r\n]/.test(value)) {
+    throw new Error("A value cannot contain a line break, or both kinds of quote.");
+  }
+  return `${quote}${value}${quote}`;
+}
+
 export class CommandError extends Error {
   constructor(what: string, result: RunResult, redactor: Redactor) {
     const output = `${result.stderr}\n${result.stdout}`.trim();
@@ -90,7 +99,7 @@ export class ConvexCli {
       "--names-only",
       ...this.target,
     ]);
-    return new Set(out.split("\n").filter((line) => /^[A-Z][A-Z0-9_]*$/.test(line)));
+    return new Set(out.split(/\r?\n/).filter((line) => /^[A-Z][A-Z0-9_]*$/.test(line)));
   }
 
   /** The value of a variable that `variableNames` listed. The caller adds secrets to the redactor. */
@@ -104,6 +113,22 @@ export class ConvexCli {
     await this.checked(`Setting ${name}`, ["env", "set", name, ...this.target], value);
   }
 
+  /** Several in one change on the deployment, so that the server never sees only some of them. */
+  async setVariables(values: Record<string, string>): Promise<void> {
+    const file = Object.entries(values)
+      .map(([name, value]) => `${name}=${quoted(value)}`)
+      .join("\n");
+    await this.checked(
+      `Setting ${Object.keys(values).join(" and ")}`,
+      ["env", "set", "--force", ...this.target],
+      file,
+    );
+  }
+
+  async removeVariable(name: string): Promise<void> {
+    await this.checked(`Removing ${name}`, ["env", "remove", name, ...this.target]);
+  }
+
   /** Codegen is off: it would rewrite files tracked by git. */
   async deployBackend(): Promise<void> {
     const args = this.dev
@@ -112,12 +137,16 @@ export class ConvexCli {
     await this.checked("Deploying the backend", args);
   }
 
-  /** Builds the web app and uploads it to the deployment's static hosting. */
-  async deployWeb(): Promise<void> {
+  /** Builds the web app. Nothing on the deployment changes. */
+  async buildWeb(): Promise<void> {
     const build = await this.run(["bun", "run", "build", "--filter=@kaipu/cloud"], {
       cwd: this.root,
     });
     if (build.code !== 0) throw new CommandError("Building the web app", build, this.redactor);
+  }
+
+  /** Uploads what `buildWeb` made to the deployment's static hosting. */
+  async uploadWeb(): Promise<void> {
     const upload = await this.run(
       [cloudBin(this.root, "static-hosting"), "upload", ...this.target],
       { cwd: cloudDir(this.root) },

@@ -4,7 +4,7 @@
  *
  * Flags: --dev (development deployment), --dry-run (list the checks without running them).
  */
-import { type Context, main, requireProject, targetLine } from "./lib/context";
+import { announceTarget, type Context, main, requireProject } from "./lib/context";
 import { probeBucket } from "./lib/r2";
 import {
   checkoutCommit,
@@ -14,6 +14,7 @@ import {
   healthProblem,
   missingVariables,
   publicUrl,
+  shortCommit,
   storedBucket,
   toolProblems,
   variable,
@@ -36,7 +37,7 @@ export async function runStatus(context: Context): Promise<boolean> {
   const problems = await toolProblems(context.root, context.run);
   if (problems.length > 0) throw new Error(problems.join("\n"));
   const linked = requireProject(context);
-  context.log(targetLine(context, linked));
+  announceTarget(context, linked);
   if (context.flags.dryRun) {
     context.log(`Would check: ${CHECKS.join(", ")}. Nothing was checked.`);
     return true;
@@ -86,9 +87,13 @@ export async function runStatus(context: Context): Promise<boolean> {
 export function versionProblem(deployed: string | undefined, local: string | null): string | null {
   if (!deployed) return "unknown: this server was not deployed by server:init or server:upgrade";
   if (!local) return "this folder is not a git checkout, so there is nothing to compare with";
-  // A checkout with local changes cannot be told apart from another one at the same commit.
-  if (deployed.replace("-dirty", "") === local.replace("-dirty", "")) return null;
-  return `the server runs ${deployed.slice(0, 9)} and this checkout is ${local.slice(0, 9)}. Run: bun run server:upgrade`;
+  if (deployed === local) return null;
+  if (deployed.replace("-dirty", "") !== local.replace("-dirty", "")) {
+    return `the server runs ${shortCommit(deployed)} and this checkout is ${shortCommit(local)}. Run: bun run server:upgrade`;
+  }
+  return deployed.endsWith("-dirty")
+    ? "the server was deployed with local changes that this checkout does not have. Run: bun run server:upgrade"
+    : "this checkout has local changes that the server does not have";
 }
 
 if (import.meta.main) await main(runStatus);

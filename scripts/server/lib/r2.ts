@@ -101,7 +101,10 @@ export class Wrangler {
     return true;
   }
 
-  /** The bucket's CORS rules as wrangler prints them; empty when it has none. */
+  /**
+   * The bucket's CORS rules as wrangler prints them; empty when it has none. Output that is not
+   * understood counts as rules, so that they are never replaced without asking.
+   */
   async corsRules(bucket: string): Promise<string> {
     const result = await this.wrangler([
       "r2",
@@ -117,7 +120,7 @@ export class Wrangler {
     if (result.code !== 0) {
       throw new CommandError("Reading the CORS rules", result, this.redactor);
     }
-    return /allowed_origins/i.test(result.stdout) ? result.stdout : "";
+    return result.stdout.trim();
   }
 
   /** Replaces the bucket's rules with the one the web app needs. */
@@ -157,15 +160,22 @@ export function corsDocument(origin: string) {
   };
 }
 
+/** What a browser sends with an upload ticket of `r2-storage.ts`, so CORS has to allow it. */
+export const UPLOAD_HEADERS = ["content-type", "if-none-match", "x-amz-checksum-sha256"];
+
 /** Whether the listed rules already let `origin` upload and read. */
 export function corsAllows(rules: string, origin: string): boolean {
-  const blocks = rules.split(/\n\s*\n/);
-  return blocks.some((block) => {
-    const origins = block.match(/allowed_origins:\s*(.+)/)?.[1]?.split(/,\s*/) ?? [];
-    const methods = block.match(/allowed_methods:\s*(.+)/)?.[1] ?? "";
+  return rules.split(/\n\s*\n/).some((block) => {
+    const list = (field: string) =>
+      block
+        .match(new RegExp(`${field}:[ \\t]*(.+)`))?.[1]
+        ?.split(",")
+        .map((item) => item.trim()) ?? [];
+    const headers = list("allowed_headers").map((header) => header.toLowerCase());
     return (
-      origins.map((item) => item.trim()).includes(origin) &&
-      ["GET", "HEAD", "PUT"].every((method) => methods.includes(method))
+      list("allowed_origins").includes(origin) &&
+      ["GET", "HEAD", "PUT"].every((method) => list("allowed_methods").includes(method)) &&
+      (headers.includes("*") || UPLOAD_HEADERS.every((header) => headers.includes(header)))
     );
   });
 }

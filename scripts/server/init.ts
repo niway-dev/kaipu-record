@@ -8,7 +8,7 @@
  */
 import { randomBytes } from "node:crypto";
 
-import { type Context, main, refuseLocal, targetLine } from "./lib/context";
+import { announceTarget, type Context, main, refuseRedirect } from "./lib/context";
 import { MissingAnswerError } from "./lib/prompts";
 import { type Account, corsAllows, probeBucket, r2Endpoint, tokenPage, Wrangler } from "./lib/r2";
 import {
@@ -41,12 +41,10 @@ export async function runInit(context: Context): Promise<boolean> {
   context.log(`✔ Bun ${Bun.version}, Node and the repository's dependencies`);
 
   if (context.flags.dryRun) {
+    refuseRedirect(context);
     const linked = linkedProject(context.root);
-    context.log(
-      linked
-        ? targetLine(context, linked)
-        : "Target: no Convex project is linked to this checkout.",
-    );
+    if (linked) announceTarget(context, linked);
+    else context.log("Target: no Convex project is linked to this checkout.");
     context.log(PLAN.map((step, index) => `${index + 1}. ${step}`).join("\n"));
     context.log("Nothing was changed.");
     return true;
@@ -57,9 +55,9 @@ export async function runInit(context: Context): Promise<boolean> {
   const names = await context.convex.variableNames();
   const url = await publicUrl(context.convex, names, site);
 
-  /** Sets a variable unless the deployment already has that value. */
-  const save = async (name: string, value: string): Promise<void> => {
-    if (value === (await variable(context.convex, names, name))) return;
+  /** Sets a variable unless it already has that value. A secret is never read back to compare. */
+  const save: Save = async (name, value, options) => {
+    if (!options?.secret && value === (await variable(context.convex, names, name))) return;
     await context.convex.setVariable(name, value);
     names.add(name);
     context.log(`✔ Set ${name}`);
@@ -75,7 +73,7 @@ export async function runInit(context: Context): Promise<boolean> {
   } else {
     const secret = randomBytes(32).toString("base64");
     context.redactor.add(secret);
-    await save("BETTER_AUTH_SECRET", secret);
+    await save("BETTER_AUTH_SECRET", secret, { secret: true });
   }
 
   await prepareStorage(context, names, url, new URL(cloud).hostname.split(".")[0]!, save);
@@ -111,6 +109,8 @@ export async function runInit(context: Context): Promise<boolean> {
 }
 
 async function linkProject(context: Context): Promise<LinkedProject> {
+  // Before `convex login` and `convex init`, which the same variables would mislead.
+  refuseRedirect(context);
   if (!(await context.convex.loggedIn())) {
     if (!context.prompter.interactive) {
       throw new Error(
@@ -135,12 +135,11 @@ async function linkProject(context: Context): Promise<LinkedProject> {
       "Using the linked project. For another one, delete CONVEX_DEPLOYMENT from apps/cloud/.env.local.",
     );
   }
-  refuseLocal(linked);
-  context.log(targetLine(context, linked));
+  announceTarget(context, linked);
   return linked;
 }
 
-type Save = (name: string, value: string) => Promise<void>;
+type Save = (name: string, value: string, options?: { secret: boolean }) => Promise<void>;
 
 async function askName(context: Context, names: Set<string>, save: Save): Promise<void> {
   const current = await variable(context.convex, names, "SERVER_NAME");
@@ -200,12 +199,15 @@ async function askGoogle(
     "Google client secret",
     names.has("GOOGLE_CLIENT_SECRET"),
   );
-  // Both together: a server with only one of the two refuses every request.
-  if (secret !== null) {
-    context.redactor.add(secret);
-    await save("GOOGLE_CLIENT_SECRET", secret);
+  if (secret === null) {
+    await save("GOOGLE_CLIENT_ID", id);
+    return;
   }
-  await save("GOOGLE_CLIENT_ID", id);
+  context.redactor.add(secret);
+  // In one change: a server that has only one of the two answers every request with a 503.
+  await context.convex.setVariables({ GOOGLE_CLIENT_ID: id, GOOGLE_CLIENT_SECRET: secret });
+  names.add("GOOGLE_CLIENT_ID").add("GOOGLE_CLIENT_SECRET");
+  context.log("✔ Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET");
 }
 
 async function askEmail(context: Context, names: Set<string>, save: Save): Promise<void> {
@@ -227,7 +229,7 @@ async function askEmail(context: Context, names: Set<string>, save: Save): Promi
   const from = await context.prompter.text("Sender, such as Kaipu <noreply@example.com>", {
     fallback: await variable(context.convex, names, "AUTH_EMAIL_FROM"),
   });
-  if (key !== null) await save("RESEND_API_KEY", key);
+  if (key !== null) await save("RESEND_API_KEY", key, { secret: true });
   await save("AUTH_EMAIL_FROM", from);
   // Last, so that a run stopped here does not leave a provider without its key.
   await save("EMAIL_PROVIDER", "resend");
@@ -283,7 +285,7 @@ async function prepareStorage(
     context.log(`✖ R2 bucket ${current.bucket}: ${problem}`);
   }
   // Only a person can bring new keys, so fail before touching the bucket.
-  if (!context.prompter.interactive) throw new MissingAnswerError("Access Key ID");
+  if (!context.prompter.interactive) throw new MissingAnswerError("Access Key ID", false);
 
   context.log(
     "\nVideos are stored in a Cloudflare R2 bucket. R2 has to be enabled on your Cloudflare account first, which asks for a payment method: https://developers.cloudflare.com/r2/api/tokens/",
@@ -354,8 +356,8 @@ async function prepareStorage(
     context.log("✔ R2 upload, read and delete work");
     await save("R2_ENDPOINT", endpoint);
     await save("R2_BUCKET", bucket);
-    await save("R2_ACCESS_KEY_ID", accessKeyId);
-    await save("R2_SECRET_ACCESS_KEY", secretAccessKey);
+    await save("R2_ACCESS_KEY_ID", accessKeyId, { secret: true });
+    await save("R2_SECRET_ACCESS_KEY", secretAccessKey, { secret: true });
     return;
   }
   throw new Error("The keys did not work three times. Run again when you have new ones.");
@@ -369,7 +371,8 @@ async function openBrowser(context: Context, url: string): Promise<void> {
       : process.platform === "win32"
         ? ["cmd", "/c", "start", ""]
         : ["xdg-open"];
-  await context.run([...opener, url], { cwd: context.root });
+  // Not waited for: an opener that stays in the foreground would hold back the next question.
+  await context.run([...opener, url], { cwd: context.root, background: true });
 }
 
 if (import.meta.main) await main(runInit, ["jurisdiction"]);
