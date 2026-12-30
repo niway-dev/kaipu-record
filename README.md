@@ -298,6 +298,9 @@ reads them from GitHub Secrets inside the release workflows; migrating that to
 Infisical with OIDC is pending. Setting a secret by hand creates a value no
 workflow knows about and that nothing will keep in sync.
 
+To run your own server instead, on Convex and R2, follow
+[self-hosting a Kaipu server](apps/documentation/src/content/docs/features/self-hosting.md).
+
 ## Maintainer and contributing
 
 Kaipu Record is written and maintained by **Cristian Sotomayor

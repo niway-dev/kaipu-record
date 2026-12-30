@@ -60,6 +60,7 @@
     "jsdom": "^26.0.0",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vitest": "^4.1.9"
+    "vitest": "^4.1.9",
+    "wrangler": "4.63.0"
   }
 }
