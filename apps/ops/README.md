@@ -1,6 +1,6 @@
 # apps/ops (`ops.kaipu.app`)
 
-The operator panel: `niway-admin-kit` 1.1.1's `AdminPanel` with only the `features` add-on, on its
+The operator panel: `niway-admin-kit` 1.2.0's `AdminPanel` with only the `features` add-on, on its
 own Cloudflare Worker (`kaipu-ops`) and its own D1 database (`kaipu-ops`). A session only comes from
 Cloudflare Access: the page signs in by itself through `POST /api/auth/cf-access/session`, which
 verifies the Access JWT and requires its email in `OPERATOR_EMAILS`. See
@@ -53,12 +53,26 @@ npx wrangler deploy --dry-run --outdir "$TMPDIR/ops-dryrun"
 | `GET /healthz`                     | Anyone       | Answers a constant                                                                                                              |
 | `POST /api/auth/cf-access/session` | The operator | Access JWT whose email is in `OPERATOR_EMAILS`                                                                                  |
 | `/api/auth/*`                      | The panel    | Access JWT, then Better Auth; admin routes also require the kit's `all` check (operator session whose email is the JWT's email) |
+| `GET /internal/flag-decisions`     | The API      | `OPS_API_SECRET` as a bearer token, in place of the Access JWT                                                                  |
 | Everything else                    | The operator | Access JWT, then the panel's static files                                                                                       |
 
-The API Worker also reads the saved switches through a service binding to the `FlagDecisions`
-entrypoint (`src/flag-decisions.ts`), which answers no HTTP request. "Manage people" goes the other
-way: this Worker finds Kaipu accounts through the API's `UserDirectory` entrypoint. To try both
-locally, run this Worker and `apps/server-hono` at the same time.
+## The link to the Kaipu API
+
+Ops and the API (`apps/cloud`, on Convex) call each other over HTTPS, each proving itself with
+`Authorization: Bearer <OPS_API_SECRET>`, the same value on both sides, 32 characters or more.
+
+| Call                                                               | From | To                       |
+| ------------------------------------------------------------------ | ---- | ------------------------ |
+| `POST {KAIPU_API_URL}/ops/v1/users.{findByEmail,findByIds,search}` | Ops  | The people a flag is for |
+| `GET {OPS_URL}/internal/flag-decisions?userId=…`                   | API  | The saved switches       |
+
+`KAIPU_API_URL` is a var in `wrangler.jsonc`; `OPS_URL` is set on the API. Both are bare https
+origins (no path, query or user; `http` on localhost only). Without the secret, ops names nobody and
+offers no picker, and neither route exists.
+
+To try both locally: run `npx convex dev` in `apps/cloud`, set `OPS_API_SECRET` and
+`OPS_URL=http://localhost:3002` there with `npx convex env set`, and put the same secret and
+`KAIPU_API_URL=http://127.0.0.1:3211` in this app's `.env`.
 
 ## Owner runbook (agents do not run these)
 
@@ -72,8 +86,21 @@ Run from `apps/ops`, logged in to the Cloudflare account that owns `kaipu.app`.
    needs Workers deploy and D1 edit permissions, and `CLOUDFLARE_ACCOUNT_ID` is required too. Add
    `OPS_BETTER_AUTH_SECRET` (a random 32+ character string; never the API's `BETTER_AUTH_SECRET`),
    `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `OPERATOR_EMAILS`.
-4. Release ops: merge the release pull request or push an `ops-v*` tag. `release-ops.yml` writes
-   the four Worker secrets and applies `migrations/` to the remote D1 before deploying. A release
-   that uses a new API entrypoint goes after the API's.
-5. Verify: `https://ops.kaipu.app` opens the panel with both flags; a private window is stopped by
-   Access; the Worker refuses a request without the Access JWT header.
+4. The link to the API, **before releasing a version that has it**:
+   - Do not release it before Kaipu Cloud (`apps/cloud`) serves production. It no longer has service
+     bindings, so until then ops could not name anyone.
+   - Make one random 32+ character string. Add it as the GitHub `production` secret `OPS_API_SECRET`,
+     and set it on the Convex production deployment with `OPS_URL=https://ops.kaipu.app`.
+   - In Cloudflare Access, add a Bypass policy for the single path
+     `ops.kaipu.app/internal/flag-decisions`. Nothing else under `/internal` may skip Access.
+   - `OPS_API_SECRET` must differ from `OPS_BETTER_AUTH_SECRET`; the release refuses otherwise.
+   - Recommended: a Cloudflare rate-limiting rule on `/internal/flag-decisions`. Every flag read by
+     every user arrives there from Convex's addresses, so set it well above that traffic (a tripped
+     rule reads as flags unavailable), or count only 401 answers if your plan can.
+   - The failure limiter on the Convex side (`/ops/v1/*`) signals a flood but does not stop guesses,
+     because the right secret is always let through. The secret's length is what stops them.
+5. Release ops: merge the release pull request or push an `ops-v*` tag. `release-ops.yml` writes
+   the five Worker secrets and applies `migrations/` to the remote D1 before deploying.
+6. Verify: `https://ops.kaipu.app` opens the panel with both flags; a private window is stopped by
+   Access; the Worker refuses a request without the Access JWT header; `/internal/flag-decisions`
+   answers 401 without the secret and the decisions with it.

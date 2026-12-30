@@ -76,5 +76,10 @@ function uncached(response: Response): Response {
 
 export const apiV1 = httpAction(async (ctx, request) => uncached(await answer(ctx, request)));
 
+/** What a path that does not exist answers. */
+export function notFound(): Response {
+  return uncached(refusal(404, "Not found"));
+}
+
 /** So an unknown API path is never answered by a page. */
-export const jsonNotFound = httpAction(async () => uncached(refusal(404, "Not found")));
+export const jsonNotFound = httpAction(async () => notFound());

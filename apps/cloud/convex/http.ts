@@ -4,6 +4,7 @@ import { httpRouter } from "convex/server";
 import { authComponent, createAuth } from "./auth";
 import { apiV1, jsonNotFound } from "./lib/api/http";
 import { discovery } from "./lib/discovery";
+import { opsRoutes } from "./lib/opsRoutes";
 
 const http = httpRouter();
 
@@ -11,6 +12,9 @@ const http = httpRouter();
 authComponent.registerRoutes(http, createAuth);
 
 http.route({ path: SERVER_DISCOVERY_PATH, method: "GET", handler: discovery });
+
+// The ops panel's lookups; an exact path wins over the `/ops/` prefix below.
+for (const route of opsRoutes) http.route({ ...route, method: "POST" });
 
 // The longest prefix wins, so what `/api/v1/` and the auth routes do not take is a JSON 404.
 for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const) {
