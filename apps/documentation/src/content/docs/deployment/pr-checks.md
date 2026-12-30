@@ -44,7 +44,7 @@ Every pull request into `main` gets a required status check. Release candidates 
 - **It warns, not fails,** on changed files that decide what CI runs (`.github/**`, `scripts/**`, manifests, lockfile, `patches/**`, build, lint and test configs).
 - **Honest limit:** GitHub runs the workflow from the PR's merge commit, so a fork can edit the workflow that judges it. The protection is owner approval before any run, no secrets, a read-only token and reading the diff.
 - **Before Approve and run**, read the fork's changes to `.github/**`, `scripts/**`, `package.json`, `bun.lock`, `patches/**` and test configs. All outside contributors need that approval ([CONTRIBUTING](https://github.com/niway-dev/kaipu-record/blob/main/CONTRIBUTING.md)).
-- **Before merging a fork PR:** the [CLA](https://github.com/niway-dev/kaipu-record/blob/main/CLA.md#how-to-sign) comment on a first PR, AI use disclosed and the change run by the author, and the resolved issue linked.
+- **Before merging a fork PR:** the [CLA](https://github.com/niway-dev/kaipu-record/blob/main/CLA.md#how-to-sign) comment on a first PR, AI use disclosed and the change run by the author, a person behind it ([contribution policy](/marketing/open-source/#contribution-policy)), and the resolved issue linked.
 
 ## Decisions
 
