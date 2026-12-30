@@ -67,8 +67,10 @@ The app opens
    `/^[1-9][0-9]{3,4}$/` and lie between 1024 and 65535. An invalid port is an error page, not a guess. A
    missing port shows only the code to paste.
 2. `/auth/desktop/done` reads the code with `electron.getAuthorizationCode()`, clears that cookie itself, and
-   navigates to `http://127.0.0.1:<port>/callback?code=<code>&state=<state>`. **Host, scheme and path are
-   constants.** Only the port comes from the query.
+   offers an **Open Kaipu** link to `http://127.0.0.1:<port>/callback?code=<code>&state=<state>` that opens in a
+   new tab. **Host, scheme and path are constants.** Only the port comes from the query. Changed during the
+   build: navigating the page itself loses the code when the app is not listening, a background request needs a
+   looser CSP and is blocked by some browsers, and a tab opened without a click is popup-blocked.
 3. Do not call `ensureElectronRedirect`: it hardcodes a URL scheme and deletes the cookie.
 4. Before leaving, `history.replaceState` removes the query. The page sets
    `<meta name="referrer" content="no-referrer">`.
