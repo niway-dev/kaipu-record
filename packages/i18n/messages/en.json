@@ -2880,7 +2880,9 @@
     "ageHours": "{count} h ago",
     "ageDays": "{count} d ago",
     "notAvailableTitle": "Cloud storage isn't available yet",
-    "notAvailableDetail": "Your plan includes cloud space, but this server doesn't offer uploads yet. Everything keeps working locally."
+    "notAvailableDetail": "Your plan includes cloud space, but this server doesn't offer uploads yet. Everything keeps working locally.",
+    "pageTitle": "Storage",
+    "pageDescription": "The cloud space your uploads use on this server."
   },
   "transfers": {
     "panelTitle": "Transfers",
@@ -3905,7 +3907,10 @@
     "recentBody": "Your latest cloud files will show up here once the cloud library is ready.",
     "recordingsDescription": "Files you uploaded from the desktop app.",
     "credentialDroppedDismiss": "Dismiss",
-    "retry": "Retry"
+    "retry": "Retry",
+    "navVideos": "Videos",
+    "navAccount": "Account",
+    "storageSummaryNoCap": "{used} used"
   },
   "desktopAuth": {
     "invalidTitle": "Open sign-in from the Kaipu app",
@@ -4256,5 +4261,38 @@
     "refusal_switch-refused": "Added to this machine, but Kaipu couldn't switch to it. Pick it from your workspaces.",
     "refusal_other": "Couldn't open this workspace. Try again.",
     "loadFailed": "Couldn't load your workspaces. Try again."
+  },
+  "videos": {
+    "title": "Videos",
+    "description": "Recordings and screenshots you uploaded from the desktop app.",
+    "loading": "Loading your videos…",
+    "emptyTitle": "Nothing here yet",
+    "emptyBody": "In the Kaipu desktop app, connect to this server and upload a recording or a screenshot. It shows up here.",
+    "loadMore": "Load more",
+    "loadingMore": "Loading…",
+    "loadFailed": "We couldn't load your videos.",
+    "loadMoreFailed": "We couldn't load more. Try again.",
+    "expiredDetail": "Sign in again to see your videos. Files on your computer are not affected.",
+    "uploadsOffTitle": "Uploads aren't set up on this server",
+    "uploadsOffBody": "Whoever runs this server has not added file storage yet. Kaipu keeps working on your computer.",
+    "back": "All videos",
+    "assetLoading": "Loading…",
+    "notFoundTitle": "We couldn't find that file",
+    "notFoundBody": "It may have been deleted, or the link is wrong.",
+    "assetFailed": "We couldn't load this file.",
+    "date": "Date",
+    "size": "Size",
+    "duration": "Duration",
+    "download": "Download",
+    "downloading": "Preparing…",
+    "downloadFailed": "We couldn't start the download. Try again.",
+    "videoFailed": "This video couldn't be played.",
+    "imageFailed": "This screenshot couldn't be shown.",
+    "delete": "Delete cloud copy",
+    "deleteTitle": "Delete the cloud copy?",
+    "deleteBody": "“{title}” is removed from {server}. The file on your computer stays.",
+    "deleting": "Deleting…",
+    "deleteFailed": "We couldn't delete it. Try again.",
+    "credentialDroppedDetail": "For your security, we removed the password set before your email was verified. Set a new one in Account to use the desktop app."
   }
 }

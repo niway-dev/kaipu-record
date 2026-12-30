@@ -17,6 +17,18 @@ function decodeXml(value: string): string {
     .replace(/&amp;/g, "&");
 }
 
+/**
+ * A `Content-Disposition` value in the RFC 5987 form. It has no spaces on purpose: a space in a
+ * signed query string is written `+` in the URL and `%20` in the signature.
+ */
+function attachment(filename: string): string {
+  const encoded = encodeURIComponent(filename).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment;filename*=UTF-8''${encoded}`;
+}
+
 /** Credentials for R2's S3-compatible API (an R2 API token, not the Worker binding). */
 export type R2StorageConfig = {
   accessKeyId: string;
@@ -82,9 +94,13 @@ export function createR2Storage(config: R2StorageConfig): R2Storage {
     method: "PUT" | "GET",
     expiresInSeconds: number,
     contentType?: string,
+    downloadFilename?: string,
   ): Promise<string> => {
     const url = new URL(objectUrl(key));
     url.searchParams.set("X-Amz-Expires", String(expiresInSeconds));
+    if (downloadFilename) {
+      url.searchParams.set("response-content-disposition", attachment(downloadFilename));
+    }
     // `content-type` is in aws4fetch's UNSIGNABLE_HEADERS by default (S3 SigV4
     // historically excludes it), so binding it to the signature requires
     // `allHeaders: true`. Once signed this way, the actual PUT must send the
@@ -138,7 +154,13 @@ export function createR2Storage(config: R2StorageConfig): R2Storage {
     },
 
     createDownloadUrl(key: string, options?: CreateDownloadUrlOptions): Promise<string> {
-      return presign(key, "GET", options?.expiresInSeconds ?? DEFAULT_EXPIRY_SECONDS);
+      return presign(
+        key,
+        "GET",
+        options?.expiresInSeconds ?? DEFAULT_EXPIRY_SECONDS,
+        undefined,
+        options?.downloadFilename,
+      );
     },
 
     async objectExists(key: string): Promise<boolean> {

@@ -2880,7 +2880,9 @@
     "ageHours": "hace {count} h",
     "ageDays": "hace {count} d",
     "notAvailableTitle": "El almacenamiento cloud todavía no está disponible",
-    "notAvailableDetail": "Tu plan incluye espacio en cloud, pero este servidor aún no ofrece subidas. Todo sigue funcionando localmente."
+    "notAvailableDetail": "Tu plan incluye espacio en cloud, pero este servidor aún no ofrece subidas. Todo sigue funcionando localmente.",
+    "pageTitle": "Almacenamiento",
+    "pageDescription": "El espacio en la nube que usan tus archivos subidos a este servidor."
   },
   "transfers": {
     "panelTitle": "Transferencias",
@@ -3905,7 +3907,10 @@
     "recentBody": "Tus últimos archivos en la nube aparecerán aquí cuando la biblioteca en la nube esté lista.",
     "recordingsDescription": "Archivos que subiste desde la app de escritorio.",
     "credentialDroppedDismiss": "Ocultar",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "navVideos": "Videos",
+    "navAccount": "Cuenta",
+    "storageSummaryNoCap": "{used} en uso"
   },
   "desktopAuth": {
     "invalidTitle": "Abre el inicio de sesión desde la app de Kaipu",
@@ -4256,5 +4261,38 @@
     "refusal_switch-refused": "Se añadió a este equipo, pero Kaipu no pudo cambiar a él. Elígelo desde tus espacios de trabajo.",
     "refusal_other": "No se pudo abrir este espacio de trabajo. Inténtalo de nuevo.",
     "loadFailed": "No se pudieron cargar tus espacios de trabajo. Inténtalo de nuevo."
+  },
+  "videos": {
+    "title": "Videos",
+    "description": "Grabaciones y capturas que subiste desde la app de escritorio.",
+    "loading": "Cargando tus videos…",
+    "emptyTitle": "Todavía no hay nada aquí",
+    "emptyBody": "En la app de escritorio de Kaipu, conéctate a este servidor y sube una grabación o una captura. Aparecerá aquí.",
+    "loadMore": "Cargar más",
+    "loadingMore": "Cargando…",
+    "loadFailed": "No pudimos cargar tus videos.",
+    "loadMoreFailed": "No pudimos cargar más. Inténtalo de nuevo.",
+    "expiredDetail": "Vuelve a iniciar sesión para ver tus videos. Los archivos de tu equipo no se ven afectados.",
+    "uploadsOffTitle": "Este servidor no tiene las subidas configuradas",
+    "uploadsOffBody": "Quien administra este servidor aún no le ha añadido almacenamiento de archivos. Kaipu sigue funcionando en tu equipo.",
+    "back": "Todos los videos",
+    "assetLoading": "Cargando…",
+    "notFoundTitle": "No encontramos ese archivo",
+    "notFoundBody": "Puede que se haya eliminado o que el enlace esté mal.",
+    "assetFailed": "No pudimos cargar este archivo.",
+    "date": "Fecha",
+    "size": "Tamaño",
+    "duration": "Duración",
+    "download": "Descargar",
+    "downloading": "Preparando…",
+    "downloadFailed": "No pudimos iniciar la descarga. Inténtalo de nuevo.",
+    "videoFailed": "No se pudo reproducir este video.",
+    "imageFailed": "No se pudo mostrar esta captura.",
+    "delete": "Eliminar copia en la nube",
+    "deleteTitle": "¿Eliminar la copia en la nube?",
+    "deleteBody": "«{title}» se elimina de {server}. El archivo de tu equipo se conserva.",
+    "deleting": "Eliminando…",
+    "deleteFailed": "No pudimos eliminarlo. Inténtalo de nuevo.",
+    "credentialDroppedDetail": "Por tu seguridad, quitamos la contraseña creada antes de verificar tu correo. Crea una nueva en Cuenta para usar la app de escritorio."
   }
 }

@@ -29,6 +29,25 @@ describe("createR2Storage presigning", () => {
     expect(new URL(url).searchParams.get("X-Amz-Expires")).toBe("60");
   });
 
+  it("signs a download that is saved under the given name", async () => {
+    const url = await storage.createDownloadUrl("videos/u1/a1/r1.mp4", {
+      downloadFilename: "Ana's demo (final).mp4",
+    });
+    const parsed = new URL(url);
+
+    expect(parsed.searchParams.get("response-content-disposition")).toBe(
+      "attachment;filename*=UTF-8''Ana%27s%20demo%20%28final%29.mp4",
+    );
+    // A space in the query would be signed as `%20` and sent as `+`.
+    expect(parsed.search).not.toContain("+");
+    expect(parsed.searchParams.get("X-Amz-Signature")).toBeTruthy();
+  });
+
+  it("asks for no disposition when no name is given", async () => {
+    const url = await storage.createDownloadUrl("videos/u1/a1/r1.mp4");
+    expect(new URL(url).searchParams.has("response-content-disposition")).toBe(false);
+  });
+
   it("produces different signatures for PUT vs GET on the same key", async () => {
     const put = await storage.createUploadUrl("recordings/u1/r1.webm");
     const get = await storage.createDownloadUrl("recordings/u1/r1.webm");
