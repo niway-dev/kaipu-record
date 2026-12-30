@@ -125,6 +125,38 @@ describe("ServerProfiles", () => {
     expect(await readFile(join(userData, aside), "utf8")).toBe(text);
     expect(error).toHaveBeenCalledWith("servers.file.damaged");
   });
+
+  it("drops a saved web address that would take an https server's sign-in to plain http", async () => {
+    const first = open();
+    first.add(STUDIO, "Studio", { webUrl: "http://localhost:3000", cloudUploads: true });
+    expect(first.profile(STUDIO)).toMatchObject({ webUrl: null, cloudUploads: null });
+  });
+
+  it("writes nothing over a list it could not read", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    // A read that fails for any reason but "missing"; a folder does it, even as root.
+    await mkdir(join(userData, "servers.json"));
+    const profiles = open();
+
+    expect(profiles.active.origin).toBe(CLOUD);
+    expect(() => profiles.add(STUDIO, "Studio", DETAILS)).toThrow("servers.file.unreadable");
+    expect((await readdir(userData)).sort()).toEqual(["servers", "servers.json"]);
+    expect((await stat(join(userData, "servers.json"))).isDirectory()).toBe(true);
+    expect(error).toHaveBeenCalled();
+  });
+
+  it("writes nothing over a damaged list it could not move aside", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await writeFile(join(userData, "servers.json"), "{nope");
+    // A folder with something in it where the copy would go: the move fails.
+    await mkdir(join(userData, `servers.json.damaged-${NOW.getTime()}`, "taken"), {
+      recursive: true,
+    });
+    const profiles = open();
+
+    expect(() => profiles.add(STUDIO, "Studio", DETAILS)).toThrow("servers.file.unreadable");
+    expect(await readFile(join(userData, "servers.json"), "utf8")).toBe("{nope");
+  });
 });
 
 describe("countQueuedUploads", () => {

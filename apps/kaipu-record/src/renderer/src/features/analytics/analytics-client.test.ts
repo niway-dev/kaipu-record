@@ -77,6 +77,7 @@ describe("scrubEventBeforeSend", () => {
         kind: "custom",
         origin: "https://studio.example.com",
         name: "Studio North",
+        webUrl: null,
         cloudUploads: true,
       },
     };

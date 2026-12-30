@@ -38,13 +38,14 @@ export function registerServerIpc(deps: ServerIpcDeps): { refreshActive: () => P
     deps.hideFromAnalytics(serverIdentityStrings({ origin: check.origin, name: "" }));
     const result = await fetchServerDiscovery(check.origin);
     if (!result.ok) {
-      return result.reason === "redirected"
-        ? { ok: false, reason: result.reason, redirectOrigin: result.redirectOrigin }
-        : { ok: false, reason: result.reason };
+      if (result.reason !== "redirected") return { ok: false, reason: result.reason };
+      const { reason, redirectOrigin } = result;
+      deps.hideFromAnalytics(serverIdentityStrings({ origin: redirectOrigin, name: "" }));
+      return { ok: false, reason, redirectOrigin };
     }
     // The name is the owner's text: one line, short enough for a row.
     const name = result.discovery.name.replace(/\s+/g, " ").trim().slice(0, MAX_NAME_LENGTH);
-    return {
+    const found: Found = {
       origin: check.origin,
       name: name || new URL(check.origin).host,
       details: {
@@ -52,6 +53,8 @@ export function registerServerIpc(deps: ServerIpcDeps): { refreshActive: () => P
         cloudUploads: result.discovery.capabilities.cloudUploads,
       },
     };
+    deps.hideFromAnalytics(serverIdentityStrings({ ...found, webUrl: found.details.webUrl }));
+    return found;
   }
 
   /**
@@ -61,6 +64,11 @@ export function registerServerIpc(deps: ServerIpcDeps): { refreshActive: () => P
   async function refreshActive(): Promise<boolean> {
     const result = await fetchServerDiscovery(profiles.active.origin);
     if (!result.ok) return result.reason !== "no-connection";
+    if (profiles.active.kind === "custom") {
+      deps.hideFromAnalytics(
+        serverIdentityStrings({ ...profiles.active, webUrl: result.discovery.webUrl }),
+      );
+    }
     profiles.saveDetails(profiles.active.origin, {
       webUrl: result.discovery.webUrl,
       cloudUploads: result.discovery.capabilities.cloudUploads,
@@ -81,6 +89,7 @@ export function registerServerIpc(deps: ServerIpcDeps): { refreshActive: () => P
         origin: server.origin,
         name: server.name,
         kind: server.kind,
+        webUrl: server.webUrl,
         active: server.origin === profiles.active.origin,
         queuedUploads: countQueuedUploads(server.directory),
       })),
@@ -104,7 +113,6 @@ export function registerServerIpc(deps: ServerIpcDeps): { refreshActive: () => P
       const found = await find(address);
       if ("ok" in found) return found;
       profiles.add(found.origin, found.name, found.details);
-      deps.hideFromAnalytics(serverIdentityStrings(found));
       return { ok: true, origin: found.origin, name: found.name };
     },
     refusedCheck,

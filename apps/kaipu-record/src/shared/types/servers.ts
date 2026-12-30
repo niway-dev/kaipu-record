@@ -5,6 +5,7 @@ export interface ServerListItem {
   origin: string;
   name: string;
   kind: ServerKind;
+  webUrl: string | null;
   active: boolean;
   /** Uploads waiting in this server's queue. */
   queuedUploads: number;

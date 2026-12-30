@@ -13,6 +13,8 @@ export interface ServerContext {
   kind: ServerKind;
   origin: string;
   name: string;
+  /** Its web app; null when unknown. */
+  webUrl: string | null;
   /** Whether the server's discovery document offers uploads; null when it was never read. */
   cloudUploads: boolean | null;
 }
@@ -21,6 +23,7 @@ export const DEFAULT_SERVER_CONTEXT: ServerContext = {
   kind: "kaipu-cloud",
   origin: "",
   name: KAIPU_CLOUD_NAME,
+  webUrl: null,
   cloudUploads: null,
 };
 
@@ -57,6 +60,7 @@ export function readServerContextArg(argv: readonly string[]): ServerContext {
       kind: value.kind,
       origin: typeof value.origin === "string" ? value.origin : "",
       name: typeof value.name === "string" ? value.name : KAIPU_CLOUD_NAME,
+      webUrl: typeof value.webUrl === "string" ? value.webUrl : null,
       cloudUploads: typeof value.cloudUploads === "boolean" ? value.cloudUploads : null,
     };
   } catch {
@@ -95,18 +99,40 @@ export function redactServer<T extends Record<string, unknown>>(
   return { ...(scrub(properties, 0) as T), server_kind: kind };
 }
 
-/** The strings that identify a server: its origin, its host and the name its owner gave it. */
-export function serverIdentityStrings(server: { origin: string; name: string }): string[] {
-  let host = "";
-  try {
-    host = new URL(server.origin).hostname;
-  } catch {
-    // Not an address: the origin and name are still hidden.
-  }
-  return [server.origin, host, server.name].filter(
+/** The strings that identify a server: its addresses, their hosts and the name its owner gave it. */
+export function serverIdentityStrings(server: {
+  origin: string;
+  name: string;
+  webUrl?: string | null;
+}): string[] {
+  const addresses = [server.origin, server.webUrl ?? ""].flatMap((url) => [url, hostnameOf(url)]);
+  return [...addresses, server.name].filter(
     // A loopback host is this computer, not somebody's server.
     (value) => value !== "" && value !== "localhost" && value !== "127.0.0.1",
   );
+}
+
+/**
+ * The same for an address still being typed. A single word is not a server yet, and hiding it
+ * would blank that word out of every later event.
+ */
+export function typedAddressStrings(address: string): string[] {
+  const text = address.trim();
+  try {
+    const url = new URL(text.includes("://") ? text : `https://${text}`);
+    if (!url.hostname.includes(".")) return [];
+    return serverIdentityStrings({ origin: url.origin, name: "" });
+  } catch {
+    return [];
+  }
+}
+
+function hostnameOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
 }
 
 function escapeRegExp(value: string): string {

@@ -6,7 +6,7 @@ import {
   type Server,
 } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchServerDiscovery } from "./discovery";
 
 const DOCUMENT = {
@@ -118,6 +118,35 @@ describe("fetchServerDiscovery", () => {
       ok: false,
       reason: "no-connection",
     });
+  });
+
+  it.each([
+    "javascript:alert(1)",
+    "file:///etc/hosts",
+    "data:application/json,{}",
+    "http://[not-an-address",
+  ])("says a redirect to %s is not Kaipu", async (location) => {
+    const origin = await listen((_req, res) => {
+      res.writeHead(302, { location });
+      res.end();
+    });
+    expect(await fetchServerDiscovery(origin)).toEqual({ ok: false, reason: "not-kaipu" });
+  });
+
+  // An https server, answered by a stub: this computer has no certificate to serve one.
+  it.each([
+    ["http://localhost:3000", false],
+    ["http://127.0.0.1:3000", false],
+    ["https://web.studio.example", true],
+  ])("an https server with the web address %s is accepted: %s", async (webUrl, accepted) => {
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ ...DOCUMENT, webUrl })));
+    try {
+      const result = await fetchServerDiscovery("https://studio.example.com");
+      expect(result.ok).toBe(accepted);
+      if (!result.ok) expect(result.reason).toBe("not-kaipu");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("says a newer protocol before judging the rest of the document", async () => {

@@ -84,10 +84,32 @@ describe("server IPC", () => {
     expect(profiles.profile(STUDIO)).toMatchObject({ name: "Studio uploads", cloudUploads: true });
     // Its address and name stay out of analytics from the first request on.
     expect(deps.hideFromAnalytics.mock.calls.flatMap(([strings]) => strings)).toEqual(
-      expect.arrayContaining([STUDIO, "studio.example.com", "Studio uploads"]),
+      expect.arrayContaining([
+        STUDIO,
+        "studio.example.com",
+        "Studio uploads",
+        DOCUMENT.webUrl,
+        "web.studio.example",
+      ]),
     );
     // Adding does not switch.
     expect(deps.relaunch).not.toHaveBeenCalled();
+  });
+
+  it("hides the server a refused redirect points at", async () => {
+    const { invoke, deps } = setup();
+    fetchMock.mockResolvedValue(
+      new Response(null, { status: 302, headers: { location: "https://other.example.net/x" } }),
+    );
+
+    expect(await invoke(IPC_CHANNELS.serversCheck, "studio.example.com")).toEqual({
+      ok: false,
+      reason: "redirected",
+      redirectOrigin: "https://other.example.net",
+    });
+    expect(deps.hideFromAnalytics.mock.calls.flatMap(([strings]) => strings)).toEqual(
+      expect.arrayContaining(["https://other.example.net", "other.example.net"]),
+    );
   });
 
   it("answers already added, for Kaipu Cloud too, without asking the network", async () => {
@@ -113,8 +135,22 @@ describe("server IPC", () => {
     );
 
     expect(await invoke(IPC_CHANNELS.serversList)).toEqual([
-      { origin: CLOUD, name: "Kaipu Cloud", kind: "kaipu-cloud", active: true, queuedUploads: 0 },
-      { origin: STUDIO, name: "Studio", kind: "custom", active: false, queuedUploads: 1 },
+      {
+        origin: CLOUD,
+        name: "Kaipu Cloud",
+        kind: "kaipu-cloud",
+        webUrl: null,
+        active: true,
+        queuedUploads: 0,
+      },
+      {
+        origin: STUDIO,
+        name: "Studio",
+        kind: "custom",
+        webUrl: STUDIO,
+        active: false,
+        queuedUploads: 1,
+      },
     ]);
   });
 

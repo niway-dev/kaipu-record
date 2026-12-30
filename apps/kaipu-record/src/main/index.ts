@@ -17,7 +17,6 @@ import {
   screen,
   Tray,
 } from "electron";
-import { spawn } from "child_process";
 import { join } from "path";
 import { captureWhileRecordingEnabled } from "./screenshots/capture-while-recording";
 import { setActiveFlagOverrides, withFlagOverrides } from "./flag-overrides";
@@ -25,7 +24,12 @@ import { registerFlagOverridesIpc } from "./flag-overrides-ipc";
 import { loadOpsFlags, setLaunchOpsFlags } from "./ops-flags";
 import { isLaunchAdminModeSet, launchAdminMode, setLaunchAdminMode } from "./admin-mode";
 import { registerAdminModeIpc } from "./admin-mode-ipc";
-import { cancelRelaunchRequest, relaunchIfRequested, requestRelaunchOnQuit } from "./relaunch";
+import {
+  cancelRelaunchRequest,
+  relaunchIfRequested,
+  requestRelaunchOnQuit,
+  startAppAgain,
+} from "./relaunch";
 import { serverIdentityStrings } from "@shared/server-context";
 import { registerServerIpc } from "./servers/ipc";
 import { openServerProfiles } from "./servers/kaipu-cloud";
@@ -279,13 +283,7 @@ if (
   })
 ) {
   const args = [...process.argv.slice(1), "--ozone-platform=x11"];
-  if (process.env.APPIMAGE) {
-    // An AppImage unmounts its files on exit and its runtime takes `app.relaunch`'s child
-    // down with it: start the .AppImage again in a session of its own.
-    spawn(process.env.APPIMAGE, args, { detached: true, stdio: "ignore" }).unref();
-  } else {
-    app.relaunch({ args });
-  }
+  startAppAgain(app, args);
   app.exit(0);
 }
 
@@ -1653,7 +1651,7 @@ app.whenReady().then(async () => {
 // cancel this quit any more (the main window's close guards run after `before-quit`). Start the
 // app again when this process ends.
 app.on("will-quit", () => {
-  relaunchIfRequested(() => app.relaunch());
+  relaunchIfRequested(() => startAppAgain(app));
 });
 
 // Cmd+Q / tray Quit mid-recording would otherwise leave an un-finalized .part in

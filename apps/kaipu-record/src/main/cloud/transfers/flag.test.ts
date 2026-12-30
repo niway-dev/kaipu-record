@@ -90,7 +90,12 @@ describe("resolveCloudUploadsEnabled", () => {
 });
 
 describe("cloudUploadsEnabled by server", () => {
-  const custom = { kind: "custom", origin: "https://studio.example.com", name: "Studio" } as const;
+  const custom = {
+    kind: "custom",
+    origin: "https://studio.example.com",
+    name: "Studio",
+    webUrl: null,
+  } as const;
 
   it("on another server only its discovery document decides", () => {
     setLaunchServer({ ...custom, cloudUploads: true });

@@ -12,7 +12,9 @@ import {
   Row,
 } from "@kaipu/ui";
 import { useTranslations, type Messages } from "@kaipu/i18n";
+import { serverIdentityStrings, typedAddressStrings } from "@shared/server-context";
 import type { ServerCheckFailure, ServerCheckResult, ServerListItem } from "@shared/types/servers";
+import { hideFromAnalytics } from "@renderer/features/analytics/analytics-client";
 import { reportError } from "@renderer/features/analytics/report-error";
 import { serverContext } from "@renderer/features/servers/use-server";
 import { uiArea } from "@renderer/lib/ui-area";
@@ -66,8 +68,14 @@ function AddServerDialog({
   ): Promise<void> => {
     const mine = ++attempt.current;
     setStep({ kind: "checking" });
+    // Before anything can fail: no report may carry another server's address or name.
+    hideFromAnalytics(typedAddressStrings(address));
     try {
       const result = await call(address);
+      if (result.ok) hideFromAnalytics(serverIdentityStrings(result));
+      else if (result.redirectOrigin) {
+        hideFromAnalytics(serverIdentityStrings({ origin: result.redirectOrigin, name: "" }));
+      }
       if (next === "added" && result.ok) onAdded();
       if (mine !== attempt.current) return;
       setStep(
@@ -185,13 +193,21 @@ export function ServerSettings(): React.JSX.Element | null {
   const [unreachable, setUnreachable] = React.useState(false);
   const api = window.electronAPI?.servers;
 
+  // Every list read hides the added servers: a failed switch or remove may name one.
+  const show = React.useCallback((list: ServerListItem[]): void => {
+    for (const server of list) {
+      if (server.kind === "custom") hideFromAnalytics(serverIdentityStrings(server));
+    }
+    setServers(list);
+  }, []);
+
   const refresh = React.useCallback(async (): Promise<void> => {
     try {
-      setServers((await window.electronAPI?.servers?.list()) ?? []);
+      show((await window.electronAPI?.servers?.list()) ?? []);
     } catch (error) {
       reportError("Could not read the server list", error);
     }
-  }, []);
+  }, [show]);
 
   React.useEffect(() => {
     void refresh();
@@ -230,7 +246,7 @@ export function ServerSettings(): React.JSX.Element | null {
     void api
       .list()
       .then((latest) => {
-        setServers(latest);
+        show(latest);
         setRemoving(latest.find((item) => item.origin === server.origin) ?? server);
       })
       .catch(() => setRemoving(server));

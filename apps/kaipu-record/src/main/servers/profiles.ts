@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { KAIPU_CLOUD_NAME, type ServerContext, type ServerKind } from "@shared/server-context";
-import { normalizeServerAddress } from "./address";
+import { isAllowedWebOrigin, normalizeServerAddress } from "./address";
 
 /** A server a person added. Kaipu Cloud is never one of these. */
 export interface StoredServer {
@@ -61,6 +61,8 @@ export class ServerProfiles {
   readonly active: ServerProfile;
   private readonly file: string;
   private data: ServersFile;
+  /** The saved list could not be read or moved aside: writing now would lose it. */
+  private unreadable = false;
 
   constructor(private readonly options: ServerProfilesOptions) {
     this.cloudOrigin = new URL(options.cloudUrl).origin;
@@ -83,7 +85,7 @@ export class ServerProfiles {
     if (!cloud && !stored) return null;
     const kind: ServerKind = cloud ? "kaipu-cloud" : "custom";
     const directory = join(this.options.userData, "servers", serverKey(origin));
-    const details = readDetails(directory);
+    const details = readDetails(directory, origin);
     return {
       kind,
       origin,
@@ -130,19 +132,26 @@ export class ServerProfiles {
   }
 
   private write(next: ServersFile): void {
+    if (this.unreadable) throw new Error("servers.file.unreadable");
     writePrivate(this.file, next);
     this.data = next;
   }
 
-  /** A missing file is Kaipu Cloud. A damaged one is too, and is kept aside. */
+  /**
+   * A missing file is Kaipu Cloud. A damaged one is too, and is kept aside. One that cannot be
+   * read or moved stays where it is, and nothing is written over it for the rest of the run.
+   */
   private read(): ServersFile {
     const empty: ServersFile = { version: 1, active: this.cloudOrigin, servers: [] };
     let text: string;
     try {
       text = readFileSync(this.file, "utf-8");
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return empty;
-      return this.keepAside(empty);
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        console.error("servers.file.unreadable", error);
+        this.unreadable = true;
+      }
+      return empty;
     }
     const parsed = parseServersFile(text);
     if (!parsed) return this.keepAside(empty);
@@ -157,8 +166,9 @@ export class ServerProfiles {
         this.file,
         `${this.file}.damaged-${(this.options.now?.() ?? new Date()).getTime()}`,
       );
-    } catch {
-      // It stays where it is; the next write replaces it.
+    } catch (error) {
+      console.error("servers.file.unreadable", error);
+      this.unreadable = true;
     }
     return fallback;
   }
@@ -183,14 +193,15 @@ function isStoredServer(value: unknown): value is StoredServer {
   return check.ok && check.origin === server.origin;
 }
 
-function readDetails(directory: string): ServerDetails | null {
+function readDetails(directory: string, origin: string): ServerDetails | null {
   try {
     const value = JSON.parse(readFileSync(join(directory, "discovery.json"), "utf-8")) as {
       webUrl?: unknown;
       cloudUploads?: unknown;
     };
     const web = normalizeServerAddress(value.webUrl);
-    if (!web.ok || typeof value.cloudUploads !== "boolean") return null;
+    if (!web.ok || !isAllowedWebOrigin(origin, web.origin)) return null;
+    if (typeof value.cloudUploads !== "boolean") return null;
     return { webUrl: web.origin, cloudUploads: value.cloudUploads };
   } catch {
     return null;

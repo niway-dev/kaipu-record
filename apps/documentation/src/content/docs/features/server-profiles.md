@@ -31,7 +31,7 @@ sign-in page names the server and links to change it.
    library, models and the device id are shared.
 4. An address gets `https://` when it has no scheme. The app then reads
    `GET /.well-known/kaipu.json` and accepts it when it matches the schema, the product and a protocol
-   version the app knows.
+   version the app knows. The sign-in screen reads its methods the same way.
 5. A switch saves the choice and restarts through the quit guards, so a recording or an export asks
    first; keeping the app open takes the choice back.
 6. At launch the app asks the active server again; the answer takes effect at the next launch. When a
@@ -52,13 +52,17 @@ sign-in page names the server and links to change it.
 
 - **A bearer is never sent to an origin other than the one that issued it.**
 - **The discovery read sends no cookie and no bearer,** takes at most 5 s and 64 KB, and refuses a
-  redirect to another origin, naming it.
+  redirect to another origin, naming it. A redirect to anything but a web address is not Kaipu.
 - **Plain `http` is accepted only for `localhost` and `127.0.0.1`.** No user name, path, query or
   fragment; no certificate exceptions.
+- **An https server's web address is https too,** because the browser sign-in opens it with the
+  challenge. A document or a saved `discovery.json` that says otherwise is refused.
 - **A missing `servers.json` means Kaipu Cloud. A damaged one does too,** and is kept beside it as
-  `servers.json.damaged-<time>`.
-- **Analytics never carry another server's address, host or name, nor an account id of it.** Events
-  say `server_kind`: `kaipu-cloud` or `custom`.
+  `servers.json.damaged-<time>`. A list that cannot be read or moved aside is left in place, and
+  nothing is written over it until the next launch.
+- **Analytics never carry another server's address, host or name, nor an account id of it,** its
+  web address and an address still being checked included. Events say `server_kind`: `kaipu-cloud`
+  or `custom`.
 - **An upload queued for one server waits while another is active** and resumes on return.
 
 ## Decisions

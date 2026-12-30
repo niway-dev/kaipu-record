@@ -208,7 +208,9 @@ describe("getSignInOptions", () => {
       emailPassword: true,
       forgotPasswordUrl: "https://web.test/auth/forgot-password",
     });
-    expect(fetchMock.mock.calls[0]![0]).toBe("http://localhost:3000/.well-known/kaipu.json");
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(
+      "http://localhost:3000/.well-known/kaipu.json",
+    );
   });
 
   it("shows no reset link when the server cannot send one, or the web address is unknown", async () => {
@@ -233,8 +235,27 @@ describe("getSignInOptions", () => {
     ["a server without the document", () => Promise.resolve(new Response(null, { status: 404 }))],
     ["an unreadable document", () => Promise.resolve(new Response("{}", { status: 200 }))],
     ["no connection", () => Promise.reject(new TypeError("fetch failed"))],
+    [
+      "an answer over the size limit",
+      () => Promise.resolve(new Response("x".repeat(65 * 1024), { status: 200 })),
+    ],
   ])("offers both ways with %s", async (_name, answer) => {
     vi.stubGlobal("fetch", vi.fn().mockImplementation(answer));
     await expect(getSignInOptions({ serverUrl }, webUrl)).resolves.toEqual(BOTH);
+  });
+
+  it("does not follow a redirect to another origin", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(null, { status: 302, headers: { location: "https://elsewhere.test/x" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getSignInOptions({ serverUrl }, webUrl)).resolves.toEqual(BOTH);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0]).toMatchObject([
+      expect.anything(),
+      { redirect: "manual", credentials: "omit" },
+    ]);
   });
 });

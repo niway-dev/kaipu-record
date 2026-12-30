@@ -5,6 +5,7 @@ lastVerified: 2026-12-11
 paths:
   - apps/kaipu-record/src/main/index.ts
   - apps/kaipu-record/src/main/linux-display-server.ts
+  - apps/kaipu-record/src/main/relaunch.ts
   - apps/kaipu-record/src/main/screenshots/linux-portal-screenshot.ts
   - apps/kaipu-record/src/main/screenshots/screenshot-capture.ts
   - apps/kaipu-record/src/main/recording/area-geometry.ts
@@ -28,10 +29,10 @@ later ones are silent. Status, packaging and the validation checklist live in
    (`XDG_SESSION_TYPE` or `WAYLAND_DISPLAY`), with no `--ozone-platform` switch and without
    `KAIPU_NATIVE_WAYLAND=1`. The switch is read from `process.argv`, not `app.commandLine`,
    because Electron adds its own auto-detected switch to the latter.
-2. When it applies, the app starts itself again with `--ozone-platform=x11` and exits. Inside an
-   AppImage (`APPIMAGE` set) it spawns the `.AppImage` detached; otherwise it uses `app.relaunch`
-   and then `app.exit(0)`. Dev runs are not relaunched: pass `-- --ozone-platform=x11` to the dev
-   command.
+2. When it applies, the app starts itself again with `--ozone-platform=x11` and exits. It does so
+   through `startAppAgain` (`main/relaunch.ts`), as every restart does: inside a packaged AppImage
+   (`APPIMAGE` set) it spawns the `.AppImage` detached, otherwise it uses `app.relaunch`. Dev runs
+   are not relaunched: pass `-- --ozone-platform=x11` to the dev command.
 3. Linux builds its screenshot provider as the Windows one (`WindowsProvider`) with
    `linuxWindowsDeps`. The overlay picks the display and rectangle, hides, and Kaipu crops the
    display image. The rest of the flow is in

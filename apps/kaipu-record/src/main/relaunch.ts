@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+
 /**
  * "Restart now" must not skip the quit guards (a recording or an export in progress asks to be
  * stopped first), and a quit the user cancels must not leave a relaunch behind. So the request is
@@ -11,7 +13,8 @@ let undo: (() => void) | null = null;
 /** `onCancel` takes back what the caller changed for the restart, if the person keeps the app. */
 export function requestRelaunchOnQuit(onCancel?: () => void): void {
   requested = true;
-  undo = onCancel ?? null;
+  // A later request with nothing of its own to undo must not drop the earlier one's.
+  undo = onCancel ?? undo;
 }
 
 export function cancelRelaunchRequest(): void {
@@ -21,7 +24,33 @@ export function cancelRelaunchRequest(): void {
   takeBack?.();
 }
 
-/** Runs `relaunch` (Electron's `app.relaunch`) when a restart was requested. */
+export interface RestartableApp {
+  isPackaged: boolean;
+  relaunch(options: { args: string[] }): void;
+  releaseSingleInstanceLock(): void;
+}
+
+/**
+ * Start the app again once this process ends. An AppImage unmounts its files on exit and its
+ * runtime takes `app.relaunch`'s child down with it, so the .AppImage is started again in a session
+ * of its own, after giving up the lock the new copy asks for. `APPIMAGE` counts only in a packaged
+ * app: a dev run started from another AppImage (an editor) inherits that one's.
+ */
+export function startAppAgain(
+  app: RestartableApp,
+  args: string[] = process.argv.slice(1),
+  appImage: string | undefined = process.env["APPIMAGE"],
+  spawnDetached: typeof spawn = spawn,
+): void {
+  if (!app.isPackaged || !appImage) {
+    app.relaunch({ args });
+    return;
+  }
+  app.releaseSingleInstanceLock();
+  spawnDetached(appImage, args, { detached: true, stdio: "ignore" }).unref();
+}
+
+/** Runs `relaunch` (`startAppAgain`) when a restart was requested. */
 export function relaunchIfRequested(relaunch: () => void): void {
   if (!requested) return;
   requested = false;

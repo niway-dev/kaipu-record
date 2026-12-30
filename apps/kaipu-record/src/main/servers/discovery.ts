@@ -5,7 +5,7 @@ import {
   serverDiscoverySchema,
   type ServerDiscovery,
 } from "@kaipu/domain/schemas";
-import { normalizeServerAddress } from "./address";
+import { isAllowedWebOrigin, normalizeServerAddress } from "./address";
 
 export const DISCOVERY_TIMEOUT_MS = 5_000;
 export const DISCOVERY_MAX_BYTES = 64 * 1024;
@@ -43,7 +43,11 @@ export async function fetchServerDiscovery(
       const location = response.headers.get("location");
       if (response.status >= 300 && response.status < 400 && location) {
         await response.body?.cancel();
-        const next = new URL(location, url);
+        // Not a web address (unreadable, `javascript:`, `file:`): nothing to name or follow.
+        const next = URL.canParse(location, url) ? new URL(location, url) : null;
+        if (next?.protocol !== "https:" && next?.protocol !== "http:") {
+          return { ok: false, reason: "not-kaipu" };
+        }
         if (next.origin !== origin) {
           return { ok: false, reason: "redirected", redirectOrigin: next.origin };
         }
@@ -55,7 +59,11 @@ export async function fetchServerDiscovery(
         return { ok: false, reason: response.status >= 500 ? "no-connection" : "not-kaipu" };
       }
       const body = await readCapped(response, maxBytes);
-      return body === null ? { ok: false, reason: "not-kaipu" } : parseDiscovery(body);
+      if (body === null) return { ok: false, reason: "not-kaipu" };
+      const result = parseDiscovery(body);
+      return result.ok && !isAllowedWebOrigin(origin, result.discovery.webUrl)
+        ? { ok: false, reason: "not-kaipu" }
+        : result;
     }
     return { ok: false, reason: "not-kaipu" };
   } catch {

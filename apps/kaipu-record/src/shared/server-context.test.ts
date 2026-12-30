@@ -6,6 +6,7 @@ import {
   resolveServerUploads,
   serverContextArg,
   serverIdentityStrings,
+  typedAddressStrings,
   type ServerContext,
 } from "./server-context";
 
@@ -13,6 +14,7 @@ const STUDIO: ServerContext = {
   kind: "custom",
   origin: "https://studio.example.com",
   name: "Studio (North)",
+  webUrl: "https://web.studio-north.example",
   cloudUploads: true,
 };
 
@@ -50,6 +52,7 @@ describe("redactServer", () => {
     const sent = redactServer(
       {
         message: "fetch https://studio.example.com/api failed for STUDIO.EXAMPLE.COM",
+        page: "https://web.studio-north.example/auth on web.studio-north.example",
         stack: [{ context: "Studio (North) said no" }],
         count: 3,
       },
@@ -58,6 +61,7 @@ describe("redactServer", () => {
     );
     expect(sent).toEqual({
       message: "fetch [server]/api failed for [server]",
+      page: "[server]/auth on [server]",
       stack: [{ context: "[server] said no" }],
       count: 3,
       server_kind: "custom",
@@ -69,5 +73,19 @@ describe("redactServer", () => {
     expect(serverIdentityStrings({ origin: "http://localhost:3000", name: "" })).toEqual([
       "http://localhost:3000",
     ]);
+  });
+});
+
+describe("typedAddressStrings", () => {
+  it("hides the origin and host of an address as typed", () => {
+    expect(typedAddressStrings("  Studio.Example.com/ ")).toEqual([
+      "https://studio.example.com",
+      "studio.example.com",
+    ]);
+  });
+
+  // Hiding a half-typed word would blank it out of every later event.
+  it.each(["kaipu", "", "http://[bad"])("hides nothing for %j", (typed) => {
+    expect(typedAddressStrings(typed)).toEqual([]);
   });
 });

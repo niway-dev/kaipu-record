@@ -8,8 +8,8 @@ import { DEFAULT_SERVER_CONTEXT, type ServerContext } from "@shared/server-conte
 let current: ServerContext = DEFAULT_SERVER_CONTEXT;
 
 export function setLaunchServer(server: ServerContext): void {
-  const { kind, origin, name, cloudUploads } = server;
-  current = { kind, origin, name, cloudUploads };
+  const { kind, origin, name, webUrl, cloudUploads } = server;
+  current = { kind, origin, name, webUrl, cloudUploads };
 }
 
 export function launchServer(): ServerContext {

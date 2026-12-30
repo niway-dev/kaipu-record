@@ -11,6 +11,11 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 const NOT_PRINTABLE_ASCII = /[^\x21-\x7e]/;
 const INVALID: AddressCheck = { ok: false, reason: "invalid-address" };
 
+/** An https server may not send the browser to plain http: the sign-in page gets the challenge. */
+export function isAllowedWebOrigin(serverOrigin: string, webOrigin: string): boolean {
+  return !serverOrigin.startsWith("https:") || webOrigin.startsWith("https:");
+}
+
 /**
  * The origin behind an address a person typed, or a server declared. `https://` is added when the
  * scheme is missing; `http` is only for this computer. A user name, a path, a query and a fragment
