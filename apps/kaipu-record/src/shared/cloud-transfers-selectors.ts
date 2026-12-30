@@ -60,6 +60,12 @@ export type UploadFit =
   | { kind: "over-quota"; missingBytes: number }
   | { kind: "unknown" };
 
+// A copy of `fitsIn` in `@kaipu/domain/capacity`: `src/shared` takes no value import from a
+// workspace package (the preload cannot load it). The test pins the two together.
+export function fitsIn(needed: number, available: number | null): boolean {
+  return available === null || needed <= available;
+}
+
 export interface UploadFitItem {
   kind: "recording" | "screenshot";
   fileSizeBytes: number;
@@ -73,14 +79,13 @@ export function uploadFit(item: UploadFitItem, usage: StorageUsage | null): Uplo
   const { capacityBytes, usedBytes, reservedBytes, availableBytes } = usage;
   const isByteCount = (value: number): boolean => Number.isFinite(value) && value >= 0;
   if (!isByteCount(usedBytes) || !isByteCount(reservedBytes)) return { kind: "unknown" };
-  // No cap: nothing to run out of. The per-file caps above still apply.
-  if (capacityBytes === null) return { kind: "fits" };
-  if (!isByteCount(capacityBytes) || availableBytes === null || !isByteCount(availableBytes)) {
-    return { kind: "unknown" };
+  if (capacityBytes === null || availableBytes === null) {
+    return capacityBytes === availableBytes ? { kind: "fits" } : { kind: "unknown" };
   }
-  const missingBytes = usedBytes + reservedBytes + item.fileSizeBytes - capacityBytes;
-  if (missingBytes > 0) return { kind: "over-quota", missingBytes };
-  return { kind: "fits" };
+  if (!isByteCount(capacityBytes) || !isByteCount(availableBytes)) return { kind: "unknown" };
+  const free = capacityBytes - usedBytes - reservedBytes;
+  if (fitsIn(item.fileSizeBytes, free)) return { kind: "fits" };
+  return { kind: "over-quota", missingBytes: item.fileSizeBytes - free };
 }
 
 const CANCELLABLE: ReadonlySet<TransferState> = new Set([

@@ -31,7 +31,8 @@ type QuotaState =
   | "error"
   | "sessionExpired"
   | "notAvailable"
-  | "uploadsPaused";
+  | "uploadsPaused"
+  | "noCap";
 
 function stateOf(view: CapacityView): QuotaState {
   switch (view.kind) {
@@ -46,6 +47,7 @@ function stateOf(view: CapacityView): QuotaState {
     case "usage": {
       if (view.suspended) return "uploadsPaused";
       if (view.staleSince !== null) return "stale";
+      if (view.usage.capacityBytes === null) return "noCap";
       const { level } = quotaLevel(view.usage);
       return level === "prominent" ? "warning90" : level === "notice" ? "warning75" : "ok";
     }
@@ -150,7 +152,6 @@ function UsageQuota({
   const segments = barSegments(usage);
   const used = formatBytesDecimal(usage.usedBytes);
   const reserved = formatBytesDecimal(usage.reservedBytes);
-  // `null` is a server with no cap: the space used, with no bar, percentage or full state.
   const capacity = usage.capacityBytes === null ? null : formatBytesDecimal(usage.capacityBytes);
   const level = quotaLevel(usage).level;
   return (

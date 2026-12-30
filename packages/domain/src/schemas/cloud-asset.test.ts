@@ -182,6 +182,11 @@ describe("storageUsageSchema", () => {
     expect(storageUsageSchema.safeParse(noCapacity).success).toBe(false);
     expect(storageUsageSchema.safeParse(noAvailable).success).toBe(false);
   });
+
+  it("rejects one null without the other: no cap is both or neither", () => {
+    expect(storageUsageSchema.safeParse({ ...capped, capacityBytes: null }).success).toBe(false);
+    expect(storageUsageSchema.safeParse({ ...capped, availableBytes: null }).success).toBe(false);
+  });
 });
 
 describe("asset cursor", () => {

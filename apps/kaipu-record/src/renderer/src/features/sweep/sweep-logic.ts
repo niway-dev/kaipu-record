@@ -95,7 +95,6 @@ function plannedOrZero(plannedBytes: number): number {
   return Number.isFinite(plannedBytes) && plannedBytes > 0 ? plannedBytes : 0;
 }
 
-/** What is left after the planned uploads. `null` when unknown, or when there is no cap. */
 export function sweepCloudRemainingBytes(
   usage: StorageUsage | null,
   plannedBytes: number,

@@ -239,7 +239,6 @@ function UsageBody({
   const segments = barSegments(usage);
   const used = formatBytesDecimal(usage.usedBytes);
   const reserved = formatBytesDecimal(usage.reservedBytes);
-  // `null` is a server with no cap: the space used, with no bar and nothing "available".
   const capacity = usage.capacityBytes === null ? null : formatBytesDecimal(usage.capacityBytes);
   const capped = capacity !== null;
   return (

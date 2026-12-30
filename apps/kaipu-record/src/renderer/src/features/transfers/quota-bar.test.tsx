@@ -49,7 +49,10 @@ describe("QuotaBar with no cap", () => {
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.queryByText(/%|almost full| of /i)).not.toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Cloud space" })).toHaveAttribute("data-state", "ok");
+    expect(screen.getByRole("group", { name: "Cloud space" })).toHaveAttribute(
+      "data-state",
+      "noCap",
+    );
   });
 
   it("still says that uploads are paused", () => {

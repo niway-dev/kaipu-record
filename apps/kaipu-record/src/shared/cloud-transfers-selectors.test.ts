@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { maxBytesForKind, MAX_SCREENSHOT_BYTES, MAX_VIDEO_BYTES } from "@kaipu/domain/constants";
-import type { CapacityView } from "@kaipu/domain/capacity";
+import { fitsIn as domainFitsIn, type CapacityView } from "@kaipu/domain/capacity";
 import type { AuthStatus } from "./types/auth";
 import type { StorageUsage } from "./types/cloud-storage";
 import {
@@ -10,6 +10,7 @@ import {
   isTransferCancellable,
   isTransferRetryable,
   uploadFit,
+  fitsIn,
 } from "./cloud-transfers-selectors";
 
 const SIGNED_IN: AuthStatus = {
@@ -167,6 +168,15 @@ describe("uploadFit", () => {
     ).toEqual({ kind: "unknown" });
   });
 
+  it.each([
+    ["capacity", { capacityBytes: null }],
+    ["available", { availableBytes: null }],
+  ])("is unknown, not uncapped, when only %s is null", (_, half) => {
+    expect(uploadFit({ kind: "recording", fileSizeBytes: 1_000 }, { ...USAGE, ...half })).toEqual({
+      kind: "unknown",
+    });
+  });
+
   it("refuses against a cap of zero", () => {
     const zero: StorageUsage = {
       ...USAGE,
@@ -201,6 +211,20 @@ describe("uploadFit", () => {
         uploadFit({ kind: "recording", fileSizeBytes: 1_000 }, { ...USAGE, ...overrides }),
       ).toEqual({ kind: "unknown" });
     }
+  });
+});
+
+describe("fitsIn", () => {
+  it.each([
+    [0, 0],
+    [1, 0],
+    [999, 1_000],
+    [1_000, 1_000],
+    [1_001, 1_000],
+    [1, -1],
+    [Number.MAX_SAFE_INTEGER, null],
+  ])("answers as the domain helper does for %d in %s", (needed, available) => {
+    expect(fitsIn(needed, available)).toBe(domainFitsIn(needed, available));
   });
 });
 

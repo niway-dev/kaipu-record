@@ -18,7 +18,6 @@ function isStorageUsage(value: unknown): value is StorageUsage {
   return (
     FIELDS_NUMBER.every((f) => isByteCount(record[f])) &&
     FIELDS_CAPACITY.every((f) => record[f] === null || isByteCount(record[f])) &&
-    // No cap is both or neither; one `null` alone is not an answer we can act on.
     (record.capacityBytes === null) === (record.availableBytes === null) &&
     FIELDS_BOOLEAN.every((f) => typeof record[f] === "boolean")
   );
