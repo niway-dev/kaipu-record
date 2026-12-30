@@ -10,10 +10,13 @@ import { startScenario } from "./helpers";
  * speech and KAIPU_VERIFY_SPEECH_TEXT a phrase its transcript must contain.
  */
 const speech = process.env.KAIPU_VERIFY_SPEECH_FILE;
-const phrase = process.env.KAIPU_VERIFY_SPEECH_TEXT ?? "";
+const phrase = process.env.KAIPU_VERIFY_SPEECH_TEXT;
 
 test("transcription: install the engine and the model, then transcribe", async () => {
-  test.skip(!speech, "KAIPU_VERIFY_SPEECH_FILE is not set");
+  test.skip(
+    !speech || !phrase,
+    "KAIPU_VERIFY_SPEECH_FILE and KAIPU_VERIFY_SPEECH_TEXT are both needed",
+  );
   test.setTimeout(900_000);
   const s = await startScenario("transcription", {
     seedVault: async (vaultDir) => {
@@ -46,7 +49,7 @@ test("transcription: install the engine and the model, then transcribe", async (
     await s.page.evaluate((id) => (location.hash = `#/library/${id}`), RECORDING_ASSET_ID);
     await s.page.getByRole("tab", { name: "Transcript" }).click();
     await s.page.getByRole("button", { name: "Transcribe now" }).click();
-    await expect(s.page.getByRole("tabpanel")).toContainText(phrase, { timeout: 120_000 });
+    await expect(s.page.getByRole("tabpanel")).toContainText(phrase!, { timeout: 120_000 });
     await s.shot("transcript");
   } finally {
     await s.finish();
