@@ -5,7 +5,10 @@
     "types": ["node", "vite/client"],
     "jsx": "react-jsx",
     "allowImportingTsExtensions": false,
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "@/*": ["./src/*"]
+    }
   },
-  "include": ["convex", "tests", "vitest.config.ts"]
+  "include": ["convex", "tests", "src", "vitest.config.ts", "vite.config.ts"]
 }

@@ -19,6 +19,7 @@ import type * as lib_email from "../lib/email.js";
 import type * as lib_env from "../lib/env.js";
 import type * as lib_events from "../lib/events.js";
 import type * as lib_hash from "../lib/hash.js";
+import type * as lib_notFound from "../lib/notFound.js";
 import type * as lib_signupGate from "../lib/signupGate.js";
 import type * as maintenance from "../maintenance.js";
 import type * as rateLimits from "../rateLimits.js";
@@ -42,6 +43,7 @@ declare const fullApi: ApiFromModules<{
   "lib/env": typeof lib_env;
   "lib/events": typeof lib_events;
   "lib/hash": typeof lib_hash;
+  "lib/notFound": typeof lib_notFound;
   "lib/signupGate": typeof lib_signupGate;
   maintenance: typeof maintenance;
   rateLimits: typeof rateLimits;
@@ -76,4 +78,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   betterAuth: import("@convex-dev/better-auth/_generated/component.js").ComponentApi<"betterAuth">;
+  staticHosting: import("@convex-dev/static-hosting/_generated/component.js").ComponentApi<"staticHosting">;
 };

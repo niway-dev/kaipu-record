@@ -1,18 +1,21 @@
 # @kaipu/cloud
 
-The Kaipu server as one [Convex](https://www.convex.dev) deployment: database and Better Auth.
-Storage, `/api/v1` and the web app are not here yet; `apps/server-hono` still serves production.
+The Kaipu server as one [Convex](https://www.convex.dev) deployment: database, Better Auth and the
+web app it serves. Storage and `/api/v1` are not here yet; `apps/server-hono` still serves
+production.
 
 ## Run it locally
 
 ```bash
-cd apps/cloud
-npx convex dev
+bun run dev:cloud   # from the root: `convex dev` and the web app on http://localhost:5173
 ```
 
 The first run asks you to log in to Convex or to run a local deployment. To skip the account
 altogether, prefix the command with `CONVEX_AGENT_MODE=anonymous`. The CLI writes `.env.local`
-(ignored by git) with the deployment's URLs; `CONVEX_SITE_URL` is the one that serves `/api/auth/*`.
+(ignored by git) with the deployment's URLs; `VITE_CONVEX_SITE_URL` is the one that serves
+`/api/auth/*`, and the web app's dev server proxies `/api` and `/.well-known` to it. Set
+`SITE_URL=http://localhost:5173` on that deployment, so sign-in requests from the dev server pass
+the origin check.
 
 ## Configure it
 
@@ -39,15 +42,28 @@ answers `503 SERVER_NOT_CONFIGURED` and the deployment's logs name the variable.
 - **Sign-in and email routes are also limited per email address.** Someone who knows your address
   can use up its window: 60 seconds for sign-in, an hour for password reset.
 
+## Web app
+
+`src/` is a static single-page app: no server rendering and no Convex client. It calls `/api/auth/*`
+and `/api/v1/*` on its own origin with the session cookie, and reads what the server offers from
+`/.well-known/kaipu.json` when it starts, so nothing about a server is built into the bundle.
+
+- `convex/http.ts` serves it last, after the auth routes and the JSON 404 for `/api/` and `/ops/`.
+- Publish it with `npx @convex-dev/static-hosting upload --build` (development deployment) or
+  `npx @convex-dev/static-hosting deploy` (functions and web app, production).
+- The page's policy is a `<meta>` tag in `index.html`, because the hosting sets no headers. It
+  allows no inline script or style.
+
 ## Develop
 
 ```bash
 bun run --filter @kaipu/cloud check-types
-bun run --filter @kaipu/cloud test     # convex-test: no deployment needed
+bun run --filter @kaipu/cloud test     # server (convex-test) and web (jsdom): no deployment needed
+bun run --filter @kaipu/cloud build    # the web app, into dist/
 bun run --filter @kaipu/cloud codegen  # after adding or renaming a module; commit convex/_generated
 ```
 
-`bun run dev` at the root does not start this app. Use `bun run dev:convex` here.
+`bun run dev` at the root does not start this app. Use `bun run dev:cloud`.
 
 Rules of the code:
 

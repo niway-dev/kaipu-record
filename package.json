@@ -53,6 +53,7 @@
     "dev:web-hono": "turbo run dev -F web-hono",
     "dev:server-hono": "turbo run dev -F server-hono",
     "dev:ops": "turbo run dev -F ops",
+    "dev:cloud": "cd apps/cloud && bun run --parallel dev:convex dev:web",
     "db:push": "bash scripts/require-env.sh packages/infra-db/.env && bun --env-file=packages/infra-db/.env run turbo run db:push -F @kaipu/infra-db",
     "db:studio": "bash scripts/require-env.sh packages/infra-db/.env && bun --env-file=packages/infra-db/.env run turbo run db:studio -F @kaipu/infra-db",
     "db:generate": "bash scripts/require-env.sh packages/infra-db/.env && bun --env-file=packages/infra-db/.env run turbo run db:generate -F @kaipu/infra-db",

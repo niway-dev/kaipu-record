@@ -1,0 +1,26 @@
+import type { ReactElement } from "react";
+import { render } from "@testing-library/react";
+import { I18nProvider, type Locale } from "@kaipu/i18n";
+import en from "@kaipu/i18n/messages/en";
+import es from "@kaipu/i18n/messages/es";
+import type { ServerDiscovery } from "@kaipu/domain/schemas";
+
+import { DiscoveryContext } from "@/components/app/discovery-context";
+import { DISCOVERY } from "./discovery";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+/** Renders with the providers the app has: the catalogs and what the server offers. */
+export function renderWithProviders(
+  ui: ReactElement,
+  locale: Locale = "en",
+  discovery: Partial<ServerDiscovery> = {},
+) {
+  return render(
+    <DiscoveryContext value={{ ...DISCOVERY, ...discovery }}>
+      <I18nProvider initialLocale={locale} messagesByLocale={{ en, es }}>
+        {ui}
+      </I18nProvider>
+    </DiscoveryContext>,
+  );
+}

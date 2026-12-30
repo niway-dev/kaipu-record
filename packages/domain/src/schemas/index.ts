@@ -123,3 +123,6 @@ export {
   type OpsFlagDecisions,
   type OpsFlags,
 } from "./ops-flags";
+
+// What a server offers before sign-in: GET /.well-known/kaipu.json
+export { serverDiscoverySchema, type ServerDiscovery } from "./server-discovery";
