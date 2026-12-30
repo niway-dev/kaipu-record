@@ -81,7 +81,7 @@ describe("redactServer", () => {
         token: "public",
         distinct_id: "anon",
         $session_id: "s1",
-        context: { "https://studio.example.com/api": 1, $set: { "Studio (North)": "x" } },
+        context: { "https://studio.example.com/api": 1, $set: { "studio.example.com": "x" } },
       },
       "custom",
       [...serverIdentityStrings(STUDIO), "token", "distinct", "session"],
@@ -93,6 +93,12 @@ describe("redactServer", () => {
       context: { "[server]/api": 1, $set: { "[server]": "x" } },
       server_kind: "custom",
     });
+  });
+
+  it("keeps the app's own keys when a server's name is one of their words", () => {
+    const hidden = serverIdentityStrings({ ...STUDIO, name: "product" });
+    const sent = redactServer({ product: "x", surface: "desktop" }, "custom", hidden);
+    expect(Object.keys(sent)).toEqual(["product", "surface", "server_kind"]);
   });
 
   it("leaves this computer's own name alone", () => {

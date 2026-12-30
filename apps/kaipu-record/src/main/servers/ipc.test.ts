@@ -198,6 +198,22 @@ describe("server IPC", () => {
     expect(profiles.profile(STUDIO)).not.toBeNull();
   });
 
+  it("switch refuses a server while it is being signed out and removed", async () => {
+    const { invoke, profiles, deps } = setup();
+    profiles.add(STUDIO, "Studio", { webUrl: STUDIO, cloudUploads: true });
+    let signedOut = (): void => undefined;
+    deps.signOut.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (signedOut = () => resolve())),
+    );
+
+    const removal = invoke(IPC_CHANNELS.serversRemove, STUDIO);
+    expect(await invoke(IPC_CHANNELS.serversSwitch, STUDIO)).toBe(false);
+    signedOut();
+
+    expect(await removal).toBe(true);
+    expect(deps.relaunch).not.toHaveBeenCalled();
+  });
+
   it("refuses every call that is not from the main window", async () => {
     const { invoke, profiles, deps } = setup();
     profiles.add(STUDIO, "Studio", { webUrl: STUDIO, cloudUploads: true });

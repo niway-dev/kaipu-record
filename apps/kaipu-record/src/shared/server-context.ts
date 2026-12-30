@@ -95,7 +95,7 @@ export function redactServer<T extends Record<string, unknown>>(
     if (Array.isArray(value)) return value.map((item) => scrub(item, depth + 1));
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
-        isPostHogKey(key) ? key : scrubText(key),
+        isAddressKey(key) ? scrubText(key) : key,
         scrub(item, depth + 1),
       ]),
     );
@@ -103,9 +103,13 @@ export function redactServer<T extends Record<string, unknown>>(
   return { ...(scrub(properties, 0) as T), server_kind: kind };
 }
 
-/** PostHog reads these by name: renaming one loses the event or detaches it from its person. */
-function isPostHogKey(key: string): boolean {
-  return key.startsWith("$") || key === "token" || key === "distinct_id";
+/**
+ * Only a key shaped like an address is rewritten. The app's own keys (`product`, `surface`) and
+ * PostHog's (`distinct_id`, `$set`) are plain words that a server's name may well contain, and
+ * renaming one loses the event or detaches it from its person.
+ */
+function isAddressKey(key: string): boolean {
+  return !key.startsWith("$") && /[.:]/.test(key);
 }
 
 /** The strings that identify a server: its addresses, their hosts and the name its owner gave it. */

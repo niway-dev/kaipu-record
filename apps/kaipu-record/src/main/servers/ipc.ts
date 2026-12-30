@@ -118,12 +118,15 @@ export function registerServerIpc(deps: ServerIpcDeps): { refreshActive: () => P
     refusedCheck,
   );
 
+  // A switch to a server that is being signed out and deleted would restart onto nothing.
+  const removing = new Set<string>();
+
   handle<boolean>(
     IPC_CHANNELS.serversSwitch,
     (origin) => {
       const previous = profiles.active.origin;
       if (typeof origin !== "string" || origin === previous) return false;
-      if (!profiles.setActive(origin)) return false;
+      if (removing.has(origin) || !profiles.setActive(origin)) return false;
       deps.relaunch(() => void profiles.setActive(previous));
       return true;
     },
@@ -137,8 +140,13 @@ export function registerServerIpc(deps: ServerIpcDeps): { refreshActive: () => P
       const server = profiles.profile(origin);
       if (!server || server.kind !== "custom" || profiles.inUse(origin)) return false;
       // Best effort: an unreachable server must not keep its folder on this computer.
-      await deps.signOut(server).catch(() => undefined);
-      return profiles.remove(origin);
+      removing.add(origin);
+      try {
+        await deps.signOut(server).catch(() => undefined);
+        return profiles.remove(origin);
+      } finally {
+        removing.delete(origin);
+      }
     },
     false,
   );
