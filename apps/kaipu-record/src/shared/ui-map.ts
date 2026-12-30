@@ -220,6 +220,7 @@ export const UI_MAP = {
           "sessionExpired",
           "notAvailable",
           "uploadsPaused",
+          "noCap",
         ],
         gatedBy: [{ flag: "cloud-uploads" }, { account: "cloud" }],
       },
@@ -262,7 +263,7 @@ export const UI_MAP = {
       sweepNudge: { states: ["visible"], gatedBy: [{ flag: "library-sweep" }] },
       sweep: { states: ["intro", "deck", "summary"], gatedBy: [{ flag: "library-sweep" }] },
       sweepLeft: { states: ["default"], gatedBy: [{ flag: "library-sweep" }] },
-      sweepRight: { states: ["default"], gatedBy: [{ flag: "library-sweep" }] },
+      sweepRight: { states: ["default", "noCap"], gatedBy: [{ flag: "library-sweep" }] },
       sweepTrashNotice: { states: ["shown"], gatedBy: [{ flag: "library-sweep" }] },
       sweepCloudSheet: {
         states: ["signed-out", "local-only", "email-unverified", "tooBig", "overQuota"],
@@ -781,7 +782,10 @@ export const UI_MAP = {
         states: ["signedOut", "unknown", "signedIn"],
         gatedBy: [{ account: "signed-out" }, { account: "signed-in" }],
       },
-      usage: { states: ["shown", "stale", "unavailable"], gatedBy: [{ account: "cloud" }] },
+      usage: {
+        states: ["shown", "stale", "unavailable", "noCap"],
+        gatedBy: [{ account: "cloud" }],
+      },
     },
   },
   signIn: {

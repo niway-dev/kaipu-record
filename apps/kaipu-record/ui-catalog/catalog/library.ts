@@ -665,6 +665,14 @@ export const libraryCatalog = catalog(
         "needsApi",
         `${OFFLINE}: a paused-uploads response needs the API`,
       ),
+      "library.quota:noCap": nc(
+        "needsApi",
+        `${OFFLINE}: a server with no capacity cap needs the API`,
+      ),
+      "library.sweepRight:noCap": nc(
+        "needsApi",
+        `${OFFLINE}: the Cloud strip shows space used only for a server with no capacity cap`,
+      ),
       "library.transfersButton:idle": nc(
         "needsApi",
         `${OFFLINE}: the transfer button needs a signed-in account`,
