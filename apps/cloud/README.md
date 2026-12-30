@@ -118,7 +118,8 @@ and `/api/v1/*` on its own origin with the session cookie, and reads what the se
 - Publish it with `npx @convex-dev/static-hosting upload --build` (development deployment) or
   `npx @convex-dev/static-hosting deploy` (functions and web app, production).
 - The page's policy is a `<meta>` tag in `index.html`, because the hosting sets no headers. It
-  allows no inline script or style.
+  allows no inline script or style. A `<meta>` tag cannot forbid framing, so the app renders
+  nothing inside a frame (`src/lib/framed.ts`); a page meant to be embedded has to exempt itself.
 - Signed-in pages: `/videos`, `/videos/<assetId>`, `/account` and `/account/storage`. They call
   the typed client of `@kaipu/api-contract` and add no route of their own.
 - The player's address is signed for ten minutes. On a playback error it asks for a new one and

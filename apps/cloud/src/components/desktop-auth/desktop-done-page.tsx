@@ -56,8 +56,9 @@ export function DesktopDonePage({
 }) {
   const t = useTranslations("desktopAuth");
   const tAuth = useTranslations("auth");
-  // Kept from the first render: removing the query from the URL clears the prop.
+  // Kept from the first render: removing the query from the URL clears both props.
   const [request] = useState(query);
+  const [sentCheck] = useState(checkEmail);
   const [phase, setPhase] = useState<Phase>({ kind: "waiting" });
 
   useEffect(() => {
@@ -107,7 +108,7 @@ export function DesktopDonePage({
     <div>
       <HeroHeader use="done" size={92} float title={t("doneTitle")}>
         {email ? <AccountChip name={session?.user.name} email={email} /> : null}
-        {checkEmail ? (
+        {sentCheck ? (
           <InfoPanel>
             <Strong>{tAuth("checkEmailTitle")}</Strong>{" "}
             {email

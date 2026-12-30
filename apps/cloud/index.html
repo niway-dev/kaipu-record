@@ -3,10 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <!-- Convex static hosting sets no headers, so the policy lives here. The dev server removes it
-         (vite.config.ts): Vite injects inline scripts and styles. -->
+         (vite.config.ts): Vite injects inline scripts and styles. A meta policy cannot forbid
+         framing; src/lib/framed.ts does. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; connect-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; object-src 'none'; base-uri 'self'"
+      content="default-src 'self'; connect-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
