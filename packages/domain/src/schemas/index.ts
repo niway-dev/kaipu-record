@@ -25,7 +25,16 @@ export {
   type SubscriptionProvider,
   type SubscriptionBase,
   type Entitlements,
+  type EnforcedLimits,
 } from "./subscription";
+
+// What a server offers, before sign-in
+export {
+  SERVER_DISCOVERY_PATH,
+  SERVER_PROTOCOL_VERSION,
+  serverDiscoverySchema,
+  type ServerDiscovery,
+} from "./server-discovery";
 
 // Admin permission in /me/entitlements (features/admin-mode)
 export { meEntitlementsSchema, parseAdminUserIds, isAdminUser, type MeEntitlements } from "./admin";
@@ -123,6 +132,3 @@ export {
   type OpsFlagDecisions,
   type OpsFlags,
 } from "./ops-flags";
-
-// What a server offers before sign-in: GET /.well-known/kaipu.json
-export { serverDiscoverySchema, type ServerDiscovery } from "./server-discovery";

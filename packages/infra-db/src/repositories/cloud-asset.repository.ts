@@ -114,6 +114,12 @@ export class CloudAssetRepository implements ICloudAssetRepository {
       .values({ userId: data.userId })
       .onConflictDoNothing();
 
+    // No cap is no condition: `<= null` would match no row and refuse every upload.
+    const withinCapacity =
+      data.capacityBytes === null
+        ? sql`true`
+        : sql`used_bytes + reserved_bytes + ${data.reservedBytes} <= ${data.capacityBytes}`;
+
     let rows: Array<{ asset: JsonRow | null; revision: JsonRow | null }>;
     try {
       const result = await this.db.execute<{ asset: JsonRow | null; revision: JsonRow | null }>(sql`
@@ -123,7 +129,7 @@ export class CloudAssetRepository implements ICloudAssetRepository {
               pending_uploads = pending_uploads + 1,
               updated_at = now()
           where user_id = ${data.userId}
-            and used_bytes + reserved_bytes + ${data.reservedBytes} <= ${data.capacityBytes}
+            and ${withinCapacity}
             and pending_uploads < ${data.maxPending}
           returning user_id
         ),

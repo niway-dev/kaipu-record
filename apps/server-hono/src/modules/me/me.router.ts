@@ -1,3 +1,4 @@
+import { meContract, setPasswordForSession } from "@kaipu/api-contract";
 import { getEntitlements, getStorageUsage } from "@kaipu/application";
 import { isAdminUser } from "@kaipu/domain/schemas";
 import { createDatabaseClient } from "@kaipu/infra-db/client";
@@ -7,11 +8,10 @@ import {
   SubscriptionRepository,
 } from "@kaipu/infra-db/repositories";
 import { implement } from "@orpc/server";
-import { meContract } from "../../contract/me.contract";
 import { env } from "../../env";
 import { auth } from "../../lib/auth";
 import { authMiddleware } from "../../middleware/auth";
-import { setPasswordForSession, takeNoticesFor } from "./sign-in-methods";
+import { takeNoticesFor } from "./sign-in-methods";
 
 const db = createDatabaseClient(env.DATABASE_URL);
 const repo = new SubscriptionRepository(db);

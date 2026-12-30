@@ -14,7 +14,6 @@ describe("readDiscovery", () => {
     ["the app's own HTML fallback", new Response("<!doctype html>", { status: 200 })],
     ["a missing route", new Response("{}", { status: 404 })],
     ["another product", fakeDiscoveryResponse({ ...DISCOVERY, product: "other" })],
-    ["a newer protocol", fakeDiscoveryResponse({ ...DISCOVERY, protocolVersion: 2 })],
   ])("refuses %s", async (_label, response) => {
     await expect(readDiscovery(async () => response)).rejects.toThrow();
   });

@@ -27,6 +27,21 @@ export const recordNotice = internalMutation({
   },
 });
 
+/** Reads the notice and deletes it in one transaction, so it is answered once. */
+export const takeNotice = internalMutation({
+  args: { userId: v.string(), kind: v.literal("credential-dropped") },
+  returns: v.boolean(),
+  handler: async (ctx, { userId, kind }) => {
+    const notice = await ctx.db
+      .query("accountNotices")
+      .withIndex("by_user", (q) => q.eq("userId", userId).eq("kind", kind))
+      .unique();
+    if (!notice) return false;
+    await ctx.db.delete(notice._id);
+    return notice.expiresAt > Date.now();
+  },
+});
+
 /** Deletes up to one batch from every table that holds this user; `more` if any batch was full. */
 async function deleteBatch(ctx: MutationCtx, userId: string) {
   const batches = await Promise.all([

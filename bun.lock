@@ -30,10 +30,16 @@
         "@fontsource-variable/geist": "^5.3.0",
         "@fontsource-variable/geist-mono": "^5.3.0",
         "@fontsource/instrument-serif": "^5.3.0",
+        "@kaipu/api-contract": "workspace:*",
+        "@kaipu/application": "workspace:*",
         "@kaipu/brand": "workspace:*",
         "@kaipu/domain": "workspace:*",
         "@kaipu/i18n": "workspace:*",
         "@kaipu/infra-email": "workspace:*",
+        "@kaipu/infra-storage": "workspace:*",
+        "@orpc/contract": "catalog:",
+        "@orpc/openapi": "catalog:",
+        "@orpc/server": "catalog:",
         "@stylexjs/stylex": "^0.19.1",
         "@tanstack/react-router": "^1.141.1",
         "better-auth": "catalog:",
@@ -158,6 +164,7 @@
       "version": "0.6.0",
       "dependencies": {
         "@better-auth/electron": "catalog:",
+        "@kaipu/api-contract": "workspace:*",
         "@kaipu/application": "workspace:*",
         "@kaipu/domain": "workspace:*",
         "@kaipu/infra-auth": "workspace:*",
@@ -191,6 +198,7 @@
         "@fontsource-variable/geist": "^5.3.0",
         "@fontsource-variable/geist-mono": "^5.3.0",
         "@fontsource/instrument-serif": "^5.3.0",
+        "@kaipu/api-contract": "workspace:*",
         "@kaipu/application": "workspace:*",
         "@kaipu/brand": "workspace:*",
         "@kaipu/domain": "workspace:*",
@@ -239,11 +247,31 @@
         "@types/react-dom": "19.2.3",
         "@vitejs/plugin-react": "catalog:",
         "jsdom": "^26.0.0",
+        "server-hono": "workspace:*",
         "typescript": "catalog:",
         "vite": "catalog:",
         "vite-tsconfig-paths": "^5.1.4",
         "vitest": "^4.1.9",
         "web-vitals": "^5.0.3",
+      },
+    },
+    "packages/api-contract": {
+      "name": "@kaipu/api-contract",
+      "version": "1.0.0",
+      "dependencies": {
+        "@kaipu/domain": "workspace:*",
+        "@orpc/client": "catalog:",
+        "@orpc/contract": "catalog:",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@kaipu/config": "workspace:*",
+        "@orpc/openapi": "catalog:",
+        "@orpc/server": "catalog:",
+        "@types/node": "^22.14.1",
+        "better-auth": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "^4.1.9",
       },
     },
     "packages/application": {
@@ -915,6 +943,8 @@
     "@jridgewell/sourcemap-codec": ["@jridgewell/sourcemap-codec@1.5.5", "", {}, "sha512-cYQ9310grqxueWbl+WuIUIaiUaDcj7WOq5fVhEljNVgRfOUhY9fy2zTvfoqWsnebh8Sl70VScFbICvJnLKB0Og=="],
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
+
+    "@kaipu/api-contract": ["@kaipu/api-contract@workspace:packages/api-contract"],
 
     "@kaipu/application": ["@kaipu/application@workspace:packages/application"],
 

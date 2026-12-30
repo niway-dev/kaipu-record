@@ -16,11 +16,11 @@ import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
 import authConfig from "./auth.config";
 import { accountLinkingHooks, accountOptions } from "./lib/accountLinking";
-import { authPath, limitFor, rateLimitKeys, tooManyRequests } from "./lib/authRateLimit";
+import { authPath, limitFor, rateLimitKey, tooManyRequests } from "./lib/authRateLimit";
 import { withoutUnsignedBearer } from "./lib/bearer";
 import { buildResetUrl, buildVerifyUrl, emailLocale, sendAuthEmail } from "./lib/email";
 import { getEnv, type Env } from "./lib/env";
-import { assertSignupAllowed } from "./lib/signupGate";
+import { assertSignupAllowed, refuseUnlistedSignUp } from "./lib/signupGate";
 import { deleteUserData } from "./users";
 
 const authFunctions: AuthFunctions = internal.auth;
@@ -94,6 +94,7 @@ function authOptions(ctx: GenericCtx<DataModel>, env: Env) {
         });
       },
     },
+    hooks: { before: refuseUnlistedSignUp(env.signup) },
     databaseHooks: {
       user: {
         create: {
@@ -160,12 +161,8 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
     const path = authPath(request.url);
     const limit = limitFor(path);
     if (limit && canRunMutations(ctx)) {
-      const keys = await rateLimitKeys(request, path, limit, async () => {
-        const session = await auth.api.getSession({ headers: request.headers });
-        return session?.user.id ?? null;
-      });
       const verdict = await ctx.runMutation(internal.rateLimits.consume, {
-        keys,
+        key: await rateLimitKey(request.headers, path),
         windowMs: limit.windowMs,
         max: limit.max,
       });

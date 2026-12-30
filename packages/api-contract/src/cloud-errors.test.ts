@@ -11,9 +11,9 @@ import {
 } from "@kaipu/domain/schemas";
 import { ORPCError } from "@orpc/server";
 import { describe, expect, it } from "vitest";
-import { toOrpcError } from "./errors";
+import { toOrpcError } from "./cloud-errors";
 
-// `toOrpcError` returns `unknown` on purpose (see errors.ts) — narrow it here for assertions only.
+// `toOrpcError` returns `unknown` on purpose (see cloud-errors.ts) — narrow it here for assertions only.
 const asOrpcError = (value: unknown): ORPCError<string, unknown> =>
   value as ORPCError<string, unknown>;
 

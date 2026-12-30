@@ -1,8 +1,4 @@
-import {
-  FREE_ENTITLEMENTS,
-  type Entitlements,
-  type EntitlementsAnswer,
-} from "@shared/entitlements";
+import type { Entitlements, EntitlementsAnswer } from "@shared/entitlements";
 
 export interface AuthClientConfig {
   serverUrl: string;
@@ -65,18 +61,21 @@ export async function getEntitlements(
     error: { message: string } | null;
   };
   if (!body.data) throw new Error(body.error?.message ?? "me/entitlements returned no data");
-  // The server does not send `cloudUploads`/`cloudStorageBytes` yet (and `watermarkRemoval`
-  // may also be absent on an older server) — default whatever the body omits instead of
-  // letting `undefined` reach a feature check downstream. See the docstring on
-  // `Entitlements` in @shared/entitlements. `userId` and `admin` ride along in `...body.data`
-  // exactly as sent (absent from an older server); the auth store decides what they mean.
+  // The capacity has no default: `null` is a server with no cap, and an answer without the field
+  // is invalid, not "no cap" and not the Free plan. Rejecting keeps the caller's last good copy.
+  const capacity: unknown = body.data.features.cloudStorageBytes;
+  if (capacity !== null && !(typeof capacity === "number" && capacity >= 0)) {
+    throw new Error("me/entitlements returned no usable cloudStorageBytes");
+  }
+  // The flags are defaulted when the body omits them, instead of letting `undefined` reach a
+  // feature check downstream. `userId` and `admin` ride along in `...body.data` exactly as sent
+  // (absent from an older server); the auth store decides what they mean.
   return {
     ...body.data,
     features: {
       watermarkRemoval: body.data.features.watermarkRemoval ?? false,
       cloudUploads: body.data.features.cloudUploads ?? false,
-      cloudStorageBytes:
-        body.data.features.cloudStorageBytes ?? FREE_ENTITLEMENTS.features.cloudStorageBytes,
+      cloudStorageBytes: capacity,
     },
   };
 }

@@ -18,15 +18,41 @@ function decodeXml(value: string): string {
 }
 
 /** Credentials for R2's S3-compatible API (an R2 API token, not the Worker binding). */
-export interface R2StorageConfig {
-  /** Cloudflare account id — forms the S3 endpoint host. */
-  accountId: string;
+export type R2StorageConfig = {
   accessKeyId: string;
   secretAccessKey: string;
   bucket: string;
+} & (
+  | {
+      /**
+       * The S3 endpoint of the account. A bucket with a jurisdiction needs its own host, such as
+       * `https://<account>.eu.r2.cloudflarestorage.com`.
+       */
+      endpoint: string;
+    }
+  /** Cloudflare account id: forms the default endpoint host. */
+  | { accountId: string; endpoint?: undefined }
+);
+
+/** One listed object. `lastModified` is null when the listing did not say. */
+export interface R2ListedObject {
+  key: string;
+  lastModified: Date | null;
+}
+
+/** The port, plus what only the R2 listing knows. */
+export interface R2Storage extends IStorageService {
+  /** `listObjectKeys` with the upload time of each object. */
+  listObjects(
+    prefix: string,
+    cursor?: string,
+  ): Promise<{ objects: R2ListedObject[]; nextCursor: string | null }>;
 }
 
 const DEFAULT_EXPIRY_SECONDS = 15 * 60;
+
+/** aws4fetch retries 5xx and 429 ten times by default, longer than a Convex action should wait. */
+const REQUEST_RETRIES = 2;
 
 /**
  * An `IStorageService` backed by Cloudflare R2 over its S3-compatible API.
@@ -36,15 +62,19 @@ const DEFAULT_EXPIRY_SECONDS = 15 * 60;
  * Worker (which has request-size/time limits). Deletes are performed
  * server-side with the same signed client.
  */
-export function createR2Storage(config: R2StorageConfig): IStorageService {
+export function createR2Storage(config: R2StorageConfig): R2Storage {
   const client = new AwsClient({
     accessKeyId: config.accessKeyId,
     secretAccessKey: config.secretAccessKey,
     region: "auto",
     service: "s3",
+    retries: REQUEST_RETRIES,
   });
 
-  const endpoint = `https://${config.accountId}.r2.cloudflarestorage.com`;
+  const endpoint =
+    config.endpoint !== undefined
+      ? config.endpoint.replace(/\/+$/, "")
+      : `https://${config.accountId}.r2.cloudflarestorage.com`;
   const objectUrl = (key: string): string => `${endpoint}/${config.bucket}/${key}`;
 
   const presign = async (
@@ -68,6 +98,33 @@ export function createR2Storage(config: R2StorageConfig): IStorageService {
       aws: { signQuery: true, allHeaders: Boolean(contentType) },
     });
     return signed.url;
+  };
+
+  const listObjects = async (prefix: string, cursor?: string) => {
+    const url = new URL(`${endpoint}/${config.bucket}`);
+    url.searchParams.set("list-type", "2");
+    url.searchParams.set("prefix", prefix);
+    url.searchParams.set("max-keys", "1000");
+    if (cursor) url.searchParams.set("continuation-token", cursor);
+    const res = await client.fetch(url.toString(), { method: "GET" });
+    if (!res.ok) throw new Error(`R2 list failed for "${prefix}": ${res.status} ${res.statusText}`);
+    const xml = await res.text();
+    const objects = [...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].flatMap((match) => {
+      const entry = match[1] ?? "";
+      const key = entry.match(/<Key>([^<]*)<\/Key>/);
+      if (!key) return [];
+      const modified = entry.match(/<LastModified>([^<]*)<\/LastModified>/);
+      const lastModified = modified ? new Date(modified[1] ?? "") : null;
+      return [
+        {
+          key: decodeXml(key[1] ?? ""),
+          lastModified: lastModified && !Number.isNaN(lastModified.getTime()) ? lastModified : null,
+        },
+      ];
+    });
+    const truncated = /<IsTruncated>true<\/IsTruncated>/.test(xml);
+    const token = xml.match(/<NextContinuationToken>([^<]*)<\/NextContinuationToken>/);
+    return { objects, nextCursor: truncated && token ? decodeXml(token[1] ?? "") : null };
   };
 
   return {
@@ -140,19 +197,10 @@ export function createR2Storage(config: R2StorageConfig): IStorageService {
     },
 
     async listObjectKeys(prefix: string, cursor?: string) {
-      const url = new URL(`${endpoint}/${config.bucket}`);
-      url.searchParams.set("list-type", "2");
-      url.searchParams.set("prefix", prefix);
-      url.searchParams.set("max-keys", "1000");
-      if (cursor) url.searchParams.set("continuation-token", cursor);
-      const res = await client.fetch(url.toString(), { method: "GET" });
-      if (!res.ok)
-        throw new Error(`R2 list failed for "${prefix}": ${res.status} ${res.statusText}`);
-      const xml = await res.text();
-      const keys = [...xml.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) => decodeXml(m[1] ?? ""));
-      const truncated = /<IsTruncated>true<\/IsTruncated>/.test(xml);
-      const token = xml.match(/<NextContinuationToken>([^<]*)<\/NextContinuationToken>/);
-      return { keys, nextCursor: truncated && token ? decodeXml(token[1] ?? "") : null };
+      const { objects, nextCursor } = await listObjects(prefix, cursor);
+      return { keys: objects.map((object) => object.key), nextCursor };
     },
+
+    listObjects,
   };
 }

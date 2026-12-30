@@ -2,7 +2,7 @@ import { deleteRecording, getRecordingDownloadUrl, listRecordings } from "@kaipu
 import { createDatabaseClient } from "@kaipu/infra-db/client";
 import { RecordingRepository } from "@kaipu/infra-db/repositories";
 import { implement, ORPCError } from "@orpc/server";
-import { recordingContract } from "../../contract/recording.contract";
+import { recordingContract } from "./recording.contract";
 import { env } from "../../env";
 import { getStorage } from "../../lib/storage";
 import { authMiddleware } from "../../middleware/auth";

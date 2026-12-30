@@ -11,6 +11,7 @@ import {
   createUploadIntentSchema,
   isSupportedContentType,
   isValidUploadSize,
+  storageUsageSchema,
   toAssetSummary,
   type CloudAsset,
   type CloudRevision,
@@ -73,6 +74,12 @@ describe("pure rules", () => {
     expect(
       computeMissingBytes({ capacityBytes: 1000, usedBytes: 800, reservedBytes: 150 }, 51),
     ).toBe(1);
+  });
+
+  it("misses nothing on a server with no cap", () => {
+    expect(
+      computeMissingBytes({ capacityBytes: null, usedBytes: 800, reservedBytes: 150 }, 550),
+    ).toBe(0);
   });
 
   it("lays out keys as <prefix>/<userId>/<assetId>/<revisionId>.<ext>", () => {
@@ -151,6 +158,40 @@ describe("pure rules", () => {
       contentSha256: null,
       hasThumbnail: false,
     });
+  });
+});
+
+describe("storageUsageSchema", () => {
+  const capped = {
+    capacityBytes: 1000,
+    usedBytes: 400,
+    reservedBytes: 100,
+    availableBytes: 500,
+    pendingUploads: 0,
+    uploadsEnabled: true,
+    cloudUploads: true,
+  };
+
+  it("accepts a null capacity: the server has no cap", () => {
+    const uncapped = { ...capped, capacityBytes: null, availableBytes: null };
+    expect(storageUsageSchema.parse(uncapped)).toEqual(uncapped);
+  });
+
+  it("accepts a cap of zero as a number", () => {
+    const zero = { ...capped, capacityBytes: 0, availableBytes: 0 };
+    expect(storageUsageSchema.parse(zero)).toEqual(zero);
+  });
+
+  it("rejects a missing capacity field: missing is not the same as no cap", () => {
+    const { capacityBytes: _capacity, ...noCapacity } = capped;
+    const { availableBytes: _available, ...noAvailable } = capped;
+    expect(storageUsageSchema.safeParse(noCapacity).success).toBe(false);
+    expect(storageUsageSchema.safeParse(noAvailable).success).toBe(false);
+  });
+
+  it("rejects one null without the other: no cap is both or neither", () => {
+    expect(storageUsageSchema.safeParse({ ...capped, capacityBytes: null }).success).toBe(false);
+    expect(storageUsageSchema.safeParse({ ...capped, availableBytes: null }).success).toBe(false);
   });
 });
 

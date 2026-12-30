@@ -227,7 +227,8 @@ export function StorageView({
   const t = useTranslations("account");
   const ts = useTranslations("storageCloud");
   const locale = useLocale();
-  const bytes = (n: number): string => formatBytesForLocale(n, locale);
+  // `null` is a server with no cap. This app's own server always sends numbers.
+  const bytes = (n: number | null): string => (n === null ? "—" : formatBytesForLocale(n, locale));
   const retry = (
     <Button
       size="sm"

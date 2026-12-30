@@ -45,11 +45,12 @@ export function FirstVisitWelcome({
 
   if (!shown) return null;
 
+  const capacityBytes = storage.view.kind === "usage" ? storage.view.usage.capacityBytes : null;
   const planLine =
-    storage.view.kind === "usage" && storage.plan
+    capacityBytes !== null && storage.plan
       ? t("firstVisitPlan", {
           plan: ts(PLANS[storage.plan.plan].nameKey),
-          capacity: formatBytesForLocale(storage.view.usage.capacityBytes, locale),
+          capacity: formatBytesForLocale(capacityBytes, locale),
         })
       : null;
 

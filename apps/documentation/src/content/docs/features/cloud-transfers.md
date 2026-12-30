@@ -20,7 +20,7 @@ paths:
   - apps/kaipu-record/src/renderer/src/features/transfers/transfers-panel.tsx
   - apps/kaipu-record/src/renderer/src/features/transfers/quota-bar.tsx
   - apps/kaipu-record/src/renderer/src/features/library/components/storage-meta.tsx
-  - apps/server-hono/src/modules/cloud/errors.ts
+  - packages/api-contract/src/cloud-errors.ts
 ---
 
 ## What it does
@@ -60,7 +60,7 @@ before.
 - The source file's sha256 is unchanged after cancel, failure or restart; a download never places a final file before verification, never overwrites and leaves no `.part` after failure.
 - At most one upload and one download run per account; further items queue. A cancel never comes back as an upload through 401, sign-out or a crash mid-cancel. A retryable failure never reserves twice (same `intentKey`); two Macs uploading the same item treat `ready` as success.
 - A cloud-only item in Trash is refused for download (`in-trash`, with the entry id only when restorable); restore brings the catalog entry back without a network call (see [library Trash](/features/library-trash/)).
-- Server errors are typed: `errors.ts` maps `UploadIntentExpiredError` and `AssetConflictError` to oRPC `CONFLICT` with `data.kind`; the client reads that payload, never a message regex. A quota failure renders "Free up {missing} to continue" from the server's `missingBytes` (Spanish "Capacidad insuficiente. Borra archivos o cambia de plan").
+- Server errors are typed: `cloud-errors.ts` in `@kaipu/api-contract` maps `UploadIntentExpiredError` and `AssetConflictError` to oRPC `CONFLICT` with `data.kind`; the client reads that payload, never a message regex. A quota failure renders "Free up {missing} to continue" from the server's `missingBytes` (Spanish "Capacidad insuficiente. Borra archivos o cambia de plan").
 - Quota failures never render zeros; the quota bar has its own loading, stale, error, session-expired, not-available and uploads-paused states.
 - Secrets (token, ticket URL/headers, storage keys, paths) stay in main; logs carry only fixed messages and error names, never raw errors or paths.
 - The queue never writes, moves or deletes a source file, and never deletes an account's store file on sign-out or on an unknown version.

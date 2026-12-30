@@ -1,6 +1,6 @@
 import type { ServerDiscovery } from "@kaipu/domain/schemas";
 
-/** The document step 04 will serve, with everything offered. */
+/** A server that offers everything. */
 export const DISCOVERY: ServerDiscovery = {
   product: "kaipu",
   protocolVersion: 1,

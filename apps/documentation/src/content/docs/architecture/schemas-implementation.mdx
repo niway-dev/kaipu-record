@@ -104,7 +104,7 @@ The domain Zod schema is the input contract for the route. oRPC validates the
 body against it before the handler runs.
 
 ```typescript
-// apps/server-hono/src/contract/your-entity.contract.ts
+// packages/api-contract/src/your-entity.contract.ts
 import { z } from "zod";
 import { oc } from "@orpc/contract";
 import { updateYourEntitySchema } from "@kaipu/domain/schemas";

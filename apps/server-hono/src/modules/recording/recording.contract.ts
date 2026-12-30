@@ -1,7 +1,7 @@
+import { apiResponseSchema } from "@kaipu/api-contract";
 import { recordingBaseSchema } from "@kaipu/domain/schemas";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
-import { apiResponseSchema } from "./shared.contract";
 
 const downloadSchema = z.object({
   recording: recordingBaseSchema,

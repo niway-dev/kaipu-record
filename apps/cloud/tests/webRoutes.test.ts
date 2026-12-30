@@ -6,7 +6,7 @@
 import { register as registerStaticHosting } from "@convex-dev/static-hosting/test";
 import { describe, expect, it } from "vitest";
 
-import { deployment, setupTestDeployment } from "./helpers";
+import { deployment, setupTestDeployment, SITE } from "./helpers";
 
 setupTestDeployment();
 
@@ -27,6 +27,12 @@ describe("the web app's catch-all", () => {
     const response = await hosted().fetch("/api/auth/get-session");
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("null");
+  });
+
+  it("leaves discovery to the server", async () => {
+    const response = await hosted().fetch("/.well-known/kaipu.json");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ product: "kaipu", webUrl: SITE });
   });
 
   it("answers a page path with the static handler", async () => {

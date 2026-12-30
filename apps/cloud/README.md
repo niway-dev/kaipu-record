@@ -1,8 +1,8 @@
 # @kaipu/cloud
 
-The Kaipu server as one [Convex](https://www.convex.dev) deployment: database, Better Auth and the
-web app it serves. Storage and `/api/v1` are not here yet; `apps/server-hono` still serves
-production.
+The Kaipu server as one [Convex](https://www.convex.dev) deployment: database, Better Auth, cloud
+storage on R2 and the web app it serves. It also serves `/api/v1` and `/.well-known/kaipu.json`.
+`apps/server-hono` still serves production.
 
 ## Run it locally
 
@@ -12,8 +12,8 @@ bun run dev:cloud   # from the root: `convex dev` and the web app on http://loca
 
 The first run asks you to log in to Convex or to run a local deployment. To skip the account
 altogether, prefix the command with `CONVEX_AGENT_MODE=anonymous`. The CLI writes `.env.local`
-(ignored by git) with the deployment's URLs; `VITE_CONVEX_SITE_URL` is the one that serves
-`/api/auth/*`, and the web app's dev server proxies `/api` and `/.well-known` to it. Set
+(ignored by git) with the deployment's URLs; `VITE_CONVEX_SITE_URL` (or `CONVEX_SITE_URL`) is the
+one that serves `/api/*`, and the web app's dev server proxies `/api` and `/.well-known` to it. Set
 `SITE_URL=http://localhost:5173` on that deployment, so sign-in requests from the dev server pass
 the origin check.
 
@@ -29,6 +29,52 @@ npx convex env set SIGNUP_ALLOWED_EMAILS you@example.com
 Without `BETTER_AUTH_SECRET`, or with half of a pair such as the Google client, every auth request
 answers `503 SERVER_NOT_CONFIGURED` and the deployment's logs name the variable.
 
+## Limits
+
+With no variable set, the server enforces nothing: every account has the paid features and storage
+has no cap.
+
+| Variable                 | `true`                                                 |
+| ------------------------ | ------------------------------------------------------ |
+| `PLANS_ENFORCED`         | Paid features come from the account's subscription row |
+| `STORAGE_QUOTA_ENFORCED` | Storage is capped by plan: 250 MB free, 15 GB paid     |
+
+Any value other than `true` or `false` makes `/api/v1` answer 503, except `/api/v1/health`. Until
+billing exists, give an account the paid plan by hand:
+
+```bash
+npx convex run subscriptions:grantManual '{"email":"you@example.com"}'
+npx convex run subscriptions:revokeManual '{"email":"you@example.com"}'
+```
+
+## Storage
+
+Set `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, all four or none.
+With none, uploads are unavailable and the cleanup jobs log that they skipped. With some, they
+fail and name the missing ones. In both cases the routes that move objects answer 503, and
+discovery reports `cloudUploads: false`. Give each deployment its own bucket.
+
+The same upload path is also a set of internal functions, for an operator:
+
+```bash
+npx convex run cloud/operations:createIntent '{"userId":"…","input":{…}}'  # returns the ticket
+npx convex run cloud/operations:confirm '{"userId":"…","assetId":"…","revisionId":"…"}'
+npx convex run cloud/operations:downloadUrl '{"userId":"…","assetId":"…"}'
+npx convex run cloud/operations:remove '{"userId":"…","assetId":"…"}'
+npx convex run cloud/access:setUploadsEnabled '{"enabled":false}'  # stop new uploads
+```
+
+`input` follows `createUploadIntentSchema` in `@kaipu/domain`.
+
+| Job (`cloud/sweeps`)         | Every      | What it does                                            |
+| ---------------------------- | ---------- | ------------------------------------------------------- |
+| `releaseExpiredReservations` | 15 minutes | Frees the space of uploads that were never confirmed    |
+| `retryPendingDeletes`        | 15 minutes | Finishes deletes that were deferred or failed           |
+| `purgeAccountObjects`        | hour       | Removes the objects of deleted accounts                 |
+| `sweepOrphanObjects`         | day        | Removes objects that no revision names, after 3 h 5 min |
+
+A purge that fails 10 times stays `pending` in `cloudPurge` with its last error.
+
 ## Operating it
 
 - **Sign-up is closed by default.** Add addresses to `SIGNUP_ALLOWED_EMAILS`, or set
@@ -39,8 +85,8 @@ answers `503 SERVER_NOT_CONFIGURED` and the deployment's logs name the variable.
 - **The caller address comes from `X-Forwarded-For`.** Convex Cloud sets it. If you host the
   backend yourself, put it behind a proxy that sets or appends that header. Without one, every
   caller shares a single rate limit bucket, and a caller who sends the header picks their own.
-- **Sign-in and email routes are also limited per email address.** Someone who knows your address
-  can use up its window: 60 seconds for sign-in, an hour for password reset.
+- **Rate limits are per route and caller address**, never per email address, so nobody can lock
+  an account out by knowing its address.
 
 ## Web app
 
@@ -48,7 +94,8 @@ answers `503 SERVER_NOT_CONFIGURED` and the deployment's logs name the variable.
 and `/api/v1/*` on its own origin with the session cookie, and reads what the server offers from
 `/.well-known/kaipu.json` when it starts, so nothing about a server is built into the bundle.
 
-- `convex/http.ts` serves it last, after the auth routes and the JSON 404 for `/api/` and `/ops/`.
+- `convex/http.ts` serves it last, after the auth routes, discovery, `/api/v1` and the JSON 404 for
+  `/api/` and `/ops/`.
 - Publish it with `npx @convex-dev/static-hosting upload --build` (development deployment) or
   `npx @convex-dev/static-hosting deploy` (functions and web app, production).
 - The page's policy is a `<meta>` tag in `index.html`, because the hosting sets no headers. It
