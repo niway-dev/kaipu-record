@@ -346,9 +346,10 @@ export function makeFakeStorage(): IStorageService & {
         expiresAt: new Date(Date.now() + request.expiresInSeconds * 1000),
       };
     },
-    async createDownloadUrl(key: string) {
+    async createDownloadUrl(key: string, options?: { downloadFilename?: string }) {
       state.downloads.push(key);
-      return `https://r2.example/${key}?sig=down`;
+      const name = options?.downloadFilename;
+      return `https://r2.example/${key}?sig=down${name ? `&filename=${encodeURIComponent(name)}` : ""}`;
     },
     async objectExists(key: string) {
       return state.objects.has(key);

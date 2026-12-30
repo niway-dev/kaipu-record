@@ -122,6 +122,19 @@ and `/api/v1/*` on its own origin with the session cookie, and reads what the se
 - The page's policy is a `<meta>` tag in `index.html`, because the hosting sets no headers. It
   allows no inline script or style. A `<meta>` tag cannot forbid framing, so the app renders
   nothing inside a frame (`src/lib/framed.ts`); a page meant to be embedded has to exempt itself.
+- Signed-in pages: `/videos`, `/videos/<assetId>`, `/account` and `/account/storage`. They call
+  the typed client of `@kaipu/api-contract` and add no route of their own.
+- The player's address is signed for ten minutes. On a playback error it asks for a new one and
+  carries on from the same second; a second failure says so. The address stays in the component:
+  never in the page's URL, storage or a log. No `crossorigin` on the media, so the bucket needs no
+  CORS rule for playback.
+- Download uses `attachmentUrl`, the same object signed with `response-content-disposition`,
+  because a browser ignores `download` on another origin.
+- A server with no cap (`capacityBytes` null) shows used space only. A cap of 0 is a real cap.
+- A server with no bucket (discovery's `capabilities.cloudUploads` false) says uploads are not set
+  up, and asks for no signed address.
+- StyleX theme files (`*.stylex.ts`) are imported by relative path: the compiler does not follow
+  the `@/` alias.
 
 ## Develop
 
