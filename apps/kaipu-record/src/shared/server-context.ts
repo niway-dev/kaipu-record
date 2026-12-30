@@ -106,7 +106,10 @@ export function serverIdentityStrings(server: {
   webUrl?: string | null;
 }): string[] {
   const addresses = [server.origin, server.webUrl ?? ""].flatMap((url) => [url, hostnameOf(url)]);
-  return [...addresses, server.name].filter(
+  // The default name of a self-hosted server is the product's own: it identifies nobody, and
+  // hiding it would blank "kaipu" out of every event.
+  const name = server.name.toLowerCase() === "kaipu" ? "" : server.name;
+  return [...addresses, name].filter(
     // A loopback host is this computer, not somebody's server.
     (value) => value !== "" && value !== "localhost" && value !== "127.0.0.1",
   );

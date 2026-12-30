@@ -69,6 +69,12 @@ describe("redactServer", () => {
     expect(JSON.stringify(sent).toLowerCase()).not.toContain("studio");
   });
 
+  it("keeps the product's name when a server still carries the default one", () => {
+    const hidden = serverIdentityStrings({ ...STUDIO, name: "Kaipu" });
+    const sent = redactServer({ product: "kaipu-recorder" }, "custom", hidden);
+    expect(sent.product).toBe("kaipu-recorder");
+  });
+
   it("leaves this computer's own name alone", () => {
     expect(serverIdentityStrings({ origin: "http://localhost:3000", name: "" })).toEqual([
       "http://localhost:3000",
