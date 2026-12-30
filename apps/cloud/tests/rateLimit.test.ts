@@ -6,6 +6,7 @@ import {
   authPath,
   clientAddress,
   DEFAULT_RATE_LIMIT,
+  rateLimitKey,
   limitFor,
 } from "../convex/lib/authRateLimit";
 import {
@@ -155,5 +156,15 @@ describe("rate limits", () => {
     vi.setSystemTime(Date.now() + 61_000);
     await t.mutation(internal.maintenance.pruneExpired, {});
     expect(await rows()).toHaveLength(0);
+  });
+});
+
+describe("made-up paths", () => {
+  it("share one window, so they cannot dodge the limit", async () => {
+    const headers = new Headers({ "x-forwarded-for": "203.0.113.9" });
+    expect(await rateLimitKey(headers, "/x1")).toBe(await rateLimitKey(headers, "/x2"));
+    expect(await rateLimitKey(headers, "/x1")).not.toBe(
+      await rateLimitKey(headers, "/sign-in/email"),
+    );
   });
 });

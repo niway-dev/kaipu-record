@@ -53,9 +53,13 @@ export function clientAddress(headers: Headers): string {
   return (headers.get("x-forwarded-for") ?? "").split(",").at(-1)?.trim() || "unknown";
 }
 
-/** `path` is cut short because it comes from the caller. */
+/**
+ * Every route without its own limit shares one window. `path` comes from the caller, so a window
+ * per path would let made-up paths dodge the limit and write a row each.
+ */
 export async function rateLimitKey(headers: Headers, path: string): Promise<string> {
-  return `${path.slice(0, 64)}|${await sha256Hex(clientAddress(headers))}`;
+  const route = Object.hasOwn(AUTH_RATE_LIMITS, path) ? path : "*";
+  return `${route}|${await sha256Hex(clientAddress(headers))}`;
 }
 
 export function tooManyRequests(retryAfterMs: number): Response {
