@@ -27,7 +27,7 @@ describe("TranscriptionStep", () => {
   it("says what it does and shows the model, its size, the install folder and the credit", () => {
     setup();
     expect(screen.getByRole("heading", { name: /turn recordings into text/i })).toBeInTheDocument();
-    expect(screen.getByText(/on this mac/i, { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText(/on this computer/i, { selector: "p" })).toBeInTheDocument();
     expect(screen.getByText("Parakeet TDT 0.6B v3")).toBeInTheDocument();
     expect(screen.getByText("640 MB")).toBeInTheDocument();
     expect(screen.getByText(MODEL.location)).toBeInTheDocument();
