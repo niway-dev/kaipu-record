@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.7.0](https://github.com/niway-dev/kaipu-record/compare/api-v0.6.0...api-v0.7.0) (2026-12-30)
+
+
+### Features
+
+* **api:** feature flags for the ops panel behind two proofs ([#837](https://github.com/niway-dev/kaipu-record/issues/837)) ([8bcc5c2](https://github.com/niway-dev/kaipu-record/commit/8bcc5c232d82b3fd212b3d23b81ad63e6412bd25))
+* **api:** keep an optional list of your workspaces in your Kaipu account ([#740](https://github.com/niway-dev/kaipu-record/issues/740)) ([c45696c](https://github.com/niway-dev/kaipu-record/commit/c45696c53aa8cc2cc76054ce80cf478f36bd61bd))
+* **api:** let ops look people up and answer flags for the signed-in user ([ca39afe](https://github.com/niway-dev/kaipu-record/commit/ca39afe1e28aa7db9cc04b9509d2451e2c21cdb0))
+* **api:** let ops look people up and answer flags for the signed-in user ([9a4ac58](https://github.com/niway-dev/kaipu-record/commit/9a4ac58035745f27acb279164c159f72d1bedbb4))
+* **cloud:** serve /api/v1 and discovery from Convex ([#877](https://github.com/niway-dev/kaipu-record/issues/877)) ([7bb0a0a](https://github.com/niway-dev/kaipu-record/commit/7bb0a0aface1a1ee3a342288e75e7fcd632498c6))
+* **desktop:** add the cloud upload queue behind a flag ([a503307](https://github.com/niway-dev/kaipu-record/commit/a503307b6fe8217645e47c8c3db16ebaf28f3dc6))
+* **ops:** own D1 and Access-only sign-in, drop API ops routes ([#849](https://github.com/niway-dev/kaipu-record/issues/849)) ([e6adf5a](https://github.com/niway-dev/kaipu-record/commit/e6adf5ab48078d06478491ecf60ec2e53b43e62c))
+* **ops:** serve the ops switches through a public API route ([d1c7ec3](https://github.com/niway-dev/kaipu-record/commit/d1c7ec37df02f86a5bbfe151c82829cc1f0493fb))
+* **ops:** serve the ops switches through a public API route ([ae29282](https://github.com/niway-dev/kaipu-record/commit/ae2928299b1f768f7eb43a50bc4c2c33cfcdddea))
+
+
+### Bug Fixes
+
+* **api:** keep per-person flag answers out of shared caches ([f76c0be](https://github.com/niway-dev/kaipu-record/commit/f76c0be07320530de1d2c39a7efefcc233dd92c7))
+* **auth:** harden authentication and upgrade vulnerable dependencies [NIW2-324] ([#278](https://github.com/niway-dev/kaipu-record/issues/278)) ([0d6a128](https://github.com/niway-dev/kaipu-record/commit/0d6a128f5e79599e2ef3aafc91567cea6af08a81))
+* **desktop:** harden cloud transfer cancel, flag and retry paths ([3a258c3](https://github.com/niway-dev/kaipu-record/commit/3a258c38f594fd67b42db4d31f54aa415f85f200))
+
 ## [0.6.0](https://github.com/niway-dev/kaipu-record/compare/api-v0.5.0...api-v0.6.0) (2026-11-22)
 
 
