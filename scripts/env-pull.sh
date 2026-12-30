@@ -19,17 +19,17 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # <output file, relative to the repo root>:<Infisical tag naming its consumer>
 TARGETS=(
-  "apps/server-hono/.env:server-hono"
   "apps/web-hono/.env:web-hono"
   "apps/kaipu-record/.env:kaipu-record"
-  "packages/infra-db/.env:db-scripts"
 )
 
 # Every folder that can hold a consumer's values. `infisical export` has no
 # --recursive, so each folder is a separate call. Adding a folder in Infisical
 # means adding it here, or its secrets go missing from generated files without
-# any error — the tag filter yields nothing rather than failing.
-FOLDERS=(/public /database /cloudflare /auth /email /signing)
+# any error — the tag filter yields nothing rather than failing. A folder that
+# the environment does not have counts as empty. Same list in
+# scripts/server/lib/infisical.ts.
+FOLDERS=(/public /auth /deploy /signing)
 
 fail() {
   printf '\nerror: %s\n' "$1" >&2
@@ -57,12 +57,16 @@ export_folder() {
   local tag="$1" path="$2" out="$3" attempt
   for attempt in 1 2 3 4 5; do
     if infisical export --env="$ENV_SLUG" --path="$path" --tags "$tag" --expand=false --silent \
-      </dev/null >>"$out.part" 2>/dev/null; then
+      </dev/null >"$out.part" 2>"$out.err"; then
       cat "$out.part" >>"$out"
-      rm -f "$out.part"
+      rm -f "$out.part" "$out.err"
       return 0
     fi
     rm -f "$out.part"
+    # The error text is only searched, never printed.
+    if grep -q '404' "$out.err" && grep -qi 'folder with path' "$out.err"; then
+      return 0
+    fi
     [ "$attempt" -lt 5 ] && sleep $((1 << (attempt - 1)))
   done
   return 1

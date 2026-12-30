@@ -37,6 +37,10 @@ if [ "$missing" -eq 1 ]; then
 
          bun env:pull
 
+       It does not write apps/server-hono/.env or packages/infra-db/.env: the
+       old API and its database left Infisical when Kaipu Cloud moved to
+       Convex. Fill those in by hand if you still run them.
+
        If that fails with an auth error, run `infisical login` first.
        If it says Infisical did not respond, retry; the pull is all or
        nothing and leaves existing files untouched.

@@ -98,8 +98,8 @@ values each app reads. Unlike the desktop one, they do not work as copied: fill 
 your own database and secrets. `apps/ops/.env.example` works as copied except
 for one generated line: `cd apps/ops && bun scripts/dev-access-token.ts owner@example.com`
 prints the `ACCESS_JWKS_JSON` line to paste into `.env`. `apps/ops` needs no
-Infisical values. `packages/infra-db/.env` has none, so the database scripts and
-database-backed suites still need Infisical access.
+Infisical values. `packages/infra-db/.env` has none: the database scripts and
+database-backed suites need your own `DATABASE_URL` there.
 
 For any `.env`-bearing command, a missing file prints both routes: `bun env:pull`
 for maintainers, or the copy command where the app has an example file.
@@ -124,11 +124,11 @@ blocks a refresh, never your work.
    bun env:pull
    ```
 
-   It writes `apps/server-hono/.env`, `apps/web-hono/.env`, `apps/kaipu-record/.env`
-   and `packages/infra-db/.env` (the `db:*` scripts), each with only its own values
-   and readable only by you. It is all or nothing:
+   It writes `apps/web-hono/.env` and `apps/kaipu-record/.env`, each with only its
+   own values and readable only by you. It is all or nothing:
    if Infisical fails part-way, every existing `.env` is left as it was.
-   `apps/ops/.env` is not generated: copy `apps/ops/.env.example` and follow
+   The old API's files, `apps/server-hono/.env` and `packages/infra-db/.env` (the
+   `db:*` scripts), are filled in by hand. `apps/ops/.env` is not generated either: copy `apps/ops/.env.example` and follow
    `apps/ops/README.md` (local placeholders and a dev Access token).
 
 4. For the desktop app, follow any native-rebuild instruction from `bun run setup`.
@@ -167,11 +167,10 @@ file: `DATABASE_URL='<url>' bun run plan show <email>`.
 Every variable, which Infisical folder holds it, and which apps read it:
 **[Secrets layout — folders and tags](apps/documentation/src/content/docs/deployment/secrets-layout.md)**.
 
-The short version: **folders group by what a leak would cost** (`/public`,
-`/database`, `/cloudflare`, `/auth`, `/email`, `/signing`), and **tags name the
-consumer** (`server-hono`, `web-hono`, `kaipu-record`, `db-scripts`,
-`ci-deploy`). Scripts filter by tag, so each app receives only its own values —
-the desktop build never sees a database credential.
+The short version: **folders group by what a leak would allow** (`/public`,
+`/auth`, `/deploy`, `/signing`), and **tags name the consumer** (`web-hono`,
+`kaipu-record`, `cloud`, `ci-deploy`). Scripts filter by tag, so each app
+receives only its own values — the desktop build never sees a server credential.
 
 Adding a variable means creating it in Infisical with a folder and at least one
 tag. **An untagged secret is silently absent** from every filtered fetch rather

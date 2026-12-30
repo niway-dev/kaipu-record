@@ -551,7 +551,6 @@ jobs:
         working-directory: apps/web-hono
         env:
           VITE_SERVER_URL: https://placeholder.example.com
-          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
         timeout-minutes: 20
         run: bun run build
 

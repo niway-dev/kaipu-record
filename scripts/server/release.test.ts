@@ -169,6 +169,14 @@ describe("env:push dev", () => {
     await expect(pushDev(world.context({ dev: true, yes: true }).context)).rejects.toThrow("/auth");
     expect(world.changes()).toEqual([]);
   });
+
+  it("counts a folder that Infisical does not have as empty", async () => {
+    world.missingFolders.add("/deploy");
+
+    expect(await pushDev(world.context({ dev: true, yes: true }).context)).toBe(true);
+    expect(world.variables.get("BETTER_AUTH_SECRET")).toBe(VALUES.BETTER_AUTH_SECRET);
+    expect(world.calls.filter(({ command }) => command.includes("--path=/deploy"))).toHaveLength(1);
+  });
 });
 
 describe("env:push prod", () => {

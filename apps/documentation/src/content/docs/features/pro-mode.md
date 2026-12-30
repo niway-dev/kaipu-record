@@ -64,7 +64,7 @@ bun run plan grant <email>    # active, non-expiring manual pro
 bun run plan revoke <email>   # deletes the manual row, back to free
 ```
 
-The command reads `DATABASE_URL` from `packages/infra-db/.env` (written by `bun env:pull`); a value
+The command reads `DATABASE_URL` from `packages/infra-db/.env` (filled in by hand); a value
 set inline wins, which is how to target another database. It prints the database host, refuses a row
 owned by `stripe` or `autumn`, and has no API route. To try the lapsed cases, edit `status` or
 `current_period_end` in `bun run db:studio`. Restart the desktop app, or sign out and in, to see it.

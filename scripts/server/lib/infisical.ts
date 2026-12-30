@@ -2,8 +2,10 @@
 import type { Context } from "./context";
 import type { Values } from "./variables";
 
-/** The same folders as `scripts/env-pull.sh`. */
-export const FOLDERS = ["/public", "/database", "/cloudflare", "/auth", "/email", "/signing"];
+/** The same folders as `scripts/env-pull.sh`; docs `deployment/secrets-layout.md` says what each holds. */
+export const FOLDERS = ["/public", "/auth", "/deploy", "/signing"];
+/** The CLI's answer for a folder that an environment does not have. */
+const FOLDER_MISSING = /404[\s\S]*folder with path/i;
 const ATTEMPTS = 5;
 
 interface Secret {
@@ -38,6 +40,8 @@ async function readFolder(
       } catch {
         // Cut short: the same as a dropped request.
       }
+    } else if (FOLDER_MISSING.test(result.stderr)) {
+      return [];
     }
     if (attempt < ATTEMPTS) await Bun.sleep(context.retryDelayMs * 2 ** (attempt - 1));
   }

@@ -47,6 +47,8 @@ export class FakeWorld {
   corsText = new Map<string, string>();
   /** Infisical's variables, by `environment/tag`. All of them are in the folder /public. */
   infisical = new Map<string, Record<string, string>>();
+  /** Folders that Infisical does not have. */
+  missingFolders = new Set<string>();
   github = { secret: new Map<string, string>(), variable: new Map<string, string>() };
   /** A command line containing this fails, as when the person stops the run there. */
   failAt: string | null = null;
@@ -117,7 +119,15 @@ export class FakeWorld {
   private runInfisical(line: string): RunResult {
     const flag = (name: string) => line.match(new RegExp(`--${name}=(\\S+)`))?.[1];
     const values = this.infisical.get(`${flag("env")}/${flag("tags")}`) ?? {};
-    if (flag("path") !== "/public") return done("[]");
+    const path = flag("path")!;
+    if (this.missingFolders.has(path)) {
+      return done(
+        "",
+        1,
+        `Response Code: 404 Not Found\nMessage: Folder with path '${path}' in environment 'dev' was not found.`,
+      );
+    }
+    if (path !== "/public") return done("[]");
     return done(JSON.stringify(Object.entries(values).map(([key, value]) => ({ key, value }))));
   }
 
