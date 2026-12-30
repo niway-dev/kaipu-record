@@ -35,6 +35,8 @@ import type * as lib_entitlements from "../lib/entitlements.js";
 import type * as lib_env from "../lib/env.js";
 import type * as lib_events from "../lib/events.js";
 import type * as lib_hash from "../lib/hash.js";
+import type * as lib_opsFlags from "../lib/opsFlags.js";
+import type * as lib_opsRoutes from "../lib/opsRoutes.js";
 import type * as lib_signupGate from "../lib/signupGate.js";
 import type * as lib_storage from "../lib/storage.js";
 import type * as lib_subscriptionRepository from "../lib/subscriptionRepository.js";
@@ -80,6 +82,8 @@ declare const fullApi: ApiFromModules<{
   "lib/env": typeof lib_env;
   "lib/events": typeof lib_events;
   "lib/hash": typeof lib_hash;
+  "lib/opsFlags": typeof lib_opsFlags;
+  "lib/opsRoutes": typeof lib_opsRoutes;
   "lib/signupGate": typeof lib_signupGate;
   "lib/storage": typeof lib_storage;
   "lib/subscriptionRepository": typeof lib_subscriptionRepository;

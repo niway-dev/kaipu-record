@@ -73,6 +73,23 @@ npx convex run cloud/access:setUploadsEnabled '{"enabled":false}'  # stop new up
 
 A purge that fails 10 times stays `pending` in `cloudPurge` with its last error.
 
+## Ops panel
+
+The operator panel (`apps/ops`) and this server call each other over HTTPS. Both send
+`Authorization: Bearer <OPS_API_SECRET>`, the same value on each side.
+
+| Variable         | What it does                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------- |
+| `OPS_API_SECRET` | 32 characters or more. Without it `/ops/v1/*` answers 404 and no flags are read       |
+| `OPS_URL`        | Where the panel is. `GET /api/v1/flags` asks it, and publishes nothing when it cannot |
+
+```bash
+openssl rand -base64 32 | npx convex env set OPS_API_SECRET
+npx convex env set OPS_URL https://ops.example.com
+```
+
+A server with no panel sets neither.
+
 ## Operating it
 
 - **Sign-up is closed by default.** Add addresses to `SIGNUP_ALLOWED_EMAILS`, or set

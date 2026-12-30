@@ -81,6 +81,7 @@ jobs:
           ACCESS_TEAM_DOMAIN: ${{ secrets.ACCESS_TEAM_DOMAIN }}
           ACCESS_AUD: ${{ secrets.ACCESS_AUD }}
           OPERATOR_EMAILS: ${{ secrets.OPERATOR_EMAILS }}
+          OPS_API_SECRET: ${{ secrets.OPS_API_SECRET }}
         run: |
           set -euo pipefail
           node <<'NODE'
@@ -164,6 +165,10 @@ jobs:
             failures.push('vars.BETTER_AUTH_URL must be "https://ops.kaipu.app"');
           }
 
+          if (!String(config.vars?.KAIPU_API_URL ?? "").startsWith("https://")) {
+            failures.push("vars.KAIPU_API_URL must be the https URL of the Kaipu API");
+          }
+
           const hasRoute =
             Array.isArray(config.routes) &&
             config.routes.some(
@@ -183,12 +188,16 @@ jobs:
             ACCESS_TEAM_DOMAIN: process.env.ACCESS_TEAM_DOMAIN ?? "",
             ACCESS_AUD: process.env.ACCESS_AUD ?? "",
             OPERATOR_EMAILS: process.env.OPERATOR_EMAILS ?? "",
+            OPS_API_SECRET: process.env.OPS_API_SECRET ?? "",
           };
           for (const [name, value] of Object.entries(secrets)) {
             if (!value.trim()) failures.push(`GitHub production secret ${name} is empty`);
           }
           if (secrets.OPS_BETTER_AUTH_SECRET.trim() && secrets.OPS_BETTER_AUTH_SECRET.trim().length < 32) {
             failures.push("GitHub production secret OPS_BETTER_AUTH_SECRET must be at least 32 characters");
+          }
+          if (secrets.OPS_API_SECRET.trim() && secrets.OPS_API_SECRET.trim().length < 32) {
+            failures.push("GitHub production secret OPS_API_SECRET must be at least 32 characters");
           }
 
           if (failures.length > 0) {
@@ -216,6 +225,7 @@ jobs:
           ACCESS_TEAM_DOMAIN: ${{ secrets.ACCESS_TEAM_DOMAIN }}
           ACCESS_AUD: ${{ secrets.ACCESS_AUD }}
           OPERATOR_EMAILS: ${{ secrets.OPERATOR_EMAILS }}
+          OPS_API_SECRET: ${{ secrets.OPS_API_SECRET }}
         run: |
           umask 077
           jq -n \
@@ -223,6 +233,7 @@ jobs:
             --arg ACCESS_TEAM_DOMAIN "$ACCESS_TEAM_DOMAIN" \
             --arg ACCESS_AUD "$ACCESS_AUD" \
             --arg OPERATOR_EMAILS "$OPERATOR_EMAILS" \
+            --arg OPS_API_SECRET "$OPS_API_SECRET" \
             '$ARGS.named | with_entries(select(.value != ""))' > worker-secrets.json
 
       - name: Apply D1 migrations

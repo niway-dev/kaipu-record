@@ -191,3 +191,43 @@ export function getLimits(): EnforcedLimits {
     storageQuota: parsed.data.STORAGE_QUOTA_ENFORCED,
   };
 }
+
+const MIN_OPS_SECRET_LENGTH = 32;
+let warnedShortOpsSecret = false;
+
+/**
+ * The secret the ops panel and this server share. Null when unset, the self-hosted case, and when
+ * too short to be one: both turn the ops link off.
+ */
+export function getOpsSecret(): string | null {
+  const secret = read(process.env.OPS_API_SECRET);
+  if (secret === undefined) return null;
+  if (secret.length >= MIN_OPS_SECRET_LENGTH) return secret;
+  if (!warnedShortOpsSecret) {
+    warnedShortOpsSecret = true;
+    console.error(
+      `OPS_API_SECRET: shorter than ${MIN_OPS_SECRET_LENGTH} characters, so it counts as unset`,
+    );
+  }
+  return null;
+}
+
+/** `https`, or `http` on this machine: the secret never crosses a network in clear. */
+function isOpsUrl(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  if (url.protocol === "https:") return true;
+  return url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
+}
+
+/** Where to ask for the flag decisions, or null when this server has no ops panel. */
+export function getOpsLink(): { url: string; secret: string } | null {
+  const url = read(process.env.OPS_URL);
+  const secret = getOpsSecret();
+  if (url === undefined || secret === null) return null;
+  if (!isOpsUrl(url)) {
+    console.error("OPS_URL: must be an https URL, so the ops link is off");
+    return null;
+  }
+  return { url: url.replace(/\/+$/, ""), secret };
+}
