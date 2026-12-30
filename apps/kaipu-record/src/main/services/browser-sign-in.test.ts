@@ -19,7 +19,23 @@ vi.mock("better-auth/client", () => ({
   }),
 }));
 
-import { createBrowserSignInClient, sessionTokenFromSetCookie } from "./browser-sign-in";
+import { sessionTokenFromSetCookie } from "./auth-client";
+import { createBrowserSignInClient as createClient } from "./browser-sign-in";
+
+/** A listener that opens no port: what the client does with one is covered here, the listener
+ *  and the whole round trip in their own tests. */
+const listener = { port: 50123, close: vi.fn() };
+const listen = vi.fn();
+
+const createBrowserSignInClient = (c: typeof config) =>
+  createClient(c, {
+    listen,
+    pages: () => {
+      throw new Error("no callback arrives in this test");
+    },
+  });
+
+const noCode = async (): Promise<boolean> => false;
 
 const config = { serverUrl: "http://localhost:3000", webUrl: "http://localhost:3001/" };
 
@@ -45,30 +61,60 @@ beforeEach(() => {
   plugin.electronOptions.length = 0;
   plugin.requestAuth.mockReset();
   plugin.authenticate.mockReset();
+  listener.close.mockReset();
+  listen.mockReset().mockResolvedValue(listener);
 });
 
 describe("createBrowserSignInClient", () => {
   it("points the plugin at the web sign-in page with the kaipu scheme and the desktop client id", async () => {
-    await createBrowserSignInClient(config).begin("sign-in");
+    await createBrowserSignInClient(config).begin("sign-in", noCode);
 
     expect(plugin.requestAuth).toHaveBeenCalledOnce();
     const options = plugin.electronOptions[0]!;
-    expect(String(options.signInURL)).toBe("http://localhost:3001/auth/desktop");
+    expect(String(options.signInURL)).toBe("http://localhost:3001/auth/desktop?port=50123");
     expect(options.protocol).toEqual({ scheme: "kaipu" });
     expect(options.clientID).toBe("kaipu-desktop");
     expect(options.cookiePrefix).toBe("better-auth");
   });
 
   it("marks the sign-up variant in the URL it opens", async () => {
-    await createBrowserSignInClient(config).begin("sign-up");
+    await createBrowserSignInClient(config).begin("sign-up", noCode);
     expect(String(plugin.electronOptions[0]!.signInURL)).toBe(
-      "http://localhost:3001/auth/desktop?intent=sign-up",
+      "http://localhost:3001/auth/desktop?intent=sign-up&port=50123",
     );
+  });
+
+  it("closes the listener on close, before a new attempt, and when the browser cannot open", async () => {
+    const client = createBrowserSignInClient(config);
+    await client.begin("sign-in", noCode);
+    expect(listener.close).not.toHaveBeenCalled();
+    await client.begin("sign-in", noCode);
+    expect(listener.close).toHaveBeenCalledTimes(1);
+    client.close();
+    expect(listener.close).toHaveBeenCalledTimes(2);
+
+    plugin.requestAuth.mockRejectedValue(new Error("no browser"));
+    await expect(client.begin("sign-in", noCode)).rejects.toThrow("no browser");
+    expect(listener.close).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not leave a listener behind when the app quits while it is opening", async () => {
+    let opens!: (value: typeof listener) => void;
+    listen.mockReturnValue(new Promise((resolve) => (opens = resolve)));
+    const client = createBrowserSignInClient(config);
+
+    const begun = client.begin("sign-in", noCode);
+    client.close();
+    opens(listener);
+    await begun;
+
+    expect(listener.close).toHaveBeenCalledOnce();
+    expect(plugin.requestAuth).not.toHaveBeenCalled();
   });
 
   it("keeps the plugin's cookie jar in memory only and empties it after the exchange", async () => {
     const client = createBrowserSignInClient(config);
-    await client.begin("sign-in");
+    await client.begin("sign-in", noCode);
     const storage = plugin.electronOptions[0]!.storage as {
       getItem(n: string): unknown;
       setItem(n: string, v: unknown): void;

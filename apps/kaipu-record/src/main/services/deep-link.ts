@@ -3,17 +3,19 @@
  *
  * Pure on purpose: no Electron import, so every platform's way of delivering the link (macOS
  * `open-url`, Windows/Linux argv, cold start) can be unit-tested with plain strings.
+ *
+ * No link does anything today. Browser sign-in comes back over a listener on this computer
+ * (services/loopback-listener.ts); the scheme stays registered for reserved links.
  */
 
-import { DESKTOP_AUTH_CALLBACK_PATH, DESKTOP_AUTH_SCHEME } from "@kaipu/domain/constants";
+import { DESKTOP_AUTH_SCHEME } from "@kaipu/domain/constants";
 
 export const DEEP_LINK_SCHEME = DESKTOP_AUTH_SCHEME;
 
-export type DeepLink =
-  /** The browser finished signing in and hands back a single-use code (`#token=<base64url>`). */
-  | { kind: "auth-callback"; token: string }
-  /** A link we recognise as ours but do not act on yet (e.g. the reserved `billing/refresh`). */
-  | { kind: "unhandled"; path: string };
+export interface DeepLink {
+  /** The path of the link, without its query or fragment (e.g. `/billing/refresh`). */
+  path: string;
+}
 
 /** True when `value` looks like one of our links — the cheap test used to pick it out of argv. */
 export function isDeepLink(value: unknown): value is string {
@@ -31,21 +33,10 @@ export function parseDeepLink(raw: string): DeepLink | null {
   }
   if (url.protocol !== `${DEEP_LINK_SCHEME}:`) return null;
 
-  // `kaipu:/auth/callback` has an empty host and the path in `pathname`; `kaipu://auth/callback`
-  // parses "auth" as the host. Accept both so the exact slash count the server emits is not
-  // something the app silently depends on.
+  // `kaipu:/billing/refresh` has an empty host and the path in `pathname`; `kaipu://billing/…`
+  // parses "billing" as the host. Accept both.
   const path = `/${url.hostname}${url.pathname}`.replace(/\/{2,}/g, "/").replace(/\/$/, "");
-
-  if (path === DESKTOP_AUTH_CALLBACK_PATH) {
-    const match = /^#token=(.+)$/.exec(url.hash);
-    if (!match?.[1]) return { kind: "unhandled", path };
-    try {
-      return { kind: "auth-callback", token: decodeURIComponent(match[1]) };
-    } catch {
-      return { kind: "unhandled", path };
-    }
-  }
-  return { kind: "unhandled", path };
+  return { path };
 }
 
 /**

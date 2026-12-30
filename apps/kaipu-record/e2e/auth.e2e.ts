@@ -70,10 +70,10 @@ async function openSettings(page: Page): Promise<void> {
 }
 
 test.describe("Desktop authentication", () => {
-  // The browser round trip itself (system browser -> kaipu.app -> deep link) cannot be driven
-  // from Playwright; the main-process and renderer units cover the states, and the manual steps
-  // are in the PR that introduced it (NIW2-471). What E2E can pin is what the user sees.
-  test("the sign-in page hands off to the browser and has no password field", async () => {
+  // The browser round trip itself (system browser -> web page -> listener on this computer)
+  // cannot be driven from Playwright; the main-process and renderer units cover it. What E2E can
+  // pin is what the user sees.
+  test("the sign-in page offers Google and an email and password form", async () => {
     const { userDataDir, vaultDir } = await seedUserData();
     try {
       const { app, page } = await launch(userDataDir);
@@ -81,10 +81,10 @@ test.describe("Desktop authentication", () => {
         await openSettings(page);
         await page.getByRole("button", { name: "Sign in" }).click();
 
-        await expect(page.getByRole("button", { name: "Sign in with your browser" })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+        await expect(page.getByLabel("Email")).toBeVisible();
+        await expect(page.getByLabel("Password")).toBeVisible();
         await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
-        await expect(page.getByLabel("Password")).toHaveCount(0);
-        await expect(page.getByLabel("Email")).toHaveCount(0);
       } finally {
         await app.close();
       }

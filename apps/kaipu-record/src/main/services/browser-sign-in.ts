@@ -6,7 +6,12 @@ import {
   DESKTOP_AUTH_SCHEME,
 } from "@kaipu/domain/constants";
 import type { AuthError, BrowserSignInIntent } from "@shared/types/auth";
-import type { SignInResult } from "./auth-client";
+import { sessionTokenFromSetCookie, type SignInResult } from "./auth-client";
+import {
+  startLoopbackListener,
+  type LoopbackListener,
+  type LoopbackListenerOptions,
+} from "./loopback-listener";
 
 export interface BrowserSignInConfig {
   /** The API origin (`MAIN_VITE_SERVER_URL`); better-auth lives under `/api/auth`. */
@@ -15,16 +20,32 @@ export interface BrowserSignInConfig {
   webUrl: string;
 }
 
+/** How the listener on this computer behaves and what it shows; the client supplies the rest. */
+export interface BrowserReturnOptions {
+  /** The answer pages, read when a callback arrives so they follow the app's language. */
+  pages: LoopbackListenerOptions["pages"];
+  /** The browser came back: bring the app forward. */
+  onReturn?(): void;
+  /** Tests only. */
+  listen?: typeof startLoopbackListener;
+}
+
 /**
  * What the auth store needs from the browser hand-off. An interface so the store's tests do not
  * pull in the plugin (which imports `electron` at load time).
  */
 export interface BrowserSignInClient {
-  /** Open the system browser on the web sign-in page and remember the PKCE state. */
-  begin(intent: BrowserSignInIntent): Promise<void>;
-  /** Exchange the single-use code (the `#token=` value of the link, or the pasted code) for a
-   *  session. Throws an {@link AuthError}-shaped object on failure. */
+  /**
+   * Listen on this computer, then open the system browser on the web sign-in page. `onCode` gets
+   * the code the page sends back and answers whether the sign-in worked. A new attempt closes the
+   * previous listener.
+   */
+  begin(intent: BrowserSignInIntent, onCode: (code: string) => Promise<boolean>): Promise<void>;
+  /** Exchange the single-use code (sent to the listener, or pasted) for a session. Throws an
+   *  {@link AuthError}-shaped object on failure. */
   exchange(token: string): Promise<SignInResult>;
+  /** Stop listening: the attempt was cancelled, finished another way, or the app is quitting. */
+  close(): void;
 }
 
 /**
@@ -49,28 +70,28 @@ function createMemoryStorage(): {
   };
 }
 
-/** The decoded form of the code: base64url JSON of `{ identifier, state }`. */
-function isWellFormedCode(token: string): boolean {
+/** The state inside a code (base64url JSON of `{ identifier, state }`), or null when the value
+ *  is not a code. */
+function codeState(token: string): string | null {
   try {
     const json = Buffer.from(decodeURIComponent(token.trim()), "base64url").toString("utf8");
     const parsed = JSON.parse(json) as { identifier?: unknown; state?: unknown };
-    return typeof parsed.identifier === "string" && typeof parsed.state === "string";
-  } catch {
-    return false;
-  }
-}
-
-/** The signed session token from a `Set-Cookie` header, URL-decoded — the same `token.signature`
- *  string the server hands out in `set-auth-token`. Fallback for when the header is missing. */
-export function sessionTokenFromSetCookie(setCookie: string | null): string | null {
-  if (!setCookie) return null;
-  const match = /(?:^|[,;]\s*)(?:__Secure-)?[\w.-]*session_token=([^;,\s]+)/.exec(setCookie);
-  if (!match?.[1]) return null;
-  try {
-    return decodeURIComponent(match[1]);
+    return typeof parsed.identifier === "string" && typeof parsed.state === "string"
+      ? parsed.state
+      : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * The states the plugin holds a PKCE verifier for. It makes the state inside `requestAuth` and
+ * does not return it, and the listener has to compare it, so this reads the plugin's own store.
+ * A test runs the real plugin and fails if an upgrade moves it.
+ */
+function pendingStates(): string[] {
+  const store = (globalThis as Record<symbol, unknown>)[Symbol.for("better-auth:electron")];
+  return store instanceof Map ? [...(store as Map<string, unknown>).keys()] : [];
 }
 
 function toAuthError(err: unknown): AuthError {
@@ -83,15 +104,20 @@ function toAuthError(err: unknown): AuthError {
   return { kind: "unknown", message };
 }
 
-export function createBrowserSignInClient(config: BrowserSignInConfig): BrowserSignInClient {
+export function createBrowserSignInClient(
+  config: BrowserSignInConfig,
+  browserReturn: BrowserReturnOptions,
+): BrowserSignInClient {
   const storage = createMemoryStorage();
   const webUrl = config.webUrl.replace(/\/$/, "");
+  const listen = browserReturn.listen ?? startLoopbackListener;
 
-  // One plugin client per intent: the plugin appends client_id/state/code_challenge to a fixed
-  // `signInURL`, so the sign-up variant carries its own `intent` marker in that URL.
-  function makeClient(intent: BrowserSignInIntent) {
+  // One plugin client per attempt: the plugin appends client_id/state/code_challenge to a fixed
+  // `signInURL`, which carries this attempt's port and the sign-up marker.
+  function makeClient(intent: BrowserSignInIntent, port?: number) {
     const signInURL = new URL(`${webUrl}/auth/desktop`);
     if (intent === "sign-up") signInURL.searchParams.set("intent", "sign-up");
+    if (port !== undefined) signInURL.searchParams.set("port", String(port));
     return createAuthClient({
       baseURL: config.serverUrl,
       basePath: "/api/auth",
@@ -108,28 +134,61 @@ export function createBrowserSignInClient(config: BrowserSignInConfig): BrowserS
       ],
     });
   }
-  const clients = new Map<BrowserSignInIntent, ReturnType<typeof makeClient>>();
-  function clientFor(intent: BrowserSignInIntent): ReturnType<typeof makeClient> {
-    let client = clients.get(intent);
-    if (!client) {
-      client = makeClient(intent);
-      clients.set(intent, client);
-    }
-    return client;
+
+  let client: ReturnType<typeof makeClient> | undefined;
+  let listener: LoopbackListener | null = null;
+  /** Counts attempts and closes, so a listener that opens late is not left behind. */
+  let generation = 0;
+
+  function close(): void {
+    generation++;
+    listener?.close();
+    listener = null;
   }
 
   return {
-    async begin(intent) {
-      await clientFor(intent).requestAuth();
+    async begin(intent, onCode) {
+      close();
+      const attempt = generation;
+      // Whatever appears after this point is this attempt's state.
+      const before = new Set(pendingStates());
+      const opened = await listen({
+        accepts: (code, state) =>
+          !before.has(state) && pendingStates().includes(state) && codeState(code) === state,
+        onCode: async (code) => {
+          const signedIn = await onCode(code);
+          browserReturn.onReturn?.();
+          return signedIn;
+        },
+        pages: browserReturn.pages,
+      });
+      if (attempt !== generation) {
+        opened?.close();
+        return;
+      }
+      listener = opened;
+      // Without a port the page only shows the code, and the app takes it pasted.
+      client = makeClient(intent, opened?.port);
+      try {
+        await client.requestAuth();
+      } catch (err) {
+        if (attempt === generation) close();
+        throw err;
+      }
     },
 
+    close,
+
     async exchange(token) {
-      if (!isWellFormedCode(token)) throw { kind: "invalid-code" } satisfies AuthError;
+      if (codeState(token) === null) throw { kind: "invalid-code" } satisfies AuthError;
 
       let sessionToken: string | null = null;
       let result: Awaited<ReturnType<ReturnType<typeof makeClient>["authenticate"]>>;
+      // The client that began the attempt. The verifier is keyed by the code's state, so a code
+      // pasted before any attempt just finds none.
+      client ??= makeClient("sign-in");
       try {
-        result = await clientFor("sign-in").authenticate({
+        result = await client.authenticate({
           token,
           fetchOptions: {
             onSuccess: (ctx) => {

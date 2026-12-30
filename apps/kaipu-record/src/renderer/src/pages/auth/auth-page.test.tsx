@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FREE_ENTITLEMENTS } from "@shared/entitlements";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import type { AuthStatus } from "@shared/types/auth";
 import { AuthPage } from "./auth-page";
@@ -44,7 +44,7 @@ async function signedOutPage(from?: string): Promise<void> {
   vi.spyOn(window.electronAPI, "getAuthStatus").mockResolvedValue({ kind: "signed-out" });
   renderAt(from);
   await waitFor(() =>
-    expect(screen.getByRole("button", { name: /sign in with your browser/i })).toBeEnabled(),
+    expect(screen.getByRole("button", { name: /continue with google/i })).toBeEnabled(),
   );
 }
 
@@ -53,12 +53,133 @@ afterEach(() => {
 });
 
 describe("AuthPage", () => {
-  it("has no password field: it offers the browser instead", async () => {
+  const PASSWORD = "correct horse battery";
+
+  function type(label: RegExp, value: string): void {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+
+  it("offers Google, then email and password, then Create account", async () => {
     await signedOutPage();
-    expect(screen.queryByLabelText(/password/i)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/email/i)).not.toBeInTheDocument();
+
+    const buttons = screen.getAllByRole("button").map((button) => button.textContent?.trim());
+    expect(buttons).toEqual(["Back", "Continue with Google", "Sign in", "Create account"]);
+    expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");
+    expect(screen.getByLabelText("Email")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
     // The cloud promo copy stays.
     expect(screen.getByText(/250 MB free/i)).toBeInTheDocument();
+  });
+
+  it("signs in with the form and returns to the route that opened it", async () => {
+    const submit = vi
+      .spyOn(window.electronAPI, "signInWithEmail")
+      .mockResolvedValue({ ok: true, status: SIGNED_IN });
+    await signedOutPage("/library");
+    const button = screen.getByRole("button", { name: "Sign in" });
+    expect(button).toBeDisabled();
+
+    type(/email/i, "a@b.com");
+    type(/password/i, PASSWORD);
+    fireEvent.click(button);
+
+    expect(submit).toHaveBeenCalledExactlyOnceWith({
+      intent: "sign-in",
+      email: "a@b.com",
+      password: PASSWORD,
+    });
+    await waitFor(() => expect(screen.getByText("landed /library")).toBeInTheDocument());
+  });
+
+  it("creates an account with a name", async () => {
+    const submit = vi
+      .spyOn(window.electronAPI, "signInWithEmail")
+      .mockResolvedValue({ ok: true, status: SIGNED_IN });
+    await signedOutPage();
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(screen.getByRole("heading", { name: /create your account/i })).toBeInTheDocument();
+
+    type(/name/i, "Ada");
+    type(/email/i, "a@b.com");
+    type(/password/i, PASSWORD);
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith({
+        intent: "sign-up",
+        name: "Ada",
+        email: "a@b.com",
+        password: PASSWORD,
+      }),
+    );
+  });
+
+  it.each([
+    [{ kind: "invalid-credentials" }, /wrong email or password/i],
+    [{ kind: "throttled" }, /too many attempts/i],
+    [{ kind: "signup-not-allowed" }, /only accepts invited addresses/i],
+    [{ kind: "password-too-short" }, /at least 8 characters/i],
+    [{ kind: "invalid-email" }, /invalid email/i],
+    [{ kind: "account-exists" }, /already an account/i],
+    [{ kind: "network" }, /couldn't reach the server/i],
+    [{ kind: "server" }, /server could not complete/i],
+  ] as const)("a refused form (%j) says why and keeps what was typed", async (error, copy) => {
+    vi.spyOn(window.electronAPI, "signInWithEmail").mockResolvedValue({ ok: false, error });
+    await signedOutPage();
+
+    type(/email/i, "a@b.com");
+    type(/password/i, PASSWORD);
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(copy);
+    expect(screen.getByLabelText("Password")).toHaveValue(PASSWORD);
+  });
+
+  it("forgets the password when the browser is used instead, and on leaving the page", async () => {
+    vi.spyOn(window.electronAPI, "beginBrowserSignIn").mockResolvedValue({ ok: true });
+    await signedOutPage();
+    type(/password/i, PASSWORD);
+
+    fireEvent.click(screen.getByRole("button", { name: /continue with google/i }));
+    await screen.findByRole("heading", { name: /finish signing in/i });
+    fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
+
+    expect(await screen.findByLabelText("Password")).toHaveValue("");
+    cleanup();
+    await signedOutPage();
+    expect(screen.getByLabelText("Password")).toHaveValue("");
+  });
+
+  it("offers only what the server offers, with its reset link", async () => {
+    vi.spyOn(window.electronAPI, "getSignInOptions").mockResolvedValue({
+      google: false,
+      emailPassword: true,
+      forgotPasswordUrl: "https://web.test/auth/forgot-password",
+    });
+    vi.spyOn(window.electronAPI, "getAuthStatus").mockResolvedValue({ kind: "signed-out" });
+    renderAt();
+
+    const link = await screen.findByRole("link", { name: /forgot password/i });
+    expect(link).toHaveAttribute("href", "https://web.test/auth/forgot-password");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(screen.queryByRole("button", { name: /google/i })).not.toBeInTheDocument();
+  });
+
+  it("without the email form, Create account goes to the browser", async () => {
+    vi.spyOn(window.electronAPI, "getSignInOptions").mockResolvedValue({
+      google: true,
+      emailPassword: false,
+      forgotPasswordUrl: null,
+    });
+    const begin = vi
+      .spyOn(window.electronAPI, "beginBrowserSignIn")
+      .mockResolvedValue({ ok: true });
+    await signedOutPage();
+    await waitFor(() => expect(screen.queryByLabelText("Password")).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    await waitFor(() => expect(begin).toHaveBeenCalledWith("sign-up"));
   });
 
   it("idle -> waiting -> signed in: opens the browser, waits, then returns to the route that opened it", async () => {
@@ -68,7 +189,7 @@ describe("AuthPage", () => {
       .mockResolvedValue({ ok: true });
     await signedOutPage("/library");
 
-    fireEvent.click(screen.getByRole("button", { name: /sign in with your browser/i }));
+    fireEvent.click(screen.getByRole("button", { name: /continue with google/i }));
 
     expect(begin).toHaveBeenCalledWith("sign-in");
     expect(
@@ -81,13 +202,15 @@ describe("AuthPage", () => {
     await waitFor(() => expect(screen.getByText("landed /library")).toBeInTheDocument());
   });
 
-  it("Create account runs the same flow with the sign-up intent", async () => {
+  it("Google from the create-account screen runs with the sign-up intent", async () => {
     const begin = vi
       .spyOn(window.electronAPI, "beginBrowserSignIn")
       .mockResolvedValue({ ok: true });
     await signedOutPage();
 
-    fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(begin).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /continue with google/i }));
 
     await waitFor(() => expect(begin).toHaveBeenCalledWith("sign-up"));
     await screen.findByRole("heading", { name: /finish signing in/i });
@@ -101,7 +224,7 @@ describe("AuthPage", () => {
     const broadcast = captureBroadcast();
     vi.spyOn(window.electronAPI, "beginBrowserSignIn").mockResolvedValue({ ok: true });
     await signedOutPage();
-    fireEvent.click(screen.getByRole("button", { name: /sign in with your browser/i }));
+    fireEvent.click(screen.getByRole("button", { name: /continue with google/i }));
     await screen.findByRole("heading", { name: /finish signing in/i });
 
     broadcast.send(SIGNED_IN);
@@ -115,7 +238,7 @@ describe("AuthPage", () => {
       .spyOn(window.electronAPI, "submitSignInCode")
       .mockResolvedValue({ ok: true, status: SIGNED_IN });
     await signedOutPage("/library");
-    fireEvent.click(screen.getByRole("button", { name: /sign in with your browser/i }));
+    fireEvent.click(screen.getByRole("button", { name: /continue with google/i }));
     await screen.findByRole("heading", { name: /finish signing in/i });
 
     const continueButton = screen.getByRole("button", { name: /^continue$/i });
@@ -135,7 +258,7 @@ describe("AuthPage", () => {
     vi.spyOn(window.electronAPI, "beginBrowserSignIn").mockResolvedValue({ ok: true });
     vi.spyOn(window.electronAPI, "submitSignInCode").mockResolvedValue({ ok: false, error });
     await signedOutPage();
-    fireEvent.click(screen.getByRole("button", { name: /sign in with your browser/i }));
+    fireEvent.click(screen.getByRole("button", { name: /continue with google/i }));
     await screen.findByRole("heading", { name: /finish signing in/i });
 
     fireEvent.change(screen.getByLabelText(/code/i), { target: { value: "bad" } });
@@ -152,24 +275,24 @@ describe("AuthPage", () => {
     });
     await signedOutPage();
 
-    fireEvent.click(screen.getByRole("button", { name: /sign in with your browser/i }));
+    fireEvent.click(screen.getByRole("button", { name: /continue with google/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/does not know where to sign in/i);
     expect(screen.queryByRole("heading", { name: /finish signing in/i })).not.toBeInTheDocument();
   });
 
-  it("Cancel stops waiting and tells main, so a late link is ignored", async () => {
+  it("Cancel stops waiting and tells main, so a late return is ignored", async () => {
     vi.spyOn(window.electronAPI, "beginBrowserSignIn").mockResolvedValue({ ok: true });
     const cancel = vi.spyOn(window.electronAPI, "cancelBrowserSignIn").mockResolvedValue();
     await signedOutPage();
-    fireEvent.click(screen.getByRole("button", { name: /sign in with your browser/i }));
+    fireEvent.click(screen.getByRole("button", { name: /continue with google/i }));
     await screen.findByRole("heading", { name: /finish signing in/i });
 
     fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
 
     expect(cancel).toHaveBeenCalledOnce();
     expect(
-      await screen.findByRole("button", { name: /sign in with your browser/i }),
+      await screen.findByRole("button", { name: /continue with google/i }),
     ).toBeInTheDocument();
   });
 

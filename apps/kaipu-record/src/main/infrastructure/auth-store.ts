@@ -7,17 +7,26 @@ import {
   type EntitlementsAnswer,
 } from "@shared/entitlements";
 import { adminAnswerFor, type AdminSession } from "@shared/admin-mode";
-import type { AuthError, AuthStatus, BrowserSignInIntent } from "@shared/types/auth";
+import type {
+  AuthError,
+  AuthStatus,
+  BrowserSignInIntent,
+  EmailCredentials,
+  SignInOptions,
+} from "@shared/types/auth";
 import type { AuthAttemptResult } from "@shared/types/electron-api";
 import { IPC_CHANNELS } from "@shared/types/ipc";
 import {
   getEntitlements,
   getSession,
+  getSignInOptions,
   resendVerificationEmail,
   signOutRemote,
   type AuthClientConfig,
+  type SignInResult,
 } from "../services/auth-client";
 import type { BrowserSignInClient } from "../services/browser-sign-in";
+import { signInWithEmail } from "../services/email-sign-in";
 
 function tokenFilePath(): string {
   return join(app.getPath("userData"), "auth.enc");
@@ -54,9 +63,6 @@ export interface AuthHandle {
   getCurrentAccount(): { userId: string; token: string } | null;
   /** Fires with the new userId on sign-in and null on sign-out / confirmed-invalid token. */
   onAccountChanged(listener: (userId: string | null) => void): () => void;
-  /** Finish a browser sign-in with the code from a `kaipu://auth/callback` link. Failures are
-   *  also reported to the renderer, since nobody is awaiting this call's result on screen. */
-  completeBrowserSignIn(code: string): Promise<AuthAttemptResult>;
   /** The stored admin permission of the current session, or null when signed out. Offline, the
    *  last answer for this account holds; main reads it once at launch (features/admin-mode). */
   getAdminSession(): AdminSession | null;
@@ -69,6 +75,8 @@ export interface AuthStoreDeps {
   /** The browser hand-off. Absent when the web address is not configured: starting a sign-in
    *  then reports `not-configured` instead of the app refusing to start. */
   browser?: BrowserSignInClient;
+  /** The server's web origin, for the reset-password link. */
+  webUrl?: string;
   /** Deliver a main to renderer message, queued until the renderer is listening. Defaults to a
    *  plain broadcast to every window. */
   sendToRenderer?: (channel: string, payload?: unknown) => void;
@@ -140,6 +148,16 @@ function planOf(answer: EntitlementsAnswer): Entitlements {
 function toAuthError(err: unknown): AuthError {
   if (err && typeof err === "object" && "kind" in err) return err as AuthError;
   return { kind: "unknown", message: err instanceof Error ? err.message : String(err) };
+}
+
+/** The IPC payload, checked: the renderer is not trusted to send the right shape. */
+function readCredentials(input: unknown): EmailCredentials | null {
+  const { intent, email, password, name } = (input ?? {}) as Record<string, unknown>;
+  if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password)
+    return null;
+  if (intent === "sign-in") return { intent, email: email.trim(), password };
+  if (intent !== "sign-up" || typeof name !== "string" || !name.trim()) return null;
+  return { intent, email: email.trim(), password, name: name.trim() };
 }
 
 export function registerAuth(
@@ -307,17 +325,12 @@ export function registerAuth(
     }
   });
 
-  // Used by the browser sign-in: persist FIRST, only update in-memory state if that succeeds.
+  // Used by every sign-in: persist FIRST, only update in-memory state if that succeeds.
   // Setting `token`/`cachedIdentity` before a possible `writeStoredSession` failure would leave this
   // running process's in-memory state "signed in" even though nothing was saved and the call
   // rejected to the renderer — an inconsistent state a later authGetStatus in the same session
   // could act on.
-  async function commitSignIn(result: {
-    token: string;
-    userId: string;
-    email: string;
-    name: string;
-  }): Promise<AuthStatus> {
+  async function commitSignIn(result: SignInResult): Promise<AuthStatus> {
     // A fresh credential means a fresh account: never carry a previous user's plan across.
     // Best-effort fetch — a sign-in must not fail because billing was unreachable.
     let entitlements = FREE_ENTITLEMENTS;
@@ -350,10 +363,10 @@ export function registerAuth(
     return status;
   }
 
-  // The browser hand-off. `awaiting` is true between "Sign in with your browser" and either a
-  // completed exchange or Cancel: a link or code arriving outside that window is refused, so
-  // pressing Cancel really cancels. The PKCE verifier itself lives in the plugin (main process
-  // memory only) and is consumed by the first exchange attempt.
+  // The browser hand-off. `awaiting` is true between opening the browser and either a completed
+  // exchange or Cancel: a code arriving outside that window is refused, so pressing Cancel really
+  // cancels. The PKCE verifier itself lives in the plugin (main process memory only) and is
+  // consumed by the first exchange attempt.
   let awaiting = false;
   let exchanging = false;
 
@@ -361,14 +374,16 @@ export function registerAuth(
   // out of `ipcMain.handle` down to its `.message`, which would strip the structured `kind` the
   // renderer needs to pick the right error copy. `requireMainWindow` deliberately still throws:
   // that is a programming/security error, not a user-facing auth outcome.
-  async function finishBrowserSignIn(code: string): Promise<AuthAttemptResult> {
-    if (!deps.browser) return { ok: false, error: { kind: "not-configured" } };
-    if (exchanging || !awaiting) return { ok: false, error: { kind: "state-mismatch" } };
+
+  /** Get a session, store it, and release the one it replaces. One at a time. */
+  async function finishSignIn(obtain: () => Promise<SignInResult>): Promise<AuthAttemptResult> {
     exchanging = true;
     try {
       const previousToken = token;
-      const status = await commitSignIn(await deps.browser.exchange(code.trim()));
+      const status = await commitSignIn(await obtain());
       awaiting = false;
+      // However the sign-in ended, nothing is left to come back from the browser.
+      deps.browser?.close();
       // One session per device: the account this one replaces is released on the server too.
       if (previousToken && previousToken !== token)
         void signOutRemote(config, previousToken).catch(() => {});
@@ -378,6 +393,23 @@ export function registerAuth(
     } finally {
       exchanging = false;
     }
+  }
+
+  async function finishBrowserSignIn(code: string): Promise<AuthAttemptResult> {
+    const browser = deps.browser;
+    if (!browser) return { ok: false, error: { kind: "not-configured" } };
+    if (exchanging || !awaiting) return { ok: false, error: { kind: "state-mismatch" } };
+    return finishSignIn(() => browser.exchange(code.trim()));
+  }
+
+  /** The browser came back to the listener. Nobody awaits this on screen, so a failure is pushed
+   *  to the renderer. */
+  async function completeFromBrowser(code: string): Promise<boolean> {
+    // A second return while the first is still exchanging must not paint an error over it.
+    if (exchanging) return false;
+    const result = await finishBrowserSignIn(code);
+    if (!result.ok) sendToRenderer(IPC_CHANNELS.authBrowserSignInFailed, result.error);
+    return result.ok;
   }
 
   function sendToRenderer(channel: string, payload?: unknown): void {
@@ -396,7 +428,7 @@ export function registerAuth(
       requireMainWindow(event);
       if (!deps.browser) return { ok: false, error: { kind: "not-configured" } };
       try {
-        await deps.browser.begin(intent === "sign-up" ? "sign-up" : "sign-in");
+        await deps.browser.begin(intent === "sign-up" ? "sign-up" : "sign-in", completeFromBrowser);
         awaiting = true;
         return { ok: true };
       } catch (err) {
@@ -408,6 +440,7 @@ export function registerAuth(
   ipcMain.handle(IPC_CHANNELS.authCancelBrowserSignIn, async (event): Promise<void> => {
     requireMainWindow(event);
     awaiting = false;
+    deps.browser?.close();
   });
 
   ipcMain.handle(
@@ -417,6 +450,25 @@ export function registerAuth(
       if (typeof code !== "string" || !code.trim())
         return { ok: false, error: { kind: "invalid-code" } };
       return finishBrowserSignIn(code);
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.authSignInOptions, async (event): Promise<SignInOptions> => {
+    requireMainWindow(event);
+    return getSignInOptions(config, deps.webUrl);
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.authEmailSignIn,
+    async (event, input: unknown): Promise<AuthAttemptResult> => {
+      requireMainWindow(event);
+      const credentials = readCredentials(input);
+      if (!credentials) return { ok: false, error: { kind: "invalid-credentials" } };
+      if (exchanging) return { ok: false, error: { kind: "state-mismatch" } };
+      // Typing a password gives up on whatever the browser was asked for.
+      awaiting = false;
+      deps.browser?.close();
+      return finishSignIn(() => signInWithEmail(config, credentials));
     },
   );
 
@@ -464,6 +516,8 @@ export function registerAuth(
     cachedAdmin = false;
     verificationEmailSentAt = undefined;
     clearStoredSession();
+    awaiting = false;
+    deps.browser?.close();
     broadcast({ kind: "signed-out" });
     notifyAccountChanged(null);
     notifyAdminChanged();
@@ -476,17 +530,6 @@ export function registerAuth(
   return {
     getCurrentAccount: () =>
       token && cachedIdentity ? { userId: cachedIdentity.userId, token } : null,
-    completeBrowserSignIn: async (code) => {
-      // A second link while the first is still exchanging, or a stale link while already signed
-      // in with nothing pending, must not paint an error over a sign-in that worked.
-      if (exchanging || (!awaiting && token)) {
-        console.warn("ignoring a sign-in link: no browser sign-in is pending");
-        return { ok: false, error: { kind: "state-mismatch" } };
-      }
-      const result = await finishBrowserSignIn(code);
-      if (!result.ok) sendToRenderer(IPC_CHANNELS.authBrowserSignInFailed, result.error);
-      return result;
-    },
     getAdminSession: () => (token ? { admin: cachedAdmin } : null),
     onAdminChanged: (listener) => {
       adminListeners.add(listener);

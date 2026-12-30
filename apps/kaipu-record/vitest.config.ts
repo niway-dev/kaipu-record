@@ -98,6 +98,9 @@ export default defineConfig({
         test: {
           name: "main",
           environment: "node",
+          // The sign-in test runs the real plugin against a mocked `electron`; a mock only
+          // reaches a dependency that goes through Vite.
+          server: { deps: { inline: ["@better-auth/electron"] } },
           // Pure, DOM-free logic runs in the node project: main-process code, `shared/`,
           // and the Node-only E2E helpers (e.g. the ffprobe output parser). The `.e2e.ts`
           // Playwright specs are NOT matched here — they run under Playwright, not vitest.

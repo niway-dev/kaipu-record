@@ -185,6 +185,8 @@ const kaipuApi: KaipuElectronAPI = {
   beginBrowserSignIn: (intent) => ipcRenderer.invoke(IPC_CHANNELS.authBeginBrowserSignIn, intent),
   cancelBrowserSignIn: () => ipcRenderer.invoke(IPC_CHANNELS.authCancelBrowserSignIn),
   submitSignInCode: (code) => ipcRenderer.invoke(IPC_CHANNELS.authSubmitCode, code),
+  getSignInOptions: () => ipcRenderer.invoke(IPC_CHANNELS.authSignInOptions),
+  signInWithEmail: (credentials) => ipcRenderer.invoke(IPC_CHANNELS.authEmailSignIn, credentials),
   onBrowserSignInFailed: (callback) => {
     const listener = (_e: IpcRendererEvent, error: AuthError): void => callback(error);
     ipcRenderer.on(IPC_CHANNELS.authBrowserSignInFailed, listener);

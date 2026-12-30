@@ -445,6 +445,8 @@ window.electronAPI = {
   beginBrowserSignIn: async () => ({ ok: true }),
   cancelBrowserSignIn: async () => {},
   submitSignInCode: async () => ({ ok: true, status: { kind: "signed-out" } }),
+  getSignInOptions: async () => ({ google: true, emailPassword: true, forgotPasswordUrl: null }),
+  signInWithEmail: async () => ({ ok: true, status: { kind: "signed-out" } }),
   onBrowserSignInFailed: () => () => {},
   signOut: async () => {},
   resendVerificationEmail: async () => ({ ok: true, sentAt: Date.now() }),

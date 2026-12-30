@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import type { AuthError, AuthStatus, BrowserSignInIntent } from "@shared/types/auth";
+import type {
+  AuthError,
+  AuthStatus,
+  BrowserSignInIntent,
+  EmailCredentials,
+} from "@shared/types/auth";
 import type { AuthAttemptResult } from "@shared/types/electron-api";
 
 /** Where a browser sign-in is: not started, or the browser is open and the app is waiting for
@@ -24,6 +29,10 @@ export interface AuthStatusStore {
   cancelBrowserSignIn(): Promise<void>;
   /** Paste-code fallback. */
   submitCode(code: string): Promise<void>;
+  /** True while the email form is being answered. */
+  submittingEmail: boolean;
+  /** Sign in or create an account with email and password. True when it worked. */
+  signInWithEmail(credentials: EmailCredentials): Promise<boolean>;
   /** Dismiss the current error without starting an attempt. */
   clearError(): void;
 }
@@ -44,6 +53,7 @@ export function useAuthStatus(): AuthStatusStore {
   const [error, setError] = useState<AuthError | null>(null);
   const [phase, setPhase] = useState<BrowserSignInPhase>("idle");
   const [submittingCode, setSubmittingCode] = useState(false);
+  const [submittingEmail, setSubmittingEmail] = useState(false);
 
   const refresh = useCallback(async (): Promise<void> => {
     const next = await window.electronAPI.getAuthStatus();
@@ -140,6 +150,22 @@ export function useAuthStatus(): AuthStatusStore {
     }
   }, []);
 
+  const signInWithEmail = useCallback(async (credentials: EmailCredentials): Promise<boolean> => {
+    setSubmittingEmail(true);
+    setError(null);
+    try {
+      const result: AuthAttemptResult = await window.electronAPI.signInWithEmail(credentials);
+      if (result.ok) setStatus(result.status);
+      else setError(result.error);
+      return result.ok;
+    } catch (err) {
+      setError(unknownError(err));
+      return false;
+    } finally {
+      setSubmittingEmail(false);
+    }
+  }, []);
+
   const clearError = useCallback(() => setError(null), []);
 
   return {
@@ -154,6 +180,8 @@ export function useAuthStatus(): AuthStatusStore {
     startBrowserSignIn,
     cancelBrowserSignIn,
     submitCode,
+    submittingEmail,
+    signInWithEmail,
     clearError,
   };
 }

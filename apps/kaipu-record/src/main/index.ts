@@ -327,28 +327,22 @@ const sweepQuitGate = new SweepApplyQuitGate({
   },
 });
 
-// `kaipu://` links (browser sign-in hand-back, later billing) reach the app three ways, and all
-// of them go through this one router: macOS `open-url`, the argv of a cold start (Windows and
-// Linux), and the argv of a second launch (`second-instance`, below). The lock above is the
-// only one in the process: @better-auth/electron's `setupMain` is deliberately NOT used because
-// it calls `requestSingleInstanceLock` and registers its own `second-instance` handler, which
-// would focus the window even while a recording hides it (see `secondInstanceAction`).
-// `completeSignIn` is bound once the auth store exists, inside `app.whenReady`.
-let completeBrowserSignIn: (code: string) => Promise<unknown> = async () => {};
-const deepLinks = createDeepLinkRouter({
-  completeSignIn: (code) => completeBrowserSignIn(code),
-  focus: () => {
-    if (!hub?.isActive()) showMainWindow();
-  },
-});
+// `kaipu://` links (reserved for later features) reach the app three ways, and all of them go
+// through this one router: macOS `open-url`, the argv of a cold start (Windows and Linux), and
+// the argv of a second launch (`second-instance`, below). Sign-in does not use them: the browser
+// comes back over a listener on this computer (services/loopback-listener.ts). The lock above is
+// the only one in the process: @better-auth/electron's `setupMain` is deliberately NOT used
+// because it calls `requestSingleInstanceLock` and registers its own `second-instance` handler,
+// which would focus the window even while a recording hides it (see `secondInstanceAction`).
+const deepLinks = createDeepLinkRouter();
 
 if (!hasSingleInstanceLock) {
   app.quit();
 } else if (!cursorDiagnosticRun) {
   // Only a packaged build owns the scheme. A dev run is Electron's own bundle: registering it
   // would, on Windows, replace the installed app as the handler of every kaipu:// link, and
-  // macOS does not route custom schemes to unpackaged apps anyway. Dev uses the paste-code
-  // fallback instead. (Packaged builds also get the scheme from electron-builder `protocols`.)
+  // macOS does not route custom schemes to unpackaged apps anyway. (Packaged builds also get
+  // the scheme from electron-builder `protocols`.)
   if (app.isPackaged) app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME);
 
   // macOS, including a cold start by link, which fires this before `ready`.
@@ -1106,23 +1100,49 @@ app.whenReady().then(async () => {
   // Persisted app settings (+ apply the Dock/switcher policy and launch-at-login).
   registerSettings();
   // The website origin that hosts the browser sign-in page. Not fatal when missing: the app
-  // still runs, and starting a sign-in reports "not configured" instead of failing silently.
+  // still runs, email sign-in works, and starting a browser sign-in reports "not configured"
+  // instead of failing silently.
   const webUrl = import.meta.env.MAIN_VITE_WEB_URL;
+  let webOrigin: string | undefined;
   let browserSignIn: ReturnType<typeof createBrowserSignInClient> | undefined;
   try {
     if (!webUrl) throw new Error("MAIN_VITE_WEB_URL is not set — check .env");
-    browserSignIn = createBrowserSignInClient({
-      serverUrl: authServerUrl.replace(/\/$/, ""),
-      webUrl: new URL(webUrl).origin,
-    });
+    webOrigin = new URL(webUrl).origin;
+    browserSignIn = createBrowserSignInClient(
+      { serverUrl: authServerUrl.replace(/\/$/, ""), webUrl: webOrigin },
+      {
+        // The page the browser gets back, in the app's language at that moment.
+        pages: () => {
+          const { locale } = getAppSettings();
+          const t = createMainTranslator(locale);
+          return {
+            done: {
+              lang: locale,
+              title: t("auth.returnDoneTitle"),
+              body: t("auth.returnDoneBody"),
+            },
+            failed: {
+              lang: locale,
+              title: t("auth.returnFailedTitle"),
+              body: t("auth.returnFailedBody"),
+            },
+          };
+        },
+        // Never while a recording hides the window.
+        onReturn: () => {
+          if (!hub?.isActive()) showMainWindow();
+        },
+      },
+    );
   } catch (error) {
     console.error("browser sign-in is disabled", error);
   }
   const auth = registerAuth({ serverUrl: authServerUrl }, () => mainWindow, {
     browser: browserSignIn,
+    webUrl: webOrigin,
     sendToRenderer,
   });
-  completeBrowserSignIn = auth.completeBrowserSignIn;
+  appShutdown.register({ name: "sign-in listener", dispose: () => browserSignIn?.close() });
   // Admin mode (features/admin-mode): the mode is decided HERE, once, from the stored session and
   // the preference, before any window is created, and never changes for this process. Every window
   // gets it as a launch argument (`withFlagOverrides`), so a renderer has it synchronously before

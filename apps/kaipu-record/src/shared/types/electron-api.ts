@@ -131,7 +131,13 @@ import type {
   RecordingStartInfo,
   RecordingTick,
 } from "./ipc";
-import type { AuthError, AuthStatus, BrowserSignInIntent } from "./auth";
+import type {
+  AuthError,
+  AuthStatus,
+  BrowserSignInIntent,
+  EmailCredentials,
+  SignInOptions,
+} from "./auth";
 
 /** A capture source returned by the screen picker — includes a base64 thumbnail. */
 export interface ScreenSource {
@@ -241,7 +247,7 @@ export type CameraAccessStatus = "granted" | "blocked" | "unknown";
 export type AccessibilityStatus = "granted" | "denied" | "not-required";
 
 /**
- * Discriminated result for the browser sign-in IPC calls. A structured AuthError does not
+ * Discriminated result for the sign-in IPC calls. A structured AuthError does not
  * survive a *thrown* IPC error — Electron serializes anything thrown out of `ipcMain.handle`
  * down to its `.message` alone, so a `{ kind }` payload would arrive as an opaque Error and
  * every failure would collapse into the generic copy. Returning the error round-trips cleanly.
@@ -436,17 +442,21 @@ export interface KaipuElectronAPI {
   /** Get the current authentication status. */
   getAuthStatus(): Promise<AuthStatus>;
   /** Open the system browser on the Kaipu sign-in (or sign-up) page. Resolves once the browser
-   *  was asked to open; the sign-in itself completes later, through the `kaipu://` link or
-   *  {@link submitSignInCode}, and arrives as an auth status change. Never rejects. */
+   *  was asked to open; the sign-in itself completes later, through the listener on this computer
+   *  or {@link submitSignInCode}, and arrives as an auth status change. Never rejects. */
   beginBrowserSignIn(
     intent: BrowserSignInIntent,
   ): Promise<{ ok: true } | { ok: false; error: AuthError }>;
-  /** Stop waiting for the browser: a link or code that arrives afterwards is ignored. */
+  /** Stop waiting for the browser: a code that arrives afterwards is ignored. */
   cancelBrowserSignIn(): Promise<void>;
-  /** Paste-code fallback for when the link cannot reach the app (unpackaged builds, blocked
-   *  deep links). Never rejects on a bad code — see {@link AuthAttemptResult}. */
+  /** Paste-code fallback for when the browser cannot reach the app. Never rejects on a bad code —
+   *  see {@link AuthAttemptResult}. */
   submitSignInCode(code: string): Promise<AuthAttemptResult>;
-  /** Subscribe to a browser sign-in that came back through the link but did not complete. */
+  /** What the sign-in screen offers on this server. Never rejects. */
+  getSignInOptions(): Promise<SignInOptions>;
+  /** Sign in or create an account with a typed email and password. Never rejects on a refusal. */
+  signInWithEmail(credentials: EmailCredentials): Promise<AuthAttemptResult>;
+  /** Subscribe to a browser sign-in that came back to the app but did not complete. */
   onBrowserSignInFailed(callback: (error: AuthError) => void): () => void;
   /** Sign out and clear the stored session. */
   signOut(): Promise<void>;

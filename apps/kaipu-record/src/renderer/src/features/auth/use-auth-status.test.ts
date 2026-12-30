@@ -297,4 +297,35 @@ describe("useAuthStatus", () => {
       entitlements: FREE_ENTITLEMENTS,
     });
   });
+
+  it("signs in with email and password, and reports a refusal", async () => {
+    const credentials = { intent: "sign-in", email: "a@b.com", password: "secret-pw" } as const;
+    const submit = vi
+      .spyOn(window.electronAPI, "signInWithEmail")
+      .mockResolvedValueOnce({ ok: false, error: { kind: "invalid-credentials" } })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: {
+          kind: "signed-in",
+          userId: "user-1",
+          email: "a@b.com",
+          name: "A",
+          entitlements: FREE_ENTITLEMENTS,
+        },
+      });
+    const { result } = renderHook(() => useAuthStatus());
+
+    await act(async () => {
+      expect(await result.current.signInWithEmail(credentials)).toBe(false);
+    });
+    expect(result.current.error).toEqual({ kind: "invalid-credentials" });
+    expect(result.current.submittingEmail).toBe(false);
+
+    await act(async () => {
+      expect(await result.current.signInWithEmail(credentials)).toBe(true);
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.status).toMatchObject({ kind: "signed-in" });
+    expect(submit).toHaveBeenCalledWith(credentials);
+  });
 });
