@@ -1,4 +1,6 @@
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
 /** What `sherpa-onnx-offline` prints on stdout for one input file (one JSON line each). */
@@ -50,8 +52,8 @@ const EXIT_BACKSTOP_MS = 5000;
 export interface RunBatchOptions {
   cliPath: string;
   /**
-   * The engine library directory. The CLI finds `libonnxruntime.dylib` through its own `@rpath`
-   * (`@loader_path/../lib`), so this is only a fallback search path.
+   * The engine library directory. The CLI finds ONNX Runtime by itself (its rpath, or the DLL
+   * next to it), so this is only a fallback search path on macOS.
    */
   libDir?: string;
   modelDir: string;
@@ -67,14 +69,20 @@ export interface RunBatchOptions {
   onSpawn?: (pid: number) => void;
   /** Test seam. */
   spawnImpl?: typeof nodeSpawn;
+  /** Test seam. */
+  platform?: NodeJS.Platform;
 }
 
+/** Folders inside the model directory, on Windows only: one batch's WAVs under ASCII names. */
+export const BATCH_DIR_PREFIX = "batch-wavs-";
+
 export function buildCliArgs(modelDir: string, wavPaths: string[], threads: number): string[] {
+  const model = (file: string) => (modelDir === "." ? file : `${modelDir}/${file}`);
   return [
-    `--tokens=${modelDir}/tokens.txt`,
-    `--encoder=${modelDir}/encoder.int8.onnx`,
-    `--decoder=${modelDir}/decoder.int8.onnx`,
-    `--joiner=${modelDir}/joiner.int8.onnx`,
+    `--tokens=${model("tokens.txt")}`,
+    `--encoder=${model("encoder.int8.onnx")}`,
+    `--decoder=${model("decoder.int8.onnx")}`,
+    `--joiner=${model("joiner.int8.onnx")}`,
     "--model-type=nemo_transducer",
     `--num-threads=${threads}`,
     ...wavPaths,
@@ -110,7 +118,34 @@ function parseCliLine(line: string): CliResult | undefined {
  * The promise settles only after the child has exited (or, for a child that cannot be reaped,
  * after a 5 s backstop), so on every path no child is left running.
  */
-export function runBatch(options: RunBatchOptions): Promise<CliResult[]> {
+export async function runBatch(options: RunBatchOptions): Promise<CliResult[]> {
+  if ((options.platform ?? process.platform) !== "win32") return runCli(options);
+
+  // Relative ASCII names only: see desktop/local-transcription, Gotchas.
+  let batchDir: string | null = null;
+  try {
+    const names: string[] = [];
+    try {
+      batchDir = await mkdtemp(join(options.modelDir, BATCH_DIR_PREFIX));
+      for (const [index, wavPath] of options.wavPaths.entries()) {
+        await copyFile(wavPath, join(batchDir, `${index}.wav`));
+        names.push(`${basename(batchDir)}/${index}.wav`);
+      }
+    } catch (error) {
+      throw new SherpaError(
+        "spawn-failed",
+        `Could not prepare the audio for the engine: ${(error as Error).message}`,
+      );
+    }
+    return await runCli({ ...options, modelDir: ".", wavPaths: names }, options.modelDir);
+  } finally {
+    if (batchDir) {
+      await rm(batchDir, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+    }
+  }
+}
+
+function runCli(options: RunBatchOptions, cwd?: string): Promise<CliResult[]> {
   const { cliPath, libDir, modelDir, wavPaths, deadlineMs, signal, onSpawn } = options;
   const spawnImpl = options.spawnImpl ?? nodeSpawn;
   const threads = options.threads ?? 4;
@@ -198,6 +233,7 @@ export function runBatch(options: RunBatchOptions): Promise<CliResult[]> {
 
     try {
       child = spawnImpl(cliPath, buildCliArgs(modelDir, wavPaths, threads), {
+        cwd,
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
         env: libDir ? { ...process.env, DYLD_FALLBACK_LIBRARY_PATH: libDir } : process.env,

@@ -1,5 +1,5 @@
 import { readdirSync, rmSync, statSync } from "node:fs";
-import { mkdir, rename, rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
   assertAllowedUrl,
@@ -12,6 +12,8 @@ import {
   type DownloadErrorCode,
   type StatfsImpl,
 } from "../download-file";
+import { BATCH_DIR_PREFIX } from "../engine/sherpa-supervisor";
+import { renameWhenUnlocked } from "../rename-when-unlocked";
 import { listModels, type ModelCatalogEntry } from "./catalog";
 
 /**
@@ -98,7 +100,8 @@ export class ModelStore {
     this.catalog = options.catalog ?? listModels();
     this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
     this.statfsImpl = options.statfsImpl ?? defaultStatfs;
-    this.rmImpl = options.rmImpl ?? ((path, rmOptions) => rm(path, rmOptions));
+    this.rmImpl =
+      options.rmImpl ?? ((path, rmOptions) => rm(path, { ...rmOptions, maxRetries: 5 }));
     this.now = options.now ?? Date.now;
     this.allowInsecureHttp = options.allowInsecureHttpForTests ?? false;
     this.progressIntervalMs = options.progressIntervalMs ?? 200;
@@ -248,18 +251,35 @@ export class ModelStore {
     this.failures.delete(entry.id);
   }
 
-  /** Delete `*.partial` directories a crash left behind. Skips the one being written. */
+  /**
+   * Delete what a crash left behind: `*.partial` directories, except the one being written, and
+   * the audio copies of a Windows batch inside a model.
+   */
   cleanStale(): void {
-    let names: string[];
-    try {
-      names = readdirSync(this.rootDir);
-    } catch {
-      return;
-    }
+    const namesIn = (dir: string): string[] => {
+      try {
+        return readdirSync(dir);
+      } catch {
+        return [];
+      }
+    };
+    const removeLeftover = (path: string) => {
+      try {
+        rmSync(path, { recursive: true, force: true });
+      } catch {
+        // A locked leftover must not stop the app from starting; the next launch retries.
+      }
+    };
     const writing = this.active ? `${this.active.id}${PARTIAL_SUFFIX}` : null;
-    for (const name of names) {
+    for (const name of namesIn(this.rootDir)) {
       if (name.endsWith(PARTIAL_SUFFIX) && name !== writing) {
-        rmSync(join(this.rootDir, name), { recursive: true, force: true });
+        removeLeftover(join(this.rootDir, name));
+      }
+    }
+    for (const { id } of this.catalog) {
+      const dir = this.destination(id);
+      for (const name of namesIn(dir)) {
+        if (name.startsWith(BATCH_DIR_PREFIX)) removeLeftover(join(dir, name));
       }
     }
   }
@@ -292,7 +312,7 @@ export class ModelStore {
         entry.id,
         this.statfsImpl,
       );
-      await rm(partial, { recursive: true, force: true });
+      await rm(partial, { recursive: true, force: true, maxRetries: 5 });
       await mkdir(partial, { recursive: true });
 
       let lastEmitAt = Number.NEGATIVE_INFINITY;
@@ -331,11 +351,12 @@ export class ModelStore {
       if (lastEmittedBytes !== active.receivedBytes) emit(lastFileName);
 
       // A leftover (incomplete) install would make the rename fail on a non-empty directory.
-      await rm(finalDir, { recursive: true, force: true });
-      await rename(partial, finalDir);
+      await rm(finalDir, { recursive: true, force: true, maxRetries: 5 });
+      await renameWhenUnlocked(partial, finalDir, { signal });
       return finalDir;
     } catch (error) {
-      await rm(partial, { recursive: true, force: true });
+      // A failed cleanup must not replace the error that ended the download.
+      await rm(partial, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
       throw error;
     }
   }

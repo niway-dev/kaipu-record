@@ -547,7 +547,7 @@ describe("TranscriptPanel — states", () => {
     control({ kind: "unavailable" });
     setup();
     expect(panel()).toHaveAttribute("data-state", "unavailable");
-    expect(screen.getByText(/cannot run on this Mac/)).toBeInTheDocument();
+    expect(screen.getByText(/cannot run on this computer/)).toBeInTheDocument();
     expect(within(panel()).queryAllByRole("button")).toHaveLength(1);
   });
 

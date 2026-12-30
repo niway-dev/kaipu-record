@@ -190,8 +190,8 @@ Full text:
    END OF TERMS AND CONDITIONS
 `;
 
-const ONNX_RUNTIME_NOTICE = `ONNX Runtime - libonnxruntime.dylib (https://github.com/microsoft/onnxruntime)
-Distributed inside the sherpa-onnx release archive.
+const ONNX_RUNTIME_NOTICE = `ONNX Runtime (https://github.com/microsoft/onnxruntime)
+Distributed by the sherpa-onnx project with its release.
 
 MIT License
 
