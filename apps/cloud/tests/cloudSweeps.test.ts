@@ -75,10 +75,9 @@ const storageAccount = (t: Deployment, userId: string) =>
 const statuses = (t: Deployment) =>
   t.run(async (ctx) => (await ctx.db.query("cloudRevisions").collect()).map((r) => r.status));
 
-const purgeJob = (t: Deployment, userId: string, attempts = 0) =>
-  t.run((ctx) =>
-    ctx.db.insert("cloudPurge", { userId, status: "pending", attempts, createdAt: Date.now() }),
-  );
+/** By default the account was deleted long enough ago that no upload link can still write. */
+const purgeJob = (t: Deployment, userId: string, attempts = 0, createdAt = Date.now() - 4 * HOUR) =>
+  t.run((ctx) => ctx.db.insert("cloudPurge", { userId, status: "pending", attempts, createdAt }));
 
 const purgeJobs = (t: Deployment) => t.run((ctx) => ctx.db.query("cloudPurge").collect());
 
@@ -240,6 +239,35 @@ describe("deleted accounts", () => {
     await t.action(internal.cloud.sweeps.purgeAccountObjects, {});
 
     expect(bucket.objects.size).toBe(0);
+  });
+
+  it("stays pending while an upload link can still write, then removes a late upload", async () => {
+    const t = deployment();
+    const closesAt = Date.now() + 3 * HOUR + 5 * 60_000;
+    bucket.put("videos/gone/a/1.mp4");
+    await purgeJob(t, "gone", 0, Date.now());
+    await purgeJob(t, "also-gone", 0, Date.now());
+
+    await t.action(internal.cloud.sweeps.purgeAccountObjects, {});
+    await drain(t); // ends: a waiting job is not taken again by the same chain
+
+    expect(bucket.objects.size).toBe(0);
+    expect(await purgeJobs(t)).toMatchObject([
+      { status: "pending", attempts: 0 },
+      { status: "pending", attempts: 0 },
+    ]);
+
+    bucket.put("videos/gone/a/late.mp4");
+    vi.setSystemTime(closesAt - 60_000);
+    await t.action(internal.cloud.sweeps.purgeAccountObjects, {});
+    expect(await purgeJobs(t)).toMatchObject([{ status: "pending" }, { status: "pending" }]);
+
+    vi.setSystemTime(closesAt + 60_000);
+    await t.action(internal.cloud.sweeps.purgeAccountObjects, {});
+    await drain(t);
+
+    expect(bucket.objects.size).toBe(0);
+    expect(await purgeJobs(t)).toMatchObject([{ status: "done" }, { status: "done" }]);
   });
 
   it("ignores marking a job that no longer exists", async () => {

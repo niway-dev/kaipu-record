@@ -71,7 +71,9 @@ npx convex run cloud/access:setUploadsEnabled '{"enabled":false}'  # stop new up
 | `purgeAccountObjects`        | hour       | Removes the objects of deleted accounts                 |
 | `sweepOrphanObjects`         | day        | Removes objects that no revision names, after 3 h 5 min |
 
-A purge that fails 10 times stays `pending` in `cloudPurge` with its last error.
+A deleted account's purge stays `pending` in `cloudPurge` for 3 h 5 min, while an upload link signed
+before the deletion can still write, and is then checked once more. A purge that fails 10 times
+stays `pending` with its last error.
 
 ## Operating it
 
