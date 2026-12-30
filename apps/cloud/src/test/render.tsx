@@ -16,11 +16,14 @@ export function renderWithProviders(
   locale: Locale = "en",
   discovery: Partial<ServerDiscovery> = {},
 ) {
-  return render(
-    <DiscoveryContext value={{ ...DISCOVERY, ...discovery }}>
-      <I18nProvider initialLocale={locale} messagesByLocale={{ en, es }}>
-        {ui}
-      </I18nProvider>
-    </DiscoveryContext>,
-  );
+  // As a wrapper, so `rerender` keeps the providers and the component's state.
+  return render(ui, {
+    wrapper: ({ children }) => (
+      <DiscoveryContext value={{ ...DISCOVERY, ...discovery }}>
+        <I18nProvider initialLocale={locale} messagesByLocale={{ en, es }}>
+          {children}
+        </I18nProvider>
+      </DiscoveryContext>
+    ),
+  });
 }

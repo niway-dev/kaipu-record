@@ -64,6 +64,30 @@ describe("GoogleButton", () => {
     });
   });
 
+  it.each([
+    ["sign-in", undefined, "/auth/login"],
+    ["sign-in", "/videos/profile", "/auth/login?redirect=%2Fvideos%2Fprofile"],
+    ["sign-up", undefined, "/auth/signup"],
+    ["sign-up", "/videos/profile", "/auth/signup?redirect=%2Fvideos%2Fprofile"],
+    ["sign-up", "https://evil.example", "/auth/signup"],
+  ] as const)("a failed %s with redirect %s comes back to %s", (mode, redirectTo, expected) => {
+    renderWithProviders(<GoogleButton mode={mode} redirectTo={redirectTo} />);
+    fireEvent.click(screen.getByRole("button", { name: /with Google/ }));
+    expect(social).toHaveBeenCalledWith(expect.objectContaining({ errorCallbackURL: expected }));
+  });
+
+  it("a failed desktop sign-up comes back to the desktop sign-up tab", () => {
+    const desktop = { client_id: "kaipu-desktop", state: "12345678", code_challenge: "abc" };
+    renderWithProviders(<GoogleButton mode="sign-up" desktop={desktop} />);
+    fireEvent.click(screen.getByRole("button", { name: "Sign up with Google" }));
+    expect(social).toHaveBeenCalledWith(
+      expect.objectContaining({
+        errorCallbackURL:
+          "/auth/desktop?client_id=kaipu-desktop&state=12345678&code_challenge=abc&intent=sign-up",
+      }),
+    );
+  });
+
   it("re-enables the button when the request fails before leaving the page", async () => {
     social.mockResolvedValue({ data: null, error: { message: "nope" } });
     renderWithProviders(<GoogleButton mode="sign-in" />);
