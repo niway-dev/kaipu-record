@@ -11,6 +11,8 @@ vi.mock("./recording-compositor", () => ({
 }));
 vi.mock("@renderer/features/analytics", () => ({ reportError: vi.fn() }));
 vi.mock("mediabunny", () => ({
+  canEncodeAudio: vi.fn(async () => true),
+  canEncodeVideo: vi.fn(async () => true),
   EncodedPacket: vi.fn(function (...args) {
     return { args };
   }),

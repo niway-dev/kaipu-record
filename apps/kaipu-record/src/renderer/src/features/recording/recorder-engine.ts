@@ -1,4 +1,6 @@
+import { ensureAacEncoder, holdAudioWhileEncoderStarts } from "@renderer/lib/aac-encoder";
 import { attachNativeEncodedVideo } from "./native-encoded-video";
+import { recordingAcceleration } from "./encoder-acceleration";
 import { measureClockOffset } from "./clock-sync";
 import type { NativeCaptureBridge } from "@shared/native-capture";
 import { flagDefault } from "@shared/analytics";
@@ -738,17 +740,22 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
       format: new Mp4OutputFormat({ fastStart: false }),
       target: new StreamTarget(writable),
     });
+    const videoAcceleration = native
+      ? null
+      : await recordingAcceleration({
+          width: target.width,
+          height: target.height,
+          bitrate: videoBitrate,
+        });
     const videoSource = native
       ? null
       : new MediaStreamVideoTrackSource(encodeTrack, {
           codec: "avc",
           bitrate: videoBitrate,
-          // Nudge Chromium toward the platform encoder (VideoToolbox on macOS) instead
-          // of its bundled software H.264 (OpenH264). It's a hint — if hardware H.264
-          // encode isn't available via WebCodecs, it falls back to software (the prior
-          // behaviour). `realtime` suits live capture: drop frames under load rather
-          // than build a backlog.
-          hardwareAcceleration: "prefer-hardware",
+          // The platform encoder where there is one, instead of Chromium's bundled software H.264
+          // (OpenH264). `realtime` suits live capture: drop frames under load rather than build a
+          // backlog.
+          hardwareAcceleration: videoAcceleration ?? "no-preference",
           latencyMode: "realtime",
           onEncoderConfig: (config) => {
             // Verify what Chromium actually configured. If hardware engaged, the
@@ -786,10 +793,12 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
     let nativePump: Promise<unknown> | null = null;
     let audioSource: MediaStreamAudioTrackSource | null = null;
     if (mixedAudioTrack) {
+      const aacEncoder = await ensureAacEncoder();
       audioSource = new MediaStreamAudioTrackSource(mixedAudioTrack, {
         codec: "aac",
         bitrate: AUDIO_BITRATE_BPS,
       });
+      if (aacEncoder === "software") holdAudioWhileEncoderStarts(audioSource);
       output.addAudioTrack(audioSource);
     }
     // 4b. The webcam: a second Output on the same renderer clock, so the two files differ only
@@ -801,6 +810,14 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
     // a relay (no track processor or generator) it reads the camera track, as before.
     const webcamConfig = options.webcam ?? options.webcamWhenEnabled;
     let webcamRelay = webcamTrack && webcamConfig ? createWebcamRelay() : null;
+    // Asked once, for a 16:9 camera at the wanted lines: one turned on mid-take must not wait.
+    const webcamAcceleration = webcamConfig
+      ? await recordingAcceleration({
+          width: 2 * Math.round((webcamConfig.lines * 8) / 9),
+          height: Math.round(webcamConfig.lines),
+          bitrate: WEBCAM_BITRATE_BPS,
+        })
+      : "no-preference";
     /** The camera track recording now: null while the camera is turned off mid-take. */
     let webcamCamera: MediaStreamTrack | null = webcamTrack;
     releaseWebcam = () => {
@@ -838,7 +855,7 @@ export async function prepareEngine(options: EngineOptions): Promise<PreparedEng
         {
           codec: "avc",
           bitrate: WEBCAM_BITRATE_BPS,
-          hardwareAcceleration: "prefer-hardware",
+          hardwareAcceleration: webcamAcceleration,
           latencyMode: "realtime",
           onEncoderConfig: (config) => {
             webcamEncodedSize ??= { width: config.width, height: config.height };

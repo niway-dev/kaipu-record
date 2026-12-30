@@ -31,7 +31,7 @@ the windows. The channel list and the API shape are TypeScript, not prose.
 ### Trust boundary
 
 Renderer windows keep context isolation on and run with `sandbox: false`, under a CSP that allows
-only own scripts. The bridge is the intended surface. Preload also exposes the Electron toolkit's
+only own scripts, plus WASM and `blob:` workers for the [software AAC encoder](/desktop/recording-pipeline/#why-mediabunny-and-not-ffmpeg). The bridge is the intended surface. Preload also exposes the Electron toolkit's
 `window.electron`, a generic IPC object that no renderer code uses. Only some handlers check the
 sender, so validate arguments in every handler.
 

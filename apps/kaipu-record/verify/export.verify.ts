@@ -2,10 +2,9 @@ import { test, expect } from "@playwright/test";
 import { openEditor } from "../e2e/helpers/launch";
 import { startScenario } from "./helpers";
 
-// Export flow: editor -> export sheet -> "Your export is ready" card (NIW2-586). Needs WebCodecs H.264
-// (macOS / dev machine); headless Linux has no encoder, same as e2e/export.e2e.ts.
+// Export flow: editor -> export sheet -> "Your export is ready" card (NIW2-586). Runs on Linux too,
+// with the software encoders.
 test("export: editor to the Your export is ready card", async () => {
-  test.skip(process.platform === "linux", "WebCodecs H.264 encoding unavailable on Linux");
   const s = await startScenario("export");
   try {
     await openEditor(s.page);

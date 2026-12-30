@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  canEncodeVideo,
   MediaStreamAudioTrackSource,
   MediaStreamVideoTrackSource,
   Output,
@@ -27,6 +28,8 @@ vi.mock("./recording-compositor", () => ({
 // The constructors use `function` (not arrows) so the engine's `new` calls work,
 // and return the instance object so `.mock.results` exposes the spies.
 vi.mock("mediabunny", () => ({
+  canEncodeAudio: vi.fn(async () => true),
+  canEncodeVideo: vi.fn(async () => true),
   EncodedPacket: vi.fn(function (...args) {
     return { args };
   }),
@@ -1300,6 +1303,14 @@ describe("webcam", () => {
     const handle = await startEngine(baseOptions({ webcam }));
     expect(webcamRequests()).toHaveLength(2);
     expect(handle.webcam).not.toBeNull();
+  });
+
+  it("does not ask for a hardware encoder the machine lacks, in either file", async () => {
+    vi.mocked(canEncodeVideo).mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+    await prepareEngine(baseOptions({ webcam }));
+    const configs = vi.mocked(MediaStreamVideoTrackSource).mock.calls.map(([, config]) => config);
+    expect(configs).toHaveLength(2);
+    for (const config of configs) expect(config.hardwareAcceleration).toBe("no-preference");
   });
 
   it("encodes the raw webcam track into a second MP4: H.264, realtime, 30 fps, no audio", async () => {

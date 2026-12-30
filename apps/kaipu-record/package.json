@@ -48,6 +48,7 @@
     "@kaipu/i18n": "workspace:*",
     "@kaipu/tokens": "workspace:*",
     "@kaipu/ui": "workspace:*",
+    "@mediabunny/aac-encoder": "1.66.0",
     "@radix-ui/react-select": "^2.3.0",
     "@stylexjs/stylex": "^0.19.1",
     "better-auth": "catalog:",
