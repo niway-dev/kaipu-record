@@ -2,8 +2,7 @@ import { test, expect } from "@playwright/test";
 import { openEditor } from "../e2e/helpers/launch";
 import { startScenario } from "./helpers";
 
-// Export flow: editor -> export sheet -> "Your export is ready" card (NIW2-586). Runs on Linux too,
-// with the software encoders.
+// Export flow: editor -> export sheet -> "Your export is ready" card (NIW2-586).
 test("export: editor to the Your export is ready card", async () => {
   const s = await startScenario("export");
   try {

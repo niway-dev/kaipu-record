@@ -56,8 +56,7 @@ export default defineConfig({
     },
     plugins: [react({ babel: { plugins: [stylexBabel] } })],
     worker: {
-      // Workers are single-file IIFE bundles, which cannot be split. The export worker reaches
-      // `import("@mediabunny/aac-encoder")` (lib/aac-encoder.ts), so it is inlined there.
+      // Required: the export worker is one IIFE file and imports the AAC encoder dynamically.
       rollupOptions: { output: { inlineDynamicImports: true } },
     },
     css: {

@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("mediabunny", () => ({ canEncodeAudio: mocks.canEncodeAudio }));
 vi.mock("@mediabunny/aac-encoder", () => ({ registerAacEncoder: mocks.registerAacEncoder }));
 
-/** The module keeps its answer for the life of the window, so each test loads a fresh one. */
 async function freshEnsure() {
   vi.resetModules();
   return (await import("./aac-encoder")).ensureAacEncoder;
@@ -53,7 +52,6 @@ describe("ensureAacEncoder", () => {
 
 describe("holdAudioWhileEncoderStarts", () => {
   it("holds 3 s of audio before mediabunny's 8-sample limit drops any", async () => {
-    // The real class: the limit is a private field, so a mediabunny bump has to fail here.
     const { MediaStreamAudioTrackSource } =
       await vi.importActual<typeof import("mediabunny")>("mediabunny");
     vi.stubGlobal("MediaStreamTrack", class {});
@@ -78,13 +76,8 @@ describe("holdAudioWhileEncoderStarts", () => {
   });
 });
 
-/**
- * The encoder runs WASM inside a worker it starts from a `blob:` URL. In a window both are up to
- * the renderer's CSP, and with either one missing every Linux recording fails while the build and
- * the types stay green. jsdom does not enforce CSP, so this pins the policy itself.
- */
+// jsdom does not enforce CSP, so this pins the policy text.
 describe("the renderer CSP lets the software AAC encoder run", () => {
-  // Vitest runs from the app's root; jsdom's `import.meta.url` is not a file URL.
   const html = readFileSync(resolve(process.cwd(), "src/renderer/index.html"), "utf8");
   const policy = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(html)?.[1] ?? "";
   const sources = (name: string) =>

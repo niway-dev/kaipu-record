@@ -8,8 +8,7 @@
          request (feature flags, events, exceptions) is blocked. Keep in sync with the
          default host in features/analytics/analytics-client.ts (a test checks it). A
          VITE_POSTHOG_HOST other than the default needs its own entry here too.
-         worker-src blob: and 'wasm-unsafe-eval' are for the software AAC encoder, which runs WASM
-         in a blob: worker where the platform has no encoder (lib/aac-encoder.ts, a test checks). -->
+         worker-src blob: and 'wasm-unsafe-eval': the software AAC encoder (lib/aac-encoder.ts). -->
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: https://us.i.posthog.com https://us-assets.i.posthog.com"

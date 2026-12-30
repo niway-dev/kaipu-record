@@ -43,7 +43,7 @@ Hardware QA evidence is recorded on [Windows beta](/backlog/windows-beta/) (deci
 | Screenshots: Screen, Frame | `screencapture`                          | `desktopCapturer` crops                  | Screenshot portal pixels, Windows backend                 | `unverified` |
 | Screenshots: Window        | Disabled                                 | Disabled                                 | Disabled                                                  | `pending`    |
 | Capture overlay and toast  | Panels that join all Spaces              | Plain windows, `screen-saver` level      | Plain windows under XWayland                              | `unverified` |
-| Editors, export, library   | Renderer code and the vault              | Same code                                | Same code, software AAC                                   | `1:1`        |
+| Editors, export, library   | Renderer code and the vault              | Same code                                | Same code, software AAC                                   | `unverified` |
 | Text recognition           | Apple Vision                             | Windows.Media.Ocr                        | Unavailable                                               | `unverified` |
 | Transcription              | Apple silicon only                       | Unsupported                              | Unsupported                                               | `pending`    |
 | Permissions                | Screen, mic, camera, Accessibility       | Mic and camera panes                     | Reported as granted                                       | `unverified` |

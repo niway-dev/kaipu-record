@@ -5,9 +5,7 @@ import { launchApp, localIdForAssetId, openEditor, RECORDING_DURATION } from "./
 import { ffprobeAvailable, probeMedia } from "./helpers/ffprobe";
 
 test("export produces a valid MP4 with in-sync video and audio", async () => {
-  // Runs on Linux CI too: Electron has no AAC encoder there, so this is the one real-app check
-  // that the software encoder loads (lib/aac-encoder.ts).
-
+  // On Linux this is the only real-app check of the software AAC encoder.
   const { page, vaultDir, teardown } = await launchApp();
   try {
     await openEditor(page);

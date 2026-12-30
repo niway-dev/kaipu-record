@@ -27,8 +27,13 @@ vi.mock("./recording-compositor", () => ({
 // mediabunny is mocked so the engine's wiring is observable without a real encoder.
 // The constructors use `function` (not arrows) so the engine's `new` calls work,
 // and return the instance object so `.mock.results` exposes the spies.
+const aac = vi.hoisted(() => ({
+  ensureAacEncoder: vi.fn<() => Promise<"platform" | "software">>(async () => "platform"),
+  holdAudioWhileEncoderStarts: vi.fn(),
+}));
+vi.mock("@renderer/lib/aac-encoder", () => aac);
+
 vi.mock("mediabunny", () => ({
-  canEncodeAudio: vi.fn(async () => true),
   canEncodeVideo: vi.fn(async () => true),
   EncodedPacket: vi.fn(function (...args) {
     return { args };
@@ -1303,6 +1308,27 @@ describe("webcam", () => {
     const handle = await startEngine(baseOptions({ webcam }));
     expect(webcamRequests()).toHaveLength(2);
     expect(handle.webcam).not.toBeNull();
+  });
+
+  it.each([
+    ["platform", 0],
+    ["software", 1],
+  ] as const)("readies the %s AAC encoder before the audio source", async (kind, held) => {
+    let ready = false;
+    aac.holdAudioWhileEncoderStarts.mockClear();
+    aac.ensureAacEncoder.mockImplementationOnce(async () => {
+      await Promise.resolve();
+      ready = true;
+      return kind;
+    });
+    const readyAtSource: boolean[] = [];
+    vi.mocked(MediaStreamAudioTrackSource).mockImplementationOnce(function () {
+      readyAtSource.push(ready);
+      return { pause: vi.fn(), resume: vi.fn(), errorPromise: new Promise(() => {}) } as never;
+    });
+    await prepareEngine(baseOptions({ microphoneDeviceId: "mic-1" }));
+    expect(readyAtSource).toEqual([true]);
+    expect(aac.holdAudioWhileEncoderStarts).toHaveBeenCalledTimes(held);
   });
 
   it("does not ask for a hardware encoder the machine lacks, in either file", async () => {
