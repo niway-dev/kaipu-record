@@ -1,0 +1,120 @@
+/**
+ * The only file that reads `process.env`. Values are parsed when a request runs, never when a module
+ * loads: Convex loads `http.ts` on deploy, and a fresh deployment has no variables yet.
+ */
+import { z } from "zod";
+
+const optionalText = z.string().min(1).optional();
+
+const list = z
+  .string()
+  .optional()
+  .transform((value) =>
+    (value ?? "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter((item) => item !== ""),
+  );
+
+const rawSchema = z
+  .object({
+    BETTER_AUTH_SECRET: z.string().min(32),
+    CONVEX_SITE_URL: z.url(),
+    SITE_URL: z
+      .url()
+      // Email links are built by appending a path to it.
+      .refine((url) => !/[?#]/.test(url), "must not have a query string or a fragment")
+      .optional(),
+    SERVER_NAME: optionalText,
+    GOOGLE_CLIENT_ID: optionalText,
+    GOOGLE_CLIENT_SECRET: optionalText,
+    EMAIL_PROVIDER: z.enum(["none", "resend"]).default("none"),
+    RESEND_API_KEY: optionalText,
+    AUTH_EMAIL_FROM: optionalText,
+    AUTH_EMAIL_REPLY_TO: optionalText,
+    SIGNUP_MODE: z.enum(["allowlist", "open"]).default("allowlist"),
+    SIGNUP_ALLOWED_EMAILS: list,
+    ADMIN_USER_IDS: list,
+  })
+  .superRefine((raw, ctx) => {
+    const missing = (path: string, message: string) =>
+      ctx.addIssue({ code: "custom", path: [path], message });
+    if (raw.GOOGLE_CLIENT_ID && !raw.GOOGLE_CLIENT_SECRET) {
+      missing("GOOGLE_CLIENT_SECRET", "required when GOOGLE_CLIENT_ID is set");
+    }
+    if (raw.GOOGLE_CLIENT_SECRET && !raw.GOOGLE_CLIENT_ID) {
+      missing("GOOGLE_CLIENT_ID", "required when GOOGLE_CLIENT_SECRET is set");
+    }
+    if (raw.EMAIL_PROVIDER === "resend") {
+      if (!raw.RESEND_API_KEY) missing("RESEND_API_KEY", "required when EMAIL_PROVIDER=resend");
+      if (!raw.AUTH_EMAIL_FROM) missing("AUTH_EMAIL_FROM", "required when EMAIL_PROVIDER=resend");
+    }
+  });
+
+export interface Env {
+  authSecret: string;
+  /** Public origin without a trailing slash: Better Auth base URL, email links, discovery. */
+  siteUrl: string;
+  serverName: string;
+  google: { clientId: string; clientSecret: string } | null;
+  email: { apiKey: string; from: string; replyTo?: string } | null;
+  signup: { mode: "allowlist" | "open"; allowedEmails: string[] };
+  adminUserIds: string[];
+}
+
+export class ConfigError extends Error {
+  constructor(problems: string) {
+    super(`invalid deployment variables: ${problems}`);
+    this.name = "ConfigError";
+  }
+}
+
+/** An empty string is an unset variable: a shell `env set NAME` with no input leaves one behind. */
+function read(value: string | undefined): string | undefined {
+  return value === undefined || value.trim() === "" ? undefined : value.trim();
+}
+
+export function getEnv(): Env {
+  const parsed = rawSchema.safeParse({
+    BETTER_AUTH_SECRET: read(process.env.BETTER_AUTH_SECRET),
+    CONVEX_SITE_URL: read(process.env.CONVEX_SITE_URL),
+    SITE_URL: read(process.env.SITE_URL),
+    SERVER_NAME: read(process.env.SERVER_NAME),
+    GOOGLE_CLIENT_ID: read(process.env.GOOGLE_CLIENT_ID),
+    GOOGLE_CLIENT_SECRET: read(process.env.GOOGLE_CLIENT_SECRET),
+    EMAIL_PROVIDER: read(process.env.EMAIL_PROVIDER),
+    RESEND_API_KEY: read(process.env.RESEND_API_KEY),
+    AUTH_EMAIL_FROM: read(process.env.AUTH_EMAIL_FROM),
+    AUTH_EMAIL_REPLY_TO: read(process.env.AUTH_EMAIL_REPLY_TO),
+    SIGNUP_MODE: read(process.env.SIGNUP_MODE),
+    SIGNUP_ALLOWED_EMAILS: read(process.env.SIGNUP_ALLOWED_EMAILS),
+    ADMIN_USER_IDS: read(process.env.ADMIN_USER_IDS),
+  });
+  if (!parsed.success) {
+    // Names and reasons only: a Zod issue never carries the value.
+    throw new ConfigError(
+      parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "),
+    );
+  }
+  const raw = parsed.data;
+  const siteUrl = (raw.SITE_URL ?? raw.CONVEX_SITE_URL).replace(/\/+$/, "");
+  return {
+    authSecret: raw.BETTER_AUTH_SECRET,
+    siteUrl,
+    serverName: raw.SERVER_NAME ?? new URL(siteUrl).hostname,
+    google:
+      raw.GOOGLE_CLIENT_ID && raw.GOOGLE_CLIENT_SECRET
+        ? { clientId: raw.GOOGLE_CLIENT_ID, clientSecret: raw.GOOGLE_CLIENT_SECRET }
+        : null,
+    email:
+      raw.EMAIL_PROVIDER === "resend" && raw.RESEND_API_KEY && raw.AUTH_EMAIL_FROM
+        ? {
+            apiKey: raw.RESEND_API_KEY,
+            from: raw.AUTH_EMAIL_FROM,
+            ...(raw.AUTH_EMAIL_REPLY_TO ? { replyTo: raw.AUTH_EMAIL_REPLY_TO } : {}),
+          }
+        : null,
+    signup: { mode: raw.SIGNUP_MODE, allowedEmails: raw.SIGNUP_ALLOWED_EMAILS },
+    adminUserIds: raw.ADMIN_USER_IDS,
+  };
+}

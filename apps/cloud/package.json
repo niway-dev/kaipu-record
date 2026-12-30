@@ -1,0 +1,30 @@
+{
+  "name": "@kaipu/cloud",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:convex": "convex dev",
+    "codegen": "convex codegen",
+    "check-types": "bun ../../scripts/tsc7.ts --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@better-auth/electron": "catalog:",
+    "@convex-dev/better-auth": "0.13.1",
+    "@kaipu/domain": "workspace:*",
+    "@kaipu/infra-email": "workspace:*",
+    "better-auth": "catalog:",
+    "convex": "1.52.0",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@edge-runtime/vm": "5.0.0",
+    "@kaipu/config": "workspace:*",
+    "@types/node": "^22.14.1",
+    "convex-test": "0.0.76",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "^4.1.9"
+  }
+}

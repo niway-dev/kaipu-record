@@ -1,0 +1,175 @@
+/**
+ * Better Auth on Convex.
+ *
+ * `createAuth` also runs while `http.ts` loads, with an empty context and no variables set, only
+ * to read the routes. So it never throws there: the variables are checked when a request arrives,
+ * and a deployment with invalid ones answers every auth request with 503.
+ */
+import { electron } from "@better-auth/electron";
+import { createClient, type AuthFunctions, type GenericCtx } from "@convex-dev/better-auth";
+import { convex } from "@convex-dev/better-auth/plugins";
+import { DESKTOP_AUTH_CLIENT_ID, DESKTOP_AUTH_ORIGIN } from "@kaipu/domain/constants";
+import { betterAuth, type BetterAuthOptions } from "better-auth/minimal";
+import { bearer } from "better-auth/plugins";
+
+import { components, internal } from "./_generated/api";
+import type { DataModel } from "./_generated/dataModel";
+import authConfig from "./auth.config";
+import { accountLinkingHooks, accountOptions } from "./lib/accountLinking";
+import { authPath, limitFor, rateLimitKey, tooManyRequests } from "./lib/authRateLimit";
+import { withoutUnsignedBearer } from "./lib/bearer";
+import { buildResetUrl, buildVerifyUrl, emailLocale, sendAuthEmail } from "./lib/email";
+import { getEnv, type Env } from "./lib/env";
+import { assertSignupAllowed, refuseUnlistedSignUp } from "./lib/signupGate";
+import { deleteUserData } from "./users";
+
+const authFunctions: AuthFunctions = internal.auth;
+
+export const authComponent = createClient<DataModel>(components.betterAuth, {
+  authFunctions,
+  triggers: {
+    user: {
+      onDelete: async (ctx, user) => {
+        await deleteUserData(ctx, user._id);
+      },
+    },
+  },
+});
+
+export const { onCreate, onUpdate, onDelete } = authComponent.triggersApi();
+
+/**
+ * `kaipu:/` is the bare-scheme pattern for the Origin the desktop sends on `/electron/token`;
+ * `kaipu-record://app` is the Origin of its email sign-in, without which Better Auth answers
+ * `MISSING_OR_NULL_ORIGIN`.
+ */
+const DESKTOP_TRUSTED_ORIGINS = [DESKTOP_AUTH_ORIGIN, "kaipu-record://app"];
+
+const canRunMutations = (
+  ctx: GenericCtx<DataModel>,
+): ctx is Extract<typeof ctx, { runMutation: unknown }> =>
+  "runMutation" in ctx && typeof ctx.runMutation === "function";
+
+/** What the route table is read with when there are no variables yet. It serves no request. */
+const PLACEHOLDER_ENV: Env = {
+  authSecret: "placeholder-while-loading-routes",
+  siteUrl: "http://localhost",
+  serverName: "localhost",
+  google: null,
+  email: null,
+  signup: { mode: "allowlist", allowedEmails: [] },
+  adminUserIds: [],
+};
+
+function authOptions(ctx: GenericCtx<DataModel>, env: Env) {
+  return {
+    appName: "Kaipu Record",
+    secret: env.authSecret,
+    baseURL: env.siteUrl,
+    trustedOrigins: [env.siteUrl, ...DESKTOP_TRUSTED_ORIGINS],
+    database: authComponent.adapter(ctx),
+    account: accountOptions,
+    socialProviders: env.google
+      ? { google: { ...env.google, prompt: "select_account", disableIdTokenSignIn: true } }
+      : {},
+    emailAndPassword: {
+      enabled: true,
+      resetPasswordTokenExpiresIn: 60 * 60,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, token }, request) => {
+        await sendAuthEmail(env, user, emailLocale(request), {
+          template: "reset-password",
+          resetUrl: buildResetUrl(env.siteUrl, token),
+        });
+      },
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      autoSignInAfterVerification: false,
+      expiresIn: 60 * 60 * 24,
+      sendVerificationEmail: async ({ user, token }, request) => {
+        await sendAuthEmail(env, user, emailLocale(request), {
+          template: "verify-email",
+          verifyUrl: buildVerifyUrl(env.siteUrl, token),
+        });
+      },
+    },
+    hooks: { before: refuseUnlistedSignUp(env.signup) },
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            assertSignupAllowed(user.email, env.signup);
+          },
+        },
+      },
+      account: accountLinkingHooks({
+        recordCredentialDropped: async (userId) => {
+          if (!canRunMutations(ctx)) throw new Error("cannot record the notice from a query");
+          await ctx.runMutation(internal.users.recordNotice, {
+            userId,
+            kind: "credential-dropped",
+          });
+        },
+      }),
+    },
+    // Counted in `rateLimits` instead: see lib/authRateLimit.ts.
+    rateLimit: { enabled: false },
+    advanced: {
+      defaultCookieAttributes: {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: env.siteUrl.startsWith("https://"),
+      },
+    },
+  } satisfies BetterAuthOptions;
+}
+
+function authPlugins() {
+  return [
+    // Also listed by the Convex plugin without `requireSignature`: see lib/bearer.ts.
+    bearer({ requireSignature: true }),
+    electron({ clientID: DESKTOP_AUTH_CLIENT_ID }),
+    convex({ authConfig }),
+  ];
+}
+
+export function createAuth(ctx: GenericCtx<DataModel>) {
+  let env = PLACEHOLDER_ENV;
+  let configError: Error | null = null;
+  try {
+    env = getEnv();
+  } catch (err) {
+    configError = err as Error;
+  }
+
+  const options = { ...authOptions(ctx, env), plugins: authPlugins() };
+  const auth = betterAuth(options);
+
+  const handler = async (incoming: Request): Promise<Response> => {
+    if (configError) {
+      // Variable names and reasons only; the response says nothing about them.
+      console.error(configError.message);
+      return Response.json(
+        { code: "SERVER_NOT_CONFIGURED", message: "This server is not configured yet." },
+        { status: 503 },
+      );
+    }
+    const headers = withoutUnsignedBearer(incoming.headers);
+    const request = headers === incoming.headers ? incoming : new Request(incoming, { headers });
+
+    const path = authPath(request.url);
+    const limit = limitFor(path);
+    if (limit && canRunMutations(ctx)) {
+      const verdict = await ctx.runMutation(internal.rateLimits.consume, {
+        key: await rateLimitKey(request.headers, path),
+        windowMs: limit.windowMs,
+        max: limit.max,
+      });
+      if (!verdict.ok) return tooManyRequests(verdict.retryAfterMs);
+    }
+    return auth.handler(request);
+  };
+
+  return { ...auth, handler };
+}

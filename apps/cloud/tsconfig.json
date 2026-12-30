@@ -1,0 +1,11 @@
+{
+  "extends": "@kaipu/config/tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": false,
+    "noEmit": true
+  },
+  "include": ["convex", "tests", "vitest.config.ts"]
+}
