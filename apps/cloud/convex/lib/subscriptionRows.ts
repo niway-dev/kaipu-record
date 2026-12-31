@@ -39,3 +39,29 @@ export function toSubscription(row: Infer<typeof subscriptionRow>): Subscription
     updatedAt: new Date(row.updatedAt),
   };
 }
+
+export const subscriptionEventRow = v.object({
+  id: v.string(),
+  kind: v.union(v.literal("granted"), v.literal("renewed"), v.literal("revoked")),
+  source: v.union(v.literal("ops"), v.literal("command")),
+  plan: v.string(),
+  months: v.union(v.number(), v.null()),
+  periodStart: v.union(v.number(), v.null()),
+  periodEnd: v.union(v.number(), v.null()),
+  note: v.union(v.string(), v.null()),
+  createdAt: v.number(),
+});
+
+export function toEvent(doc: Doc<"subscriptionEvents">): Infer<typeof subscriptionEventRow> {
+  return {
+    id: doc._id,
+    kind: doc.kind,
+    source: doc.source,
+    plan: doc.plan,
+    months: doc.months ?? null,
+    periodStart: doc.periodStart ?? null,
+    periodEnd: doc.periodEnd ?? null,
+    note: doc.note ?? null,
+    createdAt: doc.createdAt,
+  };
+}

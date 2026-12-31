@@ -66,6 +66,16 @@ describe("deleting a user", () => {
           createdAt: now,
           updatedAt: now,
         });
+        await ctx.db.insert("subscriptionEvents", {
+          userId,
+          kind: "granted",
+          source: "ops",
+          plan: "pro",
+          months: 3,
+          periodStart: now,
+          periodEnd: now + 1,
+          createdAt: now,
+        });
         await ctx.db.insert("workspaceDirectoryEntries", {
           userId,
           workspaceId: "w",
@@ -98,6 +108,7 @@ describe("deleting a user", () => {
         "cloudRevisions",
         "cloudStorageAccounts",
         "subscriptions",
+        "subscriptionEvents",
         "workspaceDirectoryEntries",
         "accountNotices",
       ] as const) {
@@ -113,7 +124,7 @@ describe("deleting a user", () => {
     expect(events()).toContainEqual({
       name: "user.deleted",
       userId: ada,
-      rows: 6,
+      rows: 7,
       ts: expect.any(String),
     });
     expect(network.logs.join("\n")).not.toContain("ada@example.com");

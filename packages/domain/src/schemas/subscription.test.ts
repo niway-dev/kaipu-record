@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { deriveEntitlements, FREE_ENTITLEMENTS, type SubscriptionBase } from "./subscription";
+import {
+  deriveEntitlements,
+  FREE_ENTITLEMENTS,
+  manualGrantPeriod,
+  ManualGrantPeriodError,
+  type SubscriptionBase,
+} from "./subscription";
 
 const NOW = new Date("2026-09-06T12:00:00Z");
 
@@ -60,6 +66,78 @@ describe("deriveEntitlements", () => {
   it("never grants features on the free plan, even when active", () => {
     const sub = proSubscription({ plan: "free" });
     expect(deriveEntitlements(sub, NOW).features.watermarkRemoval).toBe(false);
+  });
+});
+
+describe("manualGrantPeriod", () => {
+  const NOW = new Date("2026-01-31T15:30:45.123Z");
+  const inForce = proSubscription({
+    currentPeriodEnd: new Date("2026-03-15T10:00:00Z"),
+  });
+
+  it("grants from now when there is no row, another plan or a lapsed row", () => {
+    const cases = [
+      null,
+      proSubscription({ plan: "free", status: "active", currentPeriodEnd: null }),
+      proSubscription({ currentPeriodEnd: new Date("2026-01-31T15:30:45.123Z") }),
+      proSubscription({ status: "canceled", currentPeriodEnd: null }),
+    ];
+    for (const current of cases) {
+      const period = manualGrantPeriod(current, "pro", 1, NOW);
+      expect(period).toEqual({
+        kind: "granted",
+        start: NOW,
+        end: new Date("2026-02-28T15:30:45.123Z"),
+      });
+    }
+  });
+
+  it("renews from the current end when the same plan is in force", () => {
+    expect(manualGrantPeriod(inForce, "pro", 6, NOW)).toEqual({
+      kind: "renewed",
+      start: new Date("2026-03-15T10:00:00Z"),
+      end: new Date("2026-09-15T10:00:00Z"),
+    });
+  });
+
+  it("renews with no end date from now when months is null", () => {
+    expect(manualGrantPeriod(inForce, "pro", null, NOW)).toEqual({
+      kind: "renewed",
+      start: NOW,
+      end: null,
+    });
+    expect(manualGrantPeriod(null, "pro", null, NOW)).toEqual({
+      kind: "granted",
+      start: NOW,
+      end: null,
+    });
+  });
+
+  it("leaves an open-ended plan alone whatever months is", () => {
+    const openEnded = proSubscription({ currentPeriodEnd: null });
+    expect(manualGrantPeriod(openEnded, "pro", 3, NOW)).toEqual({ kind: "open-ended" });
+    expect(manualGrantPeriod(openEnded, "pro", null, NOW)).toEqual({ kind: "open-ended" });
+  });
+
+  it("clamps calendar months in UTC to the last day, keeping the time of day", () => {
+    expect(manualGrantPeriod(null, "pro", 1, NOW)).toMatchObject({
+      end: new Date("2026-02-28T15:30:45.123Z"),
+    });
+    const leapDay = new Date("2028-01-31T23:59:59.999Z");
+    expect(manualGrantPeriod(null, "pro", 1, leapDay)).toMatchObject({
+      end: new Date("2028-02-29T23:59:59.999Z"),
+    });
+    const march = new Date("2026-03-31T08:00:00Z");
+    expect(manualGrantPeriod(null, "pro", 1, march)).toMatchObject({
+      end: new Date("2026-04-30T08:00:00Z"),
+    });
+  });
+
+  it.each([0, -1, 1.5, 37, Number.NaN, Number.POSITIVE_INFINITY])("rejects months %s", (months) => {
+    expect(() => manualGrantPeriod(null, "pro", months, NOW)).toThrow(ManualGrantPeriodError);
+    expect(() => manualGrantPeriod(proSubscription(), "pro", months, NOW)).toThrow(
+      ManualGrantPeriodError,
+    );
   });
 });
 
