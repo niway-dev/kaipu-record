@@ -6,10 +6,11 @@ import { StorageSummary } from "@/components/storage/storage-summary";
 import { Notice } from "@/components/ui/notice";
 import { PageHeading } from "@/components/ui/page-heading";
 import { PageStack } from "@/components/ui/page-stack";
-import { useEntitlements } from "@/hooks/use-account";
+import { hasPassword, useEntitlements, useLinkedAccounts } from "@/hooks/use-account";
 import { useSessionChanged } from "@/hooks/use-session-changed";
 import { oauthErrorKey } from "@/lib/google-auth";
 
+import { DangerZone } from "./danger-zone";
 import { GoogleSignInControls } from "./google-sign-in-controls";
 import { ProfileSection, type AccountUser } from "./profile-section";
 import { SignInMethodsSection } from "./sign-in-methods-section";
@@ -25,6 +26,7 @@ export function AccountPage({
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const entitlements = useEntitlements();
+  const linked = useLinkedAccounts();
   const onSessionChanged = useSessionChanged();
   // Unverified only matters where the server holds cloud back for it: one that sends no mail
   // gives an unverified account everything.
@@ -43,6 +45,7 @@ export function AccountPage({
       <ProfileSection user={user} cloudLocked={cloudLocked} onSessionChanged={onSessionChanged} />
       <SignInMethodsSection googleControls={<GoogleSignInControls />} />
       <StorageSummary />
+      <DangerZone email={user.email} hasPassword={hasPassword(linked.data)} />
       <AccountControls />
     </PageStack>
   );

@@ -133,3 +133,6 @@ export {
   type OpsFlagDecisions,
   type OpsFlags,
 } from "./ops-flags";
+
+// Account deletion with a grace period (features/account-deletion)
+export { accountDeletionStatusSchema, type AccountDeletionStatus } from "./account-deletion";

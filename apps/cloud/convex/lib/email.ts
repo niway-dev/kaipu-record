@@ -26,15 +26,63 @@ type AuthEmail =
   | { template: "verify-email"; verifyUrl: string }
   | { template: "reset-password"; resetUrl: string };
 
-export async function sendAuthEmail(
+type AccountEmail =
+  | { template: "account-deletion-scheduled"; scheduledAt: number; signInUrl: string }
+  | { template: "account-deleted" };
+
+/** "17 October 2026" / "17 de octubre de 2026", in UTC so every reader gets the same day. */
+function dateLabel(at: number, locale: EmailLocale): string {
+  return new Intl.DateTimeFormat(locale === "es" ? "es" : "en-GB", {
+    dateStyle: "long",
+    timeZone: "UTC",
+  }).format(at);
+}
+
+/** Like the auth emails: a failure is logged and never reaches the caller. */
+export function sendAccountEmail(
+  env: Env,
+  user: { id: string; email: string },
+  locale: EmailLocale,
+  message: AccountEmail,
+): Promise<void> {
+  return deliver(env, user.id, message.template, (service) =>
+    message.template === "account-deleted"
+      ? service.sendEmail(EMAIL_TEMPLATE_VALUES.ACCOUNT_DELETED, user.email, { locale })
+      : service.sendEmail(EMAIL_TEMPLATE_VALUES.ACCOUNT_DELETION_SCHEDULED, user.email, {
+          locale,
+          dateLabel: dateLabel(message.scheduledAt, locale),
+          signInUrl: message.signInUrl,
+        }),
+  );
+}
+
+export function sendAuthEmail(
   env: Env,
   user: { id: string; email: string },
   locale: EmailLocale,
   message: AuthEmail,
 ): Promise<void> {
-  const { template } = message;
+  return deliver(env, user.id, message.template, (service) =>
+    message.template === "verify-email"
+      ? service.sendEmail(EMAIL_TEMPLATE_VALUES.VERIFY_EMAIL, user.email, {
+          locale,
+          verifyUrl: message.verifyUrl,
+        })
+      : service.sendEmail(EMAIL_TEMPLATE_VALUES.RESET_PASSWORD, user.email, {
+          locale,
+          resetUrl: message.resetUrl,
+        }),
+  );
+}
+
+async function deliver(
+  env: Env,
+  userId: string,
+  template: string,
+  send: (service: EmailService) => Promise<unknown>,
+): Promise<void> {
   if (!env.email) {
-    logEvent({ name: "auth.email.skipped", template, userId: user.id });
+    logEvent({ name: "auth.email.skipped", template, userId });
     return;
   }
   try {
@@ -43,20 +91,10 @@ export async function sendAuthEmail(
       env.email.from,
       env.email.replyTo ? { replyTo: env.email.replyTo } : {},
     );
-    if (message.template === "verify-email") {
-      await service.sendEmail(EMAIL_TEMPLATE_VALUES.VERIFY_EMAIL, user.email, {
-        locale,
-        verifyUrl: message.verifyUrl,
-      });
-    } else {
-      await service.sendEmail(EMAIL_TEMPLATE_VALUES.RESET_PASSWORD, user.email, {
-        locale,
-        resetUrl: message.resetUrl,
-      });
-    }
-    logEvent({ name: "auth.email.sent", template, userId: user.id });
+    await send(service);
+    logEvent({ name: "auth.email.sent", template, userId });
   } catch (err) {
-    logEvent({ name: "auth.email.failed", template, userId: user.id });
+    logEvent({ name: "auth.email.failed", template, userId });
     // The provider's code says whether to fix the key, the sender or the pace. The human detail
     // stays out: it can quote the recipient.
     console.error("email provider refused the message", {

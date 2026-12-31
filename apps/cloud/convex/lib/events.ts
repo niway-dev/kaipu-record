@@ -11,7 +11,10 @@ export type AuthEvent =
   | { name: "auth.email.sent" | "auth.email.failed"; template: string; userId: string }
   | { name: "auth.email.skipped"; template: string; userId: string };
 
-export type UserEvent = { name: "user.deleted"; userId: string; rows: number };
+export type UserEvent =
+  | { name: "user.deleted"; userId: string; rows: number }
+  | { name: "account.deletion.scheduled" | "account.deletion.restored"; userId: string }
+  | { name: "account.deletion.failed"; userId: string; error: string };
 
 export type CloudJob =
   | "sweep-expired-reservations"

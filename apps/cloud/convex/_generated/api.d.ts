@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as accountDeletion from "../accountDeletion.js";
 import type * as accessRules from "../accessRules.js";
 import type * as auth from "../auth.js";
 import type * as cloud_access from "../cloud/access.js";
@@ -18,6 +19,7 @@ import type * as cloud_sweeps from "../cloud/sweeps.js";
 import type * as crons from "../crons.js";
 import type * as http from "../http.js";
 import type * as lib_accountLinking from "../lib/accountLinking.js";
+import type * as lib_api_account from "../lib/api/account.js";
 import type * as lib_api_cloud from "../lib/api/cloud.js";
 import type * as lib_api_context from "../lib/api/context.js";
 import type * as lib_api_flags from "../lib/api/flags.js";
@@ -56,6 +58,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  accountDeletion: typeof accountDeletion;
   accessRules: typeof accessRules;
   auth: typeof auth;
   "cloud/access": typeof cloud_access;
@@ -66,6 +69,7 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   http: typeof http;
   "lib/accountLinking": typeof lib_accountLinking;
+  "lib/api/account": typeof lib_api_account;
   "lib/api/cloud": typeof lib_api_cloud;
   "lib/api/context": typeof lib_api_context;
   "lib/api/flags": typeof lib_api_flags;
