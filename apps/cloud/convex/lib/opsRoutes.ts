@@ -123,7 +123,6 @@ function toPerson(user: UserDoc, fact: AccountFact, limits: EnforcedLimits, now:
   };
 }
 
-/** One `accountFacts` query for the whole page, then the derived view of each person. */
 async function toPeople(
   ctx: ActionCtx,
   users: UserDoc[],

@@ -129,7 +129,7 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_user", ["userId"]),
 
-  /** Append-only history of manual plan changes; never read to decide a permission. */
+  /** Append-only history, never read for permissions: see features/pro-mode.md. */
   subscriptionEvents: defineTable({
     userId: v.string(),
     kind: v.union(v.literal("granted"), v.literal("renewed"), v.literal("revoked")),

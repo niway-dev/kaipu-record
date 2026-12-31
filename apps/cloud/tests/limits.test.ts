@@ -227,6 +227,27 @@ describe("operator commands", () => {
     near(openEvent?.createdAt, Date.UTC(2026, 2, 1));
   });
 
+  it("refuses an open-ended grant when months is passed, but keeps the bare command harmless", async () => {
+    const t = deployment();
+    const ada = await account(t);
+    await t.mutation(internal.subscriptions.grantManual, { email });
+    const before = await rows(t);
+    const eventsBefore = await events(t);
+
+    await expect(
+      t.mutation(internal.subscriptions.grantManual, { email, months: 3 }),
+    ).rejects.toThrow(/already has Pro with no end date.*revoke/);
+    expect(await rows(t)).toEqual(before);
+    expect(await events(t)).toEqual(eventsBefore);
+
+    expect(await t.mutation(internal.subscriptions.grantManual, { email })).toEqual({
+      userId: ada.userId,
+      plan: "pro",
+    });
+    expect(await rows(t)).toEqual(before);
+    expect(await events(t)).toEqual(eventsBefore);
+  });
+
   it.each([0, -1, 1.5, 37])(
     "refuses months %s without writing a row or an event",
     async (months) => {

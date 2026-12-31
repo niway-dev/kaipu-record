@@ -40,7 +40,6 @@ export function toSubscription(row: Infer<typeof subscriptionRow>): Subscription
   };
 }
 
-/** A `subscriptionEvents` row as the API returns it: every optional field is null when absent. */
 export const subscriptionEventRow = v.object({
   id: v.string(),
   kind: v.union(v.literal("granted"), v.literal("renewed"), v.literal("revoked")),

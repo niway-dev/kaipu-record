@@ -73,7 +73,7 @@ async function accountExists(ctx: MutationCtx, userId: string): Promise<boolean>
   return user !== null;
 }
 
-/** The single write path for a manual grant: the current row and its event, in this transaction. */
+/** One write path for grants: see features/pro-mode.md. */
 async function applyGrant(
   ctx: MutationCtx,
   params: {
@@ -83,7 +83,7 @@ async function applyGrant(
     note?: string;
     source: EventSource;
     nowMs: number;
-    /** Undefined for commands, which do not check the row version they saw. */
+    /** Commands pass no expected value: see features/pro-mode.md. */
     expectedUpdatedAt?: number | null;
   },
 ): Promise<GrantOutcome> {
@@ -137,14 +137,13 @@ async function applyGrant(
   return { result: period.kind };
 }
 
-/** The single write path for a manual removal: deletes the row and appends the event. */
 async function applyRevoke(
   ctx: MutationCtx,
   params: {
     userId: string;
     source: EventSource;
     nowMs: number;
-    /** Undefined for commands, which do not check the row version they saw. */
+    /** Commands pass no expected value: see features/pro-mode.md. */
     expectedUpdatedAt?: number;
   },
 ): Promise<RevokeOutcome> {
@@ -170,7 +169,6 @@ async function applyRevoke(
   return { result: "revoked" };
 }
 
-/** A `ConvexError` keeps its message in `convex run` on a production deployment. */
 async function operatorCommand<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
@@ -243,7 +241,6 @@ export const history = internalQuery({
   },
 });
 
-/** One query for a whole page of accounts: blocked rule, subscription row and used storage. */
 export const accountFacts = internalQuery({
   args: {
     accounts: v.array(v.object({ userId: v.string(), email: v.string() })),
@@ -309,6 +306,11 @@ export const grantManual = internalMutation({
       if (outcome.result === "provider_owned") {
         throw new ConvexError(
           `The subscription for ${email} is managed by ${outcome.provider}; change it there.`,
+        );
+      }
+      if (outcome.result === "open_ended" && months !== undefined) {
+        throw new ConvexError(
+          "This account already has Pro with no end date; revoke it first to change the plan.",
         );
       }
       return { userId, plan: parsed.data };

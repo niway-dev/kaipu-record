@@ -68,11 +68,14 @@ the "Made with Kaipu" badge is an opt-in setting (`showBrandBadge`).
 
 ### Grant or revoke by hand
 
-On Kaipu Cloud the operator uses **ops → People**: give Pro for 1 to 36 calendar months or with no
-end date, extend it (starting at the current end), remove it, and read the history. Months are UTC
-calendar months clamped to the month's last day. Every write sends the `updatedAt` it saw; a mismatch
-answers `changed`, so a retry cannot add the months twice. A row owned by `stripe` or `autumn` is
-refused; an open-ended grant writes nothing.
+On Kaipu Cloud the operator uses **ops → People**: give Pro for 1 to 36 UTC calendar months (clamped
+to the month's last day) or with no end date (`months: null`), extend, remove, and read the history.
+Extending a plan still in force starts at its current end, or now with no end date; anything else
+starts now. Ops writes check `updatedAt` and answer `changed` on mismatch; commands pass no expected
+value. Rows owned by `stripe` or `autumn` are refused. Granting or extending an account already Pro
+with no end date writes nothing (`open_ended`); a grant with no end date otherwise writes the row and
+an event. With `months`, the command refuses that open-ended case (revoke first); without `months`,
+it stays harmless.
 
 From `apps/cloud`, the same write path is reachable with `convex run` (`months` omitted means no end
 date; `source` is `command`):
@@ -83,10 +86,9 @@ npx convex run subscriptions:grantManual '{"email":"ana@example.com","months":3}
 npx convex run subscriptions:revokeManual '{"email":"ana@example.com"}'
 ```
 
-The account must already exist. The old self-hosted `bun run plan show|grant|revoke <email>` command
-(`apps/server-hono/scripts/plan.ts`) still writes the Postgres row directly and has no history. To
-try the lapsed cases, edit `status` or `current_period_end` in `bun run db:studio`; restart the
-desktop app, or sign out and in, to see it.
+The account must already exist. The old self-hosted `bun run plan show|grant|revoke <email>`
+(`apps/server-hono/scripts/plan.ts`) writes Postgres directly with no history; to try lapsed cases,
+edit `status` or `current_period_end` in `bun run db:studio` and restart the app.
 
 ## Decisions
 

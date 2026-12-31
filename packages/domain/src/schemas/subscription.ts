@@ -81,7 +81,6 @@ export function isSubscriptionInForce(sub: SubscriptionBase, now: Date): boolean
 
 const MAX_MANUAL_MONTHS = 36;
 
-/** Invalid input to `manualGrantPeriod`: months must be a whole number from 1 to 36 or null. */
 export class ManualGrantPeriodError extends Error {
   constructor(message = "months must be a whole number from 1 to 36, or null") {
     super(message);
@@ -94,7 +93,6 @@ export type ManualGrantPeriod =
   | { kind: "granted"; start: Date; end: Date | null }
   | { kind: "renewed"; start: Date; end: Date | null };
 
-/** UTC calendar months, clamped to the target month's last day, keeping the time of day. */
 function addUtcMonths(date: Date, months: number): Date {
   const total = date.getUTCMonth() + months;
   const year = date.getUTCFullYear() + Math.floor(total / 12);
@@ -112,10 +110,7 @@ function addUtcMonths(date: Date, months: number): Date {
   return result;
 }
 
-/**
- * The decision for a manual grant, pure and without I/O. Extending a plan still in force starts
- * at its current end; anything else starts now. Null months means no end date.
- */
+/** Manual grant period rule: see features/pro-mode.md. */
 export function manualGrantPeriod(
   current: SubscriptionBase | null,
   plan: Plan,
