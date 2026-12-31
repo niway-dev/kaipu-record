@@ -1,0 +1,89 @@
+name: Text recognition (Windows)
+
+# Runs the Windows text recognition backend (Windows.Media.Ocr through Windows PowerShell,
+# features/image-text-recognition-warm-up) for real on a Windows runner: the only place this
+# repository can execute it, since every development machine is a Mac. It recognizes two 1920×1080
+# fixtures, checks the words and their boxes, and reports the cold and warm latency.
+#
+# Trigger: unlike the other test workflows (workflow_dispatch only, see deployment/pr-checks), it
+# also runs on pull requests, but only when the backend, its fixtures, its script or this file
+# change. A new workflow cannot be dispatched before it reaches the default branch, and
+# nothing else checks this code on Windows. Windows minutes bill at twice the Linux rate;
+# the job takes a few minutes and these paths change rarely.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - apps/kaipu-record/src/main/screenshots/text-recognition/index.ts
+      - apps/kaipu-record/src/main/screenshots/text-recognition/index.test.ts
+      - apps/kaipu-record/src/main/screenshots/text-recognition/windows-ocr.ts
+      - apps/kaipu-record/src/main/screenshots/text-recognition/windows-ocr.test.ts
+      - apps/kaipu-record/src/main/screenshots/text-recognition/helper-process.ts
+      - apps/kaipu-record/src/main/screenshots/text-recognition/fixtures/**
+      - apps/kaipu-record/scripts/measure-windows-ocr.ts
+      - .github/workflows/text-recognition-windows.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: Recognize and measure (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    # Fork pull requests skip this workflow: it runs pull-request code without the security
+    # gate. A manual dispatch and the owner's own pull requests still run as before.
+    if: >-
+      ${{
+        github.event_name == 'workflow_dispatch' ||
+        github.event.pull_request.head.repo.full_name == github.repository
+      }}
+    defaults:
+      run:
+        shell: bash # Git Bash is on the runner
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+
+      - name: Cache bun dependencies
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # First, before anything else touches OCR on this VM: the script times the fixtures
+      # before it reads the machine details, so the first call is the cold one.
+      - name: Recognize the fixtures and measure
+        run: bun apps/kaipu-record/scripts/measure-windows-ocr.ts "$RUNNER_TEMP/windows-ocr-report.json"
+
+      # The process contract (stdin, exit code, stderr, timeout) on Windows process semantics.
+      # Not macos-vision.test.ts: its fake helper is a shebang script, which Windows cannot run.
+      - name: Backend unit tests
+        working-directory: apps/kaipu-record
+        run: >-
+          ./node_modules/.bin/vitest run
+          src/main/screenshots/text-recognition/windows-ocr.test.ts
+          src/main/screenshots/text-recognition/index.test.ts
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-ocr-report
+          path: ${{ runner.temp }}/windows-ocr-report.json
+          if-no-files-found: warn
+          retention-days: 14

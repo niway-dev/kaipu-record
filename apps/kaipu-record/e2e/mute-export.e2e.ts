@@ -19,20 +19,8 @@ import { ffprobeAvailable, probeMedia } from "./helpers/ffprobe";
  * The session is seeded on disk rather than driven through the UI, because the
  * timeline control does not exist yet — this proves the engine, and the UI test
  * comes with the UI.
- *
- * NOT YET GREEN on the machine it was written on: it times out, and so does the
- * pre-existing `export.e2e.ts` on a clean `main`, which is how we know the cause
- * is the environment and not this feature. Run it somewhere idle before trusting
- * either result.
  */
 test("a muted recording exports with no audio track at all", async () => {
-  // Same gate as export.e2e.ts: headless Linux CI has no working WebCodecs H.264
-  // encoder, and `isConfigSupported` there falsely reports support.
-  test.skip(
-    process.platform === "linux" && !!process.env.CI,
-    "WebCodecs H.264/AAC encoding unavailable on headless Linux CI",
-  );
-
   const { page, vaultDir, teardown } = await launchApp();
   try {
     // A saved session that mutes everything, written before the editor opens.
@@ -55,9 +43,21 @@ test("a muted recording exports with no audio track at all", async () => {
       })
       .toBeGreaterThan(0);
 
-    await page.getByRole("button", { name: "Export" }).click();
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    // The sheet's primary action carries the size ("Export ~24 MB").
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: /^Export( |$)/ })
+      .click();
+    // The export runs in the background (NIW2-218): success = the "Your export is ready"
+    // card (NIW2-586), whose "in your Library" link opens the new recording's detail route. The router is a hash router,
+    // so poll location.hash (a bare hash change does not reliably fire Playwright's
+    // navigation events). Give the encode a generous window.
+    const ready = page.getByRole("region", { name: "Your export is ready" });
+    await expect(ready).toBeVisible({ timeout: 90_000 });
+    await ready.getByRole("button", { name: /in your Library$/ }).click();
     await expect
-      .poll(() => page.evaluate(() => location.hash), { timeout: 90_000 })
+      .poll(() => page.evaluate(() => location.hash), { timeout: 15_000 })
       .toMatch(/^#\/library\/.+/);
 
     const newAssetId = (await page.evaluate(() => location.hash)).replace("#/library/", "");

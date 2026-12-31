@@ -9,7 +9,9 @@ import { seo as enSeo } from "@kaipu/i18n/messages/en";
 export const SITE_URL = "https://kaipu.app";
 
 export const SITE_NAME = "Kaipu Record";
-export const OG_IMAGE = `${SITE_URL}/og-image.png`;
+// Bump `v` whenever og-image.png changes: link previews are cached by image URL, so
+// pages shared before keep the old picture until the URL itself changes.
+export const OG_IMAGE = `${SITE_URL}/og-image.png?v=3`;
 
 /**
  * SEO copy is read straight from the message catalogs rather than through
@@ -66,7 +68,7 @@ export function siteHeadMeta(locale: Locale) {
     { title: copy.siteTitle },
     { name: "description", content: copy.siteDescription },
     { name: "application-name", content: SITE_NAME },
-    { name: "theme-color", content: "#0b0b0d" },
+    { name: "theme-color", content: "#060607" },
     { property: "og:type", content: "website" },
     { property: "og:site_name", content: SITE_NAME },
     { property: "og:locale", content: og.current },

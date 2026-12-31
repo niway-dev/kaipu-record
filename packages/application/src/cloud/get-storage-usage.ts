@@ -16,7 +16,10 @@ export async function getStorageUsage(params: {
     capacityBytes,
     usedBytes: usage.usedBytes,
     reservedBytes: usage.reservedBytes,
-    availableBytes: Math.max(0, capacityBytes - usage.usedBytes - usage.reservedBytes),
+    availableBytes:
+      capacityBytes === null
+        ? null
+        : Math.max(0, capacityBytes - usage.usedBytes - usage.reservedBytes),
     pendingUploads: usage.pendingUploads,
     uploadsEnabled: control.uploadsEnabled,
     cloudUploads: params.entitlements.features.cloudUploads,

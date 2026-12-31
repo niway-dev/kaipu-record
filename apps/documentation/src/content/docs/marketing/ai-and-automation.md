@@ -103,7 +103,7 @@ The honest shape of the answer is that it is **three layers**, and only the top 
    the schema from (1) and the signals from (2), a Claude call returns a proposed edit list;
    the editor shows it as pending changes on the timeline; the user accepts or discards. The
    session format is already non-destructive
-   ([ADR 0003](/architecture/decisions/0003-export-never-replaces-the-original/)), so a bad
+   ([library lineage](/features/library-lineage/)), so a bad
    proposal costs nothing. Difficulty: low once (1) and (2) exist.
 
 So: **it is not hard, it is sequenced.** The trap is starting at layer 3 with a chat box and

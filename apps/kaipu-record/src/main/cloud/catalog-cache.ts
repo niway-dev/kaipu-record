@@ -67,6 +67,32 @@ export class CatalogCache {
     await rename(tmpPath, path); // atomic: never a half-written catalog
   }
 
+  /** Drop one deleted cloud asset from the account's cached catalog, serialized with writes. */
+  removeEntry(userId: string, assetId: string): Promise<void> {
+    const previous = this.writeChains.get(userId) ?? Promise.resolve();
+    const result = previous.then(
+      () => this.removeEntryNow(userId, assetId),
+      () => this.removeEntryNow(userId, assetId),
+    );
+    this.writeChains.set(
+      userId,
+      result.then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
+    return result;
+  }
+
+  private async removeEntryNow(userId: string, assetId: string): Promise<void> {
+    const entries = await this.read(userId);
+    if (!entries || !entries.some((entry) => entry.assetId === assetId)) return;
+    await this.writeNow(
+      userId,
+      entries.filter((entry) => entry.assetId !== assetId),
+    );
+  }
+
   async clear(userId: string): Promise<void> {
     await rm(this.accountDir(userId), { recursive: true, force: true });
   }

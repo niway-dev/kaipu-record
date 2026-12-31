@@ -230,8 +230,8 @@ Response
 | Database      | Neon PostgreSQL, Drizzle ORM           |
 | Auth          | Better Auth                            |
 | UI Components | shadcn/ui, Tailwind CSS                |
-| Linting       | oxlint                                 |
-| Formatting    | oxfmt                                  |
+| Linting       | bun lint                               |
+| Formatting    | bun fmt                                |
 | Deployment    | Cloudflare Workers                     |
 
 ---

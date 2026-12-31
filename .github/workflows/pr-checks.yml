@@ -1,28 +1,60 @@
 name: PR checks
 
-# Tier: pull-request gate (ADR 0010, /architecture/decisions/0010-checks-run-in-actions-on-every-pr/,
-# which supersedes ADR 0004's local-first verification).
+# Tier: pull-request gate (deployment/pr-checks).
 #
-# Every pull request is verified here, not on the author's machine. The repository is
-# public, so Actions minutes cost nothing — the reason ADR 0004 moved verification to the
-# pre-push hook is gone, and a public project needs server-enforced checks anyway: outside
-# contributors do not run our hooks. The pre-push hook keeps only the fast, local checks.
+# Two kinds of pull request are verified here: release candidates (the pull requests
+# release-please opens, `release-please--branches--*`, and a manual dispatch) and pull
+# requests from forks (`external`). `main` is validated as it will be tagged, before the tag
+# exists. Every other pull request from this repository, stacked ones included, gets an
+# immediate pass from the gate; the author's pre-push hook (lint, format, cached builds,
+# types) is its check. Merges stay fast; a regression surfaces on the release pull request.
 #
-# 1. `Merge requirements` — the REQUIRED check. It reports exactly once per commit, from
-#    the run that verified that commit. The rule and the evidence are on the job itself.
-# 2. `All checks passed` — `bun run verify` split into parallel parts (lint, build and
-#    type-check, unit tests, the web and API Workers bundle, the docs site build), on Linux.
-#    Job names carry no prefix when they cover the whole workspace, and `<scope> - <what>`
-#    when they cover one part of it (`Desktop - unit tests (1/3)`).
-# 3. `Desktop - E2E tests (macOS)` — Playwright driving the real Electron build on the platform
-#    that ships. It runs on every pull request that changes anything besides documentation:
-#    this suite is the only thing that exercises the export path, the library actions and
-#    settings persistence against a real build (ADR 0006). A docs-only pull request skips
-#    it — `Classify the change` decides, and the gate reads that decision (ADR 0010).
+# Fork rules, the security gate and the evidence are in deployment/pr-checks.
 #
-# READINESS POLICY — draft means "still accumulating", ready means "verify this". It now
-# applies to every pull request, not just release candidates: open a PR as a draft to push
-# freely without starting runners, and mark it ready when it should be checked.
+# 1. `Classify the change` — runs first on every non-draft revision. It outputs `external`
+#    (is the head repository another one?), `release` (is this a candidate?), `scope` (which
+#    component it ships), `docs_only`, `e2e` and the turbo filters the jobs below use.
+#    `external` is decided before release detection: a fork cannot become a release
+#    candidate by naming its branch `release-please--branches--*`. Everything below waits on it.
+# 2. `Security gate` — fork pull requests only, before any install or pull-request script. The
+#    base commit's copy of `scripts/security-gate.ts` checks the entries the pull request
+#    changes, and warns about changed files that decide what CI runs.
+# 3. `Merge requirements` — the REQUIRED check. It reports exactly once per commit: an
+#    immediate pass for an ordinary pull request from this repository, or the verdict of the
+#    run that verified a candidate or a fork pull request. The rule and the evidence are on
+#    the job itself.
+# 4. `All checks passed` — candidates and fork pull requests. `bun run verify:release
+#    <component>` split into parallel parts (lint, build and type-check, unit tests, the
+#    Workers bundle, the docs site build), on Linux. Job names carry no prefix when they cover
+#    the whole workspace, and `<scope> - <what>` when they cover one part of it
+#    (`Desktop - unit tests (1/3)`). Fork pull requests run the whole workspace (`scope=all`).
+# 5. `Desktop - E2E tests (macOS)` — desktop candidates that change more than documentation,
+#    and a manual dispatch, never a fork pull request. Playwright drives the real Electron
+#    build on the platform that ships; it is the only thing that exercises the export path,
+#    the library actions and settings persistence against a real build
+#    (deployment/release-pipeline).
+#
+# SCOPE (deployment/release-pipeline): a candidate verifies the component it ships and that
+# component's workspace dependencies, nothing else. A flaky desktop perf test blocked the web 0.12.0
+# release PR (#429) although no desktop code was in it. The scope comes from the release-please
+# branch name (`...--components--<web|ops|cloud|desktop>`); a manual dispatch, or a component this
+# workflow does not know, is `all`, so a wrong rule runs more, never less.
+#
+#   job                      web     ops     desktop   all
+#   lint, docs               runs    runs    runs      runs
+#   types                    web...  ops...  desktop...  whole workspace
+#   workspace unit tests     web...  ops...  desktop^... workspace minus desktop
+#   (cloud is like ops: `@kaipu/cloud...`, and its web app is built in the bundles job)
+#   desktop unit shards      -       -       runs      runs
+#   Workers bundles          web     ops     -         all (with the old API)
+#   desktop E2E (macOS)      -       -       runs      runs
+#
+# (`<app>...` is the app plus its workspace dependencies; `desktop^...` is the dependencies
+# only, because the app's own tests run in the shards. `-` is skipped, never failed.) The
+# desktop E2E also skips a docs-only candidate (deployment/pr-checks).
+#
+# READINESS POLICY — draft means "still accumulating", ready means "verify this". A draft
+# starts no runner at all, and the required check waits until the pull request is ready.
 #
 # release-please opens its release PRs as drafts (`draft-pull-request` in
 # release-please-config.json) and rewrites them on every releasable merge to `main`. While
@@ -42,8 +74,13 @@ name: PR checks
 
 on:
   pull_request:
-    branches:
-      - main
+    # No `branches:` filter, since 2026-10-19: a stacked pull request targets the branch of
+    # the one below it, yet GitHub judges every pull request in a stack against the stack's
+    # base (`main`) and its required check. With `branches: [main]` the upper pull requests
+    # never ran, so "Release candidate verified" stayed "Expected" forever and "Merge stack"
+    # was impossible (PR #347). The check now runs on every pull request and stays attached
+    # to the head commit, so a pull request later retargeted onto `main` keeps its result.
+    #
     # Why each of these, since the default set is not enough and every extra type is a
     # potential wasted run:
     #   ready_for_review  — THE trigger. "This candidate is the one I am publishing."
@@ -59,7 +96,8 @@ on:
     # as passing, so while the real run was still working the PR read "All checks have
     # passed" and could be merged unverified (seen on desktop 0.10.0, PR #195). Without
     # `edited`, the required check stays "Expected" until the run that verifies reports it.
-    # The retargeted stacked PR now needs one push, or close and reopen, to start its run.
+    # A retargeted stacked PR needs no new run: it was verified when it was opened against
+    # the branch below it (see the note on `branches` above).
     types:
       - opened
       - reopened
@@ -78,36 +116,53 @@ permissions:
   contents: read
 
 jobs:
-  # `bun run verify`, split into jobs that run side by side (2026-10-05). As one job it took
-  # ~6 minutes: install, package builds, type checks and ~3.5 minutes of tests, in series on
-  # one runner. Split, the run takes as long as its slowest part. Every part has the same
-  # eligibility, so they start together or not at all, and each cancels its own superseded
-  # run. `verify` below collects them; `Merge requirements` still reads only `verify`.
+  # The verification, split into jobs that run side by side (2026-10-05); its scope is the
+  # candidate's component, the same as `bun run verify:release <component>`
+  # (deployment/release-pipeline). As one job it took ~6 minutes: install, package builds, type
+  # checks and ~3.5 minutes of tests, in series on one runner. Split, the run takes as long as its
+  # slowest part. Every part has the same eligibility, so they start together or not at all, and
+  # each cancels its own superseded run. `verify` below collects them; `Merge requirements` still
+  # reads only `verify`.
   lint:
     name: Lint, format and workflow rules
     runs-on: ubuntu-latest
+    needs: [changes, security_gate]
+    # Repo-wide for every scope (deployment/release-pipeline): it is seconds and guards config.
     if: >-
       ${{
-        github.event_name == 'workflow_dispatch' ||
+        always() &&
+        needs.changes.result == 'success' &&
         (
-          github.event.pull_request.state == 'open' &&
-          github.event.pull_request.draft == false
+          needs.changes.outputs.release == 'true' ||
+          (needs.changes.outputs.external == 'true' && needs.security_gate.result == 'success')
         )
       }}
     concurrency:
-      group: lint-pr-${{ github.event.pull_request.number || github.ref }}
+      group: lint-pr-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && format('-{0}', github.run_id) || '' }}
       cancel-in-progress: true
     steps:
       - name: Check out candidate code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: ${{ needs.changes.outputs.external == 'false' }}
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.3.4
+          bun-version: 1.5.0
+
+      - name: Restore Bun dependency cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
 
       - name: Restore Bun dependency cache
-        uses: actions/cache@v4
+        if: ${{ needs.changes.outputs.external != 'true' }}
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
@@ -115,42 +170,62 @@ jobs:
             ${{ runner.os }}-bun-
 
       - name: Install locked dependencies
+        timeout-minutes: 10
         run: bun install --frozen-lockfile
 
       - name: Check the PR workflow's eligibility rules
+        timeout-minutes: 10
         run: bun run check-workflows
 
       - name: Lint
+        timeout-minutes: 10
         run: bun run lint
 
       - name: Check formatting
-        run: bunx oxfmt --check .
+        timeout-minutes: 10
+        run: bun run format:check
 
   types:
     name: Build and type-check
     runs-on: ubuntu-latest
+    needs: [changes, security_gate]
+    # The candidate's own app and its dependencies; the whole workspace for `all`
+    # (deployment/release-pipeline).
     if: >-
       ${{
-        github.event_name == 'workflow_dispatch' ||
+        always() &&
+        needs.changes.result == 'success' &&
         (
-          github.event.pull_request.state == 'open' &&
-          github.event.pull_request.draft == false
+          needs.changes.outputs.release == 'true' ||
+          (needs.changes.outputs.external == 'true' && needs.security_gate.result == 'success')
         )
       }}
     concurrency:
-      group: types-pr-${{ github.event.pull_request.number || github.ref }}
+      group: types-pr-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && format('-{0}', github.run_id) || '' }}
       cancel-in-progress: true
     steps:
       - name: Check out candidate code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: ${{ needs.changes.outputs.external == 'false' }}
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.3.4
+          bun-version: 1.5.0
+
+      - name: Restore Bun dependency cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
 
       - name: Restore Bun dependency cache
-        uses: actions/cache@v4
+        if: ${{ needs.changes.outputs.external != 'true' }}
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
@@ -158,14 +233,113 @@ jobs:
             ${{ runner.os }}-bun-
 
       - name: Install locked dependencies
+        timeout-minutes: 10
         run: bun install --frozen-lockfile
 
       # Turbo's local cache. Keyed on the lockfile + turbo config, NOT on the SHA: entries
       # are immutable, so a per-SHA key mints a fresh entry on every push of an open PR and
       # eats the repository's 10 GB budget. Turbo validates each task's own input hash, so
       # an entry that predates the current code is partially reused, never wrongly reused.
+      - name: Restore Turbo task cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ hashFiles('bun.lock', 'turbo.json') }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+
       - name: Restore Turbo task cache
-        uses: actions/cache@v4
+        if: ${{ needs.changes.outputs.external != 'true' }}
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ hashFiles('bun.lock', 'turbo.json') }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+
+      # The filters are computed by `Classify the change`: the app's dependencies only to
+      # build (the app itself is built where it is shipped), the app plus them to type-check.
+      - name: Build the workspace packages
+        env:
+          BUILD_FILTER: ${{ needs.changes.outputs.build_filter }}
+        timeout-minutes: 20
+        run: bun run build --filter="$BUILD_FILTER"
+
+      - name: Type-check the candidate
+        env:
+          TYPES_FILTER: ${{ needs.changes.outputs.types_filter }}
+        timeout-minutes: 20
+        run: bun run check-types --filter="$TYPES_FILTER"
+
+  # The workspace's unit tests, except the desktop app's own: its renderer suite is most of
+  # the test time and runs sharded in `tests_desktop`. Scoped like `types`
+  # (deployment/release-pipeline).
+  tests:
+    name: Workspace - unit tests
+    runs-on: ubuntu-latest
+    needs: [changes, security_gate]
+    if: >-
+      ${{
+        always() &&
+        needs.changes.result == 'success' &&
+        (
+          needs.changes.outputs.release == 'true' ||
+          (needs.changes.outputs.external == 'true' && needs.security_gate.result == 'success')
+        )
+      }}
+    concurrency:
+      group: tests-packages-pr-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && format('-{0}', github.run_id) || '' }}
+      cancel-in-progress: true
+    steps:
+      - name: Check out candidate code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: ${{ needs.changes.outputs.external == 'false' }}
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+
+      - name: Restore Bun dependency cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Restore Bun dependency cache
+        if: ${{ needs.changes.outputs.external != 'true' }}
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Install locked dependencies
+        timeout-minutes: 10
+        run: bun install --frozen-lockfile
+
+      # Turbo's local cache. Keyed on the lockfile + turbo config, NOT on the SHA: entries
+      # are immutable, so a per-SHA key mints a fresh entry on every push of an open PR and
+      # eats the repository's 10 GB budget. Turbo validates each task's own input hash, so
+      # an entry that predates the current code is partially reused, never wrongly reused.
+      - name: Restore Turbo task cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ hashFiles('bun.lock', 'turbo.json') }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+
+      - name: Restore Turbo task cache
+        if: ${{ needs.changes.outputs.external != 'true' }}
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .turbo
           key: ${{ runner.os }}-turbo-${{ hashFiles('bun.lock', 'turbo.json') }}
@@ -173,46 +347,65 @@ jobs:
             ${{ runner.os }}-turbo-
 
       - name: Build the workspace packages
-        run: bun run build --filter='@kaipu/*'
+        env:
+          BUILD_FILTER: ${{ needs.changes.outputs.build_filter }}
+        timeout-minutes: 20
+        run: bun run build --filter="$BUILD_FILTER"
 
-      - name: Type-check every package and app
-        run: bun run check-types
+      - name: Test the candidate's workspace
+        env:
+          TEST_FILTER: ${{ needs.changes.outputs.test_filter }}
+        timeout-minutes: 20
+        run: bunx turbo run test --filter="$TEST_FILTER"
 
-  # The desktop renderer suite is most of the test time, so it is split three ways with
-  # Vitest's own sharding; the rest of the workspace runs as one more part.
-  tests:
-    name: ${{ matrix.name }}
+  # The desktop app's own unit tests, split three ways with Vitest's own sharding. Only a
+  # desktop candidate (or `all`) runs them: a web release never waits on this suite
+  # (deployment/release-pipeline). A separate job, not a matrix leg, because a job-level
+  # `if:` cannot read `matrix`.
+  tests_desktop:
+    name: Desktop - unit tests (${{ matrix.shard }})
     runs-on: ubuntu-latest
+    needs: [changes, security_gate]
     if: >-
       ${{
-        github.event_name == 'workflow_dispatch' ||
+        always() &&
+        needs.changes.result == 'success' &&
+        needs.changes.outputs.desktop == 'true' &&
         (
-          github.event.pull_request.state == 'open' &&
-          github.event.pull_request.draft == false
+          needs.changes.outputs.release == 'true' ||
+          (needs.changes.outputs.external == 'true' && needs.security_gate.result == 'success')
         )
       }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { part: packages, name: "Packages, web and API - unit tests" }
-          - { part: desktop 1/3, name: "Desktop - unit tests (1/3)" }
-          - { part: desktop 2/3, name: "Desktop - unit tests (2/3)" }
-          - { part: desktop 3/3, name: "Desktop - unit tests (3/3)" }
+        shard: ["1/3", "2/3", "3/3"]
     concurrency:
-      group: tests-${{ matrix.part }}-pr-${{ github.event.pull_request.number || github.ref }}
+      group: tests-desktop-${{ matrix.shard }}-pr-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && format('-{0}', github.run_id) || '' }}
       cancel-in-progress: true
     steps:
       - name: Check out candidate code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: ${{ needs.changes.outputs.external == 'false' }}
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.3.4
+          bun-version: 1.5.0
+
+      - name: Restore Bun dependency cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
 
       - name: Restore Bun dependency cache
-        uses: actions/cache@v4
+        if: ${{ needs.changes.outputs.external != 'true' }}
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
@@ -220,14 +413,25 @@ jobs:
             ${{ runner.os }}-bun-
 
       - name: Install locked dependencies
+        timeout-minutes: 10
         run: bun install --frozen-lockfile
 
       # Turbo's local cache. Keyed on the lockfile + turbo config, NOT on the SHA: entries
       # are immutable, so a per-SHA key mints a fresh entry on every push of an open PR and
       # eats the repository's 10 GB budget. Turbo validates each task's own input hash, so
       # an entry that predates the current code is partially reused, never wrongly reused.
+      - name: Restore Turbo task cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ hashFiles('bun.lock', 'turbo.json') }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+
       - name: Restore Turbo task cache
-        uses: actions/cache@v4
+        if: ${{ needs.changes.outputs.external != 'true' }}
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .turbo
           key: ${{ runner.os }}-turbo-${{ hashFiles('bun.lock', 'turbo.json') }}
@@ -235,45 +439,75 @@ jobs:
             ${{ runner.os }}-turbo-
 
       - name: Build the workspace packages
-        run: bun run build --filter='@kaipu/*'
+        env:
+          BUILD_FILTER: ${{ needs.changes.outputs.build_filter }}
+        timeout-minutes: 20
+        run: bun run build --filter="$BUILD_FILTER"
 
-      - name: Test the workspace except the desktop app
-        if: ${{ matrix.part == 'packages' }}
-        run: bunx turbo run test --filter='!kaipu-record'
+      # The A/V sync measurement (e2e/helpers/av-sync.test.ts) decodes committed fixtures
+      # with ffmpeg, which the runner image does not ship. Under CI that test fails rather
+      # than skips without it, so a fixture that stops measuring right cannot pass unseen.
+      - name: Install ffmpeg
+        if: ${{ matrix.shard == '1/3' }}
+        timeout-minutes: 10
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: Test one shard of the desktop app
-        if: ${{ matrix.part != 'packages' }}
         working-directory: apps/kaipu-record
         env:
-          PART: ${{ matrix.part }}
-        run: bun run test -- --shard="${PART#desktop }"
+          SHARD: ${{ matrix.shard }}
+        timeout-minutes: 20
+        run: bun run test -- --shard="$SHARD" --exclude="e2e/helpers/av-sync.test.ts"
 
-  # The two app bundles are otherwise built only inside release-web / release-api.
+      - name: Run A/V sync unit test (requires ffmpeg)
+        if: ${{ matrix.shard == '1/3' }}
+        working-directory: apps/kaipu-record
+        timeout-minutes: 20
+        run: bun run test -- e2e/helpers/av-sync.test.ts
+
+  # App bundles are otherwise built only when a release ships them.
+  # Each candidate bundles the Worker it ships; a desktop candidate ships none, so the job is
+  # skipped (deployment/release-pipeline).
   bundles:
     name: Web and API - Workers bundle
     runs-on: ubuntu-latest
+    needs: [changes, security_gate]
     if: >-
       ${{
-        github.event_name == 'workflow_dispatch' ||
+        always() &&
+        needs.changes.result == 'success' &&
+        needs.changes.outputs.workers == 'true' &&
         (
-          github.event.pull_request.state == 'open' &&
-          github.event.pull_request.draft == false
+          needs.changes.outputs.release == 'true' ||
+          (needs.changes.outputs.external == 'true' && needs.security_gate.result == 'success')
         )
       }}
     concurrency:
-      group: bundles-pr-${{ github.event.pull_request.number || github.ref }}
+      group: bundles-pr-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && format('-{0}', github.run_id) || '' }}
       cancel-in-progress: true
     steps:
       - name: Check out candidate code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: ${{ needs.changes.outputs.external == 'false' }}
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.3.4
+          bun-version: 1.5.0
+
+      - name: Restore Bun dependency cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
 
       - name: Restore Bun dependency cache
-        uses: actions/cache@v4
+        if: ${{ needs.changes.outputs.external != 'true' }}
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
@@ -281,14 +515,25 @@ jobs:
             ${{ runner.os }}-bun-
 
       - name: Install locked dependencies
+        timeout-minutes: 10
         run: bun install --frozen-lockfile
 
       # Turbo's local cache. Keyed on the lockfile + turbo config, NOT on the SHA: entries
       # are immutable, so a per-SHA key mints a fresh entry on every push of an open PR and
       # eats the repository's 10 GB budget. Turbo validates each task's own input hash, so
       # an entry that predates the current code is partially reused, never wrongly reused.
+      - name: Restore Turbo task cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ hashFiles('bun.lock', 'turbo.json') }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+
       - name: Restore Turbo task cache
-        uses: actions/cache@v4
+        if: ${{ needs.changes.outputs.external != 'true' }}
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .turbo
           key: ${{ runner.os }}-turbo-${{ hashFiles('bun.lock', 'turbo.json') }}
@@ -296,86 +541,156 @@ jobs:
             ${{ runner.os }}-turbo-
 
       - name: Build the workspace packages
-        run: bun run build --filter='@kaipu/*'
+        env:
+          BUILD_FILTER: ${{ needs.changes.outputs.build_filter }}
+        timeout-minutes: 20
+        run: bun run build --filter="$BUILD_FILTER"
 
       - name: Build web app
+        if: ${{ needs.changes.outputs.scope == 'web' || needs.changes.outputs.scope == 'all' }}
         working-directory: apps/web-hono
-        env:
-          VITE_SERVER_URL: https://placeholder.example.com
-          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+        timeout-minutes: 20
         run: bun run build
 
+      # Not released any more: checked only with the whole workspace (deployment/ci-cd-pipelines).
       - name: Build API
+        if: ${{ needs.changes.outputs.scope == 'all' }}
         working-directory: apps/server-hono
+        timeout-minutes: 20
         run: bun run build
+
+      - name: Build ops app
+        if: ${{ needs.changes.outputs.scope == 'ops' || needs.changes.outputs.scope == 'all' }}
+        working-directory: apps/ops
+        timeout-minutes: 20
+        run: bun run build
+
+      # Its deploy has no dry run without a Convex key, so the web app is what can be checked here.
+      - name: Build cloud app
+        if: ${{ needs.changes.outputs.scope == 'cloud' || needs.changes.outputs.scope == 'all' }}
+        working-directory: apps/cloud
+        timeout-minutes: 20
+        run: bun run build
+
+      # scripts/deploy-worker.sh with --dry-run, as the release workflows run it (deployment/ci-cd-pipelines).
+      - name: Dry-run the API Worker deploy
+        if: ${{ needs.changes.outputs.scope == 'all' }}
+        timeout-minutes: 10
+        run: |
+          echo '{}' > apps/server-hono/worker-secrets.json
+          bash scripts/deploy-worker.sh apps/server-hono --dry-run
+
+      - name: Dry-run the web Worker deploy
+        if: ${{ needs.changes.outputs.scope == 'web' || needs.changes.outputs.scope == 'all' }}
+        timeout-minutes: 10
+        run: |
+          echo '{}' > apps/web-hono/worker-secrets.json
+          bash scripts/deploy-worker.sh apps/web-hono --dry-run
+
+      - name: Dry-run the ops Worker deploy
+        if: ${{ needs.changes.outputs.scope == 'ops' || needs.changes.outputs.scope == 'all' }}
+        timeout-minutes: 10
+        run: |
+          echo '{}' > apps/ops/worker-secrets.json
+          bash scripts/deploy-worker.sh apps/ops --dry-run
 
   # The docs site (`apps/documentation`, Astro Starlight) was built nowhere in CI: a broken
   # frontmatter or a page that fails to compile reached `main` unnoticed, and two of every
   # three pull requests change documentation. `astro build` needs no secret and no workspace
-  # package, so this is the one job a docs-only pull request cannot do without.
+  # package, so this is the one job a docs-only pull request cannot do without, and it is
+  # the same for every scope (deployment/release-pipeline).
   docs:
     name: Documentation - build
     runs-on: ubuntu-latest
+    needs: [changes, security_gate]
     if: >-
       ${{
-        github.event_name == 'workflow_dispatch' ||
+        always() &&
+        needs.changes.result == 'success' &&
         (
-          github.event.pull_request.state == 'open' &&
-          github.event.pull_request.draft == false
+          needs.changes.outputs.release == 'true' ||
+          (needs.changes.outputs.external == 'true' && needs.security_gate.result == 'success')
         )
       }}
     concurrency:
-      group: docs-pr-${{ github.event.pull_request.number || github.ref }}
+      group: docs-pr-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && format('-{0}', github.run_id) || '' }}
       cancel-in-progress: true
     steps:
       - name: Check out candidate code
-        uses: actions/checkout@v4
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          bun-version: 1.3.4
+          persist-credentials: ${{ needs.changes.outputs.external == 'false' }}
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - name: Restore Bun dependency cache (external, no save)
+        if: ${{ needs.changes.outputs.external == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
       - name: Restore Bun dependency cache
-        uses: actions/cache@v4
+        if: ${{ needs.changes.outputs.external != 'true' }}
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
       - name: Install locked dependencies
+        timeout-minutes: 10
         run: bun install --frozen-lockfile
       - name: Build the docs site
         working-directory: apps/documentation
+        timeout-minutes: 20
         run: bun run build
 
   # Collects the parts above into the one result `Merge requirements` reads.
   #
+  # A part the scope does not cover is `skipped`, and that counts as passed only where the
+  # classification says it was never needed: `tests_desktop` when the candidate is not
+  # desktop, `bundles` when it ships no Worker (deployment/release-pipeline). Anywhere else a
+  # skip is a part that failed to start, and fails the verification.
+  #
   # `always()` so a failed part still produces a verdict (failure) instead of a skip. A
-  # CANCELLED part means a newer revision superseded this run; then this job is skipped
-  # rather than run, because a run that knows nothing about the commit must report nothing
-  # (see the gate). Each part is named explicitly: `needs.*` is not something the
-  # eligibility check in scripts/ can evaluate, and it must evaluate this condition.
+  # release candidate whose part was cancelled by a newer revision stays skipped: that run
+  # knows nothing about the commit (see the gate). An external pull request is decided from
+  # the event, not from `needs.changes` (empty when `changes` was cancelled or skipped), and
+  # its collector always runs for a ready revision so every non-success part is a failure;
+  # external concurrency groups carry the run id, so concurrency never cancels one. Each
+  # part is named explicitly: `needs.*` is not something the eligibility check in scripts/
+  # can evaluate, and it must evaluate this condition.
   verify:
     name: All checks passed
     runs-on: ubuntu-latest
-    needs: [lint, types, tests, bundles, docs]
+    needs: [changes, security_gate, lint, types, tests, tests_desktop, bundles, docs]
     if: >-
       ${{
         always() &&
         (
-          github.event_name == 'workflow_dispatch' ||
           (
-            github.event.pull_request.state == 'open' &&
-            github.event.pull_request.draft == false
+            needs.changes.result == 'success' &&
+            needs.changes.outputs.release == 'true' &&
+            needs.lint.result != 'cancelled' &&
+            needs.types.result != 'cancelled' &&
+            needs.tests.result != 'cancelled' &&
+            needs.tests_desktop.result != 'cancelled' &&
+            needs.bundles.result != 'cancelled' &&
+            needs.docs.result != 'cancelled'
+          ) ||
+          (
+            github.event_name == 'pull_request' &&
+            github.event.pull_request.head.repo.full_name != github.repository &&
+            github.event.pull_request.draft != true
           )
-        ) &&
-        needs.lint.result != 'cancelled' &&
-        needs.types.result != 'cancelled' &&
-        needs.tests.result != 'cancelled' &&
-        needs.bundles.result != 'cancelled' &&
-        needs.docs.result != 'cancelled'
+        )
       }}
     concurrency:
-      group: verify-pr-${{ github.event.pull_request.number || github.ref }}
+      group: verify-pr-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && format('-{0}', github.run_id) || '' }}
       cancel-in-progress: true
     steps:
       - name: Require every part to have passed
@@ -383,12 +698,30 @@ jobs:
           LINT: ${{ needs.lint.result }}
           TYPES: ${{ needs.types.result }}
           TESTS: ${{ needs.tests.result }}
+          TESTS_DESKTOP: ${{ needs.tests_desktop.result }}
           BUNDLES: ${{ needs.bundles.result }}
           DOCS: ${{ needs.docs.result }}
+          DESKTOP: ${{ needs.changes.outputs.desktop }}
+          WORKERS: ${{ needs.changes.outputs.workers }}
+          EXTERNAL: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          SECURITY_GATE: ${{ needs.security_gate.result }}
+        timeout-minutes: 5
         run: |
           set -euo pipefail
-          echo "lint=$LINT types=$TYPES tests=$TESTS bundles=$BUNDLES docs=$DOCS"
-          [ "$LINT" = success ] && [ "$TYPES" = success ] && [ "$TESTS" = success ] && [ "$BUNDLES" = success ] && [ "$DOCS" = success ]
+          echo "lint=$LINT types=$TYPES tests=$TESTS tests_desktop=$TESTS_DESKTOP bundles=$BUNDLES docs=$DOCS (desktop=$DESKTOP workers=$WORKERS external=$EXTERNAL security_gate=$SECURITY_GATE)"
+          fail=0
+          if [ "$EXTERNAL" = "true" ] && [ "$SECURITY_GATE" != "success" ]; then
+            echo "::error title=Security gate did not pass::A pull request from a fork must pass the security gate before its checks can verify it (security_gate: $SECURITY_GATE)."
+            fail=1
+          fi
+          [ "$LINT" = success ] || fail=1
+          [ "$TYPES" = success ] || fail=1
+          [ "$TESTS" = success ] || fail=1
+          [ "$DOCS" = success ] || fail=1
+          # The scoped parts: a pass, or a skip only where the scope does not cover them.
+          [ "$TESTS_DESKTOP" = success ] || { [ "$DESKTOP" = false ] && [ "$TESTS_DESKTOP" = skipped ]; } || fail=1
+          [ "$BUNDLES" = success ] || { [ "$WORKERS" = false ] && [ "$BUNDLES" = skipped ]; } || fail=1
+          exit "$fail"
 
   # Decides whether this pull request changes documentation only, so `e2e_desktop` can skip.
   #
@@ -405,6 +738,10 @@ jobs:
   # in `.md`/`.mdx`. Anything else, an empty list, a list at the API's 3000-file cap, or a
   # manual dispatch counts as code. A wrong rule therefore runs the E2E too often, never too
   # rarely.
+  #
+  # The same step decides the SCOPE of a candidate (deployment/release-pipeline): which
+  # component it ships, read from the release-please branch name, and with it which parts of the
+  # verification apply. Same rule of thumb: an unknown component is `all`.
   changes:
     name: Classify the change
     runs-on: ubuntu-latest
@@ -420,7 +757,16 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      build_filter: ${{ steps.classify.outputs.build_filter }}
+      desktop: ${{ steps.classify.outputs.desktop }}
       docs_only: ${{ steps.classify.outputs.docs_only }}
+      e2e: ${{ steps.classify.outputs.e2e }}
+      external: ${{ steps.classify.outputs.external }}
+      release: ${{ steps.classify.outputs.release }}
+      scope: ${{ steps.classify.outputs.scope }}
+      test_filter: ${{ steps.classify.outputs.test_filter }}
+      types_filter: ${{ steps.classify.outputs.types_filter }}
+      workers: ${{ steps.classify.outputs.workers }}
     steps:
       - name: List changed files
         if: ${{ github.event_name == 'pull_request' }}
@@ -428,6 +774,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           gh api --paginate "repos/$REPO/pulls/$PR/files" \
@@ -437,6 +784,11 @@ jobs:
         id: classify
         env:
           FILES: ${{ runner.temp }}/changed-files.txt
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           docs_only=false
@@ -446,11 +798,156 @@ jobs:
               docs_only=true
             fi
           fi
-          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
-          echo "docs_only=$docs_only"
 
-  # The desktop end-to-end suite, on every pull request that is not docs-only (ADR 0006,
-  # widened by ADR 0010).
+          # External = head repo is another repo or empty; decided before release detection
+          # (deployment/pr-checks).
+          external=false
+          if [ "$EVENT" = "pull_request" ] && [ "$HEAD_REPO" != "$REPO" ]; then
+            external=true
+          fi
+
+          # Candidates, dispatch and forks verify; other pull requests pass at once (deployment/pr-checks).
+          release=false
+          scope=none
+          if [ "$external" = "true" ]; then
+            scope=all
+          else
+            case "$EVENT:$HEAD_REF" in
+              workflow_dispatch:*)
+                release=true
+                scope=all
+                ;;
+              pull_request:release-please--branches--*)
+                release=true
+                # The component is the branch suffix (release-please-config.json). One this
+                # file does not know is `all`: verify more, never less.
+                case "$HEAD_REF" in
+                  *--components--web) scope=web ;;
+                  *--components--ops) scope=ops ;;
+                  *--components--cloud) scope=cloud ;;
+                  *--components--desktop) scope=desktop ;;
+                  *) scope=all ;;
+                esac
+                ;;
+            esac
+          fi
+
+          # What the scope covers (deployment/release-pipeline). `build_filter` is the packages
+          # the candidate needs built; `types_filter` adds the app itself; `test_filter` is the
+          # workspace tests that run in the `tests` job (the desktop app's own run in
+          # `tests_desktop`). `all` is today's whole-workspace behaviour.
+          desktop=false
+          workers=false
+          case "$scope" in
+            desktop | all) desktop=true ;;
+          esac
+          case "$scope" in
+            web | ops | cloud | all) workers=true ;;
+          esac
+          case "$scope" in
+            web)
+              build_filter='web-hono^...'
+              types_filter='web-hono...'
+              test_filter='web-hono...'
+              ;;
+            ops)
+              build_filter='ops^...'
+              types_filter='ops...'
+              test_filter='ops...'
+              ;;
+            cloud)
+              build_filter='@kaipu/cloud^...'
+              types_filter='@kaipu/cloud...'
+              test_filter='@kaipu/cloud...'
+              ;;
+            desktop)
+              build_filter='kaipu-record^...'
+              types_filter='kaipu-record...'
+              test_filter='kaipu-record^...'
+              ;;
+            *)
+              build_filter='@kaipu/*'
+              types_filter='*'
+              test_filter='!kaipu-record'
+              ;;
+          esac
+
+          # The macOS E2E exercises the desktop build, so it runs for a desktop candidate
+          # and never for a docs-only one or a pull request from a fork.
+          e2e=false
+          if [ "$external" = "false" ] && [ "$release" = "true" ] && [ "$docs_only" = "false" ] && [ "$desktop" = "true" ]; then
+            e2e=true
+          fi
+
+          {
+            echo "docs_only=$docs_only"
+            echo "external=$external"
+            echo "release=$release"
+            echo "scope=$scope"
+            echo "desktop=$desktop"
+            echo "workers=$workers"
+            echo "e2e=$e2e"
+            echo "build_filter=$build_filter"
+            echo "types_filter=$types_filter"
+            echo "test_filter=$test_filter"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  # Fork PRs only: the base commit's gate checks the changed entries; no fallback (deployment/pr-checks).
+  security_gate:
+    name: Security gate
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: >-
+      ${{
+        needs.changes.result == 'success' &&
+        needs.changes.outputs.external == 'true'
+      }}
+    permissions:
+      contents: read
+    concurrency:
+      group: security-gate-pr-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && format('-{0}', github.run_id) || '' }}
+      cancel-in-progress: true
+    steps:
+      - name: Check out the pull request tree
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: pr
+          persist-credentials: false
+          # The base commit must be reachable to diff the changed entries.
+          fetch-depth: 0
+
+      - name: Check out the base commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/security-gate.ts
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+
+      - name: Check the pull request tree with the base commit's gate
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          gate="$GITHUB_WORKSPACE/base/scripts/security-gate.ts"
+          if [ ! -f "$gate" ]; then
+            echo "::error title=Security gate missing::The base commit has no scripts/security-gate.ts, so this pull request cannot be checked."
+            exit 1
+          fi
+          # Not from the checkout: Bun reads bunfig.toml (whose preload runs code) from cwd.
+          cd "$RUNNER_TEMP"
+          bun "$gate" --root "$GITHUB_WORKSPACE/pr" --base "$BASE_SHA"
+
+  # The desktop end-to-end suite, on desktop release candidates that are not docs-only
+  # (a web release ships nothing this suite exercises; deployment/release-pipeline).
   #
   # A faithful copy of the E2E step in release-desktop.yml, native rebuild included, because
   # a candidate that does not exercise what ships is not a candidate. This is the only place
@@ -469,9 +966,11 @@ jobs:
     timeout-minutes: 30
     environment: testing
     needs: [changes]
-    # Same eligibility as `verify`, minus docs-only pull requests. It used to be gated to
-    # desktop release candidates because a macOS minute billed at ten; on a public
-    # repository it bills at nothing. The docs-only skip is about wall-clock, not money.
+    # Same eligibility as `verify`, minus docs-only pull requests, forks and candidates that
+    # ship no desktop build (`e2e` is false for them). The scope skip is about coupling, not
+    # money: a macOS minute used to bill at ten, on a public repository it bills at nothing,
+    # but a web release must not wait on a desktop suite. The docs-only skip is wall-clock.
+    # Fork PRs never reach the `testing` Environment here: all their checks run on Linux.
     # A failed or missing classification runs nothing here; the gate reports it as a failure.
     if: >-
       ${{
@@ -483,40 +982,50 @@ jobs:
           )
         ) &&
         needs.changes.result == 'success' &&
-        needs.changes.outputs.docs_only != 'true'
+        needs.changes.outputs.external == 'false' &&
+        needs.changes.outputs.e2e == 'true'
       }}
     concurrency:
-      group: e2e-desktop-pr-${{ github.event.pull_request.number || github.ref }}
+      group: e2e-desktop-pr-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && format('-{0}', github.run_id) || '' }}
       cancel-in-progress: true
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: ${{ needs.changes.outputs.external == 'false' }}
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.3.4
+          bun-version: 1.5.0
 
       - name: Install dependencies
+        timeout-minutes: 10
         run: bun install --frozen-lockfile
 
       # Same reasoning as release-desktop.yml: `electron-builder.yml` sets
-      # `npmRebuild: false`, so uiohook-napi must be rebuilt against Electron's ABI
-      # explicitly. Skip it and the app degrades to "no clicks" rather than crashing, which
-      # would let this suite pass against something users never run.
+      # `npmRebuild: false`, so the patched uiohook-napi sources must be compiled
+      # explicitly. Skip it and the app runs the unpatched N-API prebuild (start()
+      # deadlock included), which would let this suite pass against something users
+      # never run.
       - name: Rebuild native dependencies for Electron
+        timeout-minutes: 10
         run: bash scripts/rebuild-native.sh
 
       - name: Build
         working-directory: apps/kaipu-record
         env:
           MAIN_VITE_SERVER_URL: ${{ vars.MAIN_VITE_SERVER_URL }}
+          MAIN_VITE_WEB_URL: ${{ vars.MAIN_VITE_WEB_URL }}
+        timeout-minutes: 20
         run: |
           test -n "$MAIN_VITE_SERVER_URL" || {
             echo "::error::MAIN_VITE_SERVER_URL is not set — add it to the testing Environment"
             exit 1
           }
-          bun run build
+          # `types` already runs `check-types` and `gate` requires `types`; see apps/documentation/src/content/docs/deployment/pr-checks.md
+          bun run build:native-capture
+          bunx electron-vite build
 
       # `playwright test` directly, not `bun run test:e2e`, so the build above is not
       # repeated. ffprobe is deliberately not installed (`brew install ffmpeg` costs macOS
@@ -527,11 +1036,12 @@ jobs:
       # nothing while looking like it ran. See playwright.config.ts.
       - name: E2E (Playwright, built app)
         working-directory: apps/kaipu-record
+        timeout-minutes: 20
         run: node node_modules/@playwright/test/cli.js test
 
       - name: Upload Playwright artifacts on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-report-pr
           path: |
@@ -595,22 +1105,49 @@ jobs:
     # speak about it. Every non-draft revision gets a run that does decide, because
     # `opened`, `synchronize` and `ready_for_review` all start one.
     #
-    # The conditions are read off `needs.*.result`, never off the event shape. A condition
-    # on `draft`, `state` or `changes.base` would make a run that DID verify stay silent,
-    # which is the failure mode this job is built to prevent; the regression check in
-    # scripts/check-workflow-eligibility.ts enforces that distinction.
+    # The owner and release paths are read off `needs.*.result`, never off their event
+    # shape: a condition on `draft`, `state` or `changes.base` would make a run that DID
+    # verify stay silent, which is the failure mode this job is built to prevent. An
+    # external pull request is decided from the event itself, because `needs.changes` is
+    # empty when `changes` was cancelled; it must report a failure for anything other than
+    # `verify == success` (cancelled, skipped, timed out, whole run cancelled, changes
+    # failed), and only a draft stays silent. The regression check in
+    # scripts/check-workflow-eligibility.ts enforces those distinctions.
     #
     # The E2E counts as decided in two more cases, both read off `needs.changes`: it was
-    # skipped because this run classified the change as docs-only, or the classification
-    # itself failed (a real verdict about this commit — the script below fails it).
+    # skipped because this run classified the change as not needing it (docs-only, or a
+    # candidate that is not the desktop one), or the classification itself failed (a real
+    # verdict about this commit — the script below fails it).
     if: >-
       ${{
         always() && github.event_name == 'pull_request' &&
-        (needs.verify.result == 'success' || needs.verify.result == 'failure') &&
         (
-          needs.e2e_desktop.result == 'success' || needs.e2e_desktop.result == 'failure' ||
-          (needs.e2e_desktop.result == 'skipped' && needs.changes.result == 'success' && needs.changes.outputs.docs_only == 'true') ||
-          needs.changes.result == 'failure'
+          (
+            needs.changes.result == 'success' &&
+            (
+              (
+                needs.changes.outputs.release == 'false' &&
+                needs.changes.outputs.external == 'false'
+              ) ||
+              (
+                (
+                  needs.verify.result == 'success' || needs.verify.result == 'failure'
+                ) &&
+                (
+                  needs.e2e_desktop.result == 'success' || needs.e2e_desktop.result == 'failure' ||
+                  (
+                    needs.e2e_desktop.result == 'skipped' &&
+                    needs.changes.outputs.e2e == 'false'
+                  )
+                )
+              )
+            )
+          ) ||
+          needs.changes.result == 'failure' ||
+          (
+            github.event.pull_request.head.repo.full_name != github.repository &&
+            github.event.pull_request.draft != true
+          )
         )
       }}
     steps:
@@ -621,6 +1158,10 @@ jobs:
           E2E: ${{ needs.e2e_desktop.result }}
           CHANGES: ${{ needs.changes.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          E2E_REQUIRED: ${{ needs.changes.outputs.e2e }}
+          SCOPE: ${{ needs.changes.outputs.scope }}
+          RELEASE: ${{ needs.changes.outputs.release }}
+          EXTERNAL: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
@@ -634,10 +1175,25 @@ jobs:
             exit 1
           fi
 
+          if [ "$CHANGES" != "success" ]; then
+            echo "::error title=Change detection failed::Could not classify $SHA (changes job: $CHANGES). Re-run the failed jobs."
+            exit 1
+          fi
+
+          # Only release candidates and pull requests from forks are verified here
+          # (deployment/pr-checks). The author's pre-push hook is the check for everything else.
+          if [ "$RELEASE" = "false" ] && [ "$EXTERNAL" = "false" ]; then
+            echo "Not a release candidate: verification runs on the release-please pull request."
+            exit 0
+          fi
+
+          # The local command that reproduces this scope; `verify:release` takes only a component.
+          if [ "$SCOPE" = "all" ]; then local_cmd="bun run verify"; else local_cmd="bun run verify:release $SCOPE"; fi
+
           case "$VERIFY" in
             success) ;;
             failure)
-              echo "::error title=Verification failed::\`bun run verify\` or an app bundle build failed on $SHA. Fix it and push; the new revision is verified automatically."
+              echo "::error title=Verification failed::Verification of the $SCOPE scope (\`$local_cmd\` locally) or an app bundle build failed on $SHA. Fix it and push; the new revision is verified automatically."
               exit 1
               ;;
             cancelled)
@@ -650,18 +1206,20 @@ jobs:
               ;;
           esac
 
-          if [ "$CHANGES" != "success" ]; then
-            echo "::error title=Change detection failed::Could not tell whether $SHA changes documentation only (changes job: $CHANGES). Re-run the failed jobs."
-            exit 1
-          fi
 
           case "$E2E" in
             success) ;;
             skipped)
-              if [ "$DOCS_ONLY" = "true" ]; then
+              if [ "$E2E_REQUIRED" = "false" ] && [ "$EXTERNAL" = "true" ]; then
+                echo "Pull request from a fork: the desktop end-to-end suite does not run; the Linux checks verify it."
+              elif [ "$E2E_REQUIRED" = "false" ] && [ "$DOCS_ONLY" = "true" ]; then
                 echo "Docs-only change: the desktop end-to-end suite is not required."
+              elif [ "$E2E_REQUIRED" = "false" ] && [ "$RELEASE" = "true" ]; then
+                echo "Not a desktop release: the desktop end-to-end suite is not required."
+              elif [ "$E2E_REQUIRED" = "false" ]; then
+                echo "Not a release candidate: the desktop end-to-end suite runs on the release-please pull request."
               else
-                echo "::error title=Desktop E2E did not run::Every pull request that changes more than documentation must pass the macOS end-to-end suite. Return the pull request to draft and mark it ready for review again."
+                echo "::error title=Desktop E2E did not run::A desktop release candidate that changes more than documentation must pass the macOS end-to-end suite. Return the pull request to draft and mark it ready for review again."
                 exit 1
               fi
               ;;
@@ -674,15 +1232,17 @@ jobs:
               exit 1
               ;;
             *)
-              echo "::error title=Desktop E2E did not run::Every pull request that changes more than documentation must pass the macOS end-to-end suite (e2e_desktop job: $E2E). Return the pull request to draft and mark it ready for review again."
+              echo "::error title=Desktop E2E did not run::A desktop release candidate that changes more than documentation must pass the macOS end-to-end suite (e2e_desktop job: $E2E). Return the pull request to draft and mark it ready for review again."
               exit 1
               ;;
           esac
 
           if [ "$E2E" = "success" ]; then
             echo "Verified on $SHA: checks, builds and the desktop end-to-end suite passed."
+          elif [ "$EXTERNAL" = "true" ]; then
+            echo "Verified on $SHA (fork pull request): Linux checks, builds and the security gate passed; no macOS end-to-end suite."
           else
-            echo "Verified on $SHA: checks and builds passed; docs-only, so no desktop end-to-end suite."
+            echo "Verified on $SHA ($SCOPE scope): checks and builds passed; no desktop end-to-end suite required."
           fi
 
   # TRANSITIONAL — delete once the `main release` ruleset requires `Merge requirements`.
@@ -691,19 +1251,31 @@ jobs:
   # verified". Renaming the gate job without this alias would leave every PR waiting on a
   # check name nothing reports any more, which blocks merge on `main` for everyone. This job
   # reports the old name with the new job's result, so the rename and the ruleset update can
-  # happen in either order and neither blocks the other. Migration steps are in ADR 0005.
+  # happen in either order and neither blocks the other. Migration steps are in
+  # deployment/release-pipeline.
   legacy-gate:
     name: Release candidate verified
     runs-on: ubuntu-latest
-    needs: [gate]
+    needs: [gate, changes]
     # Mirror the gate's silence as well as its verdict. This job carries the name the live
     # ruleset requires, so reporting a failure here when `gate` declined to speak would
     # leave the same permanent FAILURE on the commit that the gate's own condition exists
     # to avoid — the rollup takes the worst conclusion across runs. See the gate above.
+    # An external pull request reports whenever its gate should have, including when the
+    # gate was cancelled, skipped or timed out: a missing or cancelled verdict is a failure.
     if: >-
       ${{
         always() && github.event_name == 'pull_request' &&
-        needs.gate.result != 'skipped' && needs.gate.result != 'cancelled'
+        (
+          (
+            needs.gate.result != 'skipped' &&
+            needs.gate.result != 'cancelled'
+          ) ||
+          (
+            github.event.pull_request.head.repo.full_name != github.repository &&
+            github.event.pull_request.draft != true
+          )
+        )
       }}
     steps:
       - name: Mirror merge requirements for the existing branch rule

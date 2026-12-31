@@ -5,16 +5,13 @@ description: Status tracker for the optional cloud epic — one library entry pe
 
 # Optional cloud — upload, catalog and share links
 
-> **Status: 🟡 In progress.** Plan 02 (desktop identity + combined library) is merged. Plan 01
-> (server) is partly implemented on `feat/cloud-01-server-quotas`: decisions recorded (Task 0, five
-> values still open as proposals), both real-R2 spikes passed (Task 1/1b), and Tasks 2–9 are done —
-> domain limits and schemas, entitlements (access = verified email), storage and repository ports,
-> R2 tickets, the five cloud tables (applied with `db:push`), Postgres repositories with single-statement
-> atomic reservations, and the application use cases. **Not done:** Task 10 (the `/assets` and
-> `/me/storage` HTTP routes), Task 11 (cron sweep, account purge, `cloud:uploads` command), Task 12
-> (removing the legacy recording vertical) and Task 13 (operations docs, WAF runbook, CI). No cloud
-> endpoint is served yet. Cloud Free also depends on email verification, which the server does not
-> send yet.
+> **Status: 🟢 Ready to validate (prod review pending).** Plan 01 (server quotas, asset routes,
+> scheduled cleanup and the `cloud:uploads` switch), plan 02 (desktop identity and combined
+> library) and plan 03 (manual transfers in main and the Library UI, behind `cloud-uploads`) are
+> implemented. Cloud still needs the owner checklist in
+> [cloud transfers](/features/cloud-transfers/) before it is turned on. **Not built:** automatic
+> upload, share links and plan upgrade/billing screens; real-R2 verification on a packaged build
+> still waits on the owner.
 > Effort: High (six phases).
 
 ## Where the detail lives
@@ -40,8 +37,9 @@ description: Status tracker for the optional cloud epic — one library entry pe
   per-account cloud catalog cache, and one library entry per asset with the labels Local,
   Cloud, Local and cloud, Local location unavailable.
 
-Not yet: transfers (upload/download queue, upload mode setting, cloud thumbnails) — plan 03;
-share links and the delete dialogs — plan 04; automatic upload — plan 05; link update — plan 06.
+Transfers (upload/download queue, upload mode setting, quota header and transfer panel) are
+built and documented in [cloud transfers](/features/cloud-transfers/). Not yet: share links —
+plan 04; automatic upload — plan 05; link update — plan 06.
 
 ## Upgrade notes
 

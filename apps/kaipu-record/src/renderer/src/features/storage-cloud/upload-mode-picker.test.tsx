@@ -48,4 +48,63 @@ describe("UploadModePicker", () => {
     expect(screen.getByRole("radio", { name: /automatic upload/i })).toBeDisabled();
     expect(screen.getByRole("note")).toHaveTextContent(/verify your email to use cloud/i);
   });
+
+  it("flag off: Automatic stays selectable, exactly as before", () => {
+    const onChange = vi.fn();
+    render(<UploadModePicker mode="manual" cloudBlocker={null} onChange={onChange} />);
+    const automatic = screen.getByRole("radio", { name: /automatic upload/i });
+    expect(automatic).toBeEnabled();
+    expect(screen.queryByText(/coming soon/i)).toBeNull();
+    fireEvent.click(automatic);
+    expect(onChange).toHaveBeenCalledWith("automatic");
+  });
+
+  it("flag on: Automatic is disabled, labelled Coming soon and cannot be chosen", () => {
+    const onChange = vi.fn();
+    render(
+      <UploadModePicker
+        mode="manual"
+        cloudBlocker={null}
+        onChange={onChange}
+        cloudTransfersEnabled
+      />,
+    );
+    const automatic = screen.getByRole("radio", { name: /automatic upload/i });
+    expect(automatic).toBeDisabled();
+    expect(screen.getByText("Coming soon")).toBeInTheDocument();
+    fireEvent.click(automatic);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("radio", { name: /manual upload/i })).toBeChecked();
+  });
+
+  it("flag on: a saved Automatic behaves as Manual and says so without rewriting it", () => {
+    const onChange = vi.fn();
+    render(
+      <UploadModePicker
+        mode="automatic"
+        cloudBlocker={null}
+        onChange={onChange}
+        cloudTransfersEnabled
+      />,
+    );
+    expect(screen.getByRole("radio", { name: /manual upload/i })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /automatic upload/i })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: /automatic upload/i })).toBeDisabled();
+    expect(screen.getByRole("note")).toHaveTextContent(/uses Manual/i);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("flag on: clicking Manual while saved Automatic persists Manual", () => {
+    const onChange = vi.fn();
+    render(
+      <UploadModePicker
+        mode="automatic"
+        cloudBlocker={null}
+        onChange={onChange}
+        cloudTransfersEnabled
+      />,
+    );
+    fireEvent.click(screen.getByRole("radio", { name: /manual upload/i }));
+    expect(onChange).toHaveBeenCalledWith("manual");
+  });
 });

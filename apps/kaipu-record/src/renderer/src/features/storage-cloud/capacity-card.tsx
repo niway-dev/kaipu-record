@@ -1,14 +1,17 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, CloudOff, KeyRound, PauseCircle, RefreshCw } from "lucide-react";
+import { PLANS } from "@kaipu/domain/constants";
 import { useTranslations, type Translator } from "@kaipu/i18n";
 import type { AuthStatus } from "@shared/types/auth";
 import { entitlementsFromStatus } from "@shared/entitlements";
+import { serverContext } from "@renderer/features/servers/use-server";
 import { Button } from "@kaipu/ui";
 import { Badge } from "@kaipu/ui";
-import { barSegments, type CapacityView } from "./capacity-view";
-import { formatBytesDecimal, MAX_VIDEO_BYTES } from "./format-bytes";
+import { barSegments, type CapacityView } from "@kaipu/domain/capacity";
+import { formatBytesDecimal, MAX_VIDEO_BYTES } from "@kaipu/domain/constants";
 import styles from "./storage-cloud-settings.module.css";
+import { uiArea } from "@renderer/lib/ui-area";
 
 type Translate = Translator<"storageCloud">;
 
@@ -87,7 +90,7 @@ export function CapacityCard({
     view.kind === "usage"
       ? view.usage.capacityBytes
       : (entitlements?.features.cloudStorageBytes ?? null);
-  const plan = entitlements?.plan === "pro" ? t("planPro") : t("planFree");
+  const plan = t(PLANS[entitlements?.plan ?? "free"].nameKey);
   const signIn = (): void => void navigate("/sign-in", { state: { from: "/cloud" } });
 
   // Only the in-flight attempt is component state. Whether a mail was ever sent comes from the
@@ -119,9 +122,12 @@ export function CapacityCard({
         <div className={styles.accountText}>
           <span className={styles.accountEmail}>{email}</span>
           <span className={styles.accountPlan}>
-            {capacityBytes !== null
-              ? t("planLabel", { plan, capacity: formatBytesDecimal(capacityBytes) })
-              : plan}
+            {/* Plans are Kaipu Cloud's; another server only says how much room there is. */}
+            {serverContext().kind === "custom"
+              ? capacityBytes !== null && formatBytesDecimal(capacityBytes)
+              : capacityBytes !== null
+                ? t("planLabel", { plan, capacity: formatBytesDecimal(capacityBytes) })
+                : plan}
           </span>
           {status.kind === "unknown" && (
             <span className={styles.accountUnknown}>{ts("accountUnknown")}</span>
@@ -237,9 +243,14 @@ function UsageBody({
   const segments = barSegments(usage);
   const used = formatBytesDecimal(usage.usedBytes);
   const reserved = formatBytesDecimal(usage.reservedBytes);
-  const capacity = formatBytesDecimal(usage.capacityBytes);
+  const capacity = usage.capacityBytes === null ? null : formatBytesDecimal(usage.capacityBytes);
+  const capped = capacity !== null;
   return (
-    <div className={styles.usage} data-stale={view.staleSince !== null || undefined}>
+    <div
+      {...uiArea("cloud.usage")}
+      className={styles.usage}
+      data-stale={view.staleSince !== null || undefined}
+    >
       {view.staleSince !== null && (
         <div className={styles.staleRow}>
           <Badge variant="warning">{t("staleBadge")}</Badge>
@@ -251,36 +262,40 @@ function UsageBody({
           </Button>
         </div>
       )}
-      <div
-        className={styles.barTrack}
-        role="img"
-        aria-label={t("barLabel", { used, reserved, capacity })}
-      >
-        <span className={styles.barUsed} style={{ width: `${segments.used}%` }} />
-        <span className={styles.barReserved} style={{ width: `${segments.reserved}%` }} />
-      </div>
+      {capped && (
+        <div
+          className={styles.barTrack}
+          role="img"
+          aria-label={t("barLabel", { used, reserved, capacity })}
+        >
+          <span className={styles.barUsed} style={{ width: `${segments.used}%` }} />
+          <span className={styles.barReserved} style={{ width: `${segments.reserved}%` }} />
+        </div>
+      )}
       <dl className={styles.legend}>
         <div className={styles.legendItem}>
           <dt>
-            <span className={styles.swatch} data-segment="used" aria-hidden />
+            {capped && <span className={styles.swatch} data-segment="used" aria-hidden />}
             {t("used")}
           </dt>
           <dd>{used}</dd>
         </div>
         <div className={styles.legendItem}>
           <dt>
-            <span className={styles.swatch} data-segment="reserved" aria-hidden />
+            {capped && <span className={styles.swatch} data-segment="reserved" aria-hidden />}
             {t("reserved")}
           </dt>
           <dd>{reserved}</dd>
         </div>
-        <div className={styles.legendItem}>
-          <dt>
-            <span className={styles.swatch} data-segment="available" aria-hidden />
-            {t("available")}
-          </dt>
-          <dd>{formatBytesDecimal(usage.availableBytes)}</dd>
-        </div>
+        {usage.availableBytes !== null && (
+          <div className={styles.legendItem}>
+            <dt>
+              <span className={styles.swatch} data-segment="available" aria-hidden />
+              {t("available")}
+            </dt>
+            <dd>{formatBytesDecimal(usage.availableBytes)}</dd>
+          </div>
+        )}
       </dl>
       {view.suspended && (
         <Notice

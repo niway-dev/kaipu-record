@@ -2,12 +2,17 @@ import { describe, expect, it } from "vitest";
 import { MAX_SCREENSHOT_BYTES, MAX_VIDEO_BYTES } from "../constants/cloud-limits";
 import {
   accountPrefixes,
+  assetCursorSchema,
+  decodeAssetCursor,
+  encodeAssetCursor,
   buildRevisionStorageKey,
   buildThumbnailStorageKey,
   computeMissingBytes,
   createUploadIntentSchema,
   isSupportedContentType,
   isValidUploadSize,
+  storageUsageSchema,
+  downloadFileName,
   toAssetSummary,
   type CloudAsset,
   type CloudRevision,
@@ -70,6 +75,12 @@ describe("pure rules", () => {
     expect(
       computeMissingBytes({ capacityBytes: 1000, usedBytes: 800, reservedBytes: 150 }, 51),
     ).toBe(1);
+  });
+
+  it("misses nothing on a server with no cap", () => {
+    expect(
+      computeMissingBytes({ capacityBytes: null, usedBytes: 800, reservedBytes: 150 }, 550),
+    ).toBe(0);
   });
 
   it("lays out keys as <prefix>/<userId>/<assetId>/<revisionId>.<ext>", () => {
@@ -148,5 +159,96 @@ describe("pure rules", () => {
       contentSha256: null,
       hasThumbnail: false,
     });
+  });
+});
+
+describe("storageUsageSchema", () => {
+  const capped = {
+    capacityBytes: 1000,
+    usedBytes: 400,
+    reservedBytes: 100,
+    availableBytes: 500,
+    pendingUploads: 0,
+    uploadsEnabled: true,
+    cloudUploads: true,
+  };
+
+  it("accepts a null capacity: the server has no cap", () => {
+    const uncapped = { ...capped, capacityBytes: null, availableBytes: null };
+    expect(storageUsageSchema.parse(uncapped)).toEqual(uncapped);
+  });
+
+  it("accepts a cap of zero as a number", () => {
+    const zero = { ...capped, capacityBytes: 0, availableBytes: 0 };
+    expect(storageUsageSchema.parse(zero)).toEqual(zero);
+  });
+
+  it("rejects a missing capacity field: missing is not the same as no cap", () => {
+    const { capacityBytes: _capacity, ...noCapacity } = capped;
+    const { availableBytes: _available, ...noAvailable } = capped;
+    expect(storageUsageSchema.safeParse(noCapacity).success).toBe(false);
+    expect(storageUsageSchema.safeParse(noAvailable).success).toBe(false);
+  });
+
+  it("rejects one null without the other: no cap is both or neither", () => {
+    expect(storageUsageSchema.safeParse({ ...capped, capacityBytes: null }).success).toBe(false);
+    expect(storageUsageSchema.safeParse({ ...capped, availableBytes: null }).success).toBe(false);
+  });
+});
+
+describe("asset cursor", () => {
+  // Raw base64url of arbitrary text: what a client could craft by hand.
+  const encode = (raw: string) =>
+    btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const id = "0b6f8d3e-5c1a-4d7e-9a2b-3c4d5e6f7a8b";
+  const createdAt = new Date("2026-10-12T08:00:00.123Z");
+
+  it("round-trips through the shared encoder, and the schema accepts what the encoder produces", () => {
+    const cursor = encodeAssetCursor(createdAt, id);
+    expect(decodeAssetCursor(cursor)).toEqual({ createdAt, assetId: id });
+    expect(assetCursorSchema.safeParse(cursor).success).toBe(true);
+  });
+
+  it("produces the same string the repository issued before the move (Buffer base64url)", () => {
+    // Cursors handed out by an older deploy must still decode after this one.
+    const legacy = Buffer.from(`${createdAt.getTime()}:${id}`).toString("base64url");
+    expect(encodeAssetCursor(createdAt, id)).toBe(legacy);
+  });
+
+  it("rejects malformed, out-of-range and non-uuid cursors in both the schema and the decoder", () => {
+    for (const bad of [
+      "not a cursor!",
+      encode("garbage"),
+      encode(`abc:${id}`),
+      encode(`99999999999999999999:${id}`),
+      encode("1760000000000:not-a-uuid"),
+      encode(`1760000000000:${id}' or 1=1 --`),
+      "A".repeat(300),
+    ]) {
+      expect(assetCursorSchema.safeParse(bad).success, bad).toBe(false);
+      expect(decodeAssetCursor(bad), bad).toBeNull();
+    }
+  });
+});
+
+describe("downloadFileName", () => {
+  it("adds the extension of the content type", () => {
+    expect(downloadFileName("Demo day", "video/mp4")).toBe("Demo day.mp4");
+    expect(downloadFileName("Shot", "image/jpeg")).toBe("Shot.jpg");
+  });
+
+  it("does not repeat an extension the title already has", () => {
+    expect(downloadFileName("demo.MP4", "video/mp4")).toBe("demo.MP4");
+  });
+
+  it("removes what a file system refuses", () => {
+    expect(downloadFileName('a/b\\c:d*e?f"g<h>i|j\n', "video/webm")).toBe(
+      "a-b-c-d-e-f-g-h-i-j-.webm",
+    );
+  });
+
+  it("cuts a long title by character, and names an empty one", () => {
+    expect(downloadFileName("🎬".repeat(300), "video/mp4")).toBe(`${"🎬".repeat(100)}.mp4`);
+    expect(downloadFileName("   ", "video/mp4")).toBe("kaipu.mp4");
   });
 });

@@ -1,11 +1,14 @@
 import { z } from "zod";
 
-// The web app proxies auth/CORS to the backend and never runs Better Auth, so it
-// only needs the backend URL (proxy + auth-session fetch). DATABASE_URL is still
-// required by the Worker's declared vars but no longer read by any server fn —
-// drop it here and from wrangler/CI once the deploy config is updated together.
-// CORS_ORIGIN / BETTER_AUTH_* live on the server/API schema, not here.
+// The website never runs Better Auth and has no database: it passes account requests to
+// Kaipu Cloud (the Convex deployment in apps/cloud). CORS_ORIGIN / BETTER_AUTH_* live on the
+// server schema and on the Convex deployment, not here.
 export const webServerEnvSchema = z.object({
-  DATABASE_URL: z.string().min(1),
-  VITE_SERVER_URL: z.string().min(1),
+  /** The Convex deployment's HTTP actions address (`…convex.site`). */
+  KAIPU_API_URL: z.url(),
+  /**
+   * Shared with the Convex deployment (`WEB_PROXY_SECRET` there, at least 32 characters): with it
+   * the deployment believes the visitor address the Worker sends. Without it, no address is sent.
+   */
+  WEB_PROXY_SECRET: z.string().optional(),
 });

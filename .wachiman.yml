@@ -1,0 +1,9 @@
+# Wachiman settings, read from the pull request's base commit.
+# See https://github.com/niway-dev/wachiman/blob/main/docs/configuration.md
+review:
+  comments_point_to_docs: true
+  adr_dir:
+    - apps/documentation/src/content/docs/features
+    - apps/documentation/src/content/docs/desktop
+    - apps/documentation/src/content/docs/deployment
+    - apps/documentation/src/content/docs/testing

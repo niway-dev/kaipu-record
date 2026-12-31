@@ -5,18 +5,18 @@ description: Every command used in the project — development, database, operat
 
 # Commands
 
-Run root commands from the repository root. Commands that touch the database fetch their
-environment from Infisical via `scripts/with-env.sh` (see [Environment
-Variables](/backend/environment-variables/)). Infisical **overrides a variable already set** in
-your shell, so to point a command at a different `DATABASE_URL` — production, for example —
-prefix it inline and set `SKIP_INFISICAL=1`, rather than `export`ing it beforehand:
-`DATABASE_URL='<url>' SKIP_INFISICAL=1 bun run plan grant <email>`.
+Run root commands from the repository root. Generate the local `.env` files once with
+`bun env:pull` (see [Environment Variables](/backend/environment-variables/)). Commands that touch
+the old API's database read `packages/infra-db/.env`, which you fill in by hand. A variable set inline **wins over the
+file**, so to point a command at a different `DATABASE_URL` — production, for example — prefix
+it: `DATABASE_URL='<url>' bun run plan grant <email>`.
 
 ## Development
 
 | Command                                | What it does                                             |
 | -------------------------------------- | -------------------------------------------------------- |
 | `bun install`                          | Install dependencies (also installs the lefthook hooks). |
+| `bun env:pull`                         | Generate every local `.env` file from Infisical (dev).   |
 | `bun run dev`                          | Start every app in development mode.                     |
 | `bun run dev:server-hono`              | Start only the API (Wrangler, port 3000).                |
 | `bun run dev:web-hono`                 | Start only the web app.                                  |
@@ -37,7 +37,8 @@ environment from Infisical.
 
 ## Plans — make an account premium (pro)
 
-`pro` removes the watermark. With no payment provider yet, an operator grants it by hand:
+`pro` raises the account's cloud capacity (what each plan includes: [Plans](/features/plans)).
+With no payment provider yet, an operator grants it by hand:
 
 ```bash
 bun run plan show <email>     # current plan
@@ -65,8 +66,8 @@ Rules and the offline behaviour: [Pro mode — entitlements conditions](/feature
 | Command                  | What it does                                          |
 | ------------------------ | ----------------------------------------------------- |
 | `bun run check-types`    | Type-check every workspace, apps included.            |
-| `bun run lint`           | Lint with oxlint.                                     |
-| `bun run format`         | Format with oxfmt.                                    |
+| `bun run lint`           | Lint with `bun lint`.                                 |
+| `bun run format`         | Format with `bun fmt`.                                |
 | `bun run format:tracked` | Format only git-tracked files.                        |
 | `bun run check`          | Lint, then format.                                    |
 | `bun run test`           | Run every package's unit tests.                       |

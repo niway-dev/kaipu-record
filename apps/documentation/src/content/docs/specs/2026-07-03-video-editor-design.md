@@ -9,7 +9,7 @@ description: "Quick, simple video editor for recordings: timeline with cut/trim,
 > under `plans/2026-07-03-video-editor-0*.md`, executed one PR at a time. Owner decisions
 > baked in: sequential slides first (overlay image track later), time-ranged annotations,
 > export writes a new file + re-editable session JSON (the replace-vs-duplicate choice was
-> closed on 2026-09-22 by [ADR 0003](/architecture/decisions/0003-export-never-replaces-the-original/):
+> closed on 2026-09-22 by [library lineage](/features/library-lineage/):
 > never replace).
 
 ## Goal
@@ -185,7 +185,7 @@ worker-safe). The renderer pre-bakes anything that needs the DOM:
    available in workers); decode slide images to `ImageBitmap`s. Transfer everything to
    the worker with the `ExportPlan`.
 2. Worker: mediabunny `Input(BlobSource)`; per clip segment `CanvasSink.canvases(start,
-end)` → draw frame → draw visible overlay bitmaps → `CanvasSource.add(outTs)`, with
+   end)` → draw frame → draw visible overlay bitmaps → `CanvasSource.add(outTs)`, with
    output timestamps rebased to the collapsed timeline. Slides render at a fixed fps.
    Audio: per-clip `AudioBufferSink` buffers appended to an `AudioBufferSource`;
    silent buffers fill slide ranges; recordings without audio export video-only.

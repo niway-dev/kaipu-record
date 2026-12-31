@@ -10,13 +10,17 @@ export function formatDuration(totalSeconds: number): string {
   return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${mins}:${pad(secs)}`;
 }
 
+/**
+ * Decimal units (1 MB = 1,000,000 bytes), as Finder shows them and as GitHub counts its
+ * upload limits — so a 119 MB recording reads "119 MB" here and in the export flow alike.
+ */
 export function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1000) return `${bytes} B`;
   const units = ["KB", "MB", "GB", "TB"];
-  let value = bytes / 1024;
+  let value = bytes / 1000;
   let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000;
     unit += 1;
   }
   const decimals = value >= 10 ? 0 : 1;
@@ -33,4 +37,25 @@ export function relativeDate(epochMs: number): string {
   const days = Math.round(hrs / 24);
   if (days < 7) return `${days}d ago`;
   return new Date(epochMs).toLocaleDateString();
+}
+
+/** "January 27, 2027" in the app's locale — a calendar date without time. */
+export function calendarDate(epochMs: number, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(new Date(epochMs));
+}
+
+/** "Nov 5, 2026 · 17:49" in the app's locale — the detail page's absolute date. */
+export function absoluteDate(epochMs: number, locale: string): string {
+  const date = new Date(epochMs);
+  const day = new Intl.DateTimeFormat(locale, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  }).format(date);
+  const time = new Intl.DateTimeFormat(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+  return `${day} · ${time}`;
 }

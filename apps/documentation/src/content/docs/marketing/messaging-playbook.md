@@ -24,7 +24,7 @@ claims, each of which has to be demonstrable before it goes on the site:
 
 ## Front 1 — the landing
 
-**2026-09-27 copy update:** the current landing and site-level SEO now lead with “Show it. Get back to work.” and explain the local-folder benefit through everyday tasks. The [website concept](/marketing/website-concept/) contains the chapter-navigation proposal, bilingual copy, media brief, and release conditions for watermark, Windows, and source claims. Layout and new media are still proposed; the catalog currently does not advertise those unreleased availability changes.
+**2026-09-27 copy update:** the landing and site-level SEO then led with “Show it. Get back to work.” (replaced as the landing promise on 2026-11-21; see [brand identity](/marketing/brand-identity/)) and explain the local-folder benefit through everyday tasks. The [website concept](/marketing/website-concept/) contains the chapter-navigation proposal, bilingual copy, media brief, and release conditions for watermark, Windows, and source claims. Layout and new media are still proposed; the catalog currently does not advertise those unreleased availability changes.
 
 | Section              | What it shows                                                                                                                                                                                                                                                                                                                | Why                                                                                                                                                      |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -52,7 +52,7 @@ sections, not a new site.
 
 Three technical posts that double as marketing and are shareable where developers are:
 
-1. _Why WebCodecs and not FFmpeg_ — from [ADR 0001](/architecture/decisions/0001-mediabunny-over-ffmpeg/).
+1. _Why WebCodecs and not FFmpeg_ — from [mediabunny over FFmpeg](/desktop/recording-pipeline/#why-mediabunny-and-not-ffmpeg).
 2. _Filesystem-first: the day we lost 200 GB of metadata and zero videos_ — from the
    [monetization ADR](/desktop/filesystem-first-monetization/).
 3. _Why we never ask you to sign in_ — from the [product philosophy](/desktop/product-philosophy/).

@@ -36,7 +36,7 @@ the **shot**, not the padding/background. Consequences the owner reproduced:
 - **The crop rect can't reach the padding/background** — the handles stop at the shot edges.
   ("nuestra herramienta debería ir sobre el canvas no sobre la captura.")
 - **Crop + padding export breaks** — the export takes a slice of the _image_ (`cropW =
-crop.w * naturalW`) and then **re-adds `2·pad` around it**. If you then re-open a shot that
+  crop.w * naturalW`) and then **re-adds `2·pad` around it**. If you then re-open a shot that
   already had padding baked in and add padding again, it **compounds** → the saved PNG is
   mostly background with a sliver of image (owner's imgs 101–102), and in the worst case
   effectively transparent.
@@ -88,8 +88,8 @@ viewBox window instead.
 
 - In `buildSvg`: **remove** the crop-window base-offset logic (`offX/offY/baseX/baseY`, the
   crop-sized `rc`/`rcLocal`/shadow/bg). Restore the base `<use href="#shot" x="pad" y="pad"
-clip-path="url(#rc)"/>`, `rc = rect(pad,pad,naturalW,naturalH,rx)`, `rcLocal =
-rect(0,0,naturalW,naturalH,rx)`, shadow/bg at full `fullW/fullH` — i.e. the **pre-crop** frame.
+  clip-path="url(#rc)"/>`, `rc = rect(pad,pad,naturalW,naturalH,rx)`, `rcLocal =
+  rect(0,0,naturalW,naturalH,rx)`, shadow/bg at full `fullW/fullH` — i.e. the **pre-crop** frame.
 - Compute `fullW = naturalW + 2*pad`, `fullH = naturalH + 2*pad`.
 - Derive the window from `scene.crop`:
   ```ts

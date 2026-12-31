@@ -1,0 +1,48 @@
+/* The floating images' slot (features/video-editor-timeline): a sibling of the zoomed content
+   layer, so the camera
+   path's transform never reaches it, and below the webcam (z-index 3) and the chrome (4-5). The
+   slot lets every pointer through; only an image and a handle take them. */
+.slot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.item {
+  position: absolute;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+
+/* A drawing tool is armed: an image must not swallow the stroke that starts over it. */
+.item[data-interactive="false"] {
+  pointer-events: none;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Above every image, so the handles are reachable even under a later one; the body of the
+   selection takes no pointer, so an image in front of the selected one can still be clicked. */
+.selection {
+  position: absolute;
+  pointer-events: none;
+  /* Drawn inside the box: the picture clips at its edge (overflow hidden), so an outline, which
+     sits outside the box, vanished whenever the image filled the picture (Full). The thin white
+     ring keeps the accent frame visible over footage of the same colour. */
+  box-shadow:
+    inset 0 0 0 2px var(--accent-primary),
+    inset 0 0 0 3px rgb(255 255 255 / 85%);
+}
+
+/* The corner handle: the rules live in corner-handle.module.css, shared with the camera bubble. */
+.handle {
+  composes: handle from "./corner-handle.module.css";
+}

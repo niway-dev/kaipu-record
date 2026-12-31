@@ -1,0 +1,221 @@
+/* The Add from Library modal's own parts (NIW2-790): the tabs, the Screenshots card grid and its
+   side column. The sheet, header, list, preview and search are the Library picker's
+   (`features/library/picker`). */
+.tabs {
+  display: flex;
+  gap: 2px;
+  height: 100%;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  margin-top: 2px;
+  padding: 0 10px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--font-size-base);
+  cursor: pointer;
+  transition: color var(--transition);
+}
+
+.tab:hover {
+  color: var(--text-primary);
+}
+
+.tab[data-active="true"] {
+  border-bottom-color: var(--accent-primary);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--accent-primary-ring);
+  outline-offset: -2px;
+}
+
+.count {
+  margin-left: 2px;
+  color: var(--text-4);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+}
+
+/* The tab panel: everything under the header, filling the sheet's fixed height. */
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The title and its facts on one line; only the title gives way to an ellipsis. */
+.titleLine {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+
+.detailTitle {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.facts {
+  flex: none;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.previewImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+/* ---- Screenshots: card grid ---- */
+.grid {
+  min-width: 0;
+  display: grid;
+  flex: none;
+  width: min(470px, 45%);
+  /* Three cards across at 470 px (the design's 8 px gaps and 12 px padding); two once the
+     window narrows the column below that. */
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  align-content: start;
+  gap: 8px;
+  min-height: 0;
+  margin: 0;
+  padding: 12px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 6px 6px 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    border-color var(--transition),
+    transform var(--transition);
+}
+
+.card:hover,
+.card:focus-visible,
+.card[data-selected="true"] {
+  background: var(--bg-card-hover);
+  border-color: var(--accent-primary);
+  outline: none;
+  transform: translateY(-2px);
+}
+
+/* The card that is selected keeps its outline and lift when the pointer leaves. */
+.card[data-selected="true"] {
+  box-shadow: 0 0 0 1px var(--accent-primary);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--accent-primary-ring);
+  outline-offset: 1px;
+}
+
+.poster {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+}
+
+.poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tag {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.78);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.cardTitle {
+  margin: 8px 2px 0;
+  overflow: hidden;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardMeta {
+  margin: 3px 2px 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  /* The design's 9.5 px: a three-across card fits "Nov 16, 2026 · 18:20" whole. */
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The Screenshots tab's right column: the preview and Add for the selected card. */
+.shotSide {
+  border-left: 1px solid var(--line);
+}
+
+.pickHint {
+  margin: auto 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-base);
+  text-align: center;
+}
+
+/* The Screenshots side's empty picture (a screenshot without a thumbnail). */
+.previewPlaceholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  pointer-events: none;
+}

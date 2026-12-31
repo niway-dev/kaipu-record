@@ -4,7 +4,7 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  background: var(--bg-app);
+  background: var(--bg-canvas);
   overflow: hidden;
 }
 
@@ -14,19 +14,33 @@
   overflow: hidden;
 }
 
+/* Right of the rail: the page. The workspace switcher lives in the title bar (AppRoot). */
+.column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .content {
   flex: 1;
   overflow-y: auto;
   padding: var(--space-xl);
-  background: var(--bg-app);
+  background: var(--bg-canvas);
+}
+
+/* See isFullBleedPath: the page draws its own rules and owns its scrolling. */
+.content[data-full-bleed] {
+  padding: 0;
+  overflow: hidden;
 }
 
 .statusBar {
   position: relative;
   flex-shrink: 0;
   height: 28px;
-  background: var(--bg-sidebar);
-  border-top: 1px solid var(--border);
+  background: var(--bg-panel);
+  border-top: 1px solid var(--line);
   display: flex;
   align-items: center;
   justify-content: center;

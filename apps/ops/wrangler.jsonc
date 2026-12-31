@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kaipu-ops",
+  "compatibility_date": "2026-07-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "src/worker.ts",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "single-page-application",
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kaipu-ops",
+      "database_id": "c18179b9-a779-4349-a727-60db3aba806c",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "routes": [{ "pattern": "ops.kaipu.app", "custom_domain": true }],
+  // Config rules: see features/ops-panel.md.
+  "vars": {
+    "BETTER_AUTH_URL": "https://ops.kaipu.app",
+    "KAIPU_API_URL": "https://mild-hornet-968.convex.site",
+  },
+}

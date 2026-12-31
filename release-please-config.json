@@ -12,9 +12,14 @@
       "release-type": "node",
       "component": "web"
     },
-    "apps/server-hono": {
+    "apps/ops": {
       "release-type": "node",
-      "component": "api"
+      "component": "ops"
+    },
+    "apps/cloud": {
+      "release-type": "node",
+      "component": "cloud",
+      "initial-version": "0.1.0"
     }
   }
 }

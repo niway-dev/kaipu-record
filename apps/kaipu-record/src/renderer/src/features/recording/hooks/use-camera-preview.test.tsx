@@ -29,7 +29,7 @@ describe("useCameraPreview", () => {
     expect(getUserMedia).not.toHaveBeenCalled();
   });
 
-  it("opens a capped 320×240 user-facing stream when enabled", async () => {
+  it("opens a capped 640×480 user-facing stream when enabled", async () => {
     const { stream } = fakeStream();
     getUserMedia.mockResolvedValue(stream);
 
@@ -37,7 +37,25 @@ describe("useCameraPreview", () => {
 
     await waitFor(() => expect(result.current.hasStream).toBe(true));
     expect(getUserMedia).toHaveBeenCalledWith({
-      video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 } },
+      video: { facingMode: "user", width: { ideal: 853 }, height: { ideal: 480 } },
+      audio: false,
+    });
+  });
+
+  it("opens the chosen camera, and falls back to the default when it is gone", async () => {
+    const { stream } = fakeStream();
+    getUserMedia.mockRejectedValueOnce(new Error("OverconstrainedError"));
+    getUserMedia.mockResolvedValueOnce(stream);
+
+    const { result } = renderHook(() => useCameraPreview(true, "cam-2"));
+
+    await waitFor(() => expect(result.current.hasStream).toBe(true));
+    expect(getUserMedia).toHaveBeenNthCalledWith(1, {
+      video: { deviceId: { exact: "cam-2" }, width: { ideal: 853 }, height: { ideal: 480 } },
+      audio: false,
+    });
+    expect(getUserMedia).toHaveBeenNthCalledWith(2, {
+      video: { facingMode: "user", width: { ideal: 853 }, height: { ideal: 480 } },
       audio: false,
     });
   });
@@ -95,5 +113,35 @@ describe("useCameraPreview", () => {
     // Give the rejected promise a tick to settle.
     await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
     expect(result.current.hasStream).toBe(false);
+  });
+
+  it("asks for the lines given (4:3 width), 480 by default", async () => {
+    const { stream } = fakeStream();
+    getUserMedia.mockResolvedValue(stream);
+    const { result } = renderHook(() => useCameraPreview(true, null, 1080));
+    await waitFor(() => expect(result.current.hasStream).toBe(true));
+    expect(getUserMedia).toHaveBeenCalledWith({
+      video: { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false,
+    });
+  });
+
+  it("reopens once, after the lines settle, not on every change", async () => {
+    const { stream, stop } = fakeStream();
+    getUserMedia.mockResolvedValue(stream);
+    const { result, rerender } = renderHook(({ lines }) => useCameraPreview(true, null, lines), {
+      initialProps: { lines: 480 },
+    });
+    await waitFor(() => expect(result.current.hasStream).toBe(true));
+    rerender({ lines: 720 });
+    rerender({ lines: 1080 });
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(stop).not.toHaveBeenCalled();
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(2));
+    expect(getUserMedia).toHaveBeenLastCalledWith({
+      video: { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false,
+    });
+    expect(stop).toHaveBeenCalledTimes(1);
   });
 });

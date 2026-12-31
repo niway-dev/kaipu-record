@@ -92,15 +92,22 @@ export const createUploadIntentSchema = z.object({
 });
 export type CreateUploadIntent = z.infer<typeof createUploadIntentSchema>;
 
-export const storageUsageSchema = z.object({
-  capacityBytes: z.number().int().nonnegative(),
-  usedBytes: z.number().int().nonnegative(),
-  reservedBytes: z.number().int().nonnegative(),
-  availableBytes: z.number().int().nonnegative(),
-  pendingUploads: z.number().int().nonnegative(),
-  uploadsEnabled: z.boolean(),
-  cloudUploads: z.boolean(),
-});
+export const storageUsageSchema = z
+  .object({
+    /** `null` means the server has no cap. `0` is a cap of zero. */
+    capacityBytes: z.number().int().nonnegative().nullable(),
+    usedBytes: z.number().int().nonnegative(),
+    reservedBytes: z.number().int().nonnegative(),
+    /** `null` exactly when `capacityBytes` is. */
+    availableBytes: z.number().int().nonnegative().nullable(),
+    pendingUploads: z.number().int().nonnegative(),
+    uploadsEnabled: z.boolean(),
+    cloudUploads: z.boolean(),
+  })
+  .refine((usage) => (usage.capacityBytes === null) === (usage.availableBytes === null), {
+    message: "availableBytes is null exactly when capacityBytes is",
+    path: ["availableBytes"],
+  });
 export type StorageUsage = z.infer<typeof storageUsageSchema>;
 
 // --- Pure rules (no I/O) ---------------------------------------------------
@@ -134,15 +141,30 @@ export function extensionForContentType(contentType: string): string {
   return ext;
 }
 
+const MAX_DOWNLOAD_NAME = 100;
+
+/** The name a downloaded asset is saved under: its title, safe for a file system, and its type. */
+export function downloadFileName(title: string, contentType: string): string {
+  const ext = extensionForContentType(contentType);
+  const safe = Array.from(title, (char) => {
+    const code = char.codePointAt(0) ?? 0;
+    return code < 32 || code === 127 || '/\\:*?"<>|'.includes(char) ? "-" : char;
+  });
+  // Cut by code point, so an emoji is never split in half.
+  const stem = safe.slice(0, MAX_DOWNLOAD_NAME).join("").trim() || "kaipu";
+  return stem.toLowerCase().endsWith(`.${ext}`) ? stem : `${stem}.${ext}`;
+}
+
 export function isValidUploadSize(kind: CloudAssetKind, sizeBytes: number): boolean {
   return Number.isInteger(sizeBytes) && sizeBytes > 0 && sizeBytes <= maxBytesForKind(kind);
 }
 
-/** Bytes the account must free before `newBytes` fit. 0 when it already fits. */
+/** Bytes the account must free before `newBytes` fit. 0 when it already fits or has no cap. */
 export function computeMissingBytes(
-  usage: { capacityBytes: number; usedBytes: number; reservedBytes: number },
+  usage: { capacityBytes: number | null; usedBytes: number; reservedBytes: number },
   newBytes: number,
 ): number {
+  if (usage.capacityBytes === null) return 0;
   const committed = usage.usedBytes + usage.reservedBytes + newBytes;
   return Math.max(0, committed - usage.capacityBytes);
 }
@@ -267,3 +289,46 @@ export class UploadIntentExpiredError extends Error {
     this.name = "UploadIntentExpiredError";
   }
 }
+
+/**
+ * Asset-list keyset cursor: base64url (no padding) of "<createdAtMillis>:<assetId uuid>". The one
+ * definition of the format — the repository encodes and decodes with these, and the contract
+ * validates with `assetCursorSchema`, which accepts exactly what `decodeAssetCursor` accepts.
+ * Uses `btoa`/`atob` (not `Buffer`) so the domain stays runtime-neutral.
+ */
+export function encodeAssetCursor(createdAt: Date, assetId: string): string {
+  return btoa(`${createdAt.getTime()}:${assetId}`)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+const ASSET_CURSOR_MAX_LENGTH = 256;
+
+/** The decoded position, or null for anything `encodeAssetCursor` could not have produced. */
+export function decodeAssetCursor(cursor: string): { createdAt: Date; assetId: string } | null {
+  if (cursor.length > ASSET_CURSOR_MAX_LENGTH || !/^[A-Za-z0-9_-]+$/.test(cursor)) return null;
+  let raw: string;
+  try {
+    raw = atob(cursor.replace(/-/g, "+").replace(/_/g, "/"));
+  } catch {
+    return null;
+  }
+  const match = /^(\d{1,15}):(.+)$/.exec(raw);
+  if (!match) return null;
+  const createdAt = new Date(Number(match[1]));
+  if (Number.isNaN(createdAt.getTime())) return null;
+  const assetId = match[2] ?? "";
+  if (!uuid.safeParse(assetId).success) return null;
+  return { createdAt, assetId };
+}
+
+/**
+ * Pagination cursor for the asset list, validated at the API boundary: anything the repository
+ * would not have encoded (wrong shape, out-of-range timestamp, non-uuid id) is a 400 instead of
+ * reaching the database or silently restarting from the first page.
+ */
+export const assetCursorSchema = z
+  .string()
+  .max(ASSET_CURSOR_MAX_LENGTH)
+  .refine((cursor) => decodeAssetCursor(cursor) !== null, "Invalid cursor");

@@ -82,7 +82,7 @@ kaipu/
     ├── infra-db/              # Database (Drizzle repos, schemas)
     ├── infra-auth/            # Authentication (Better Auth config)
     ├── infra-env/             # Environment variable schemas
-    ├── infra-cloudflare/      # Cloudflare Service Binding proxy helpers
+    ├── infra-cloudflare/      # The website's proxy to Kaipu Cloud
     ├── config/                # Shared TypeScript config
     └── web-ui/                # Shared UI components (shadcn/ui)
 ```
@@ -111,7 +111,7 @@ export type CreateTodo = z.infer<typeof createTodoSchema>;
 
 ### Contract-First API (oRPC)
 
-The API contract is defined once in `apps/server-hono/src/contract/` and imported by the web app for full type safety without code generation:
+The API contract is defined once in `packages/api-contract/` and imported by the servers and the web app for full type safety without code generation:
 
 ```typescript
 // Contract defines routes, input/output schemas, REST paths
@@ -123,9 +123,9 @@ export const todoContract = {
 
 ### Same-Origin Proxy Architecture
 
-The web Worker proxies all API requests through itself to the API Worker, solving cookie-based auth on Cloudflare Workers. In production, Cloudflare Service Bindings handle Worker-to-Worker communication with no public DNS.
+The website passes account pages, auth and API requests through itself to the Kaipu Cloud deployment on Convex, so the browser and the desktop app only see `kaipu.app` and its cookies are first-party. A self-hosted server is used at its own address.
 
-See [Stack: Hono + oRPC](/stack/hono) for the full architecture walkthrough.
+See [Authentication hardening](/features/authentication-hardening/) for how it works.
 
 ---
 

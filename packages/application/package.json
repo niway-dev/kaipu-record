@@ -31,20 +31,20 @@
     "build": "tsdown",
     "dev:watch": "tsdown --watch",
     "clean": "rm -rf dist",
-    "check-types": "tsc --noEmit",
-    "lint": "oxlint src",
-    "lint:fix": "oxlint --fix src",
+    "check-types": "bun ../../scripts/tsc7.ts --noEmit",
+    "lint": "bash ../../scripts/require-bun.sh lint --no-script src",
+    "lint:fix": "bash ../../scripts/require-bun.sh lint --no-script --fix src",
     "test": "vitest run"
   },
   "dependencies": {
+    "@kaipu/domain": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@kaipu/domain": "workspace:*",
     "@types/node": "^22.14.1",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "^4.1.9"
   },
-  "packageManager": "bun@1.3.4"
+  "packageManager": "bun@1.5.0"
 }

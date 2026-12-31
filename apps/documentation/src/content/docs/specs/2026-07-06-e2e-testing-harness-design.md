@@ -111,7 +111,7 @@ New dev dependency: `@playwright/test` only. `ffprobe` is used from the system i
 1. `test:e2e` builds the app, then Playwright runs.
 2. `launch.ts` makes temp userData + temp vault, `seedVault()` drops in `sample.mp4` +
    sidecar, writes `preferences.json`, and `_electron.launch({ args: ["out/main/index.js",
-"--user-data-dir=<temp>"] })`.
+   "--user-data-dir=<temp>"] })`.
 3. The test drives the renderer `Page` with auto-waiting locators (no `sleep`).
 4. Assertions read renderer state (`video.currentTime`, DOM/route) and, for export, the
    on-disk output via `ffprobe`.

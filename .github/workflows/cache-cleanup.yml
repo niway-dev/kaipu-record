@@ -11,13 +11,18 @@ on:
     types: [closed]
 
 permissions:
-  actions: write # deleting a cache entry is an Actions write
   contents: read
 
 jobs:
   cleanup:
     name: Delete this PR's caches
     runs-on: ubuntu-latest
+    # A pull request from a fork gets a read-only token, so deleting its caches would fail
+    # with 403 on every close. Fork runs restore caches and never save them, so nothing to clean.
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    permissions:
+      actions: write # deleting a cache entry is an Actions write
+      contents: read
     steps:
       - name: Delete every cache scoped to the closed PR
         env:

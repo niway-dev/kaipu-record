@@ -15,13 +15,14 @@ set -uo pipefail
 # One entry per tool:  name | min version | why it is needed | install command
 # Leave the version empty to check presence only.
 REQUIRED=(
-  "bun|1.3.4|runs every script and the workspace install|https://bun.sh"
-  "infisical|0.40.0|every dev and db script fetches secrets from Infisical|brew install infisical/get-cli/infisical"
+  "bun|1.5.0|runs every script and the workspace install|https://bun.sh"
 )
 
 # Optional: absence is reported but does not fail the check.
 OPTIONAL=(
+  "infisical|0.40.0|maintainers only: bun env:pull reads secrets from Infisical|brew install infisical/get-cli/infisical"
   "gh||opening and reviewing pull requests|brew install gh"
+  "ffmpeg||the UI catalog's fixture video (apps/kaipu-record/ui-catalog/fixtures)|brew install ffmpeg"
 )
 
 red=$'\033[31m'; green=$'\033[32m'; yellow=$'\033[33m'; dim=$'\033[90m'; bold=$'\033[1m'; off=$'\033[0m'
@@ -56,6 +57,10 @@ check() { # $1 = entry, $2 = "required" | "optional"
 
   found="$(version_of "$name")"
   if [ -n "$min" ] && [ -n "$found" ] && ! version_at_least "$found" "$min"; then
+    if [ "$2" = "optional" ]; then
+      printf '  %s·%s %-12s %s %s(maintainers need >= %s: %s)%s\n' "$yellow" "$off" "$name" "$found" "$dim" "$min" "$install" "$off"
+      return
+    fi
     printf '  %s✗%s %-12s %s %s(need >= %s)%s\n' "$red" "$off" "$name" "$found" "$red" "$min" "$off"
     printf '       %supgrade:%s    %s\n\n' "$dim" "$off" "$install"
     missing=$((missing + 1))
@@ -77,17 +82,20 @@ if [ "$missing" -gt 0 ]; then
 fi
 
 # --- native dependencies ----------------------------------------------------
-# `uiohook-napi` ships prebuilds for Node, not for Electron, so it has to be
-# rebuilt against Electron's ABI before the desktop app can load it. That rebuild
-# used to be a `postinstall`; it is explicit now (scripts/rebuild-native.sh), so
-# this is the thing that has to notice it is pending.
+# `uiohook-napi` is patched (root `package.json` `patchedDependencies`): `bun
+# install` patches its C sources, and only an explicit rebuild compiles them
+# (scripts/rebuild-native.sh; it used to be a `postinstall`). This is the thing
+# that has to notice the rebuild is pending.
 #
 # Reported, never run: the rebuild invokes a C compiler, and the decision to do
 # that stays with you — the same rule the tool checks above follow.
 #
-# Not fatal. Without it the app still runs; `click-hook.ts` degrades to "no
-# clicks" rather than crashing, so the only casualty is auto-zoom on clicks. That
-# silence is exactly why this check is here: nothing else would tell you.
+# Not fatal, and that is the trap. Without it the app still runs: the shipped
+# prebuild is a N-API module, Electron loads it fine, and you get the UNPATCHED
+# hook — the `uIOhook.start()` deadlock that freezes the whole app at "start
+# recording". Nothing in the UI tells you. The stamp carries the Electron version
+# and a hash of the patches (scripts/native-deps-stamp.sh), so a bump of either
+# shows up here.
 printf '\n%sDesktop native dependencies%s\n' "$bold" "$off"
 native_app_dir="apps/kaipu-record"
 native_stamp="$native_app_dir/node_modules/.native-deps-electron-version"
@@ -97,36 +105,72 @@ if [ ! -f "$native_electron_pkg" ]; then
   printf '  %s·%s %-12s %snot installed yet — run bun install first%s\n' \
     "$yellow" "$off" "electron" "$dim" "$off"
 else
-  native_electron_version="$(node -p "require('./$native_electron_pkg').version" 2>/dev/null || echo "")"
+  native_expected="$(bash scripts/native-deps-stamp.sh 2>/dev/null || echo "")"
   native_built_for="$(cat "$native_stamp" 2>/dev/null || echo "")"
-  if [ -n "$native_electron_version" ] && [ "$native_built_for" = "$native_electron_version" ]; then
-    printf '  %s✓%s %-12s built for Electron %s\n' "$green" "$off" "uiohook-napi" "$native_electron_version"
+  if [ -n "$native_expected" ] && [ "$native_built_for" = "$native_expected" ]; then
+    printf '  %s✓%s %-12s built for %s\n' "$green" "$off" "uiohook-napi" "$native_expected"
   else
     if [ -z "$native_built_for" ]; then
       printf '  %s·%s %-12s %snot built for Electron yet%s\n' \
         "$yellow" "$off" "uiohook-napi" "$dim" "$off"
     else
-      printf '  %s·%s %-12s %sbuilt for Electron %s, installed is %s%s\n' \
-        "$yellow" "$off" "uiohook-napi" "$dim" "$native_built_for" "$native_electron_version" "$off"
+      printf '  %s·%s %-12s %sbuilt for %s, expected %s%s\n' \
+        "$yellow" "$off" "uiohook-napi" "$dim" "$native_built_for" "$native_expected" "$off"
     fi
-    printf '       %sneeded for:%s auto-zoom on clicks in the video editor\n' "$dim" "$off"
+    printf '       %swithout it:%s the unpatched hook runs — start() can deadlock the app\n' "$dim" "$off"
     printf '       %srun:%s        bun run rebuild:native\n' "$dim" "$off"
   fi
 fi
 
-# --- connectivity -----------------------------------------------------------
+# --- UI catalog reminder ----------------------------------------------------
+# When the private catalog repository was last recounted, and whether a newer desktop release
+# exists. A reminder, never a failure: no access, no repository yet or no bun all print nothing
+# that stops the setup. The status command bounds its own git clone (5 s here), so an
+# unreachable host cannot hold this script up.
+printf '\n%sUI catalog%s\n' "$bold" "$off"
+if command -v bun >/dev/null 2>&1; then
+  (cd "$native_app_dir" && UI_CATALOG_STATUS_TIMEOUT_MS=5000 bun run --silent ui-catalog:status 2>/dev/null) \
+    | sed 's/^/  /' || true
+else
+  printf '  %s·%s %snot checked (bun missing)%s\n' "$yellow" "$off" "$dim" "$off"
+fi
+
+# --- Infisical access -------------------------------------------------------
 # Presence is not access. One real read proves the binary works, the session is
 # valid, and this machine can reach the project — three failures that otherwise
 # surface much later as a confusing crash inside an unrelated script.
+#
+# Neither is required: contributors without Infisical access copy a committed
+# .env.example where an app has one, and maintainers pull every file at once.
+print_contributor_route() {
+  printf '\n  %sContributor without Infisical access:%s\n' "$bold" "$off"
+  printf '    bun run verify needs no .env.\n'
+  printf '    An app with a committed template gets one from its example:\n'
+  printf '      %scp apps/kaipu-record/.env.example apps/kaipu-record/.env%s\n' "$bold" "$off"
+  printf '    %sapps/kaipu-record, apps/server-hono, apps/web-hono and apps/ops have one;%s\n' "$dim" "$off"
+  printf '    %spackages/infra-db/.env has none.%s\n' "$dim" "$off"
+  printf '    %sThe desktop example works as copied; the others need your own values filled in.%s\n' "$dim" "$off"
+}
+
 printf '\n%sInfisical access%s\n' "$bold" "$off"
-if infisical secrets --env=dev --recursive --silent >/dev/null 2>&1; then
+if command -v infisical >/dev/null 2>&1 && infisical secrets --env=dev --recursive --silent >/dev/null 2>&1; then
   printf '  %s✓%s can read the dev environment\n' "$green" "$off"
   printf '\n%sReady.%s  bun run dev\n\n' "$bold" "$off"
 else
-  printf '  %s✗%s cannot read the dev environment\n\n' "$red" "$off"
-  printf '       Log in, then re-run this script:\n'
-  printf '         %sinfisical login%s\n\n' "$bold" "$off"
-  printf '       %sAlready logged in? Confirm you have access to project%s\n' "$dim" "$off"
-  printf '       %s%s%s\n\n' "$dim" "$(grep -o '"workspaceId": *"[^"]*"' .infisical.json 2>/dev/null | cut -d'"' -f4)" "$off"
-  exit 1
+  if command -v infisical >/dev/null 2>&1; then
+    printf '  %s·%s cannot read the dev environment (maintainer access missing)\n' "$yellow" "$off"
+  else
+    printf '  %s·%s not checked — infisical is not installed (maintainers only)\n' "$yellow" "$off"
+  fi
+  print_contributor_route
+  printf '\n  %sMaintainer:%s\n' "$bold" "$off"
+  if ! command -v infisical >/dev/null 2>&1; then
+    printf '    Install the CLI: %sbrew install infisical/get-cli/infisical%s\n' "$dim" "$off"
+  fi
+  printf '    Log in, then from the repo root run:\n'
+  printf '      %sinfisical login%s\n' "$bold" "$off"
+  printf '      %sbun env:pull%s\n' "$bold" "$off"
+  printf '    %sAlready logged in? Confirm you have access to project%s\n' "$dim" "$off"
+  printf '    %s%s%s\n\n' "$dim" "$(grep -o '"workspaceId": *"[^"]*"' .infisical.json 2>/dev/null | cut -d'"' -f4)" "$off"
+  printf '%sSetup checks passed.%s\n\n' "$bold" "$off"
 fi

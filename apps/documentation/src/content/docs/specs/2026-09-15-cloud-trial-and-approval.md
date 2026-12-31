@@ -128,9 +128,11 @@ The shared es/en messages now describe the 250 MB trial and manually approved
 expansion. Account settings, signup and the Cloud promotion consume these keys.
 The Cloud offer paragraph uses the same quantities and conditions.
 
-Release this copy together with the real verification, trial quota and request/
-approval flow. The backend currently still derives 1 GB for Free verified
-accounts; this documentation/copy change alone is **not ready for deployment**.
+**2026-10-10 (NIW2-232):** the backend now derives 250 MB for Free verified
+accounts and Pro is 15 GB, both from the plan table in `@kaipu/domain`; the copy
+interpolates those numbers. The current values live on the canonical
+[Plans](/features/plans/) page. The request/approval flow (the 1 GB expansion)
+is still not built.
 
 Future request-state copy, to wire when those states exist:
 
@@ -142,10 +144,11 @@ Future request-state copy, to wire when those states exist:
 
 ## Remaining administration design
 
-Owner-only manual approval is accepted. The owner chose a separate TanStack Start
-app, **Kaipu Console**, following the existing monorepo template. See the
-[Console specification](./2026-09-15-kaipu-console). The initial implementation
-lists users and their current plan/storage state; request approval remains a
+Owner-only manual approval is accepted. The console prototype was replaced by the
+[ops panel](/features/ops-panel/), a separate TanStack Start app following the
+existing monorepo template. Ops only switches feature flags today: approvals,
+grants, quota overrides and capacity config have no operator screen yet, and
+`bun run plan` still exists for manual grants. Request approval remains a
 follow-up until request persistence and the trial capacity model exist.
 Do not implement public self-approval or manual email verification.
 
@@ -154,6 +157,15 @@ Reapplication after rejection is defined above (30-day cooldown via
 accounts' capacity until a transition is defined; do not silently reduce them to
 the trial quota.
 The trial has no newly agreed expiration period in this session.
+
+> **Amendment (owner decision, 2026-10-19, NIW2-232):** this decision supersedes
+> the "preserve existing accounts' capacity" line above. Existing accounts follow
+> the plan table with no grandfathering and no special rule: an account's
+> capacity is whatever `PLANS` in `packages/domain/src/constants/plans.ts` says,
+> so changing a constant changes it for every account, existing ones included.
+> Verified Free accounts created under the old 1 GB rule get 250 MB, and Pro
+> grants get 15 GB instead of 25 GB. Accounts left over the new limit keep their
+> files and cannot upload; see [Plans](/features/plans/#existing-accounts).
 
 ## Decision status
 
@@ -222,8 +234,8 @@ the queue and redaction boundary.
 ## Decision 4 — Pro capacity
 
 The paid/future Pro entitlement is **15 GB total** (15,000,000,000 decimal
-bytes). The current 25 GB implementation is historical and must be updated when
-this plan is implemented. Add an explicit **`unlimited` plan** for the owner's
+bytes). The 25 GB implementation is historical; since NIW2-232 the code uses
+15 GB from the plan table (see [Plans](/features/plans/)). Add an explicit **`unlimited` plan** for the owner's
 operator account; do not make the admin role bypass storage checks.
 
 Keep the capacity in one configurable entitlement setting/variable rather than
@@ -244,21 +256,21 @@ required to downgrade the plan.
 
 Migrate the existing `grantManualPlan`/`revokeManualPlan` use cases to this
 model: `currentPeriodEnd` and `reason` become required for `pro` grants, and the
-operations move behind Kaipu Console. The `bun run plan` CLI script is retired
-once Console covers granting and revoking; the owner explicitly prefers Console
-over command-line operator scripts.
+operations move behind the ops panel once it has a grants screen. `bun run plan`
+still exists; the CLI script is retired once the panel covers granting and
+revoking, because the owner prefers the panel over command-line operator scripts.
 
-The Kaipu Console may also set a per-user quota override for exceptional support
-cases. An override records the byte value, operator, reason and optional expiry;
-it changes effective capacity without inventing another plan name. It is an
-operator-only escape hatch, not a client-editable preference, and must be included
-in the audit trail.
+The ops panel may later set a per-user quota override for exceptional support
+cases (no operator screen yet). An override records the byte value, operator,
+reason and optional expiry; it changes effective capacity without inventing
+another plan name. It is an operator-only escape hatch, not a client-editable
+preference, and must be included in the audit trail.
 
 Global trial, beta and Pro capacities are runtime settings stored in a dedicated
-database configuration record, editable only from Kaipu Console. The record
-stores validated integer byte values plus `updatedBy` and `updatedAt`. Entitlement
-reads use this record rather than hardcoded plan capacities, so an operator can
-change quotas without a deployment.
+database configuration record, editable only from the ops panel (no operator
+screen yet). The record stores validated integer byte values plus `updatedBy` and
+`updatedAt`. Entitlement reads use this record rather than hardcoded plan
+capacities, so an operator can change quotas without a deployment.
 
 Fallback (accepted): the domain package defines default constants —
 `trialCapacityBytes = 250 MB`, `betaCapacityBytes = 1 GB`,
@@ -271,6 +283,6 @@ chooses the read/cache strategy for the record.
 
 - [Initial Cloud product proposal](./2026-09-09-cloud-product)
 - [Optional Cloud delivery status](../backlog/optional-cloud)
-- [Plan/auth separation](../architecture/decisions/0002-plan-entitlements-separate-from-auth)
+- [plans decisions](/features/plans/#decisions)
 - [Niway sender convention](https://github.com/csdev19/general-knowledge/blob/main/infra/transactional-email.md)
 - [Email package playbook](https://github.com/csdev19/general-knowledge/blob/main/packages/transactional-email-playbook.md)

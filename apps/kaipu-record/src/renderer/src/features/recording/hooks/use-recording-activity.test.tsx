@@ -10,13 +10,11 @@ describe("useRecordingActivity", () => {
   beforeEach(() => {
     listeners = [];
     unsubscribe = vi.fn();
-    window.electronAPI.getRecordingState = vi.fn(
-      async (): Promise<RecordingActivity> => ({
-        active: false,
-        status: "recording",
-        elapsedSeconds: 0,
-      }),
-    );
+    window.electronAPI.getRecordingState = vi.fn(async (): Promise<RecordingActivity> => ({
+      active: false,
+      status: "recording",
+      elapsedSeconds: 0,
+    }));
     window.electronAPI.onRecordingState = vi.fn((callback: (state: RecordingActivity) => void) => {
       listeners.push(callback);
       return unsubscribe as () => void;
@@ -24,13 +22,11 @@ describe("useRecordingActivity", () => {
   });
 
   it("starts idle, then adopts the state queried on mount", async () => {
-    window.electronAPI.getRecordingState = vi.fn(
-      async (): Promise<RecordingActivity> => ({
-        active: true,
-        status: "paused",
-        elapsedSeconds: 12,
-      }),
-    );
+    window.electronAPI.getRecordingState = vi.fn(async (): Promise<RecordingActivity> => ({
+      active: true,
+      status: "paused",
+      elapsedSeconds: 12,
+    }));
     const { result } = renderHook(() => useRecordingActivity());
     expect(result.current.active).toBe(false); // before the query resolves
     await waitFor(() => expect(result.current.active).toBe(true));

@@ -228,7 +228,7 @@ produce real MP4 with correct duration, we clean this up as part of the work:
   (`.mp4`, `.webm`), resolve a given id to whichever file exists, store the recording as
   `<id>.mp4`. `list()` scans for any known ext; `filePath(id)` resolves the real file.
 - **Sidecar gains duration + thumbnail** — finalize writes `{ title, createdAt,
-durationSeconds }`; `describe()` surfaces `thumbnailUrl` when `.kaipu/<id>.jpg` exists.
+  durationSeconds }`; `describe()` surfaces `thumbnailUrl` when `.kaipu/<id>.jpg` exists.
 - **Media protocol** — `media-protocol.ts` resolves the real extension via the vault (not a
   hardcoded `.webm`) and serves the correct content type. Add a thumb route (e.g.
   `kaipu-media://thumb/<id>`) or equivalent so the Library can render posters.

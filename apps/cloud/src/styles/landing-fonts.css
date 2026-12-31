@@ -1,0 +1,13 @@
+/*
+ * The three typefaces, self-hosted from node_modules, never a CDN: the page's policy allows only
+ * its own origin. Fontsource ships the woff2 files and the @font-face rules.
+ */
+
+/* Headlines and UI. */
+@import "@fontsource-variable/geist/wght.css";
+
+/* Data and labels. */
+@import "@fontsource-variable/geist-mono/wght.css";
+
+/* The second voice. Italic only, always in --kl-pink-tx. */
+@import "@fontsource/instrument-serif/400-italic.css";
