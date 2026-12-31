@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/niway-dev/kaipu-record/compare/cloud-v0.2.0...cloud-v0.3.0) (2026-12-31)
+
+
+### Features
+
+* **cloud:** delete an account after a seven-day grace period ([#909](https://github.com/niway-dev/kaipu-record/issues/909)) ([ed9596c](https://github.com/niway-dev/kaipu-record/commit/ed9596c232fcb2f40160201ccccea5e3c931be44))
+* **cloud:** record subscription history and add ops plan routes ([#908](https://github.com/niway-dev/kaipu-record/issues/908)) ([ca58864](https://github.com/niway-dev/kaipu-record/commit/ca58864089281f8f63a0bdd1268ec230c1183dd4))
+
+
+### Bug Fixes
+
+* **cloud:** tighten upload confirmation and point the cloud checklist at Convex ([#906](https://github.com/niway-dev/kaipu-record/issues/906)) ([c460f1f](https://github.com/niway-dev/kaipu-record/commit/c460f1f7f2743e5f5d377f6f949ba856b8b77c5b))
+
 ## [0.2.0](https://github.com/niway-dev/kaipu-record/compare/cloud-v0.1.0...cloud-v0.2.0) (2026-12-31)
 
 
