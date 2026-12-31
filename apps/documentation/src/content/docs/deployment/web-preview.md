@@ -1,12 +1,13 @@
 ---
 title: Web preview deploys
 description: How to look at the web app on the real Cloudflare edge before a release, through an uploaded Worker Version URL that routes no production traffic.
-lastVerified: 2026-12-12
+lastVerified: 2026-12-30
 paths:
   - .github/workflows/preview-web.yml
   - apps/web-hono/wrangler.jsonc
+  - packages/infra-cloudflare/src/proxy-handler.ts
   - scripts/deploy-worker.sh
-  - apps/server-hono/src/lib/auth.ts
+  - apps/cloud/convex/auth.ts
 ---
 
 ## What it does
@@ -37,9 +38,14 @@ It is a looking glass, not a gate: nothing forces a run before a tag.
 
 ## Contracts
 
-- **A Version URL runs with the Worker's real secrets and the `API_SERVICE` service binding**, so it
-  reaches the real API and production data. It is the last look before a tag, not a sandbox: keep
-  it read-only.
+- **A Version URL inherits the Worker's real secrets and variables**, `WEB_PROXY_SECRET` among
+  them, so it reaches the production Convex deployment and its data. It is the last look before a
+  tag, not a sandbox. `KAIPU_API_URL` is a plain variable in `wrangler.jsonc` (it is not a secret);
+  a local `.env` overrides it.
+- **On a `*.workers.dev` host the Worker's proxy only reads:** it sends neither proxy header and
+  answers 403 to every method but `GET` and `HEAD` on the proxied paths, so Kaipu Cloud counts a
+  preview's requests as the Worker's. This is the uploaded code's own check: a ref from before it
+  has none.
 - **Cloudflare Access protects the Worker's preview URLs** and is switched off only for a
   measurement window, because unauthenticated measurers such as PageSpeed would otherwise score the
   Access login page. This is dashboard state; the repository cannot confirm it.
@@ -55,16 +61,17 @@ It is a looking glass, not a gate: nothing forces a run before a tag.
   plus the no-write rule already give); measuring production after release (the look must precede
   the tag).
 - **(Not built) No persistent development environment:** when one is needed it is a separate Worker
-  with its own name and bindings, and the service binding must resolve per environment. _Reopen
+  with its own name and bindings, and `KAIPU_API_URL` must name a deployment of its own. _Reopen
   when:_ a pre-production need writes (signup, data edits, API exercise).
 
 ## Gotchas
 
-- **Login does not work on a Version URL.** The API's `trustedOrigins` is `CORS_ORIGIN` plus the
-  desktop origins, and a `workers.dev` origin is in neither. A read-only look is the point.
+- **Sign-in and writes are refused on a Version URL**, by the Worker, whatever `Origin` the caller
+  claims.
 - **Versions expire.** Cloudflare keeps 100 versions and 1000 aliases, so a measurement records the
   commit, never just the URL. The web vitals baseline records mobile Lighthouse 57 locally at
   `78f6dea` and 71 on the edge at `976105a`; those are different commits, so the two scores are not
   a like-for-like comparison. See [Web vitals baseline](/frontend/web-vitals-baseline/).
 - **Version URLs have no logs.** Debug elsewhere.
-- **The preview reaches the real API.** Do not exercise writes from it.
+- **A `GET` still reaches production:** a link that acts on a token, such as an email
+  verification, does its work there too.

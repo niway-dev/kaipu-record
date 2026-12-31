@@ -91,14 +91,15 @@ export function LandingNav() {
         </Link>
         <ThemeToggle />
         <LocaleSwitcher />
+        {/* Plain anchors: these pages are the Kaipu Cloud app's, not routes of this website. */}
         {hasSessionCookie ? (
-          <Link to="/dashboard" {...stylex.props(s.cta)}>
+          <a href="/videos" {...stylex.props(s.cta)}>
             {t("navDashboard")}
-          </Link>
+          </a>
         ) : (
-          <Link to="/auth/login" {...stylex.props(s.link)}>
+          <a href="/auth/login" {...stylex.props(s.link)}>
             {t("navSignIn")}
-          </Link>
+          </a>
         )}
         {/* Routed rather than a bare anchor: the nav also renders off the landing page. */}
         <Link to="/" hash="download" {...stylex.props(s.cta)}>

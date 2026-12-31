@@ -20,6 +20,9 @@
     "test": "vitest run",
     "clean": "rm -rf dist"
   },
+  "dependencies": {
+    "@kaipu/domain": "workspace:*"
+  },
   "devDependencies": {
     "@kaipu/config": "workspace:*",
     "tsdown": "catalog:",

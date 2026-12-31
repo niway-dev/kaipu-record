@@ -31,9 +31,9 @@ contracts (`packages/domain`), the HTTP API contract (`packages/api-contract`), 
 - **Layer flow:** Dependencies point inward (`domain` ← `application` ← `infra-*`), and only
   `apps/*` wire concrete infrastructure adapters to use cases. Detailed guides live alongside this
   page in the Architecture sidebar.
-- **Web and API:** `apps/web-hono` handles browser traffic on `kaipu.app` and proxies `/api/auth/*`
-  and `/api/v1/*` to `apps/server-hono` over a Cloudflare Service Binding (`API_SERVICE`) in
-  production or `fetch()` locally, keeping cookies same-origin.
+- **Web and API:** `apps/web-hono` handles browser traffic on `kaipu.app`. It passes `/api/auth/*`,
+  `/api/v1/*`, discovery and the app's pages to the Kaipu Cloud deployment on Convex
+  (`apps/cloud`), keeping cookies same-origin.
 - **Desktop:** `apps/kaipu-record` isolates the React renderer from Node/OS APIs behind a preload
   `contextBridge` (`window.electronAPI`); see [Main process architecture](/desktop/main-process-architecture/),
   [Renderer architecture](/desktop/renderer-architecture/), and [IPC contract](/desktop/ipc-contract/).

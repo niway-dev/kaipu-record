@@ -1,6 +1,3 @@
-import type { QueryClient } from "@tanstack/react-query";
-
-import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import {
   HeadContent,
   Outlet,
@@ -30,15 +27,14 @@ import { getLandingTheme } from "@/server-functions/get-landing-theme";
 import { readLandingThemeCookie, type LandingTheme } from "@/lib/landing-theme";
 
 export interface RouterAppContext {
-  queryClient: QueryClient;
   locale: Locale;
   /** Only the slices the matched route renders, in the active locale. */
   messages: MessageTree;
   /** Which slices `messages` was filtered to; see `lib/i18n/route-messages`. */
   messageSlices: MessageSlice[];
   /**
-   * The landing's dark/light choice, from the theme cookie. The marketing, auth and dashboard
-   * pages draw with it. `<html>` carries no class for it: each page sets its own colours.
+   * The landing's dark/light choice, from the theme cookie, which the marketing pages draw with.
+   * `<html>` carries no class for it: each page sets its own colours.
    */
   landingTheme: LandingTheme;
   /**
@@ -91,8 +87,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
   // The round trips it used to save are avoided inside `beforeLoad` itself (the
   // messages cache, and the theme cookie read in the browser).
   // The session is deliberately not resolved here: the public pages do not
-  // reflect it, and fetching it would put the auth client on every route. The
-  // layouts that need it (`auth`, `_authenticated`) load it themselves.
+  // reflect it, and it would cost every page view a request to Kaipu Cloud.
   // `location` is typed by hand: the registered router type is derived from this
   // very route, so reading it from the inferred context makes TypeScript give up
   // and type the whole callback as returning `never`.
@@ -172,20 +167,8 @@ function RootDocument() {
     select: (s) => s.matches.some((m) => m.staticData.shell === "marketing"),
   });
 
-  // The sign-in pages draw with the landing's palette too (AuthShell), so they share its theme.
-  const isAuthShell = useRouterState({
-    select: (s) => s.matches.some((m) => m.staticData.shell === "auth"),
-  });
-
   // The pre-stylesheet background hangs off this.
-  const isLandingLight = (isMarketing || isAuthShell) && context.landingTheme === "light";
-
-  // The signed-in dashboard draws with the landing's palette and theme cookie too, so its first
-  // paint follows the cookie as well.
-  const isDashboard = useRouterState({
-    select: (s) => s.matches.some((m) => m.routeId === "/_authenticated/dashboard"),
-  });
-  const lightFirstPaint = isLandingLight || (isDashboard && context.landingTheme === "light");
+  const lightFirstPaint = isMarketing && context.landingTheme === "light";
 
   // Persist to the cookie, drop the cache (it holds the old language), then
   // re-run beforeLoad so the tree re-renders with the new messages (resolved
@@ -211,8 +194,6 @@ function RootDocument() {
           messagesByLocale={{ es: context.messages, en: context.messages }}
           onLocaleChange={(next) => void handleSetLocale(next)}
         >
-          {/* The toaster is mounted by `AuthShell` and the dashboard route, not here,
-              so the public pages never download it. */}
           <div {...stylex.props(s.shell)}>
             {isMarketing ? (
               <main>
@@ -224,7 +205,6 @@ function RootDocument() {
           </div>
         </I18nProvider>
         <TanStackRouterDevtools position="bottom-left" />
-        <ReactQueryDevtools position="bottom" buttonPosition="bottom-right" />
         <Scripts />
       </body>
     </html>

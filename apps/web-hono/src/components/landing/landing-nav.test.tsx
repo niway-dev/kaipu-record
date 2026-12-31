@@ -33,7 +33,7 @@ describe("LandingNav account link", () => {
   it("shows Dashboard with a session cookie", () => {
     context.hasSessionCookie = true;
     renderWithProviders(<LandingNav />);
-    expect(screen.getByRole("link", { name: "Dashboard" }).getAttribute("href")).toBe("/dashboard");
+    expect(screen.getByRole("link", { name: "Dashboard" }).getAttribute("href")).toBe("/videos");
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
   });
 });

@@ -118,7 +118,6 @@ jobs:
       - name: Build app
         working-directory: apps/web-hono
         env:
-          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
           VITE_PUBLIC_DOWNLOAD_URL: https://updates.kaipu.app
           # Cookieless website analytics (NIW2-477). Empty = analytics off.
           VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
@@ -134,12 +133,9 @@ jobs:
           workingDirectory: apps/web-hono
           # `versions upload` stages the code without routing traffic to it.
           # `deploy` is what release-web.yml runs; the two must stay distinct.
+          # The version inherits the Worker's variables and secrets:
+          # apps/documentation/src/content/docs/deployment/web-preview.md.
           command: versions upload --message "${{ steps.inputs.outputs.message }}"
-        env:
-          # No ENVIRONMENT here. It existed for Alchemy's state store, Alchemy is
-          # deleted, and a job in the `preview` environment announcing
-          # ENVIRONMENT=production is exactly the confusion this PR removes.
-          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
 
       # The URL is in the action's output; surfacing it in the run summary means
       # you do not have to open the Cloudflare dashboard to find it. The version
