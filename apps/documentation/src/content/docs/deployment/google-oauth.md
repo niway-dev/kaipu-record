@@ -3,6 +3,7 @@ title: "Google OAuth setup"
 description: How Google sign-in is wired, and how to create its OAuth clients and set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and BETTER_AUTH_URL.
 lastVerified: 2026-12-30
 paths:
+  - apps/cloud/convex/auth.ts
   - apps/server-hono/src/lib/auth.ts
   - apps/server-hono/src/lib/social-providers.ts
   - packages/infra-env/src/server.ts
@@ -15,6 +16,16 @@ Users can sign in with Google on the web. The API registers Google only when bot
 `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set; otherwise it boots with email and password
 and logs a warning. Scopes are Better Auth's Google default, `openid email profile`, and the account
 chooser is always shown (`prompt: select_account`).
+
+## Kaipu Cloud
+
+Behind `kaipu.app`, the Convex deployment handles Google sign-in (`apps/cloud/convex/auth.ts`). It
+builds the redirect URI from its `SITE_URL`, so production needs
+`https://kaipu.app/api/auth/callback/google` on the prod client, added without removing the current
+ones. `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` come from Infisical `prod`, tag `cloud`, by
+`bun env:push prod` ([Secrets layout](/deployment/secrets-layout/)); with only one of the two set, the
+server refuses sign-in. A self-hosted server registers `<its address>/api/auth/callback/google`. The
+rest of this page is about the old API, `apps/server-hono`.
 
 ## How it works
 

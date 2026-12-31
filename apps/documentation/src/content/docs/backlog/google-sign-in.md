@@ -5,6 +5,9 @@ description: "Web Google sign-in (NIW2-219): the button, the linking rules, the 
 
 # Continue with Google
 
+> **Removed from the website:** `kaipu.app` now passes these pages to Kaipu Cloud's web app
+> (`apps/cloud/src`); the text below is the record of the old implementation.
+
 > **Status: 🟡 In progress (2026-10-19).** Code and tests are in a PR stacked on the
 > [web dashboard](./web-dashboard) (#325 → #274) that also carries the NIW2-215 config (#323)
 > until it merges. Not yet tried with a real Google account. Linear: NIW2-219. Epic: NIW2-213.

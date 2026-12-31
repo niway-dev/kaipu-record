@@ -7,8 +7,8 @@
 - Package import rules: `domain` never imports `application` or `infra-*`; `application` never
   imports `infra-*`; `infra-*` never imports `application`; `apps/mobile` imports only
   `@kaipu/domain`.
-- The web app proxies auth and the API to the Elysia backend: it never runs Better Auth and does
-  not depend on `@kaipu/infra-auth`. CORS on the server is only for mobile.
+- The website passes auth, the API and the account pages to the Convex deployment (`apps/cloud`):
+  it never runs Better Auth, has no sign-in or account UI and does not depend on `@kaipu/infra-auth`.
 - No `postinstall` or other install scripts, and no hand-edited generated `.env` files (values
   come from Infisical).
 - Documentation lives in `apps/documentation/src/content/docs/`, in English: a new feature gets a

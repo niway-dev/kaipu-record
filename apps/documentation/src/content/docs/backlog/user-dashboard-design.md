@@ -5,6 +5,10 @@ description: A visual redesign of the signed-in /dashboard (home, library, profi
 
 # User dashboard design
 
+> **Removed from the website:** `kaipu.app` now passes these pages to Kaipu Cloud's web app
+> (`apps/cloud/src`); the routes and components named below no longer exist, so a redesign
+> would start from the Cloud app.
+
 > **Status: 🔵 Proposed (2026-10-19).** Linear: NIW2-473 (related: NIW2-470, NIW2-220). The
 > defaults below are recommendations; the owner has not answered the open questions yet. The
 > Claude Design prompt is ready; no design or code exists for the redesign.

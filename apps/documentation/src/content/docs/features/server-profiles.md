@@ -1,13 +1,14 @@
 ---
 title: Server profiles
 description: Which server the desktop app talks to - Kaipu Cloud or one a person added - how a server is added, switched and removed, and what stays separate per server.
-lastVerified: 2026-12-29
+lastVerified: 2026-12-30
 paths:
   - apps/kaipu-record/src/main/servers
   - apps/kaipu-record/src/shared/server-context.ts
   - apps/kaipu-record/src/shared/types/servers.ts
   - apps/kaipu-record/src/renderer/src/features/servers
   - apps/kaipu-record/src/renderer/src/pages/settings/server-settings.tsx
+  - scripts/check-release-server-url.sh
 ---
 
 ## What it does
@@ -23,7 +24,8 @@ listed. The sign-in page names the server and links to change it.
 
 1. `userData/servers.json` (owner-only, written atomically) holds the added servers and which one is
    active. The origin is a server's identity. Kaipu Cloud comes from `MAIN_VITE_SERVER_URL`, is
-   always listed, never written and never removable.
+   always listed, never written and never removable. In a release build it is `https://kaipu.app`,
+   the website that passes requests to Kaipu Cloud; its web address is the same one.
 2. Main reads the active server once, before any window exists, and builds every client and every
    file path from that one profile. Windows get it as a launch argument.
 3. Each server has its own folder, `userData/servers/<first 16 hex of sha256(origin)>/`: the session
@@ -71,6 +73,12 @@ listed. The sign-in page names the server and links to change it.
 - **Profiles are keyed by origin:** the origin is what a token is safe to be sent to, and a name is
   the owner's text. _Rejected:_ keying by name or a generated id. _Reopen when:_ a server has to move
   to a new address and keep its session and queue.
+- **Kaipu Cloud's origin is `https://kaipu.app`,** the website in front of its Convex deployment,
+  and every release build job refuses any other value. It had to be settled before the first release
+  with server profiles: the origin names the data folder, so changing it later signs everyone out and
+  leaves queued uploads behind. _Rejected:_ the deployment's `*.convex.site` address (tied to one
+  deployment) and `cloud.kaipu.app` (needs Convex Pro). _Reopen when:_ Kaipu Cloud must move to
+  another address, which needs a profile migration first.
 - **Switching restarts the app:** nothing built for one server can outlive the switch. _Rejected:_
   rebuilding every client and cache live. _Reopen when:_ people switch often enough that a restart
   is the complaint.

@@ -23,8 +23,7 @@ calls Infisical: it reads GitHub `production`, which `bun env:push prod` fills f
 
 ## How it works
 
-The variable list is not repeated here: `packages/infra-env/src/` declares what the API and web
-need, and `scripts/env-pull.sh` what each file is built from.
+The variable list is not repeated here: see `packages/infra-env/src/` and `scripts/env-pull.sh`.
 
 | Folder     | A leak here allows                                       | Holds                                |
 | ---------- | -------------------------------------------------------- | ------------------------------------ |
@@ -33,12 +32,12 @@ need, and `scripts/env-pull.sh` what each file is built from.
 | `/deploy`  | Replacing the server or its data with other code         | `CONVEX_DEPLOY_KEY`, `CLOUDFLARE_*`  |
 | `/signing` | Shipping software signed as the Apple developer          | `APPLE_*`, `CSC_*`                   |
 
-| Tag            | Consumer                                          |
-| -------------- | ------------------------------------------------- |
-| `web-hono`     | Web Worker                                        |
-| `kaipu-record` | Desktop app                                       |
-| `cloud`        | Kaipu Cloud, the Convex server (`apps/cloud`)     |
-| `ci-deploy`    | Release credentials; `env-pull.sh` writes no file |
+| Tag            | Consumer                                                                             |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `web-hono`     | Web Worker; locally set `KAIPU_API_URL=http://127.0.0.1:3211`, or it uses production |
+| `kaipu-record` | Desktop app                                                                          |
+| `cloud`        | Kaipu Cloud, the Convex server (`apps/cloud`)                                        |
+| `ci-deploy`    | Release credentials; `env-pull.sh` writes no file                                    |
 
 `env-pull.sh` filters by tag and lists the four folders one by one, because `infisical export` has no
 `--recursive`; a new folder must be added there and in `scripts/server/lib/infisical.ts`. A folder
@@ -61,6 +60,9 @@ Values are changed only in Infisical. `scripts/server/lib/variables.ts` lists th
   and copies the two desktop addresses `MAIN_VITE_SERVER_URL` and `MAIN_VITE_WEB_URL`.
 - `release-cloud.yml` runs `scripts/server/release.ts`: build, set the variables, deploy, check. A
   missing required value stops it before anything changes. `R2_ENDPOINT` comes from `R2_ACCOUNT_ID`.
+- **Behind `kaipu.app`:** from the owner's switch, prod `SITE_URL`, `MAIN_VITE_SERVER_URL` and `MAIN_VITE_WEB_URL` are
+  `https://kaipu.app`, plus `WEB_PROXY_SECRET`. Release cloud, web, then desktop, one right after
+  the other: between cloud and web, sign-in works nowhere.
 
 `apps/ops` has four GitHub `production` secrets of its own, shared with no API value:
 `OPS_BETTER_AUTH_SECRET` (written as `BETTER_AUTH_SECRET`), `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and
@@ -87,13 +89,11 @@ for a dev Access key ([ops panel](/features/ops-panel/)). Outside Infisical: `RE
   `OPERATOR_ACCESS_EMAIL` and API-side Access values were removed when ops moved to its own D1.)
 - **`GOOGLE_CLIENT_ID` is public, `GOOGLE_CLIENT_SECRET` is in `/auth`:** see [Google OAuth](/deployment/google-oauth/).
 - **Convex holds copies, set by each deploy:** one source to change and audit, and a new deployment
-  is rebuilt from it. _Rejected:_ values set once on Convex by hand, which drift from Infisical.
-  _Reopen when:_ Infisical syncs to Convex itself.
+  is rebuilt from it. _Rejected:_ values set once on Convex by hand, which drift from Infisical. _Reopen when:_ Infisical syncs to Convex itself.
 - **A `cloud` variable that leaves Infisical is removed everywhere:** from GitHub by `env:push prod`
   and from Convex by the next release, so deleting `ADMIN_USER_IDS` revokes it. _Rejected:_
   additive, as the Workers are. A name the server no longer reads is listed as retired: only removed, never read or set. The release empties them together before it removes them one by one,
-  because the server refuses half of a pair (Google) and reads an empty value as unset.
-  _Reopen when:_ a value has to live on Convex alone.
+  because the server refuses half of a pair (Google) and reads an empty value as unset. _Reopen when:_ a value has to live on Convex alone.
 - **Kaipu Cloud's GitHub names start with `CLOUD_`:** the desktop release reads plain names,
   which `env:push prod` would overwrite or remove. `release-ops.yml` reads `CLOUD_OPS_API_SECRET` on
   purpose: both ends must hold one value (`env:push prod` writes it; the Worker keeps

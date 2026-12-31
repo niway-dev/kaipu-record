@@ -18,11 +18,10 @@ starts and every call is a no-op, so dev and CI are unaffected.
 All events carry the super properties `product: "kaipu-recorder"` and `surface: "web"` (the
 same scheme as the desktop app, so one PostHog project splits cleanly by surface).
 
-| Event               | When                                        | Properties                                                                                                                    |
-| ------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `$pageview`         | First load and every client-side navigation | `$current_url`                                                                                                                |
-| `download_clicked`  | Click on any desktop installer link         | `platform`: `mac-arm64` / `mac-x64` / `windows`; `placement`: `hero` / `sticky` / `closing` / `dashboard` / `nav` / `roadmap` |
-| `sign_up_completed` | `authClient.signUp.email` succeeded         | `desktop`: boolean (sign-up started from the desktop app). No email, name or id.                                              |
+| Event              | When                                        | Properties                                                                                                                    |
+| ------------------ | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `$pageview`        | First load and every client-side navigation | `$current_url`                                                                                                                |
+| `download_clicked` | Click on any desktop installer link         | `platform`: `mac-arm64` / `mac-x64` / `windows`; `placement`: `hero` / `hero-demo` / `sticky` / `closing` / `nav` / `roadmap` |
 
 ## Why cookieless, and why there is no banner
 

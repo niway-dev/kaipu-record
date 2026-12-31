@@ -104,7 +104,7 @@ under the old 1 GB rule, or a Pro grant that lapsed. Then:
 | Plan → entitlements rule (`deriveEntitlements`)                           | `packages/domain/src/schemas/subscription.ts`                                                 |
 | API (`GET /me/entitlements`, `GET /me/storage`)                           | `apps/server-hono/src/modules/me/me.router.ts`                                                |
 | Copy values (`{freeCapacity}`, `{proCapacity}`, `{expansionCapacity}`, …) | `planCopyValues()` in `plans.ts`, passed to `t(...)` by the desktop and web                   |
-| Plan display name (`PLANS[plan].nameKey`)                                 | Desktop Cloud card; web dashboard storage summary, first-visit welcome and account storage    |
+| Plan display name (`PLANS[plan].nameKey`)                                 | Desktop Cloud card; the Cloud web app's storage line and first-visit welcome                  |
 | Desktop offline fallback (`FREE_ENTITLEMENTS`, a literal for the preload) | `apps/kaipu-record/src/shared/entitlements.ts`, pinned to `PLANS.free` by its test            |
 | Legal text (Cloud terms, rendered verbatim)                               | `packages/i18n/messages/*.json` → `legal.cloud`, pinned to the plan table by `plan-copy.test` |
 

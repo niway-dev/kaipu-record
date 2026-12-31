@@ -5,6 +5,10 @@ description: "The /dashboard hub on the web (NIW2-470): home, profile, settings 
 
 # Web dashboard
 
+> **Removed from the website:** `kaipu.app` now passes these pages to Kaipu Cloud's web app
+> (`apps/cloud/src`); `/dashboard` links redirect there, and a signed-in visit to `/` goes
+> to `/videos`. The text below is the record of the old pages.
+
 > **Status: 🟢 Ready to validate (2026-10-19), not yet reviewed on a deploy.**
 > Linear: NIW2-470. Epic: NIW2-213. Stacked on the account page ([web-account-page](./web-account-page), PR #274).
 

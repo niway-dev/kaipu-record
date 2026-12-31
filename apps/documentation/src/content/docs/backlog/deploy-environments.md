@@ -25,9 +25,9 @@ production at all.
 - **Tags already mean production, unambiguously.** `release-web.yml` fires on `web-v*.*.*`,
   `release-api.yml` on `api-v*.*.*`, `release-desktop.yml` on `desktop-v*.*.*`. There is no
   second destination today.
-- **`kaipu-web` reaches `kaipu-api` through a Service Binding by worker name.** This is the
+- **`kaipu-web` reaches Kaipu Cloud by the address in `KAIPU_API_URL`.** This is the
   constraint that makes environments a real decision: any new environment must resolve which
-  API its web half talks to, or a staging front end writes to the production database.
+  deployment its web half talks to, or a staging front end writes to production data.
 - **The release path is plain wrangler, and now it is the only one.** `release-web.yml` builds
   and runs `cloudflare/wrangler-action@v3.14.1` with `command: deploy`. An unused second
   mechanism (`alchemy.run.ts` plus `deploy`/`destroy`/`alchemy:dev` scripts) sat beside it,

@@ -31,8 +31,8 @@ that wire it together.
 3. **A real MP4 pipeline, not a patched one.** Capture goes through WebCodecs
    (via the `mediabunny` library) instead of `MediaRecorder` + FFmpeg — see
    [mediabunny over FFmpeg](/desktop/recording-pipeline/#why-mediabunny-and-not-ffmpeg).
-4. **Contract-first API.** The Hono/oRPC backend and the TanStack Start web app
-   share one Zod-schema-defined contract — no generated client, no drift.
+4. **Contract-first API.** The servers (Kaipu Cloud on Convex, and the old Hono/oRPC API) share
+   one Zod-schema-defined contract — no generated client, no drift.
 
 ## Status that changes how you should answer
 
@@ -46,8 +46,8 @@ that wire it together.
   private R2 bucket / API token / Worker secrets it needs have not been
   provisioned yet. The **desktop upload UI doesn't exist yet** — the backend has
   no caller. Do not assume a user can currently upload a recording to the cloud.
-- **The landing page still says "No account."** That copy (`packages/i18n/messages/
-  en.json`, key `featureNoAccountTitle`) is accurate today and will go stale the
+- **The landing page still says "No account."** That copy (key `featureNoAccountTitle` in
+  `packages/i18n/messages/en.json`) is accurate today and will go stale the
   moment cloud recordings ships — don't treat it as a permanent product fact.
 - **Windows is not shipped.** The landing page says "coming soon"; there is no
   Windows build today.
@@ -124,7 +124,8 @@ await window.electronAPI.getAppVersion();
 ## Corrections
 
 - The **actual apps** are `apps/kaipu-record` (Electron desktop), `apps/web-hono`
-  (TanStack Start web + landing), `apps/server-hono` (Hono/oRPC API), and
+  (TanStack Start landing, in front of Kaipu Cloud), `apps/cloud` (the Convex server and account
+  pages), `apps/server-hono` (the old Hono/oRPC API), and
   `apps/documentation` (Astro Starlight) — **not** `apps/web` / `apps/server` /
   `apps/mobile`. The root `README.md`, `package.json` description, and
   `apps/documentation`'s own landing page describe an earlier generic

@@ -5,6 +5,9 @@ description: The web sign-in and sign-up pages rebuilt from the "Kaipu Web Auth"
 
 # Web sign-in redesign ("Kaipu Web Auth")
 
+> **Removed from the website:** `kaipu.app` now passes these pages to Kaipu Cloud's web app
+> (`apps/cloud/src`); the text below is the record of the old pages.
+
 > **Status: 🟡 In progress** — implemented on `feature/web-auth-redesign`, PR open, not merged.
 > Linear: [NIW2-474](https://linear.app/niway/issue/NIW2-474). Design: Claude Design project
 > 71546ef1, file `Kaipu Web Auth.dc.html`.

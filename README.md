@@ -93,9 +93,9 @@ If `bun run setup` reports that the native rebuild is pending, run
 `bun run rebuild:native` from the repo root before recording. Without it the app
 starts, but the global click hook can freeze it.
 
-`apps/server-hono` and `apps/web-hono` also ship a `.env.example` that lists the
-values each app reads. Unlike the desktop one, they do not work as copied: fill in
-your own database and secrets. `apps/ops/.env.example` works as copied except
+`apps/web-hono/.env.example` works as copied, in front of a local Kaipu Cloud deployment (see
+below). `apps/server-hono` (the old API) also ships one, to fill in with your own database and
+secrets. `apps/ops/.env.example` works as copied except
 for one generated line: `cd apps/ops && bun scripts/dev-access-token.ts owner@example.com`
 prints the `ACCESS_JWKS_JSON` line to paste into `.env`. `apps/ops` needs no
 Infisical values. `packages/infra-db/.env` has none: the database scripts and
@@ -146,7 +146,12 @@ blocks a refresh, never your work.
 
    The application will be available at:
    - **Web App**: http://localhost:3001
-   - **API Server**: http://localhost:3000
+   - **API Server** (old API): http://localhost:3000
+
+   Sign-in and the account pages on the website come from Kaipu Cloud: follow
+   [Behind the website](apps/cloud/README.md#behind-the-website-as-kaipu-cloud-runs).
+   `apps/web-hono/.env` must have `KAIPU_API_URL=http://127.0.0.1:3211`, or the website talks to
+   the production deployment.
 
    For backend development, push the database schema:
 

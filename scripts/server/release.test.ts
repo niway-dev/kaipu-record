@@ -18,8 +18,8 @@ const VALUES = {
 };
 const KEY = "prod:happy-otter-123|fake-deploy-key";
 const ADDRESSES = {
-  MAIN_VITE_SERVER_URL: "https://happy-otter-123.convex.site",
-  MAIN_VITE_WEB_URL: "https://happy-otter-123.convex.site",
+  MAIN_VITE_SERVER_URL: "https://kaipu.app",
+  MAIN_VITE_WEB_URL: "https://kaipu.app",
 };
 
 let world: FakeWorld;

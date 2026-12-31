@@ -14,8 +14,9 @@ paths:
 ## What it does
 
 A Kaipu server is one [Convex](https://www.convex.dev) deployment (database, sign-in, API and web
-app) and one [Cloudflare R2](https://developers.cloudflare.com/r2/) bucket (the videos). From a
-clean clone:
+app) and one [Cloudflare R2](https://developers.cloudflare.com/r2/) bucket (the videos). People use
+it at the deployment's own address. Kaipu Cloud alone sits behind a website, at `kaipu.app`; your
+server needs no proxy, no `WEB_PROXY_SECRET` and no domain. From a clean clone:
 
 ```bash
 bun install
@@ -25,9 +26,8 @@ bun run server:upgrade  # deploys this checkout after a git pull
 ```
 
 You need [Bun](https://bun.sh), [Node](https://nodejs.org) 20 or newer, a Convex account and a
-Cloudflare account with R2 enabled, which
-[asks for a payment method](https://developers.cloudflare.com/r2/api/tokens/). The commands check
-the local tools and tell you what to install; they install nothing.
+Cloudflare account with R2 enabled, which [asks for a payment method](https://developers.cloudflare.com/r2/api/tokens/).
+The commands check the local tools and tell you what to install; they install nothing.
 
 ## How it works
 

@@ -14,7 +14,8 @@
  * every uploaded artifact (bar diagnostics) being downloaded under the same name.
  *
  * It also requires every `build-*` job to rebuild the patched native dependency and check its
- * stamp (CLAUDE.md, "Native dependencies: no install scripts").
+ * stamp (CLAUDE.md, "Native dependencies: no install scripts"), and to check the server address
+ * it bakes into the app (features/server-profiles).
  *
  * Run: bun scripts/check-release-workflow.ts [path-to-workflow]
  */
@@ -44,6 +45,8 @@ const BUILD_JOB = /^build-/;
  * CLAUDE.md).
  */
 const REQUIRED_BUILD_STEPS = ["scripts/rebuild-native.sh", "scripts/native-deps-stamp.sh"];
+/** Run from `apps/kaipu-record`, the build step's working directory. */
+const SERVER_URL_CHECK = "../../scripts/check-release-server-url.sh";
 
 const releaseStepsByJob = new Map<string, number>();
 const jobLines = new Map<string, string[]>();
@@ -104,6 +107,11 @@ for (const [job, body] of jobLines) {
       );
     }
   }
+  if (!runsScript(body, SERVER_URL_CHECK)) {
+    failures.push(
+      `job '${job}' must run ${SERVER_URL_CHECK}: the server address it bakes in cannot be changed later`,
+    );
+  }
   if (!comparesStamp(body)) {
     failures.push(
       `job '${job}' must compare the rebuild stamp ("$BUILT_FOR" != "$EXPECTED") and exit 1 on a mismatch`,
@@ -146,5 +154,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `Release workflow check passed: one gh-release step, in '${PUBLISHER_JOB}'; tag gate, needs, native rebuild and artifact names pinned (${WORKFLOW}).`,
+  `Release workflow check passed: one gh-release step, in '${PUBLISHER_JOB}'; tag gate, needs, native rebuild, server address and artifact names pinned (${WORKFLOW}).`,
 );
