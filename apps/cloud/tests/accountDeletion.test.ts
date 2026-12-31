@@ -150,6 +150,22 @@ describe("the hourly job", () => {
     vi.useRealTimers();
   });
 
+  it("puts an account it failed on behind the ones still waiting", async () => {
+    const t = deployment();
+    await t.run((ctx) =>
+      ctx.db.insert("accountDeletions", {
+        userId: "stuck",
+        requestedAt: 0,
+        scheduledAt: 1,
+        locale: "en",
+      }),
+    );
+
+    await t.mutation(internal.accountDeletion.requeue, { userId: "stuck" });
+
+    expect((await deletions(t))[0]!.scheduledAt).toBeGreaterThan(1);
+  });
+
   it("keeps a block on the email of an account that deleted itself", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const t = deployment();

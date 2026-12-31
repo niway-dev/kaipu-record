@@ -18,6 +18,13 @@ const SIGN_IN_AGAIN = "/auth/login?redirect=%2Faccount";
 
 type Failure = "wrong-password" | "session-not-fresh" | "failed";
 
+/** The sign-in page sends a signed-in visitor straight back, so the old session has to end first. */
+async function signInAgain(event: React.MouseEvent) {
+  event.preventDefault();
+  await authClient.signOut().catch(() => undefined);
+  window.location.assign(SIGN_IN_AGAIN);
+}
+
 const isNotFresh = (error: unknown): boolean =>
   (error as { data?: { kind?: unknown } } | null)?.data?.kind === "session-not-fresh";
 
@@ -137,7 +144,11 @@ export function DangerZone({ email, hasPassword }: { email: string; hasPassword:
           {failure === "session-not-fresh" && (
             <p role="alert" {...stylex.props(s.error)}>
               {t("deleteNotFresh")}{" "}
-              <a href={SIGN_IN_AGAIN} {...stylex.props(s.errorLink)}>
+              <a
+                href={SIGN_IN_AGAIN}
+                onClick={(e) => void signInAgain(e)}
+                {...stylex.props(s.errorLink)}
+              >
                 {t("deleteSignInAgain")}
               </a>
             </p>

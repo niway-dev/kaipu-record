@@ -67,6 +67,20 @@ export const cancel = internalMutation({
   },
 });
 
+/** Moves an account that failed to the back of the due list, so it cannot hold the others back. */
+export const requeue = internalMutation({
+  args: { userId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { userId }) => {
+    const row = await ctx.db
+      .query("accountDeletions")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .first();
+    if (row) await ctx.db.patch(row._id, { scheduledAt: Date.now() });
+    return null;
+  },
+});
+
 export const listDue = internalQuery({
   args: {},
   returns: v.array(v.string()),
@@ -137,7 +151,8 @@ export const finalizeDue = internalAction({
           });
         }
       } catch (err) {
-        // One account that fails does not hold back the others; the next run retries it.
+        // A later run retries it, after the accounts that have been waiting.
+        await ctx.runMutation(internal.accountDeletion.requeue, { userId });
         logEvent({
           name: "account.deletion.failed",
           userId,

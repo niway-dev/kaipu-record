@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "@/test/render";
@@ -82,8 +82,16 @@ describe("DangerZone", () => {
     renderWithProviders(<DangerZone email={USER_VERIFIED.email} hasPassword={false} />);
     fillDialog();
     fireEvent.click(confirm());
-    expect(await screen.findByRole("link", { name: "Sign in again" })).toBeTruthy();
+    const link = await screen.findByRole("link", { name: "Sign in again" });
     expect(auth.signIn.email).not.toHaveBeenCalled();
+
+    // Signed out first: the sign-in page would send a live session straight back here.
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign });
+    fireEvent.click(link);
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/auth/login?redirect=%2Faccount"));
+    expect(auth.signOut).toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });
 
@@ -93,6 +101,12 @@ describe("DeletionGate", () => {
       <p>the page</p>
     </DeletionGate>
   );
+
+  it("mounts nothing until the status is known", () => {
+    api.deletionStatus.mockReturnValue(new Promise(() => undefined));
+    renderWithProviders(gate);
+    expect(screen.queryByText("the page")).toBeNull();
+  });
 
   it("shows the page of an active account", async () => {
     api.deletionStatus.mockResolvedValue(envelope({ status: "active" }));

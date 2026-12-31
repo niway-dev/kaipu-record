@@ -13,8 +13,8 @@ import { client } from "@/lib/api-client";
 
 /**
  * Stands in for every signed-in page while the account waits to be deleted: the server refuses
- * everything else, so the one thing to offer is Restore. A status that cannot be read shows the
- * page, which reports its own failures.
+ * everything else, so the one thing to offer is Restore. Nothing mounts until the status is known;
+ * a status that cannot be read shows the page, which reports its own failures.
  */
 export function DeletionGate({ children }: { children: ReactNode }) {
   const t = useTranslations("account");
@@ -27,6 +27,7 @@ export function DeletionGate({ children }: { children: ReactNode }) {
     onSuccess: () => queryClient.resetQueries(),
   });
 
+  if (status.isPending) return null;
   if (status.data?.status !== "scheduled") return children;
   return (
     <PageStack>

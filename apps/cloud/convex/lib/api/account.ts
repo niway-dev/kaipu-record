@@ -41,7 +41,8 @@ export const accountRouter = impl.router({
 
   requestDeletion: impl.requestDeletion.use(sessionMiddleware).handler(async ({ context }) => {
     const { ctx, env, userId, email, signedInAt, headers, auth } = context;
-    if (Date.now() - signedInAt > ACCOUNT_DELETION_FRESH_SESSION_MS) {
+    // Written so that an unreadable date refuses.
+    if (!(Date.now() - signedInAt <= ACCOUNT_DELETION_FRESH_SESSION_MS)) {
       throw new ORPCError("FORBIDDEN", {
         message: "Sign in again to delete your account",
         data: { kind: "session-not-fresh" },
