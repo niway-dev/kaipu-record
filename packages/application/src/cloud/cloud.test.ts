@@ -555,6 +555,43 @@ describe("confirmUpload", () => {
     });
   });
 
+  it.each([
+    ["is not a JPEG", { contentType: "image/png", checksumSha256: SHA }],
+    ["has no checksum", { contentType: "image/jpeg", checksumSha256: null }],
+  ])("rejects a thumbnail that %s; the revision stays reserved", async (_, thumbnail) => {
+    const assets = makeFakeAssets();
+    const storage = makeFakeStorage();
+    const input = intent({ thumbnail: { sizeBytes: 100, contentSha256: SHA } });
+    const r = await createUploadIntent({
+      assets,
+      access: makeFakeAccess(),
+      storage,
+      userId: "u1",
+      entitlements: grant,
+      input,
+      now: NOW,
+    });
+    const revision = assets.revisions.get(r.revisionId)!;
+    storage.land(revision.storageKey, {
+      sizeBytes: 600,
+      contentType: "video/mp4",
+      checksumSha256: SHA,
+    });
+    storage.land(revision.thumbnailKey!, { sizeBytes: 100, ...thumbnail });
+
+    await expect(
+      confirmUpload({
+        assets,
+        storage,
+        userId: "u1",
+        assetId: input.assetId,
+        revisionId: r.revisionId,
+        now: NOW,
+      }),
+    ).rejects.toMatchObject({ reason: "thumbnail" });
+    expect(assets.revisions.get(r.revisionId)?.status).toBe("reserved");
+  });
+
   it("returns null for a stranger", async () => {
     const assets = makeFakeAssets();
     const storage = makeFakeStorage();
@@ -1045,7 +1082,7 @@ describe("sweepOrphanObjects", () => {
 
     const ready = await reserved(assets, storage);
     storage.land(ready.key, { sizeBytes: 600, contentType: "video/mp4", checksumSha256: SHA });
-    storage.land(ready.thumb, { sizeBytes: 10 });
+    storage.land(ready.thumb, { sizeBytes: 10, contentType: "image/jpeg", checksumSha256: SHA });
     await confirmUpload({
       assets,
       storage,
@@ -1057,7 +1094,7 @@ describe("sweepOrphanObjects", () => {
 
     const deleting = await reserved(assets, storage);
     storage.land(deleting.key, { sizeBytes: 600, contentType: "video/mp4", checksumSha256: SHA });
-    storage.land(deleting.thumb, { sizeBytes: 10 });
+    storage.land(deleting.thumb, { sizeBytes: 10, contentType: "image/jpeg", checksumSha256: SHA });
     await confirmUpload({
       assets,
       storage,

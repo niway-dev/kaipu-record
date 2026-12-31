@@ -1,7 +1,7 @@
 ---
 title: Cloud transfers
 description: The desktop's manual cloud transfer queue and its Library UI — persistent store, parallel upload and download lanes, safe downloads, retries, cancellation, item holds, transfer panel, quota bar and mode rules behind cloud-uploads.
-lastVerified: 2026-12-29
+lastVerified: 2026-12-30
 paths:
   - apps/kaipu-record/src/main/cloud/transfers/transfer-store.ts
   - apps/kaipu-record/src/main/cloud/transfers/transfer-queue.ts
@@ -82,11 +82,19 @@ before.
 
 ## Owner checklist before turning Cloud on
 
-1. Merge and deploy step 1 (server jobs).
-2. Close uploads first with `bun run cloud:uploads off` against production (no row means on).
-3. Confirm production has the `cloud_*` tables and the release secrets `R2_*` point to the private bucket.
-4. Receive a real verification email; Cloud needs a verified address.
-5. Add the Cloudflare rate limiting rules.
-6. See `cloud.sweep` in the Workers logs.
-7. Run `bun run cloud:uploads on`, turn on `cloud-uploads` for yourself, upload one recording and see used space grow.
-8. Turn on `library-sweep`.
+Every item is an operator action against production, and none is verified here. Run the `npx convex`
+commands from `apps/cloud`; see its [README](https://github.com/niway-dev/kaipu-record/blob/main/apps/cloud/README.md).
+
+1. Close uploads first: `npx convex run --prod cloud/access:setUploadsEnabled '{"enabled":false}'`.
+   With no row, uploads read as **on**.
+2. Check that the four `CLOUD_R2_*` values of the release environment point to a private bucket. With
+   none set, uploads are unavailable and the cleanup jobs log that they skipped.
+3. Receive a real verification email: Cloud needs a verified address.
+4. In `npx convex logs --prod`, see `cloud.job.ran` for the cleanup jobs, not `cloud.job.skipped`
+   or `cloud.job.failed`.
+5. Open uploads again with `'{"enabled":true}'`, turn on `cloud-uploads` for yourself, upload one
+   recording and see the used space grow.
+6. On a real account, move a synced item to Trash, restore it, then use Delete now. The cloud copy
+   must disappear only on Delete now.
+7. Turn on `library-sweep` for yourself, sweep five items (one per action), close, and check that
+   "Undo all" returns the exact earlier state.
