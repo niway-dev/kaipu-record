@@ -95,12 +95,12 @@ for a dev Access key ([ops panel](/features/ops-panel/)). Outside Infisical: `RE
   because the server refuses half of a pair (Google) and reads an empty value as unset.
   _Reopen when:_ a value has to live on Convex alone.
 - **Kaipu Cloud's GitHub names start with `CLOUD_`:** the desktop release reads plain names,
-  and `env:push prod` would overwrite or remove them. `release-ops.yml` reads `CLOUD_OPS_API_SECRET`
-  on purpose, because both ends must hold the same value (`env:push prod` writes it; the Worker keeps
-  `OPS_API_SECRET`). `CLOUD_WEB_PROXY_SECRET` is for both the cloud and the website release: the website
-  sends it to name the visitor for rate limits. At least 32 characters; the website release refuses to
-  deploy without it, and it is optional for a server with no proxy in front. _Rejected:_ sharing the names. _Reopen when:_ no other release reads them.
-- **The root folder stays empty:** a fetch without `--path` then returns nothing. _Reopen when:_ a tool can only read `/`.
+  which `env:push prod` would overwrite or remove. `release-ops.yml` reads `CLOUD_OPS_API_SECRET` on
+  purpose: both ends must hold one value (`env:push prod` writes it; the Worker keeps
+  `OPS_API_SECRET`). `CLOUD_WEB_PROXY_SECRET`, at least 32 characters, serves the cloud and website
+  releases. The latter refuses to deploy without it: Kaipu Cloud would count every visitor as the
+  Worker, unnoticed. _Rejected:_ sharing the names. _Reopen when:_ no other release reads them.
+- **The root folder stays empty:** a fetch without `--path` returns nothing. _Reopen when:_ a tool can only read `/`.
 - **`RELEASE_PLEASE_TOKEN` stays in GitHub:** it is used there only, so a store adds no protection.
 
 ## Gotchas

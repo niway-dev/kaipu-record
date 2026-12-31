@@ -5,6 +5,7 @@ lastVerified: 2026-12-30
 paths:
   - .github/workflows/preview-web.yml
   - apps/web-hono/wrangler.jsonc
+  - packages/infra-cloudflare/src/proxy-handler.ts
   - scripts/deploy-worker.sh
   - apps/cloud/convex/auth.ts
 ---
@@ -37,9 +38,14 @@ It is a looking glass, not a gate: nothing forces a run before a tag.
 
 ## Contracts
 
-- **A Version URL runs with the Worker's real secrets and variables**, so it reaches the production
-  Convex deployment (`KAIPU_API_URL`) and its data. It is the last look before a tag, not a sandbox:
-  keep it read-only.
+- **A Version URL inherits the Worker's real secrets and variables**, `WEB_PROXY_SECRET` among
+  them, so it reaches the production Convex deployment and its data. It is the last look before a
+  tag, not a sandbox. `KAIPU_API_URL` is a plain variable in `wrangler.jsonc` (it is not a secret);
+  a local `.env` overrides it.
+- **On a `*.workers.dev` host the Worker's proxy only reads:** it sends neither proxy header and
+  answers 403 to every method but `GET` and `HEAD` on the proxied paths, so Kaipu Cloud counts a
+  preview's requests as the Worker's. This is the uploaded code's own check: a ref from before it
+  has none.
 - **Cloudflare Access protects the Worker's preview URLs** and is switched off only for a
   measurement window, because unauthenticated measurers such as PageSpeed would otherwise score the
   Access login page. This is dashboard state; the repository cannot confirm it.
@@ -60,11 +66,12 @@ It is a looking glass, not a gate: nothing forces a run before a tag.
 
 ## Gotchas
 
-- **Sign-in and writes are refused on a Version URL.** Kaipu Cloud trusts `SITE_URL` plus the
-  desktop origins, and a `workers.dev` origin is neither. A read-only look is the point.
+- **Sign-in and writes are refused on a Version URL**, by the Worker, whatever `Origin` the caller
+  claims.
 - **Versions expire.** Cloudflare keeps 100 versions and 1000 aliases, so a measurement records the
   commit, never just the URL. The web vitals baseline records mobile Lighthouse 57 locally at
   `78f6dea` and 71 on the edge at `976105a`; those are different commits, so the two scores are not
   a like-for-like comparison. See [Web vitals baseline](/frontend/web-vitals-baseline/).
 - **Version URLs have no logs.** Debug elsewhere.
-- **The preview reaches the real deployment.** Do not exercise writes from it.
+- **A `GET` still reaches production:** a link that acts on a token, such as an email
+  verification, does its work there too.

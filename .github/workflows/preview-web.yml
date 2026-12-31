@@ -133,9 +133,8 @@ jobs:
           workingDirectory: apps/web-hono
           # `versions upload` stages the code without routing traffic to it.
           # `deploy` is what release-web.yml runs; the two must stay distinct.
-          # The version keeps the Worker's variables and secrets, so it reads the production
-          # Convex deployment. It is for reading only: sign-in and writes are refused there
-          # because its address is not SITE_URL.
+          # The version inherits the Worker's variables and secrets:
+          # apps/documentation/src/content/docs/deployment/web-preview.md.
           command: versions upload --message "${{ steps.inputs.outputs.message }}"
 
       # The URL is in the action's output; surfacing it in the run summary means

@@ -21,6 +21,13 @@ function proxyWith(
   return { handler, fetchFn, sent: () => fetchFn.mock.calls[0]![0] };
 }
 
+/** What `fetch` can hand back where the status allows no body. */
+function withEmptyStreamBody(status: number, headers: HeadersInit) {
+  const response = new Response(null, { status, headers });
+  Object.defineProperty(response, "body", { value: new ReadableStream() });
+  return response;
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -108,6 +115,74 @@ describe("what goes to the backend", () => {
   });
 });
 
+describe("a backend address with a trailing slash", () => {
+  it.each(["https://backend.convex.site/", "https://backend.convex.site//"])(
+    "gives %s no double slash in the path",
+    async (backendUrl) => {
+      const { handler, sent } = proxyWith(undefined, { backendUrl });
+      await handler(new Request("https://kaipu.app/api/auth/get-session?x=1"));
+      expect(sent().url).toBe("https://backend.convex.site/api/auth/get-session?x=1");
+    },
+  );
+});
+
+describe("on a Worker Version URL, which holds production's secrets", () => {
+  const PREVIEW = "https://1a2b3c4d-kaipu-web.example.workers.dev";
+
+  it.each(["GET", "HEAD"])("passes %s and names no address", async (method) => {
+    const { handler, sent } = proxyWith(undefined, { proxySecret: SECRET });
+    const response = await handler(
+      new Request(`${PREVIEW}/api/auth/get-session`, {
+        method,
+        headers: {
+          "cf-connecting-ip": "203.0.113.9",
+          [CLIENT_ADDRESS_HEADER]: "1.2.3.4",
+          [PROXY_SECRET_HEADER]: "guess",
+        },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(sent().headers.get(CLIENT_ADDRESS_HEADER)).toBeNull();
+    expect(sent().headers.get(PROXY_SECRET_HEADER)).toBeNull();
+  });
+
+  it.each(["POST", "PUT", "PATCH", "DELETE", "OPTIONS"])(
+    "refuses %s without asking the backend",
+    async (method) => {
+      const { handler, fetchFn } = proxyWith(undefined, { proxySecret: SECRET });
+      const response = await handler(new Request(`${PREVIEW}/api/v1/assets/1`, { method }));
+      expect(response.status).toBe(403);
+      expect(fetchFn).not.toHaveBeenCalled();
+    },
+  );
+
+  it("is recognised with a trailing dot in the host name", async () => {
+    const { handler, fetchFn } = proxyWith();
+    const response = await handler(
+      new Request("https://v-kaipu-web.example.workers.dev./api/auth/sign-out", { method: "POST" }),
+    );
+    expect(response.status).toBe(403);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "http://localhost:3001",
+    "http://127.0.0.1:8787",
+    "https://kaipu.app",
+    "https://workers.dev.example.com",
+  ])("leaves writes from %s alone", async (origin) => {
+    const { handler, sent } = proxyWith(undefined, { proxySecret: SECRET });
+    await handler(
+      new Request(`${origin}/api/auth/sign-out`, {
+        method: "POST",
+        headers: { "cf-connecting-ip": "203.0.113.9" },
+      }),
+    );
+    expect(sent().method).toBe("POST");
+    expect(sent().headers.get(PROXY_SECRET_HEADER)).toBe(SECRET);
+  });
+});
+
 describe("what comes back", () => {
   const signedIn = () => {
     const headers = new Headers({
@@ -152,12 +227,7 @@ describe("what comes back", () => {
   });
 
   it.each([204, 304])("answers %i with no body, keeping the ETag", async (status) => {
-    const { handler } = proxyWith(() => {
-      // A `fetch` response can carry an empty stream where the status allows no body.
-      const response = new Response(null, { status, headers: { etag: '"v1"' } });
-      Object.defineProperty(response, "body", { value: new ReadableStream() });
-      return response;
-    });
+    const { handler } = proxyWith(() => withEmptyStreamBody(status, { etag: '"v1"' }));
     const response = await handler(new Request("https://kaipu.app/app-assets/a.js"));
     expect(response.status).toBe(status);
     expect(response.body).toBeNull();

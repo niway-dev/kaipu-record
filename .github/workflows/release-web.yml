@@ -73,8 +73,7 @@ jobs:
     environment: production # Cloudflare + build secrets live here
 
     steps:
-      # Without the proxy secret Kaipu Cloud counts and records every visitor as the Worker, and
-      # `--secrets-file` is additive, so a missing secret would go unnoticed. Refuse to deploy.
+      # Why: apps/documentation/src/content/docs/deployment/secrets-layout.md (CLOUD_WEB_PROXY_SECRET).
       - name: Guard deployment configuration
         env:
           WEB_PROXY_SECRET: ${{ secrets.CLOUD_WEB_PROXY_SECRET }}

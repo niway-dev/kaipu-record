@@ -76,6 +76,43 @@ describe("paths passed to Kaipu Cloud", () => {
   });
 });
 
+describe("caching", () => {
+  const fromBackend = (cacheControl?: string) =>
+    passed.mockImplementationOnce(
+      async () =>
+        new Response("the cloud", {
+          headers: cacheControl ? { "cache-control": cacheControl } : {},
+        }),
+    );
+
+  it.each([
+    ["/api/auth/get-session", undefined],
+    ["/api/auth/list-sessions", "public, max-age=60"],
+    ["/api/v1/assets", undefined],
+    ["/api/v1/assets", "public, max-age=60"],
+  ])("never lets %s be kept, whatever the backend says (%s)", async (path, upstream) => {
+    fromBackend(upstream);
+    expect((await ask(path)).headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("covers an unreachable backend's answer", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    passed.mockRejectedValueOnce(new Error("down"));
+    const response = await ask("/api/auth/get-session");
+    expect(response.status).toBe(502);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it.each([
+    ["/app-assets/index-abc123.js", "public, max-age=31536000, immutable"],
+    ["/.well-known/kaipu.json", "public, max-age=300"],
+    ["/videos", "public, max-age=0, must-revalidate"],
+  ])("leaves %s as the backend set it", async (path, upstream) => {
+    fromBackend(upstream);
+    expect((await ask(path)).headers.get("cache-control")).toBe(upstream);
+  });
+});
+
 describe("paths the website keeps", () => {
   it.each([
     "/",

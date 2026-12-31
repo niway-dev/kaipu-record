@@ -36,20 +36,17 @@ rules do not apply to it; the rate limits do.
 4. The session cookie is `SameSite=Lax; Secure; HttpOnly`. Linking or unlinking an account,
    editing the user, listing sessions and minting a desktop code ignore the cookie cache and read the database: the
    `live-session` plugin removes the cache cookie from those requests before anything reads it.
-
-## Behind kaipu.app (Kaipu Cloud)
-
-`kaipu.app` is Kaipu Cloud's official address. The website's Worker passes account requests, the
-app's pages and discovery to the Convex deployment, which has its own limits. Production switches
-only with the owner's releases.
-
-- The Worker calls the deployment from its own address. It removes every address and proxy header
-  the caller sent and, when it has `WEB_PROXY_SECRET`, sends `cf-connecting-ip` as
-  `x-kaipu-client-address` with `x-kaipu-proxy-secret`.
-- The deployment believes that address only with a matching secret of 32 characters or more. It then
-  keys the limits on it and records it on the session. Otherwise every visitor shares the Worker's.
-- Cookies lose any `Domain`, so they belong to the website, and `set-auth-token` never reaches a
-  caller. The website's own session check goes through the same proxy.
+5. `kaipu.app` is Kaipu Cloud's official address (production switches only with the owner's
+   releases). The website's Worker passes `/api/auth`, `/api/v1`, discovery and the app's pages to
+   the Convex deployment, which has its own limits, never `/ops`, and matches whole path segments.
+6. The Worker removes every address and proxy header the caller sent and, with `WEB_PROXY_SECRET`,
+   sends `cf-connecting-ip` as `x-kaipu-client-address` with `x-kaipu-proxy-secret`. Its own session
+   check does the same, and gives the page only the user's id: the full answer carries the token.
+7. The deployment believes that address only with a matching secret of 32 characters or more, keys
+   the limits on it and records it on the session.
+8. Coming back, cookies lose any `Domain` and stay one header each (an `Expires` date has a comma),
+   `set-auth-token` is removed, and `/api/auth` and `/api/v1` answers are `private, no-store`.
+   On a [Version URL](/deployment/web-preview/) the Worker only reads.
 
 ## Decisions
 
@@ -66,7 +63,6 @@ only with the owner's releases.
   the `HttpOnly` cookie prevents. The desktop reads the signed token from `Set-Cookie`. _Rejected:_
   passing it by `Origin`, which a same-origin `GET` does not send. _Reopen when:_ a client cannot
   read `Set-Cookie`.
-
 - **Rate-limit counters live in Postgres** (`storage: "database"`): the table is shared by every
   isolate and location, Better Auth increments it atomically, and it needs no new binding.
   _Rejected:_ process memory (per isolate, so no limit), Workers KV (one write a second per key,

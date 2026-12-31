@@ -1,10 +1,5 @@
 // @vitest-environment node
-/**
- * The app reaches Kaipu Cloud through the website, which never passes on `set-auth-token`. What is
- * left is the session cookie, so its token has to be the signed one a bearer request accepts.
- * The auth server here runs the same two plugins as the deployment (`apps/cloud/convex/auth.ts`),
- * and every answer goes through the website's proxy.
- */
+// Why the cookie's signed token must work as a bearer: features/desktop-browser-sign-in.md.
 import { electron } from "@better-auth/electron";
 import { DESKTOP_AUTH_CLIENT_ID, DESKTOP_AUTH_ORIGIN } from "@kaipu/domain/constants";
 import { createProxyHandler } from "@kaipu/infra-cloudflare";
