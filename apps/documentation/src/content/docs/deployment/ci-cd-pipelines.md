@@ -108,8 +108,6 @@ The repository is public, so GitHub Environments are the boundary around secrets
   last: drop the variable from the code, release, then delete before any preview upload, because
   Cloudflare refuses secret edits while a newer version is not deployed.
 - Keep the wrangler pin in `preview-web.yml` equal to `scripts/wrangler-pinned.sh`.
-- The `kaipu-web` Worker may still hold `DATABASE_URL` and `VITE_SERVER_URL` secrets from earlier
-  releases; nothing reads them.
 - The desktop upload needs R2's own S3 keys; `CLOUDFLARE_API_TOKEN` does not work for it.
 - The desktop's `MAIN_VITE_SERVER_URL` must be `https://kaipu.app`: every build job refuses another
   value, because it names each user's profile ([server profiles](/features/server-profiles/)).
