@@ -1,31 +1,32 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { env } from "@/env/server";
-import { apiFetch } from "@/lib/api-fetch";
-import type { AuthSession } from "./types";
+import { cloudProxy } from "@/lib/cloud-proxy";
+
+/** As much of Better Auth's answer as this website reads: whether there is one. */
+type AuthSession = { user: { id: string } };
 
 export const getAuthSession = createServerFn({ method: "GET" }).handler(
   async (): Promise<AuthSession | null> => {
     const headers = getRequestHeaders();
-    const cookie = headers.get("cookie") ?? "";
+    const cookie = headers.get("cookie");
 
     if (!cookie) return null;
 
-    // The API keys its rate limits and session metadata on cf-connecting-ip (set by the
-    // Cloudflare edge on the request that reached this Worker). A server-side fetch carries
-    // none of the browser's headers, so pass the client address on explicitly: without it the
-    // API would count every SSR session check in one shared bucket.
-    const clientIp = headers.get("cf-connecting-ip");
+    // Through the same proxy as the browser's requests, with the visitor's address: without it
+    // Kaipu Cloud would count and record every one of these checks as the Worker's.
+    const address = headers.get("cf-connecting-ip");
 
     try {
-      const response = await apiFetch(`${env.VITE_SERVER_URL}/api/auth/get-session`, {
-        headers: { cookie, ...(clientIp ? { "cf-connecting-ip": clientIp } : {}) },
-      });
+      const response = await cloudProxy(
+        new Request(new URL("/api/auth/get-session", env.KAIPU_API_URL), {
+          headers: { cookie, ...(address ? { "cf-connecting-ip": address } : {}) },
+        }),
+      );
 
       if (!response.ok) return null;
 
-      const data = await response.json();
-      return data as AuthSession;
+      return (await response.json()) as AuthSession | null;
     } catch (error) {
       console.error("[auth] Failed to get session:", error);
       return null;

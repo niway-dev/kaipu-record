@@ -36,7 +36,7 @@ describe("analytics without a key", () => {
   it("treats a missing key the same as an empty one", () => {
     vi.stubEnv("VITE_POSTHOG_KEY", undefined as unknown as string);
     initAnalytics();
-    track(ANALYTICS_EVENTS.signUpCompleted, { desktop: false });
+    track(ANALYTICS_EVENTS.downloadClicked, { platform: "windows", placement: "hero" });
     expect(ph.init).not.toHaveBeenCalled();
     expect(ph.capture).not.toHaveBeenCalled();
   });
@@ -93,7 +93,9 @@ describe("analytics with a key", () => {
     ph.capture.mockImplementation(() => {
       throw new Error("boom");
     });
-    expect(() => track(ANALYTICS_EVENTS.signUpCompleted, { desktop: true })).not.toThrow();
+    expect(() =>
+      track(ANALYTICS_EVENTS.downloadClicked, { platform: "windows", placement: "nav" }),
+    ).not.toThrow();
   });
 });
 

@@ -1,7 +1,7 @@
 ---
 title: Authentication hardening
-description: How the API protects sign-in and cookie writes - database-backed rate limits keyed by the Cloudflare client address, an origin check on /api/v1, Lax cookies and the password and secret rules.
-lastVerified: 2026-12-29
+description: How sign-in and cookie writes are protected - rate limits keyed by the visitor's address (also behind the kaipu.app proxy), an origin check on /api/v1, Lax cookies and the password and secret rules.
+lastVerified: 2026-12-30
 paths:
   - packages/infra-auth/src/config
   - packages/infra-cloudflare/src/proxy-handler.ts
@@ -10,6 +10,10 @@ paths:
   - apps/server-hono/src/middleware/csrf.ts
   - apps/server-hono/src/lib/account-linking.ts
   - apps/web-hono/src/lib/auth/get-auth-session.ts
+  - apps/web-hono/src/lib/cloud-proxy.ts
+  - apps/web-hono/src/server.ts
+  - apps/cloud/convex/lib/authRateLimit.ts
+  - packages/domain/src/constants/web-proxy.ts
 ---
 
 ## What it does
@@ -22,9 +26,7 @@ rules do not apply to it; the rate limits do.
 ## How it works
 
 1. Better Auth counts requests per client address and path in the `kaipu_record_rate_limit` table.
-   The address comes only from `cf-connecting-ip`; the web proxy drops `x-forwarded-for`,
-   overwrites `x-real-ip` with that address (Cloudflare can derive `cf-connecting-ip` from it
-   inside one zone), and the server-side session check in web-hono forwards `cf-connecting-ip`.
+   The address comes only from `cf-connecting-ip`.
 2. Stricter rules apply to sign-in (5 a minute), sign-up (10 an hour), reset request and
    verification send (5 an hour), reset (10 in 15 minutes) and the desktop code exchange
    (10 a minute). Everything else: 100 in 10 seconds. `/get-session` is not counted.
@@ -35,7 +37,35 @@ rules do not apply to it; the rate limits do.
    editing the user, listing sessions and minting a desktop code ignore the cookie cache and read the database: the
    `live-session` plugin removes the cache cookie from those requests before anything reads it.
 
+## Behind kaipu.app (Kaipu Cloud)
+
+`kaipu.app` is Kaipu Cloud's official address. The website's Worker passes account requests, the
+app's pages and discovery to the Convex deployment, which has its own limits. Production switches
+only with the owner's releases.
+
+- The Worker calls the deployment from its own address. It removes every address and proxy header
+  the caller sent and, when it has `WEB_PROXY_SECRET`, sends `cf-connecting-ip` as
+  `x-kaipu-client-address` with `x-kaipu-proxy-secret`.
+- The deployment believes that address only with a matching secret of 32 characters or more. It then
+  keys the limits on it and records it on the session. Otherwise every visitor shares the Worker's.
+- Cookies lose any `Domain`, so they belong to the website, and `set-auth-token` never reaches a
+  caller. The website's own session check goes through the same proxy.
+
 ## Decisions
+
+- **The website names the visitor with a shared secret** (`WEB_PROXY_SECRET`): the deployment has a
+  public address of its own, so a plain header could be forged to dodge a limit or to lock someone
+  else out. _Rejected:_ trusting a plain header; serving the deployment at `cloud.kaipu.app`, which
+  needs Convex Pro. _Reopen when:_ clients can reach a custom deployment domain without the Worker,
+  or Convex can be told which proxy to trust.
+- **One web UI: the app Convex hosts, served through the Worker.** The website has no sign-in,
+  dashboard or account pages of its own: two copies had diverged, and only the app is bilingual and
+  follows discovery. _Rejected:_ repairing the website's pages. _Reopen when:_ the website needs a
+  signed-in page the app cannot serve.
+- **The website strips `set-auth-token` for every caller:** a script on the page could read it, which
+  the `HttpOnly` cookie prevents. The desktop reads the signed token from `Set-Cookie`. _Rejected:_
+  passing it by `Origin`, which a same-origin `GET` does not send. _Reopen when:_ a client cannot
+  read `Set-Cookie`.
 
 - **Rate-limit counters live in Postgres** (`storage: "database"`): the table is shared by every
   isolate and location, Better Auth increments it atomically, and it needs no new binding.
@@ -77,8 +107,10 @@ rules do not apply to it; the rate limits do.
 ## Gotchas
 
 - Without `cf-connecting-ip` every user shares one bucket per path (key `no-trusted-ip|<path>`), so
-  five bad sign-ins lock everyone out for a minute. Check the table's keys after changing the proxy
-  or the service binding.
+  five bad sign-ins lock everyone out for a minute. Check the table's keys after changing a proxy
+  in front of the API.
+- If the website and the deployment hold different `WEB_PROXY_SECRET` values, sign-in still works
+  but all visitors share one limit; the deployment logs one warning.
 - The limiter needs its table: deploy the schema before the API, or every auth request fails.
 - `www.kaipu.app` is not an allowed origin. The Cloudflare redirect to `kaipu.app` is load-bearing.
 - The 10-minute session cookie cache means a revoked session can still be read for up to 10

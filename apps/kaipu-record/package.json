@@ -66,6 +66,7 @@
     "@babel/preset-react": "^8.0.1",
     "@babel/preset-typescript": "^8.0.1",
     "@electron-toolkit/tsconfig": "^2.0.0",
+    "@kaipu/infra-cloudflare": "workspace:*",
     "@playwright/test": "^1.61.1",
     "@stylexjs/babel-plugin": "^0.19.1",
     "@stylexjs/postcss-plugin": "^0.19.1",

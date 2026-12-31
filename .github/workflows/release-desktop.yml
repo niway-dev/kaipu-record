@@ -165,7 +165,7 @@ jobs:
         env:
           # The auth server the shipped app talks to. electron-vite INLINES this into
           # the main bundle at build time, so it is frozen into every signed binary —
-          # deliberately its own variable rather than the web's VITE_SERVER_URL, which
+          # deliberately its own variable rather than the website's KAIPU_API_URL, which
           # can be re-pointed by a redeploy that installed desktop apps cannot follow.
           MAIN_VITE_SERVER_URL: ${{ vars.MAIN_VITE_SERVER_URL }}
           # The website the browser sign-in opens (https://kaipu.app/auth/desktop). Frozen into

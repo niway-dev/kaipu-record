@@ -91,9 +91,6 @@ jobs:
 
       - name: Build web app
         working-directory: apps/web-hono
-        env:
-          VITE_SERVER_URL: https://placeholder.example.com
-          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
         run: bun run build
 
       - name: Build backend

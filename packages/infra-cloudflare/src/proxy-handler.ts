@@ -1,76 +1,115 @@
+import { CLIENT_ADDRESS_HEADER, PROXY_SECRET_HEADER } from "@kaipu/domain/constants";
+
 export interface ProxyOptions {
+  /** The origin requests are passed to. */
   backendUrl: string;
-  fetchFn: (request: Request) => Promise<Response>;
-  forwardedHeaders?: boolean;
+  /** Shared with the backend, so that it believes our word about the visitor's address. */
+  proxySecret?: string;
+  fetchFn?: (request: Request) => Promise<Response>;
   logPrefix?: string;
 }
 
 /**
- * General API proxy that forwards requests to the backend.
- *
- * This ensures the browser always talks to the web Worker domain,
- * so auth cookies (set on this domain) are included automatically.
- * The Service Binding routes requests directly to the API Worker.
+ * Headers that say who is calling, or through what. The client's own word for them is never
+ * passed on: the backend's limits and session records are keyed on the address.
+ */
+const CALLER_HEADERS = [
+  "x-forwarded-for",
+  "x-forwarded-host",
+  "x-forwarded-proto",
+  "x-real-ip",
+  "cf-connecting-ip",
+  CLIENT_ADDRESS_HEADER,
+  PROXY_SECRET_HEADER,
+  // `fetch` writes it from the target.
+  "host",
+];
+
+/** Statuses that carry no body. */
+const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
+
+function outgoing(request: Request, options: ProxyOptions): Request {
+  const url = new URL(request.url);
+  const copy = new Request(`${options.backendUrl}${url.pathname}${url.search}`, request);
+  const sent = new Request(copy, {
+    // The backend's static hosting answers GET only.
+    method: request.method === "HEAD" ? "GET" : request.method,
+    // A redirect belongs to the caller, with its cookies (Google's callback).
+    redirect: "manual",
+  });
+
+  for (const name of CALLER_HEADERS) sent.headers.delete(name);
+  const address = request.headers.get("cf-connecting-ip");
+  if (options.proxySecret && address) {
+    sent.headers.set(CLIENT_ADDRESS_HEADER, address);
+    sent.headers.set(PROXY_SECRET_HEADER, options.proxySecret);
+  }
+  return sent;
+}
+
+function incomingHeaders(response: Response): Headers {
+  const headers = new Headers(response.headers);
+  // `fetch` has decoded the body, so these no longer describe it.
+  headers.delete("content-encoding");
+  headers.delete("content-length");
+
+  // The bearer plugin sends the session token in `set-auth-token` after a sign-in. It is never
+  // passed on: page JavaScript that read it would undo the session cookie's `httpOnly`. The
+  // desktop app comes through here too and needs no exception, because it reads the same signed
+  // token from the session cookie in `Set-Cookie`
+  // (apps/kaipu-record/src/main/services/auth-client.ts).
+  headers.delete("set-auth-token");
+  const exposed = headers.get("access-control-expose-headers");
+  if (exposed) {
+    const kept = exposed
+      .split(",")
+      .map((name) => name.trim())
+      .filter((name) => name.toLowerCase() !== "set-auth-token");
+    if (kept.length > 0) headers.set("access-control-expose-headers", kept.join(", "));
+    else headers.delete("access-control-expose-headers");
+  }
+
+  // Without `Domain`, a cookie binds to the address the caller used. One header per cookie: an
+  // `Expires` date has a comma, so they cannot be joined.
+  const cookies = response.headers.getSetCookie();
+  if (cookies.length > 0) {
+    headers.delete("set-cookie");
+    for (const cookie of cookies) {
+      headers.append("set-cookie", cookie.replace(/;\s*domain=[^;]*/gi, ""));
+    }
+  }
+
+  if (headers.get("content-type")?.toLowerCase().includes("text/html")) {
+    headers.set("x-frame-options", "DENY");
+  }
+  return headers;
+}
+
+/**
+ * Passes a request on to the backend and its answer back, so that a browser and the desktop app
+ * only ever see the website's own address and its cookies are first-party.
  */
 export function createProxyHandler(options: ProxyOptions): (request: Request) => Promise<Response> {
-  const { backendUrl, fetchFn, forwardedHeaders = false, logPrefix = "proxy" } = options;
+  const { fetchFn = (request: Request) => fetch(request), logPrefix = "proxy" } = options;
 
   return async (request: Request): Promise<Response> => {
+    let response: Response;
     try {
-      const url = new URL(request.url);
-      const targetUrl = `${backendUrl}${url.pathname}${url.search}`;
-      const proxiedRequest = new Request(targetUrl, request);
-
-      // The API reads cf-connecting-ip only. On a Worker subrequest inside one zone Cloudflare
-      // can fill that header from x-real-ip, so x-real-ip is overwritten with the address the
-      // edge gave us, never left as the client sent it and never removed when we know it.
-      proxiedRequest.headers.delete("x-forwarded-for");
-      const clientAddress = request.headers.get("cf-connecting-ip");
-      if (clientAddress) proxiedRequest.headers.set("x-real-ip", clientAddress);
-      else proxiedRequest.headers.delete("x-real-ip");
-
-      if (forwardedHeaders) {
-        proxiedRequest.headers.set("x-forwarded-host", url.host);
-        proxiedRequest.headers.set("x-forwarded-proto", url.protocol.replace(":", ""));
-      }
-
-      const response = await fetchFn(proxiedRequest);
-      const responseHeaders = new Headers(response.headers);
-
-      // The bearer plugin (packages/infra-auth) sets `set-auth-token` on every response after a
-      // successful sign-in/sign-up so Desktop (which has no cookie jar) can read the session token
-      // from a header. The web app signs in through THIS proxy over cookies, not the bearer
-      // transport, so it must never see that header — page JS reading the live session token would
-      // partially defeat `httpOnly` on the session cookie. Desktop reads it directly from
-      // server-hono, not through this proxy, so this strip doesn't affect it.
-      responseHeaders.delete("set-auth-token");
-      const exposedHeaders = responseHeaders.get("access-control-expose-headers");
-      if (exposedHeaders) {
-        const filtered = exposedHeaders
-          .split(",")
-          .map((h) => h.trim())
-          .filter((h) => h.toLowerCase() !== "set-auth-token");
-        if (filtered.length > 0)
-          responseHeaders.set("access-control-expose-headers", filtered.join(", "));
-        else responseHeaders.delete("access-control-expose-headers");
-      }
-
-      const setCookies = response.headers.getSetCookie?.() ?? [];
-      if (setCookies.length > 0) {
-        responseHeaders.delete("set-cookie");
-        for (const cookie of setCookies) {
-          responseHeaders.append("set-cookie", cookie.replace(/;\s*domain=[^;]*/gi, ""));
-        }
-      }
-
-      return new Response(response.body, {
-        status: response.status,
-        statusText: response.statusText,
-        headers: responseHeaders,
-      });
+      response = await fetchFn(outgoing(request, options));
     } catch (error) {
-      console.error(`[${logPrefix}] ERROR:`, error instanceof Error ? error.message : error);
-      return new Response("Internal Server Error", { status: 500 });
+      console.error(
+        `[${logPrefix}] unreachable: ${error instanceof Error ? error.message : "unknown error"}`,
+      );
+      return new Response("Bad Gateway", { status: 502 });
     }
+
+    const headers = incomingHeaders(response);
+    const bodyless = request.method === "HEAD" || NULL_BODY_STATUSES.has(response.status);
+    if (bodyless) void response.body?.cancel();
+    return new Response(bodyless ? null : response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
   };
 }

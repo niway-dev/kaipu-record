@@ -26,9 +26,9 @@ describe("resolveHomeRedirect", () => {
     expect(hasValidSession).not.toHaveBeenCalled();
   });
 
-  it("goes to the dashboard for a valid session", async () => {
+  it("goes to the app for a valid session", async () => {
     const hasValidSession = vi.fn().mockResolvedValue(true);
-    expect(await resolveHomeRedirect({ cookieHeader: TOKEN, hasValidSession })).toBe("/dashboard");
+    expect(await resolveHomeRedirect({ cookieHeader: TOKEN, hasValidSession })).toBe("/videos");
     expect(hasValidSession).toHaveBeenCalledOnce();
   });
 

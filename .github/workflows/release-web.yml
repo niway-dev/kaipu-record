@@ -73,6 +73,18 @@ jobs:
     environment: production # Cloudflare + build secrets live here
 
     steps:
+      # Without the proxy secret Kaipu Cloud counts and records every visitor as the Worker, and
+      # `--secrets-file` is additive, so a missing secret would go unnoticed. Refuse to deploy.
+      - name: Guard deployment configuration
+        env:
+          WEB_PROXY_SECRET: ${{ secrets.CLOUD_WEB_PROXY_SECRET }}
+        run: |
+          trimmed=$(printf '%s' "$WEB_PROXY_SECRET" | tr -d '[:space:]')
+          if [ "${#trimmed}" -lt 32 ]; then
+            echo "::error::GitHub production secret CLOUD_WEB_PROXY_SECRET must be set, with at least 32 characters"
+            exit 1
+          fi
+
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -90,7 +102,6 @@ jobs:
       - name: Build app
         working-directory: apps/web-hono
         env:
-          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
           # Public R2 base for the landing's download buttons.
           VITE_PUBLIC_DOWNLOAD_URL: https://updates.kaipu.app
           # Cookieless website analytics (NIW2-477). Empty = analytics off.
@@ -110,11 +121,11 @@ jobs:
       - name: Write Worker secrets file
         working-directory: apps/web-hono
         env:
-          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
+          WEB_PROXY_SECRET: ${{ secrets.CLOUD_WEB_PROXY_SECRET }}
         run: |
           umask 077
           jq -n \
-            --arg VITE_SERVER_URL "$VITE_SERVER_URL" \
+            --arg WEB_PROXY_SECRET "$WEB_PROXY_SECRET" \
             '$ARGS.named | with_entries(select(.value != ""))' > worker-secrets.json
 
       - name: Deploy to Cloudflare Workers

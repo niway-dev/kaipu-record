@@ -22,9 +22,9 @@ export const Route = createFileRoute("/")({
   // document must stand down exactly as it does for the marketing shell.
   staticData: { shell: "marketing" },
   // Server-side only, so it costs the public page nothing: a document request that carries a
-  // Better Auth session cookie is checked once and bounced to the dashboard when the session is
-  // valid; a request without the cookie (crawlers, new visitors) renders the landing with no API
-  // call. In-app navigation to `/` (the header logo, sign-out) is never redirected.
+  // Better Auth session cookie is checked once and bounced to the app when the session is
+  // valid; a request without the cookie (crawlers, new visitors) renders the landing without asking
+  // Kaipu Cloud. In-app navigation to `/` (the header logo, sign-out) is never redirected.
   beforeLoad: async () => {
     if (typeof window !== "undefined") return;
     const to = await getHomeRedirect();

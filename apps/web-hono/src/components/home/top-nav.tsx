@@ -42,7 +42,7 @@ export function TopNav({ page = "home" }: { page?: MarketingPage }) {
   const { landingTheme, hasSessionCookie } = useRouteContext({ from: "__root__" });
   // Signed in (a session cookie is present): the way back into the app. Otherwise: the way in.
   const account = hasSessionCookie
-    ? { href: "/dashboard", label: t("navDashboard"), className: styles.dashboard }
+    ? { href: "/videos", label: t("navDashboard"), className: styles.dashboard }
     : { href: "/auth/login", label: t("navSignIn"), className: styles.signIn };
   const nextTheme = landingTheme === "dark" ? "light" : "dark";
   // Transparent over the hero; glass once content scrolls underneath it.

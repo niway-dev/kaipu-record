@@ -1,7 +1,7 @@
 ---
 title: Desktop sign-in
 description: How the desktop app signs in - in the system browser, returning to a listener on 127.0.0.1 with a single-use code bound to PKCE and state, with a paste-code fallback - or with email and password typed in the app.
-lastVerified: 2026-12-29
+lastVerified: 2026-12-30
 paths:
   - apps/kaipu-record/src/main/services/browser-sign-in.ts
   - apps/kaipu-record/src/main/services/loopback-listener.ts
@@ -11,8 +11,7 @@ paths:
   - apps/kaipu-record/src/renderer/src/pages/auth
   - apps/cloud/src/components/desktop-auth
   - apps/server-hono/src/lib/desktop-auth.ts
-  - apps/web-hono/src/components/desktop-auth
-  - apps/web-hono/src/routes/auth/desktop
+  - apps/web-hono/src/server.ts
   - packages/domain/src/constants/desktop-auth.ts
 ---
 
@@ -46,7 +45,8 @@ browser, only when the server says it can send the email.
    be opened, or the browser will not reach this computer.
 7. Email and password: the renderer sends the form once over IPC, and the main process posts it to
    `/api/auth/sign-in/email` or `/sign-up/email` with `Origin: kaipu-record://app`. The token is read
-   from `set-auth-token` (session cookie as fallback) and stored like the browser's.
+   from `set-auth-token`, or from the signed session cookie, which is all `kaipu.app` passes, and stored
+   like the browser's.
 
 ## Contracts
 
@@ -104,8 +104,8 @@ browser, only when the server says it can send the email.
 - **The listener reads the plugin's pending states** from
   `globalThis[Symbol.for("better-auth:electron")]`, because `requestAuth` does not return the state
   it makes. `browser-sign-in.loopback.test.ts` runs the real plugin and fails if an upgrade moves it.
-- **A web page that ignores `port` still returns through `kaipu://`** (`apps/web-hono`), which this
-  app no longer acts on: the person pastes the code.
+- **On Kaipu Cloud `/auth/desktop` is the app's page,** which the website passes from the Convex
+  deployment (`apps/web-hono/src/server.ts`); it has none of its own. Live with the owner's releases.
 - **Never wire the plugin's `setupMain`.** It takes a second single-instance lock and focuses the
   window mid-recording. A test in `deep-link-router.test.ts` fails if it appears.
 - **`kaipu-record://app` must stay a trusted origin:** email sign-in, sign-up and resend-verification

@@ -6,7 +6,7 @@ paths:
   - apps/server-hono/src/lib/auth.ts
   - apps/server-hono/src/lib/social-providers.ts
   - packages/infra-env/src/server.ts
-  - apps/web-hono/src/routes/api/auth
+  - apps/web-hono/src/lib/cloud-proxy.ts
 ---
 
 ## What it does

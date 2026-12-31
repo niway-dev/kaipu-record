@@ -16,7 +16,6 @@ import posthog from "posthog-js";
 export const ANALYTICS_EVENTS = {
   pageview: "$pageview",
   downloadClicked: "download_clicked",
-  signUpCompleted: "sign_up_completed",
 } as const;
 
 export type DownloadPlatform =
@@ -26,14 +25,7 @@ export type DownloadPlatform =
   | "linux-appimage"
   | "linux-deb"
   | "linux-rpm";
-export type DownloadPlacement =
-  | "hero"
-  | "sticky"
-  | "closing"
-  | "dashboard"
-  | "nav"
-  | "roadmap"
-  | "hero-demo";
+export type DownloadPlacement = "hero" | "sticky" | "closing" | "nav" | "roadmap" | "hero-demo";
 
 /** The properties each custom event carries. No PII: no email, name or user id. */
 export interface AnalyticsEventProperties {
@@ -41,7 +33,6 @@ export interface AnalyticsEventProperties {
     platform: DownloadPlatform;
     placement: DownloadPlacement;
   };
-  [ANALYTICS_EVENTS.signUpCompleted]: { desktop: boolean };
 }
 
 /** Same scheme as apps/kaipu-record/.env.example: one PostHog project, split by these two. */

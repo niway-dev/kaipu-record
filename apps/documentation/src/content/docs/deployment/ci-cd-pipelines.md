@@ -50,10 +50,8 @@ is no `production` branch. Each release workflow also has a `workflow_dispatch` 
    `cd apps/kaipu-record && bun run ui-catalog:remote --sha desktop-v<version> && bun run ui-catalog:publish --push`
    ([UI state catalog](/features/ui-state-catalog/)).
 
-`kaipu-web` reaches `kaipu-api` via the `API_SERVICE` binding, so on a fresh Cloudflare account
-the API Worker must exist first, deployed by hand: write `apps/server-hono/worker-secrets.json` with
-its runtime values, then run `bash scripts/deploy-worker.sh apps/server-hono`.
-See [Web preview](/deployment/web-preview/) and [PR checks](/deployment/pr-checks/).
+`kaipu-web` passes account requests to the Convex deployment named by `KAIPU_API_URL` in its
+`wrangler.jsonc`, and its release refuses to deploy without `CLOUD_WEB_PROXY_SECRET`. See [Web preview](/deployment/web-preview/) and [PR checks](/deployment/pr-checks/).
 
 ## Contracts
 
@@ -98,8 +96,8 @@ The repository is public, so GitHub Environments are the boundary around secrets
 - `--secrets-file` is additive and jobs drop empty values: emptying a GitHub secret revokes nothing.
   Removal requires a deliberate `wrangler secret delete`.
 - Keep the wrangler pin in `preview-web.yml` equal to `scripts/wrangler-pinned.sh`.
-- `release-web.yml` still ships `DATABASE_URL` because `webServerEnvSchema` requires it though no
-  server function reads it. Drop it from the schema and release before deleting the Worker secret.
+- The `kaipu-web` Worker may still hold `DATABASE_URL` and `VITE_SERVER_URL` secrets from earlier
+  releases; nothing reads them.
 - The desktop upload needs R2's own S3 keys; `CLOUDFLARE_API_TOKEN` does not work for it.
 - `kaipu-api`'s `workers.dev` URL is its public address for the desktop (`MAIN_VITE_SERVER_URL`).
   Keep `workers_dev` on until the API gets a custom domain and that value moves.

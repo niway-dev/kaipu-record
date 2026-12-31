@@ -36,7 +36,7 @@ describe("TopNav account link", () => {
   it("offers Dashboard, desktop and mobile, when a session cookie is present", () => {
     const { signIn, dashboard } = accountLinks(true);
     expect(dashboard).toHaveLength(2);
-    for (const link of dashboard) expect(link.getAttribute("href")).toBe("/dashboard");
+    for (const link of dashboard) expect(link.getAttribute("href")).toBe("/videos");
     expect(signIn).toHaveLength(0);
   });
 });

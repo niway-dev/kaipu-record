@@ -3,5 +3,7 @@ Allow: /
 Disallow: /auth/
 Disallow: /api/
 Disallow: /recordings
+Disallow: /videos
+Disallow: /account
 
 Sitemap: https://kaipu.app/sitemap.xml

@@ -549,8 +549,6 @@ jobs:
       - name: Build web app
         if: ${{ needs.changes.outputs.scope == 'web' || needs.changes.outputs.scope == 'all' }}
         working-directory: apps/web-hono
-        env:
-          VITE_SERVER_URL: https://placeholder.example.com
         timeout-minutes: 20
         run: bun run build
 
