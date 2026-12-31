@@ -1,9 +1,8 @@
 import { useId, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 
-import { screen } from "../app/app.stylex";
+import { screen, tone } from "../app/app.stylex";
 import { kl } from "../auth/auth.stylex";
-import { tone } from "../app/app.stylex";
 
 /** A flat data card: hairline border, no glow. `title` renders as the card's h2. */
 export function Card({

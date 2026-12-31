@@ -6,7 +6,7 @@ import { EmailLayout } from "./layout";
 
 export interface AccountDeletionScheduledData {
   locale: EmailLocale;
-  /** Already formatted for the locale, e.g. "October 17, 2026". */
+  /** Already formatted for the locale, e.g. "17 October 2026". */
   dateLabel: string;
   signInUrl: string;
 }

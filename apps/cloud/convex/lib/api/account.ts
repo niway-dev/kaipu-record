@@ -51,8 +51,7 @@ export const accountRouter = impl.router({
     const locale = emailLocale(new Request(env.siteUrl, { headers }));
     // Scheduled first: whatever fails after this, the account is already deactivated.
     const deletion = await schedule(ctx, userId, locale);
-    // Web cookies and desktop tokens alike, this one included.
-    await (await auth.$context).internalAdapter.deleteUserSessions(userId);
+    // Mailed before the sessions go: a retry finds the schedule in place and sends nothing.
     if (deletion.created) {
       await sendAccountEmail(env, { id: userId, email }, locale, {
         template: "account-deletion-scheduled",
@@ -60,6 +59,8 @@ export const accountRouter = impl.router({
         signInUrl: `${env.siteUrl}/auth/login?redirect=%2Faccount`,
       });
     }
+    // Web cookies and desktop tokens alike, this one included.
+    await (await auth.$context).internalAdapter.deleteUserSessions(userId);
     return { data: statusOf(deletion), error: null };
   }),
 
