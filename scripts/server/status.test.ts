@@ -127,6 +127,7 @@ describe("server:status with a website in front of the server", () => {
     expect(screen()).toContain(
       "ℹ Public address, not part of the result: https://website.example/.well-known/kaipu.json answered 503.",
     );
+    expect(screen()).not.toContain("The server at https://website.example");
   });
 
   it("fails when the deployment serves no web app, whatever the website answers", async () => {

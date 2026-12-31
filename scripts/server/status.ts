@@ -99,7 +99,7 @@ export async function checkServer(context: Context, justDeployed = false): Promi
   const local = await checkoutCommit(context.root, context.run);
   report("Deployed version", versionProblem(deployed, local, justDeployed));
 
-  context.log(ok ? `\nThe server at ${url} is fine.` : `\nThe server at ${url} needs attention.`);
+  context.log(ok ? `\nThe server at ${site} is fine.` : `\nThe server at ${site} needs attention.`);
   return ok;
 }
 
