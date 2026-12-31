@@ -14,14 +14,52 @@ export type KaipuInviteList = {
 };
 export type KaipuInviteResult = "invited" | "already_invited" | "has_account" | "blocked";
 export type KaipuInviteAdd = { results: Array<{ email: string; result: KaipuInviteResult }> };
+export type KaipuSubscription = {
+  plan: string;
+  status: "active" | "canceled" | "past_due";
+  provider: string;
+  currentPeriodEnd: number | null;
+  inForce: boolean;
+  updatedAt: number;
+};
+export type KaipuStorage = { usedBytes: number; capacityBytes: number | null };
 export type KaipuPerson = {
   id: string;
   email: string;
   name: string;
   createdAt: number;
   blocked: boolean;
+  subscription: KaipuSubscription | null;
+  storage: KaipuStorage;
 };
 export type KaipuPeopleList = { people: KaipuPerson[]; nextCursor: string | null };
+export type KaipuPlanGrantResult =
+  | "granted"
+  | "renewed"
+  | "open_ended"
+  | "changed"
+  | "provider_owned"
+  | "not_found";
+export type KaipuPlanRevokeResult = "revoked" | "changed" | "provider_owned" | "not_found";
+export type KaipuPlanEvent = {
+  id: string;
+  kind: "granted" | "renewed" | "revoked";
+  source: string;
+  plan: string;
+  months: number | null;
+  periodStart: number | null;
+  periodEnd: number | null;
+  note: string | null;
+  createdAt: number;
+};
+export type KaipuPlanHistory = { person: KaipuPerson | null; events: KaipuPlanEvent[] };
+export type KaipuGrantPlanInput = {
+  id: string;
+  months: number | null;
+  note?: string;
+  expectedUpdatedAt: number | null;
+};
+export type KaipuRevokePlanInput = { id: string; expectedUpdatedAt: number };
 
 /** The API's `/ops/v1/*` routes (apps/cloud/convex/lib/opsRoutes.ts). */
 export type KaipuUsers = {
@@ -34,6 +72,9 @@ export type KaipuUsers = {
   listPeople(args: { cursor?: string; query?: string }): Promise<KaipuPeopleList>;
   blockPerson(id: string): Promise<{ found: boolean }>;
   unblockPerson(id: string): Promise<{ found: boolean }>;
+  grantPlan(args: KaipuGrantPlanInput): Promise<KaipuPlanGrantResult>;
+  revokePlan(args: KaipuRevokePlanInput): Promise<KaipuPlanRevokeResult>;
+  planHistory(id: string): Promise<KaipuPlanHistory>;
 };
 
 /** Route and status only: never a secret, an address or an upstream body. */
@@ -116,14 +157,119 @@ function toInviteResults(body: unknown): KaipuInviteAdd {
   };
 }
 
-function toPerson(value: unknown): KaipuPerson {
+function toObject(value: unknown): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TypeError("not an object");
+  }
+  return value as Record<string, unknown>;
+}
+
+function toNullableNumber(value: unknown): number | null {
+  return value === null ? null : toNumber(value);
+}
+
+function toNullableText(value: unknown): string | null {
+  return value === null ? null : toText(value);
+}
+
+const SUBSCRIPTION_STATUSES = new Set(["active", "canceled", "past_due"]);
+const PLAN_EVENT_KINDS = new Set(["granted", "renewed", "revoked"]);
+const GRANT_RESULTS = new Set([
+  "granted",
+  "renewed",
+  "open_ended",
+  "changed",
+  "provider_owned",
+  "not_found",
+]);
+const REVOKE_RESULTS = new Set(["revoked", "changed", "provider_owned", "not_found"]);
+
+/** A provider or event source: a name ops does not know yet still must parse. */
+function toSource(value: unknown): string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 64) {
+    throw new TypeError("not a source");
+  }
+  return value;
+}
+
+function toSubscription(value: unknown): KaipuSubscription | null {
+  if (value === null) return null;
+  const row = toObject(value);
+  const status = toText(field(row, "status"));
+  if (!SUBSCRIPTION_STATUSES.has(status)) throw new TypeError("not a subscription status");
+  const plan = toText(field(row, "plan"));
+  if (plan.length === 0 || plan.length > 64) throw new TypeError("not a plan");
   return {
-    id: toText(field(value, "id")),
-    email: toText(field(value, "email")),
-    name: toText(field(value, "name")),
-    createdAt: toNumber(field(value, "createdAt")),
-    blocked: toBoolean(field(value, "blocked")),
+    plan,
+    status: status as KaipuSubscription["status"],
+    provider: toSource(field(row, "provider")),
+    currentPeriodEnd: toNullableNumber(field(row, "currentPeriodEnd")),
+    inForce: toBoolean(field(row, "inForce")),
+    updatedAt: toNumber(field(row, "updatedAt")),
   };
+}
+
+function toStorage(value: unknown): KaipuStorage {
+  const row = toObject(value);
+  return {
+    usedBytes: toNumber(field(row, "usedBytes")),
+    capacityBytes: toNullableNumber(field(row, "capacityBytes")),
+  };
+}
+
+function toPerson(value: unknown): KaipuPerson {
+  const row = toObject(value);
+  return {
+    id: toText(field(row, "id")),
+    email: toText(field(row, "email")),
+    name: toText(field(row, "name")),
+    createdAt: toNumber(field(row, "createdAt")),
+    blocked: toBoolean(field(row, "blocked")),
+    subscription: toSubscription(field(row, "subscription")),
+    storage: toStorage(field(row, "storage")),
+  };
+}
+
+function toPlanEvent(value: unknown): KaipuPlanEvent {
+  const row = toObject(value);
+  const kind = toText(field(row, "kind"));
+  if (!PLAN_EVENT_KINDS.has(kind)) throw new TypeError("not an event kind");
+  return {
+    id: toText(field(row, "id")),
+    kind: kind as KaipuPlanEvent["kind"],
+    source: toSource(field(row, "source")),
+    plan: toText(field(row, "plan")),
+    months: toNullableNumber(field(row, "months")),
+    periodStart: toNullableNumber(field(row, "periodStart")),
+    periodEnd: toNullableNumber(field(row, "periodEnd")),
+    note: toNullableText(field(row, "note")),
+    createdAt: toNumber(field(row, "createdAt")),
+  };
+}
+
+function toPlanHistory(body: unknown): KaipuPlanHistory {
+  const row = toObject(body);
+  const person = field(row, "person");
+  return {
+    person: person === null ? null : toPerson(person),
+    events: toList(field(row, "events")).map(toPlanEvent),
+  };
+}
+
+function toGrantResult(value: unknown): KaipuPlanGrantResult {
+  const result = field(value, "result");
+  if (typeof result !== "string" || !GRANT_RESULTS.has(result)) {
+    throw new TypeError("not a grant result");
+  }
+  return result as KaipuPlanGrantResult;
+}
+
+function toRevokeResult(value: unknown): KaipuPlanRevokeResult {
+  const result = field(value, "result");
+  if (typeof result !== "string" || !REVOKE_RESULTS.has(result)) {
+    throw new TypeError("not a revoke result");
+  }
+  return result as KaipuPlanRevokeResult;
 }
 
 function toPeopleList(body: unknown): KaipuPeopleList {
@@ -216,6 +362,14 @@ export function kaipuUsersClient(env: KaipuUsersEnv): KaipuUsers | undefined {
     },
     blockPerson: (id) => ask("people.block", { id }, toFound),
     unblockPerson: (id) => ask("people.unblock", { id }, toFound),
+    grantPlan: ({ id, months, note, expectedUpdatedAt }) => {
+      const payload: Record<string, unknown> = { id, months, expectedUpdatedAt };
+      if (note !== undefined) payload.note = note;
+      return ask("people.grantPlan", payload, toGrantResult);
+    },
+    revokePlan: ({ id, expectedUpdatedAt }) =>
+      ask("people.revokePlan", { id, expectedUpdatedAt }, toRevokeResult),
+    planHistory: (id) => ask("people.planHistory", { id }, toPlanHistory),
   };
 }
 

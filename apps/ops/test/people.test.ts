@@ -70,6 +70,16 @@ const ROUTES: Route[] = [
           name: "Ana",
           createdAt: Date.UTC(2026, 0, 2),
           blocked: false,
+          subscription: {
+            plan: "pro",
+            status: "active",
+            provider: "stripe",
+            currentPeriodEnd: Date.UTC(2027, 2, 30),
+            inForce: true,
+            updatedAt: Date.UTC(2026, 0, 2),
+            note: "drop",
+          },
+          storage: { usedBytes: 180_000_000, capacityBytes: 250_000_000, note: "drop" },
           note: "drop",
         },
       ],
@@ -85,6 +95,15 @@ const ROUTES: Route[] = [
           name: "Ana",
           createdAt: Date.UTC(2026, 0, 2),
           blocked: false,
+          subscription: {
+            plan: "pro",
+            status: "active",
+            provider: "stripe",
+            currentPeriodEnd: Date.UTC(2027, 2, 30),
+            inForce: true,
+            updatedAt: Date.UTC(2026, 0, 2),
+          },
+          storage: { usedBytes: 180_000_000, capacityBytes: 250_000_000 },
         },
       ],
       nextCursor: "next",
@@ -105,6 +124,84 @@ const ROUTES: Route[] = [
     body: { id: "kaipu-ana" },
     extras: { found: true, secret: API_SECRET, extra: "drop" },
     declared: { found: true },
+  },
+  {
+    method: "POST",
+    path: "/api/ops/people/plan",
+    apiRoute: "people.grantPlan",
+    body: {
+      id: "kaipu-ana",
+      months: 3,
+      note: "beta tester",
+      expectedUpdatedAt: Date.UTC(2026, 0, 2),
+    },
+    extras: { result: "granted", secret: API_SECRET, extra: "drop" },
+    declared: { result: "granted" },
+  },
+  {
+    method: "POST",
+    path: "/api/ops/people/plan/remove",
+    apiRoute: "people.revokePlan",
+    body: { id: "kaipu-ana", expectedUpdatedAt: Date.UTC(2026, 0, 2) },
+    extras: { result: "revoked", secret: API_SECRET, extra: "drop" },
+    declared: { result: "revoked" },
+  },
+  {
+    method: "GET",
+    path: "/api/ops/people/plan-history?id=kaipu-ana",
+    apiRoute: "people.planHistory",
+    extras: {
+      person: {
+        id: "kaipu-ana",
+        email: "ana@example.com",
+        name: "Ana",
+        createdAt: Date.UTC(2026, 0, 2),
+        blocked: false,
+        subscription: null,
+        storage: { usedBytes: 0, capacityBytes: 250_000_000 },
+        note: "drop",
+      },
+      events: [
+        {
+          id: "event-1",
+          kind: "granted",
+          source: "paddle",
+          plan: "pro",
+          months: 3,
+          periodStart: Date.UTC(2026, 0, 1),
+          periodEnd: Date.UTC(2026, 3, 1),
+          note: "beta tester",
+          createdAt: Date.UTC(2026, 0, 1),
+          extra: "drop",
+        },
+      ],
+      secret: API_SECRET,
+      extra: "drop",
+    },
+    declared: {
+      person: {
+        id: "kaipu-ana",
+        email: "ana@example.com",
+        name: "Ana",
+        createdAt: Date.UTC(2026, 0, 2),
+        blocked: false,
+        subscription: null,
+        storage: { usedBytes: 0, capacityBytes: 250_000_000 },
+      },
+      events: [
+        {
+          id: "event-1",
+          kind: "granted",
+          source: "paddle",
+          plan: "pro",
+          months: 3,
+          periodStart: Date.UTC(2026, 0, 1),
+          periodEnd: Date.UTC(2026, 3, 1),
+          note: "beta tester",
+          createdAt: Date.UTC(2026, 0, 1),
+        },
+      ],
+    },
   },
 ];
 
@@ -363,5 +460,201 @@ describe("ops people API routes", () => {
       expect(await res.json()).toEqual({ error: "invalid_request" });
     }
     expect(api.asked).toEqual([]);
+  });
+
+  it("accepts only the declared plan bodies and query", async () => {
+    const { jwt, cookie } = await operatorLogin();
+    const bodies: [Route, unknown][] = [
+      [ROUTES[6]!, {}],
+      [ROUTES[6]!, { id: "", months: null, expectedUpdatedAt: null }],
+      [ROUTES[6]!, { id: "x".repeat(129), months: null, expectedUpdatedAt: null }],
+      [ROUTES[6]!, { id: "kaipu-ana", expectedUpdatedAt: null }],
+      [ROUTES[6]!, { id: "kaipu-ana", months: 0, expectedUpdatedAt: null }],
+      [ROUTES[6]!, { id: "kaipu-ana", months: 37, expectedUpdatedAt: null }],
+      [ROUTES[6]!, { id: "kaipu-ana", months: 1.5, expectedUpdatedAt: null }],
+      [ROUTES[6]!, { id: "kaipu-ana", months: "3", expectedUpdatedAt: null }],
+      [ROUTES[6]!, { id: "kaipu-ana", months: null }],
+      [ROUTES[6]!, { id: "kaipu-ana", months: null, expectedUpdatedAt: "now" }],
+      [
+        ROUTES[6]!,
+        { id: "kaipu-ana", months: null, expectedUpdatedAt: null, note: "x".repeat(201) },
+      ],
+      [ROUTES[6]!, { id: "kaipu-ana", months: null, expectedUpdatedAt: null, note: 42 }],
+      [ROUTES[6]!, { id: "kaipu-ana", months: null, expectedUpdatedAt: null, note: null }],
+      [ROUTES[7]!, {}],
+      [ROUTES[7]!, { id: "", expectedUpdatedAt: 0 }],
+      [ROUTES[7]!, { id: "x".repeat(129), expectedUpdatedAt: 0 }],
+      [ROUTES[7]!, { id: "kaipu-ana" }],
+      [ROUTES[7]!, { id: "kaipu-ana", expectedUpdatedAt: null }],
+      [ROUTES[7]!, { id: "kaipu-ana", expectedUpdatedAt: "0" }],
+    ];
+    for (const [route, body] of bodies) {
+      const res = await fire(route, { jwt, cookie, body, headers: { origin: ORIGIN } });
+      expect(res.status, `${route.path} ${JSON.stringify(body)}`).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid_request" });
+    }
+    for (const path of [
+      "/api/ops/people/plan-history",
+      "/api/ops/people/plan-history?id=",
+      "/api/ops/people/plan-history?id=%20%20",
+      `/api/ops/people/plan-history?id=${"x".repeat(129)}`,
+    ]) {
+      const res = await call(path, { jwt, cookie, headers: { origin: ORIGIN } });
+      expect(res.status, path).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid_request" });
+    }
+    expect(api.asked).toEqual([]);
+  });
+
+  it("forwards only the declared plan fields and trims the note", async () => {
+    const { jwt, cookie } = await operatorLogin();
+    api.answer = async () => Response.json({ result: "granted" });
+    const res = await fire(ROUTES[6]!, {
+      jwt,
+      cookie,
+      body: {
+        id: "kaipu-ana",
+        months: 6,
+        note: "  beta tester  ",
+        expectedUpdatedAt: 123,
+        extra: "drop",
+      },
+      headers: { origin: ORIGIN },
+    });
+    expect(res.status).toBe(200);
+    expect(api.asked[0]?.body).toEqual({
+      id: "kaipu-ana",
+      months: 6,
+      note: "beta tester",
+      expectedUpdatedAt: 123,
+    });
+
+    api.asked = [];
+    const blankNote = await fire(ROUTES[6]!, {
+      jwt,
+      cookie,
+      body: { id: "kaipu-ana", months: null, note: "   ", expectedUpdatedAt: null },
+      headers: { origin: ORIGIN },
+    });
+    expect(blankNote.status).toBe(200);
+    expect(api.asked[0]?.body).toEqual({
+      id: "kaipu-ana",
+      months: null,
+      expectedUpdatedAt: null,
+    });
+
+    api.asked = [];
+    api.answer = async () => Response.json({ result: "revoked" });
+    const removed = await fire(ROUTES[7]!, {
+      jwt,
+      cookie,
+      body: { id: "kaipu-ana", expectedUpdatedAt: 456, extra: "drop" },
+      headers: { origin: ORIGIN },
+    });
+    expect(removed.status).toBe(200);
+    expect(api.asked[0]?.body).toEqual({ id: "kaipu-ana", expectedUpdatedAt: 456 });
+  });
+
+  it("passes every plan result through", async () => {
+    const { jwt, cookie } = await operatorLogin();
+    for (const result of [
+      "granted",
+      "renewed",
+      "open_ended",
+      "changed",
+      "provider_owned",
+      "not_found",
+    ]) {
+      api.answer = async () => Response.json({ result });
+      const res = await fire(ROUTES[6]!, { jwt, cookie, headers: { origin: ORIGIN } });
+      expect(res.status, result).toBe(200);
+      expect(await res.json()).toEqual({ result });
+    }
+    for (const result of ["revoked", "changed", "provider_owned", "not_found"]) {
+      api.answer = async () => Response.json({ result });
+      const res = await fire(ROUTES[7]!, { jwt, cookie, headers: { origin: ORIGIN } });
+      expect(res.status, result).toBe(200);
+      expect(await res.json()).toEqual({ result });
+    }
+  });
+
+  it("refuses unknown plan results, event kinds and bad sources", async () => {
+    const { jwt, cookie } = await operatorLogin();
+    const logs = captureLogs();
+
+    api.answer = async () => Response.json({ result: "weird" });
+    const unknownGrant = await fire(ROUTES[6]!, {
+      jwt,
+      cookie,
+      headers: { origin: ORIGIN },
+    });
+    expect(unknownGrant.status).toBe(502);
+    expect(await unknownGrant.json()).toMatchObject({
+      error: "api_failed",
+      route: "people.grantPlan",
+    });
+
+    api.answer = async () => Response.json({ result: "weird" });
+    const unknownRevoke = await fire(ROUTES[7]!, {
+      jwt,
+      cookie,
+      headers: { origin: ORIGIN },
+    });
+    expect(unknownRevoke.status).toBe(502);
+    expect(await unknownRevoke.json()).toMatchObject({
+      error: "api_failed",
+      route: "people.revokePlan",
+    });
+
+    const event = {
+      id: "event-1",
+      kind: "granted",
+      source: "ops",
+      plan: "pro",
+      months: 3,
+      periodStart: 1,
+      periodEnd: 2,
+      note: null,
+      createdAt: 1,
+    };
+    for (const broken of [
+      { ...event, kind: "bogus" },
+      { ...event, source: "" },
+      { ...event, source: "x".repeat(65) },
+    ]) {
+      api.answer = async () => Response.json({ person: null, events: [broken] });
+      const res = await fire(ROUTES[8]!, { jwt, cookie, headers: { origin: ORIGIN } });
+      expect(res.status, JSON.stringify(broken)).toBe(502);
+      expect(await res.json()).toMatchObject({
+        error: "api_failed",
+        route: "people.planHistory",
+      });
+    }
+    expectNoSecrets(logs.text());
+  });
+
+  it("refuses a people.list answer without the new fields", async () => {
+    const { jwt, cookie } = await operatorLogin();
+    const person = {
+      id: "kaipu-ana",
+      email: "ana@example.com",
+      name: "Ana",
+      createdAt: Date.UTC(2026, 0, 2),
+      blocked: false,
+    };
+    for (const broken of [
+      person,
+      { ...person, subscription: null },
+      { ...person, storage: { usedBytes: 0, capacityBytes: null } },
+      { ...person, storage: { usedBytes: 0 } },
+    ]) {
+      api.answer = async () => Response.json({ people: [broken], nextCursor: null });
+      const res = await call("/api/ops/people", { jwt, cookie, headers: { origin: ORIGIN } });
+      expect(res.status, JSON.stringify(broken)).toBe(502);
+      expect(await res.json()).toMatchObject({
+        error: "api_failed",
+        route: "people.list",
+      });
+    }
   });
 });
