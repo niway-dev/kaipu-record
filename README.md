@@ -285,9 +285,10 @@ and [architecture docs](apps/documentation/src/content/docs/architecture/) for t
 
 ## Deployment
 
-The web app, API server and ops panel deploy to Cloudflare Workers. Deploys are
-driven by release-please: merging its release PR tags a component (`api-v*`,
-`web-v*`, `ops-v*`, `desktop-v*`) and the matching workflow ships it.
+The web app and ops panel deploy to Cloudflare Workers, and Kaipu Cloud to Convex. Deploys are
+driven by release-please: merging its release PR tags a component (`web-v*`, `ops-v*`,
+`cloud-v*`, `desktop-v*`) and the matching workflow ships it. The old API server is no longer
+released.
 
 For manual deployment commands and prerequisites, use the
 [deployment documentation](apps/documentation/src/content/docs/deployment/).

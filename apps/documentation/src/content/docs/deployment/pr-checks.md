@@ -1,7 +1,7 @@
 ---
 title: PR checks
 description: How pull requests into main are verified, the fork security gate, the required check and the advisory agent review.
-lastVerified: 2026-12-29
+lastVerified: 2026-12-30
 paths:
   - .github/workflows/pr-checks.yml
   - .github/workflows/wachiman-review.yml
@@ -24,7 +24,7 @@ Every pull request into `main` gets a required status check. Release candidates 
 
 ## How it works
 
-- **Classify.** `Classify the change` (`changes`, non-draft revision or dispatch) decides `external` before release detection, then `release`, `docs_only`, `e2e`, `scope` and the filters. External means `release=false`, `scope=all`, no E2E. The scope comes from the release branch suffix (`web`, `api`, `ops`, `desktop`); an unknown one or a dispatch is `all`, so a wrong rule runs more. What each scope verifies is in [Release pipeline](/deployment/release-pipeline/).
+- **Classify.** `Classify the change` (`changes`, non-draft revision or dispatch) decides `external` before release detection, then `release`, `docs_only`, `e2e`, `scope` and the filters. External means `release=false`, `scope=all`, no E2E. The scope comes from the release branch suffix (`web`, `ops`, `cloud`, `desktop`); an unknown one or a dispatch is `all`, so a wrong rule runs more. What each scope verifies is in [Release pipeline](/deployment/release-pipeline/).
 - **Security gate** (`security_gate`, external only) runs before any install or PR script: two checkouts (PR tree and base commit, no persisted credentials), then the **base commit's** copy of `scripts/security-gate.ts` against the PR tree. No base copy means failure.
 - **Verify** (Linux, in parallel): lint/format/workflow rules (includes `bun run check-workflows` and the gate's tests), build and type-check, workspace tests, desktop tests (3 shards; only shard `1/3` installs `ffmpeg` and runs `e2e/helpers/av-sync.test.ts`, which the sharded run excludes), Workers bundle, docs build. `All checks passed` (`verify`) collects them.
 - **Drafts.** release-please opens its PRs as drafts and rewrites them on each release-worthy merge. A draft starts no verification; marking it ready verifies it, and each later revision cancels the superseded run.

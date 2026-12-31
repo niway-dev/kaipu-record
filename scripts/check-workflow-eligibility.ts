@@ -560,17 +560,6 @@ const scenarios: Array<{
     parts: { tests_desktop: false, bundles: true },
   },
   {
-    n: 31,
-    title: "Ready API release candidate (no desktop parts)",
-    ctx: pullRequestEvent({
-      action: "ready_for_review",
-      headRef: "release-please--branches--main--components--api",
-    }),
-    eventType: "ready_for_review",
-    expect: { verify: true, e2e: false, gate: true, legacy: true, cancel: false },
-    parts: { tests_desktop: false, bundles: true },
-  },
-  {
     n: 51,
     title: "Ready OPS release candidate (no desktop parts)",
     ctx: pullRequestEvent({ action: "ready_for_review", headRef: OPS_RELEASE_BRANCH }),
@@ -1409,10 +1398,10 @@ const decideCases: DecideCase[] = [
   ["false", "skipped", "skipped", "failure", "", "", "", 1, "change detection failed"],
   // A candidate that ships no desktop build does not need the desktop E2E
   // (deployment/release-pipeline).
-  ["false", "success", "skipped", "success", "false", "true", "false", 0, "web/api candidate"],
-  ["false", "failure", "skipped", "success", "false", "true", "false", 1, "web/api, verify failed"],
-  ["false", "cancelled", "skipped", "success", "false", "true", "false", 1, "web/api, superseded"],
-  ["false", "skipped", "skipped", "success", "false", "true", "false", 1, "web/api, nothing ran"],
+  ["false", "success", "skipped", "success", "false", "true", "false", 0, "web candidate"],
+  ["false", "failure", "skipped", "success", "false", "true", "false", 1, "web, verify failed"],
+  ["false", "cancelled", "skipped", "success", "false", "true", "false", 1, "web, superseded"],
+  ["false", "skipped", "skipped", "success", "false", "true", "false", 1, "web, nothing ran"],
   ["false", "success", "skipped", "success", "false", "true", "false", 0, "ops candidate"],
   ["false", "failure", "skipped", "success", "false", "true", "false", 1, "ops, verify failed"],
 ];
@@ -1427,12 +1416,12 @@ for (const [
   wantCode,
   label,
 ] of decideCases) {
-  // Every candidate row is a desktop candidate except the ones labelled web/api/ops; the
+  // Every candidate row is a desktop candidate except the ones labelled web/ops; the
   // docs-only rows are desktop candidates whose E2E was skipped for being docs-only.
   const scope =
     release !== "true"
       ? "none"
-      : label.startsWith("web/api")
+      : label.startsWith("web")
         ? "web"
         : label.startsWith("ops")
           ? "ops"
@@ -1527,14 +1516,12 @@ for (const [files, want, label] of classifyCases) {
 
 // The E2E rule, by running the same real step: DESKTOP release candidates and manual dispatches
 // only, never docs-only (deployment/release-pipeline). A wrong answer here either skips the release
-// E2E of the desktop app or puts macOS back on a web or API release.
+// E2E of the desktop app or puts macOS back on a web release.
 console.log("\nE2E rule — the real step, by its output");
 const DESKTOP_BRANCH = "release-please--branches--main--components--desktop";
-const API_BRANCH = "release-please--branches--main--components--api";
 const e2eCases: Array<[string, string, string[] | null, boolean, string]> = [
   ["pull_request", DESKTOP_BRANCH, ["apps/kaipu-record/src/a.ts"], true, "desktop release, code"],
   ["pull_request", WEB_RELEASE_BRANCH, ["apps/web-hono/src/a.ts"], false, "web release, code"],
-  ["pull_request", API_BRANCH, ["apps/server-hono/src/a.ts"], false, "api release, code"],
   ["pull_request", OPS_RELEASE_BRANCH, ["apps/ops/src/a.ts"], false, "ops release, code"],
   ["pull_request", CLOUD_RELEASE_BRANCH, ["apps/cloud/src/a.ts"], false, "cloud release, code"],
   ["pull_request", DESKTOP_BRANCH, ["CHANGELOG.md"], false, "desktop release, docs only"],
@@ -1576,22 +1563,6 @@ const scopeCases: Array<[string, string, string[] | null, Record<string, string>
       test_filter: "web-hono...",
     },
     "web candidate",
-  ],
-  [
-    "pull_request",
-    API_BRANCH,
-    CODE,
-    {
-      release: "true",
-      scope: "api",
-      desktop: "false",
-      workers: "true",
-      e2e: "false",
-      build_filter: "server-hono^...",
-      types_filter: "server-hono...",
-      test_filter: "server-hono...",
-    },
-    "api candidate",
   ],
   [
     "pull_request",
@@ -1829,18 +1800,7 @@ const collect = stepScript("verify", "Require every part to have passed");
 type CollectCase = [string, string, string, string, string, string, string, string, number, string];
 const collectCases: CollectCase[] = [
   ["success", "success", "success", "success", "success", "success", "true", "true", 0, "all"],
-  [
-    "success",
-    "success",
-    "success",
-    "skipped",
-    "success",
-    "success",
-    "false",
-    "true",
-    0,
-    "web or api",
-  ],
+  ["success", "success", "success", "skipped", "success", "success", "false", "true", 0, "web"],
   ["success", "success", "success", "success", "skipped", "success", "true", "false", 0, "desktop"],
   [
     "success",
@@ -2047,19 +2007,6 @@ const chains: Chain[] = [
     },
   },
   {
-    label: "api candidate",
-    event: "pull_request",
-    headRef: API_BRANCH,
-    want: {
-      scope: "api",
-      testsDesktop: "skipped",
-      bundles: "success",
-      e2e: "skipped",
-      verify: "success",
-      gate: 0,
-    },
-  },
-  {
     label: "ops candidate",
     event: "pull_request",
     headRef: OPS_RELEASE_BRANCH,
@@ -2175,20 +2122,6 @@ const chains: Chain[] = [
       scope: "web",
       testsDesktop: "skipped",
       bundles: "success",
-      e2e: "skipped",
-      verify: "failure",
-      gate: 1,
-    },
-  },
-  {
-    label: "api candidate whose bundle fails",
-    event: "pull_request",
-    headRef: API_BRANCH,
-    failing: { bundles: "failure" },
-    want: {
-      scope: "api",
-      testsDesktop: "skipped",
-      bundles: "failure",
       e2e: "skipped",
       verify: "failure",
       gate: 1,

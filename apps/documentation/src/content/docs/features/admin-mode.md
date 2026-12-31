@@ -98,8 +98,8 @@ The allowlist variable's place in Infisical is in [secrets layout](/deployment/s
 - **The `shared/` directory of the desktop app takes no value import from a workspace package.** It reaches
   the preload bundle, so `shared/admin-mode.ts` keeps the wire fields as literals and `admin-mode.test.ts`
   imports the domain schema to pin them.
-- **Keep the Infisical allowlist in sync by hand.** The variable is wired into the API release workflow;
-  a user id that is not in it is not an admin on the next session check.
+- **Keep the Infisical allowlist in sync by hand.** The old API is no longer released, so a change
+  reaches it only through a hand deploy; a user id that is not in the list is not an admin.
 - **Removing the PostHog device-id conditions from the release flags is an owner-side step.** It
   happens after the owner runs a build with Admin mode on both installs; code cannot show whether it has
   been done.

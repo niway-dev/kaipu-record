@@ -1,11 +1,10 @@
 ---
 title: CI/CD pipelines — releases & deploys
-description: How desktop, web, API and ops are versioned, tagged and deployed to Cloudflare from GitHub Actions, and which Environments hold the secrets.
-lastVerified: 2026-12-29
+description: How desktop, web, ops and cloud are versioned, tagged and deployed to Cloudflare from GitHub Actions, and which Environments hold the secrets.
+lastVerified: 2026-12-30
 paths:
   - .github/workflows/release-desktop.yml
   - .github/workflows/release-web.yml
-  - .github/workflows/release-api.yml
   - .github/workflows/release-ops.yml
   - .github/workflows/release-cloud.yml
   - .github/workflows/release-please.yml
@@ -21,23 +20,22 @@ paths:
 
 ## What it does
 
-The monorepo ships five independent deployables, each versioned and released by its own tag. There
+The monorepo ships four independent deployables, each versioned and released by its own tag. There
 is no `production` branch. Each release workflow also has a `workflow_dispatch` trigger.
 
-| Component | Tag pattern      | Workflow              | Target                                                   |
-| --------- | ---------------- | --------------------- | -------------------------------------------------------- |
-| Desktop   | `desktop-v*.*.*` | `release-desktop.yml` | macOS, Windows, Linux builds → R2 + one GitHub Release   |
-| Web       | `web-v*.*.*`     | `release-web.yml`     | Worker `kaipu-web` → `kaipu.app` and `www.kaipu.app`     |
-| API       | `api-v*.*.*`     | `release-api.yml`     | Worker `kaipu-api`, no custom domain (`workers.dev` URL) |
-| Ops       | `ops-v*.*.*`     | `release-ops.yml`     | Worker `kaipu-ops` + D1 `kaipu-ops` → `ops.kaipu.app`    |
-| Cloud     | `cloud-v*.*.*`   | `release-cloud.yml`   | Convex production deployment of `apps/cloud`             |
+| Component | Tag pattern      | Workflow              | Target                                                 |
+| --------- | ---------------- | --------------------- | ------------------------------------------------------ |
+| Desktop   | `desktop-v*.*.*` | `release-desktop.yml` | macOS, Windows, Linux builds → R2 + one GitHub Release |
+| Web       | `web-v*.*.*`     | `release-web.yml`     | Worker `kaipu-web` → `kaipu.app` and `www.kaipu.app`   |
+| Ops       | `ops-v*.*.*`     | `release-ops.yml`     | Worker `kaipu-ops` + D1 `kaipu-ops` → `ops.kaipu.app`  |
+| Cloud     | `cloud-v*.*.*`   | `release-cloud.yml`   | Convex production deployment of `apps/cloud`           |
 
 ## How it works
 
 1. `release-please.yml` keeps a release pull request per component. Merging it bumps that app's
    version and creates the tag. Verification around it is in [Release pipeline](/deployment/release-pipeline/).
 2. Every tag workflow starts with `verify:release <component>` on the tagged SHA.
-3. Web, API and ops write `worker-secrets.json`, then run `scripts/deploy-worker.sh <app>`, which
+3. Web and ops write `worker-secrets.json`, then run `scripts/deploy-worker.sh <app>`, which
    calls `wrangler deploy --secrets-file` via `scripts/wrangler-pinned.sh` (wrangler 4.148.0): code
    and secrets go live as one version. Web sets `VITE_PUBLIC_DOWNLOAD_URL=https://updates.kaipu.app`.
    Ops first runs a config guard (rejects placeholder `database_id`, `ACCESS_JWKS_JSON`, missing
@@ -53,7 +51,9 @@ is no `production` branch. Each release workflow also has a `workflow_dispatch` 
    ([UI state catalog](/features/ui-state-catalog/)).
 
 `kaipu-web` reaches `kaipu-api` via the `API_SERVICE` binding, so on a fresh Cloudflare account
-deploy the API first. See [Web preview](/deployment/web-preview/) and [PR checks](/deployment/pr-checks/).
+the API Worker must exist first, deployed by hand: write `apps/server-hono/worker-secrets.json` with
+its runtime values, then run `bash scripts/deploy-worker.sh apps/server-hono`.
+See [Web preview](/deployment/web-preview/) and [PR checks](/deployment/pr-checks/).
 
 ## Contracts
 
@@ -61,7 +61,7 @@ The repository is public, so GitHub Environments are the boundary around secrets
 
 | Environment  | Declared by                                         | Holds                                |
 | ------------ | --------------------------------------------------- | ------------------------------------ |
-| `production` | the five release workflows and `release-please.yml` | deploy, runtime and signing secrets  |
+| `production` | the four release workflows and `release-please.yml` | deploy, runtime and signing secrets  |
 | `preview`    | `preview-web.yml` (uploads a version only)          | Cloudflare token and account id      |
 | `testing`    | the desktop E2E job in `pr-checks.yml`              | the public desktop `MAIN_VITE_*` URL |
 
@@ -78,6 +78,9 @@ The repository is public, so GitHub Environments are the boundary around secrets
 
 ## Decisions
 
+- **The old API is not released any more:** Kaipu Cloud replaces `apps/server-hono`. Its code and
+  checks stay, and the Worker `kaipu-api` keeps running until the owner stops it. _Rejected:_ keeping
+  its release component, which reopens a release pull request. _Reopen when:_ the old API is developed again.
 - **One tag line per component:** each ships without the others. _Rejected:_ a `production` branch.
   _Reopen when:_ two components must always ship together.
 - **Secrets travel with the deploy:** the action's `secrets:` input deploys old code with new
@@ -87,8 +90,7 @@ The repository is public, so GitHub Environments are the boundary around secrets
   wrangler with `npx` inside the app, so `server-hono`'s 4.63.0 shadowed the pin (`api-v0.5.0`).
   _Rejected:_ the action for deploys. _Reopen when:_ the workspace wrangler has `--secrets-file`.
 - **Ops uses its own four Worker secrets:** `release-ops.yml` never shares `server-hono`'s
-  `BETTER_AUTH_SECRET`, and `release-api.yml` forwards no ops settings. _Rejected:_ shared auth
-  secrets. _Reopen when:_ ops merges into the API Worker.
+  `BETTER_AUTH_SECRET`. _Rejected:_ shared auth secrets. _Reopen when:_ ops merges into the API Worker.
 - **`RELEASE_PLEASE_TOKEN` is a PAT:** tags created with `GITHUB_TOKEN` trigger no workflow.
 
 ## Gotchas

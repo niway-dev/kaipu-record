@@ -37,17 +37,17 @@ name: PR checks
 # SCOPE (deployment/release-pipeline): a candidate verifies the component it ships and that
 # component's workspace dependencies, nothing else. A flaky desktop perf test blocked the web 0.12.0
 # release PR (#429) although no desktop code was in it. The scope comes from the release-please
-# branch name (`...--components--<web|api|ops|cloud|desktop>`); a manual dispatch, or a component this
+# branch name (`...--components--<web|ops|cloud|desktop>`); a manual dispatch, or a component this
 # workflow does not know, is `all`, so a wrong rule runs more, never less.
 #
-#   job                      web     api     ops     desktop   all
-#   lint, docs               runs    runs    runs    runs      runs
-#   types                    web...  api...  ops...  desktop...  whole workspace
-#   workspace unit tests     web...  api...  ops...  desktop^... workspace minus desktop
+#   job                      web     ops     desktop   all
+#   lint, docs               runs    runs    runs      runs
+#   types                    web...  ops...  desktop...  whole workspace
+#   workspace unit tests     web...  ops...  desktop^... workspace minus desktop
 #   (cloud is like ops: `@kaipu/cloud...`, and its web app is built in the bundles job)
-#   desktop unit shards      -       -       -       runs      runs
-#   Workers bundles          web     api     ops     -         all three
-#   desktop E2E (macOS)      -       -       -       runs      runs
+#   desktop unit shards      -       -       runs      runs
+#   Workers bundles          web     ops     -         all (with the old API)
+#   desktop E2E (macOS)      -       -       runs      runs
 #
 # (`<app>...` is the app plus its workspace dependencies; `desktop^...` is the dependencies
 # only, because the app's own tests run in the shards. `-` is skipped, never failed.) The
@@ -359,7 +359,7 @@ jobs:
         run: bunx turbo run test --filter="$TEST_FILTER"
 
   # The desktop app's own unit tests, split three ways with Vitest's own sharding. Only a
-  # desktop candidate (or `all`) runs them: a web or API release never waits on this suite
+  # desktop candidate (or `all`) runs them: a web release never waits on this suite
   # (deployment/release-pipeline). A separate job, not a matrix leg, because a job-level
   # `if:` cannot read `matrix`.
   tests_desktop:
@@ -465,7 +465,7 @@ jobs:
         timeout-minutes: 20
         run: bun run test -- e2e/helpers/av-sync.test.ts
 
-  # The three app bundles are otherwise built only inside release-web / release-api / release-ops.
+  # App bundles are otherwise built only when a release ships them.
   # Each candidate bundles the Worker it ships; a desktop candidate ships none, so the job is
   # skipped (deployment/release-pipeline).
   bundles:
@@ -554,8 +554,9 @@ jobs:
         timeout-minutes: 20
         run: bun run build
 
+      # Not released any more: checked only with the whole workspace (deployment/ci-cd-pipelines).
       - name: Build API
-        if: ${{ needs.changes.outputs.scope == 'api' || needs.changes.outputs.scope == 'all' }}
+        if: ${{ needs.changes.outputs.scope == 'all' }}
         working-directory: apps/server-hono
         timeout-minutes: 20
         run: bun run build
@@ -573,11 +574,9 @@ jobs:
         timeout-minutes: 20
         run: bun run build
 
-      # The exact deploy command of release-api.yml / release-web.yml / release-ops.yml, with
-      # --dry-run: same script, same pinned wrangler, same --secrets-file. api-v0.5.0 failed on
-      # the tag with "Unknown arguments: secrets-file" because nothing ran it before.
+      # scripts/deploy-worker.sh with --dry-run, as the release workflows run it (deployment/ci-cd-pipelines).
       - name: Dry-run the API Worker deploy
-        if: ${{ needs.changes.outputs.scope == 'api' || needs.changes.outputs.scope == 'all' }}
+        if: ${{ needs.changes.outputs.scope == 'all' }}
         timeout-minutes: 10
         run: |
           echo '{}' > apps/server-hono/worker-secrets.json
@@ -826,7 +825,6 @@ jobs:
                 # file does not know is `all`: verify more, never less.
                 case "$HEAD_REF" in
                   *--components--web) scope=web ;;
-                  *--components--api) scope=api ;;
                   *--components--ops) scope=ops ;;
                   *--components--cloud) scope=cloud ;;
                   *--components--desktop) scope=desktop ;;
@@ -846,18 +844,13 @@ jobs:
             desktop | all) desktop=true ;;
           esac
           case "$scope" in
-            web | api | ops | cloud | all) workers=true ;;
+            web | ops | cloud | all) workers=true ;;
           esac
           case "$scope" in
             web)
               build_filter='web-hono^...'
               types_filter='web-hono...'
               test_filter='web-hono...'
-              ;;
-            api)
-              build_filter='server-hono^...'
-              types_filter='server-hono...'
-              test_filter='server-hono...'
               ;;
             ops)
               build_filter='ops^...'
@@ -956,7 +949,7 @@ jobs:
           bun "$gate" --root "$GITHUB_WORKSPACE/pr" --base "$BASE_SHA"
 
   # The desktop end-to-end suite, on desktop release candidates that are not docs-only
-  # (a web or API release ships nothing this suite exercises; deployment/release-pipeline).
+  # (a web release ships nothing this suite exercises; deployment/release-pipeline).
   #
   # A faithful copy of the E2E step in release-desktop.yml, native rebuild included, because
   # a candidate that does not exercise what ships is not a candidate. This is the only place

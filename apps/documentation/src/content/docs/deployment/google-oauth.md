@@ -1,13 +1,12 @@
 ---
 title: "Google OAuth setup"
 description: How Google sign-in is wired, and how to create its OAuth clients and set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and BETTER_AUTH_URL.
-lastVerified: 2026-12-28
+lastVerified: 2026-12-30
 paths:
   - apps/server-hono/src/lib/auth.ts
   - apps/server-hono/src/lib/social-providers.ts
   - packages/infra-env/src/server.ts
   - apps/web-hono/src/routes/api/auth
-  - .github/workflows/release-api.yml
 ---
 
 ## What it does
@@ -43,8 +42,8 @@ chooser is always shown (`prompt: select_account`).
 
 - Dev, Infisical tag `server-hono`: `/auth/GOOGLE_CLIENT_SECRET`, `/public/GOOGLE_CLIENT_ID`,
   `/public/BETTER_AUTH_URL` ([Secrets layout](/deployment/secrets-layout/)). Then `bun env:pull`.
-- Prod, GitHub `production` Environment: secret `GOOGLE_CLIENT_SECRET`, variables
-  `GOOGLE_CLIENT_ID` and `BETTER_AUTH_URL`. `release-api.yml` sends them and drops empty values.
+- Prod, old API: it is no longer released, so the Worker `kaipu-api` keeps the values of its last
+  release. Change one by hand with `wrangler secret put`.
 
 **Verify locally:** with `bun run dev`, `POST` `{"provider":"google","callbackURL":"/dashboard"}` to
 `http://localhost:3001/api/auth/sign-in/social`. The returned URL must carry the dev redirect URI.
