@@ -22,7 +22,7 @@ const CALLER_HEADERS = [
 
 const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
 
-// A Worker Version URL runs with production's secrets: deployment/web-preview.md.
+// A Worker Version URL runs with production's secrets: features/authentication-hardening.md.
 const isVersionUrl = (url: URL) => url.hostname.replace(/\.$/, "").endsWith(".workers.dev");
 
 const isRead = (method: string) => method === "GET" || method === "HEAD";

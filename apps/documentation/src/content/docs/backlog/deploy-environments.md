@@ -5,12 +5,10 @@ description: Captured design state for adding an intermediate environment to the
 
 # Deploy environments
 
-> **Status: 🟢 Ready to validate · 2026-10-01.** The preview step is implemented; the persistent-environment question is captured, not decided. The research and the
-> owner's answers are recorded here so the next session writes the spec instead of repeating
-> the investigation.
->
-> Shipped: **on-demand version uploads from any ref** (`preview-web.yml`). A persistent
-> intermediate environment remains a separate, later decision.
+> **Status: 🔵 Proposed · 2026-12-31.** Web previews shipped on 2026-10-01 and were removed on
+> 2026-12-31: they ran twice, and every release left a public address with production secrets
+> ([the decision](/deployment/ci-cd-pipelines/#decisions)). The research below stays for the
+> persistent environment, which is still not decided.
 
 ## Why this came up
 
@@ -90,7 +88,7 @@ Two shapes fit the existing tags without changing their meaning:
 These are not exclusive — shape 2 is the natural second step once there is something that needs
 a fixed address, and it leaves shape 1 in place for per-PR work.
 
-## Decided, and shipped
+## Decided, shipped, and later removed
 
 **On-demand version uploads, not per-branch Previews.** The owner's described flow is "send what
 is on `main` somewhere to look at it, when I choose to" — which is not branch testing, it is
@@ -101,7 +99,7 @@ That distinction decided the implementation, because **`wrangler preview` does n
 installed wrangler 4.63.0** — it would need an upgrade to ~4.146, and wrangler is a dependency of
 `ops` and `server-hono` as well. `wrangler versions upload` works today, with no upgrade.
 
-Shipped as `.github/workflows/preview-web.yml`: `workflow_dispatch` with a `ref` input, the same
+Shipped as `.github/workflows/preview-web.yml` (removed on 2026-12-31): `workflow_dispatch` with a `ref` input, the same
 build as the release job, then `versions upload`. It prints the URL into the run summary with the
 Lighthouse commands ready to paste. Production is untouched, because a version is uploaded and
 never deployed.
@@ -128,9 +126,8 @@ to write the full spec and its decision record:
 
 ## Not yet done
 
-- The persistent environment is a deferred item, described in the decisions of
-  [Web preview deploys](/deployment/web-preview/), because that decision is not made. The preview
-  step shipped without it: it adds a reversible manual workflow and changes no existing behaviour.
+- The persistent environment is deferred, because that decision is not made. When one is needed, it is
+  a separate Worker with its own name and bindings, and `KAIPU_API_URL` names a deployment of its own.
 - **Upgrade wrangler 4.63 → current (~4.146).** Its own task: wrangler is a dependency of
   `ops` and `server-hono`, so the upgrade is not scoped to the web app. It unlocks
   `wrangler preview` for the per-branch shape and clears the "update available" notice on every

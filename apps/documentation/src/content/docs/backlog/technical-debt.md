@@ -87,18 +87,6 @@ keep the browser default is recorded here as accepted.
 
 ## Infrastructure
 
-### Cloudflare Access on the web preview URLs is not confirmed back on
-
-The web vitals runs need Access off on the worker's preview URLs, because
-Lighthouse is an unauthenticated client and otherwise measures the login page.
-It was turned off for the measurement on 2026-10-01 and again on 2026-10-02.
-**Neither re-enable was confirmed.**
-
-_Cost today:_ while it is off, a preview URL is open to anyone holding it.
-
-_Closes when:_ a request without a session to a Version URL gets the Access login
-([Web preview](/deployment/web-preview/)).
-
 ### A git worktree lives inside the repository
 
 `.claude/worktrees/launch-video` is a checkout of `feat/launch-video`. It is

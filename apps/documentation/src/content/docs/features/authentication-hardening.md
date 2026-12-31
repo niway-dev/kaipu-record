@@ -1,7 +1,7 @@
 ---
 title: Authentication hardening
 description: How sign-in and cookie writes are protected - rate limits keyed by the visitor's address (also behind the kaipu.app proxy), an origin check on /api/v1, Lax cookies and the password and secret rules.
-lastVerified: 2026-12-30
+lastVerified: 2026-12-31
 paths:
   - packages/infra-auth/src/config
   - packages/infra-cloudflare/src/proxy-handler.ts
@@ -46,7 +46,8 @@ rules do not apply to it; the rate limits do.
    the limits on it and records it on the session.
 8. Coming back, cookies lose any `Domain` and stay one header each (an `Expires` date has a comma),
    `set-auth-token` is removed, and `/api/auth` and `/api/v1` answers are `private, no-store`.
-   On a [Version URL](/deployment/web-preview/) the Worker only reads.
+   On a `*.workers.dev` address the Worker sends neither header and only reads, because it holds
+   production's secrets there too. Those addresses are off ([CI/CD](/deployment/ci-cd-pipelines/)).
 
 ## Decisions
 
