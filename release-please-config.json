@@ -3,6 +3,7 @@
   "separate-pull-requests": true,
   "draft-pull-request": true,
   "bump-minor-pre-major": true,
+  "make-latest": false,
   "packages": {
     "apps/kaipu-record": {
       "release-type": "node",

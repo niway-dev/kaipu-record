@@ -1,7 +1,7 @@
 ---
 title: Release pipeline
 description: Release-please PR readiness, what a release candidate verifies, the tag workflows, and the desktop release with one build job per OS and one publisher.
-lastVerified: 2026-12-30
+lastVerified: 2026-12-31
 paths:
   - .github/workflows/pr-checks.yml
   - .github/workflows/release-desktop.yml
@@ -57,8 +57,8 @@ the PR gate: [PR checks](/deployment/pr-checks/).
   `latest-linux.yml`. Each build job uploads one artifact (`desktop-mac`, `desktop-win`,
   `desktop-linux`). `publish` needs all three, runs only on a tag (`startsWith(github.ref, 'refs/tags/')`,
   so a manual dispatch never releases), pushes to R2 (`updates/`, `download/<version>/`,
-  `download/latest/`, then prunes old versions) and makes one `softprops/action-gh-release@v2` call with
-  `draft: true` and `prerelease: true`. That step is the only publisher.
+  `download/latest/`, then prunes old versions) and makes the only `softprops/action-gh-release` call, with
+  `prerelease: true` until a person promotes it: `gh release edit desktop-v<version> --prerelease=false --latest`.
 - **Windows signing is a hook.** `electron-builder.yml` sets `win.signtoolOptions.sign` to
   `scripts/sign-windows.cjs`. Without `WIN_SIGN_VENDOR` it warns and skips; stray signing vars without
   a vendor, or an unknown vendor, throw. `azure` and `sslcom` only validate inputs and fail. The first
@@ -101,6 +101,9 @@ the PR gate: [PR checks](/deployment/pr-checks/).
   drafts for one tag. _Rejected:_ copying the macOS job wholesale, a separate Windows workflow and tag,
   and hard-coding a signing vendor. _Reopen when:_ GitHub or `action-gh-release` makes multi-job drafts
   safe. A failed build job blocks the whole release; fix forward with a patch release, never delete tags.
+- **No new release becomes Latest by itself** (`make-latest: false`, all components): the app's update link
+  opens it, so a person promotes a desktop release. _Rejected:_ `prerelease` on the others, ignored from
+  1.0.0. _Reopen when:_ the app stops using that link.
 - **Windows and Linux have no E2E.** _Reopen when:_ Windows installs exceed 20% for a month, or a
   Windows-only regression ships twice.
 - **Windows signing is a hook, not a vendor.** _Reopen when:_ a vendor is chosen and its signing is wired.
@@ -110,8 +113,7 @@ the PR gate: [PR checks](/deployment/pr-checks/).
 
 - Editing the PR body no longer re-verifies: `edited` is not a trigger, because a body-rewrite twin run
   once let an unverified PR read as passing. A retargeted stacked PR keeps its earlier result.
-- `release-please-config.json` has no `draft` key for the GitHub Release, so a failed release can still
-  leave a published, empty Release. (Not built: a draft-first GitHub Release.)
+- release-please publishes first: a failed build leaves an empty Release; `draft` only acts on hand-pushed tags.
 - `Release candidate verified` is the check the live `main release` ruleset requires. The workflow's real
   gate job is `Merge requirements`, and the job `legacy-gate` mirrors it under the old name; see
   [PR checks](/deployment/pr-checks/).

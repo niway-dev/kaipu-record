@@ -678,8 +678,7 @@ jobs:
         # because a draft carries no tag to match on.
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
-          # Draft so a human reviews/writes notes before it reaches testers.
-          # Flip to `draft: false` once the pipeline is trusted.
+          # Review gate, and why `draft` stays: deployment/release-pipeline.md.
           draft: true
           prerelease: true
           fail_on_unmatched_files: true
