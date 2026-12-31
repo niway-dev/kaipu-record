@@ -2,6 +2,10 @@
 /**
  * `bun run server:status`: checks the linked server. Exit 0 only when every check passes.
  *
+ * The checks ask the deployment's own address. `SITE_URL` can be a website in front of it, which
+ * can be down while the server is fine, and can answer while the server is not; so whether it
+ * answers is only reported.
+ *
  * Flags: --dev (development deployment), --dry-run (list the checks without running them).
  */
 import { announceTarget, type Context, main, requireProject } from "./lib/context";
@@ -79,15 +83,23 @@ export async function checkServer(context: Context, justDeployed = false): Promi
   );
 
   const delay = context.retryDelayMs;
-  report("Discovery document", await eventually(() => discoveryProblem(url), delay, 3));
-  report("API health", await eventually(() => healthProblem(url), delay, 3));
-  report("Web app", await eventually(() => webProblem(url), delay, 3));
+  report("Discovery document", await eventually(() => discoveryProblem(site), delay, 3));
+  report("API health", await eventually(() => healthProblem(site), delay, 3));
+  report("Web app", await eventually(() => webProblem(site), delay, 3));
+  if (url !== site) {
+    const problem = await discoveryProblem(url);
+    context.log(
+      problem
+        ? `ℹ Public address, not part of the result: ${problem}`
+        : `ℹ Public address: ${url} answers`,
+    );
+  }
 
   const deployed = await variable(context.convex, names, COMMIT_VARIABLE);
   const local = await checkoutCommit(context.root, context.run);
   report("Deployed version", versionProblem(deployed, local, justDeployed));
 
-  context.log(ok ? `\nThe server at ${url} is fine.` : `\nThe server at ${url} needs attention.`);
+  context.log(ok ? `\nThe server at ${site} is fine.` : `\nThe server at ${site} needs attention.`);
   return ok;
 }
 

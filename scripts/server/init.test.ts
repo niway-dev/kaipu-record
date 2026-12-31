@@ -62,6 +62,17 @@ describe("server:init", () => {
     expectNoSecretShown();
   });
 
+  it("checks the deployment itself after deploying, not the website SITE_URL names", async () => {
+    world.variables.set("SITE_URL", "https://website.example");
+    world.website = { host: "website.example", up: false };
+
+    expect(await runInit(world.context({}, FIRST_RUN).context)).toBe(true);
+
+    expect(world.output.join("\n")).toContain(
+      "Your Kaipu server is ready: https://website.example",
+    );
+  });
+
   it("sets every variable before the first deploy, through standard input", async () => {
     await runInit(world.context({}, FIRST_RUN).context);
 

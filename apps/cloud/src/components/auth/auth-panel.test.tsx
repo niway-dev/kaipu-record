@@ -11,7 +11,10 @@ const mocks = vi.hoisted(() => ({
   social: vi.fn(),
   sendVerificationEmail: vi.fn(async () => ({ data: { status: true }, error: null })),
   signOut: vi.fn(async () => ({})),
+  official: vi.fn(() => false),
 }));
+
+vi.mock("@/lib/official-origin", () => ({ isOfficialOrigin: mocks.official }));
 
 vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({ invalidate: mocks.invalidate, history: { push: mocks.push } }),
@@ -44,6 +47,7 @@ beforeEach(() => {
   mocks.signInEmail.mockReset().mockResolvedValue({ data: {}, error: null });
   mocks.signUpEmail.mockReset().mockResolvedValue({ data: {}, error: null });
   mocks.social.mockReset().mockImplementation(() => new Promise(() => {}));
+  mocks.official.mockReset().mockReturnValue(false);
 });
 afterEach(cleanup);
 
@@ -230,5 +234,45 @@ describe("AuthPanel — what the server does not offer", () => {
   it("confirms a new password on the sign-in page", () => {
     renderWithProviders(<AuthPanel mode="sign-in" passwordUpdated />);
     expect(screen.getByText("Password updated. Sign in with your new password.")).toBeTruthy();
+  });
+});
+
+describe("AuthPanel — legal notice", () => {
+  const notice = () => screen.queryByRole("link", { name: /^Privacy/ })?.closest("p");
+  const hrefs = () =>
+    Array.from(notice()?.querySelectorAll("a") ?? [], (link) => link.getAttribute("href"));
+  const all = ["/legal/terms-and-conditions", "/legal/cloud-terms", "/legal/privacy-policy"];
+
+  it.each(["sign-in", "sign-up"] as const)("is not on %s of another server", (mode) => {
+    renderWithProviders(<AuthPanel mode={mode} />);
+    expect(screen.queryByRole("link", { name: /Terms|Privacy/ })).toBeNull();
+  });
+
+  it("is on sign-in at the official address, as plain links", () => {
+    mocks.official.mockReturnValue(true);
+    renderWithProviders(<AuthPanel mode="sign-in" />);
+    expect(notice()?.textContent).toBe("By continuing you agree to the Terms and Privacy Policy.");
+    expect(hrefs()).toEqual([all[0], all[2]]);
+    for (const link of notice()!.querySelectorAll("a")) {
+      expect(link.getAttribute("target")).toBe("_blank");
+    }
+  });
+
+  it("speaks of Google before the email form opens, and of the account after", () => {
+    mocks.official.mockReturnValue(true);
+    renderWithProviders(<AuthPanel mode="sign-up" />);
+    expect(notice()?.textContent).toMatch(/^By continuing with Google, /);
+    expect(hrefs()).toEqual(all);
+    fireEvent.click(screen.getByRole("button", { name: "Sign up with email" }));
+    expect(notice()?.textContent).toMatch(/^By creating your account, /);
+    expect(hrefs()).toEqual(all);
+  });
+
+  it("is there in Spanish", () => {
+    mocks.official.mockReturnValue(true);
+    renderWithProviders(<AuthPanel mode="sign-up" />, "es");
+    expect(
+      screen.getByRole("link", { name: "Términos de Cloud" }).closest("p")?.textContent,
+    ).toMatch(/^Al continuar con Google, /);
   });
 });

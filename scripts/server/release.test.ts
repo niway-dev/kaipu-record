@@ -147,6 +147,18 @@ describe("release", () => {
     expect(printed()).toContain("sign-up is allowlist, not open");
   });
 
+  it("checks the deployment itself, not the website SITE_URL names", async () => {
+    world.env.SITE_URL = "https://website.example";
+    world.website = { host: "website.example", up: false };
+
+    expect(await runRelease(world.context().context)).toBe(true);
+
+    expect(world.variables.get("SITE_URL")).toBe("https://website.example");
+    expect(printed()).toContain("✔ Discovery document");
+    expect(printed()).toContain("✔ Web app");
+    expect(printed()).toContain("✔ Sign-in options");
+  });
+
   it("is given every variable by the workflow, from the right store", () => {
     const workflow = readFileSync(
       join(import.meta.dir, "../../.github/workflows/release-cloud.yml"),
@@ -174,6 +186,16 @@ describe("valuesProblem", () => {
     );
     expect(process.env.BETTER_AUTH_SECRET).not.toBe(VALUES.BETTER_AUTH_SECRET);
   });
+
+  it.each(["OPS_API_SECRET", "WEB_PROXY_SECRET"])(
+    "refuses a %s too short for the server to use",
+    (name) => {
+      const problem = valuesProblem({ ...VALUES, [name]: "a".repeat(31) });
+      expect(problem).toContain(`${name}: shorter than 32 characters`);
+      expect(problem).not.toContain("aaaa");
+      expect(valuesProblem({ ...VALUES, [name]: "a".repeat(32) })).toBeNull();
+    },
+  );
 });
 
 describe("env:push dev", () => {

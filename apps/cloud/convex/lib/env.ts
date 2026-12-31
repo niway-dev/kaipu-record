@@ -194,24 +194,38 @@ export function getLimits(): EnforcedLimits {
   };
 }
 
-const MIN_OPS_SECRET_LENGTH = 32;
-let warnedShortOpsSecret = false;
+/** A shorter shared secret could be guessed, so it counts as unset. */
+export const MIN_SHARED_SECRET_LENGTH = 32;
+const warnedShortSecrets = new Set<string>();
+
+/** A secret another service of ours holds too: null when unset or too short to be one. */
+function sharedSecret(name: "OPS_API_SECRET" | "WEB_PROXY_SECRET"): string | null {
+  const secret = read(process.env[name]);
+  if (secret === undefined) return null;
+  if (secret.length >= MIN_SHARED_SECRET_LENGTH) return secret;
+  if (!warnedShortSecrets.has(name)) {
+    warnedShortSecrets.add(name);
+    console.error(
+      `${name}: shorter than ${MIN_SHARED_SECRET_LENGTH} characters, so it counts as unset`,
+    );
+  }
+  return null;
+}
 
 /**
  * The secret the ops panel and this server share. Null when unset, the self-hosted case, and when
  * too short to be one: both turn the ops link off.
  */
 export function getOpsSecret(): string | null {
-  const secret = read(process.env.OPS_API_SECRET);
-  if (secret === undefined) return null;
-  if (secret.length >= MIN_OPS_SECRET_LENGTH) return secret;
-  if (!warnedShortOpsSecret) {
-    warnedShortOpsSecret = true;
-    console.error(
-      `OPS_API_SECRET: shorter than ${MIN_OPS_SECRET_LENGTH} characters, so it counts as unset`,
-    );
-  }
-  return null;
+  return sharedSecret("OPS_API_SECRET");
+}
+
+/**
+ * The secret a proxy in front of this server proves itself with, so that its word about the
+ * visitor's address is taken. Null when unset, the self-hosted case, and when too short.
+ */
+export function getWebProxySecret(): string | null {
+  return sharedSecret("WEB_PROXY_SECRET");
 }
 
 let warnedBadOpsUrl = false;

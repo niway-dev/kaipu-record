@@ -4,9 +4,11 @@ import { useRouter } from "@tanstack/react-router";
 import { useTranslations } from "@kaipu/i18n";
 
 import { useDiscovery } from "@/components/app/discovery-context";
+import { SignupLegalNotice } from "@/components/legal/signup-legal-notice";
 import { setPrefillEmail, takePrefillEmail } from "@/lib/auth-prefill";
 import { authTabHrefs, type DesktopAuthQuery } from "@/lib/desktop-auth";
 import { signInOAuthErrorKey } from "@/lib/google-auth";
+import { isOfficialOrigin } from "@/lib/official-origin";
 import { resolvePostSignInPath } from "@/lib/post-sign-in";
 import { kl } from "./auth.stylex";
 import {
@@ -149,6 +151,15 @@ export function AuthPanel({
 
       {oauthError ? <ErrorBanner>{t(signInOAuthErrorKey(oauthError))}</ErrorBanner> : null}
       {showForm ? null : <AccountOptionalNote />}
+      {isOfficialOrigin() ? (
+        <div {...stylex.props(s.legal)}>
+          <SignupLegalNotice
+            messageKey={
+              signUp ? (showForm ? "signupNotice" : "googleSignupNotice") : "signinNotice"
+            }
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -216,5 +227,10 @@ const s = stylex.create({
     backgroundColor: kl.card,
     color: kl.tx,
     boxShadow: "0 1px 0 var(--kl-bd-2), 0 4px 12px -6px rgba(0, 0, 0, 0.35)",
+  },
+  legal: {
+    marginTop: "22px",
+    textAlign: "center",
+    color: kl.faint,
   },
 });

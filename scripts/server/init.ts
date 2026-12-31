@@ -86,9 +86,10 @@ export async function runInit(context: Context): Promise<boolean> {
   await deploy(context, names);
 
   const delay = context.retryDelayMs;
+  // Not `SITE_URL` (features/self-hosting).
   const failure =
-    (await eventually(() => discoveryProblem(url), delay)) ??
-    (await eventually(() => healthProblem(url), delay));
+    (await eventually(() => discoveryProblem(site), delay)) ??
+    (await eventually(() => healthProblem(site), delay));
   if (failure) {
     context.log(`✖ ${failure}`);
     context.log("The server is deployed but does not answer yet. Run: bun run server:status");

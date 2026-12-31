@@ -1,3 +1,4 @@
+import { CLIENT_ADDRESS_HEADER, PROXY_SECRET_HEADER } from "@kaipu/domain/constants";
 import { describe, expect, it, vi } from "vitest";
 
 import { internal } from "../convex/_generated/api";
@@ -13,6 +14,7 @@ import {
   authRows,
   browser,
   deployment,
+  network,
   PASSWORD,
   signUp,
   setupTestDeployment,
@@ -99,8 +101,10 @@ describe("rate limits", () => {
 
     for (let i = 0; i < 5; i++) expect((await attempt(`192.0.2.${i}`)).status).not.toBe(429);
     expect((await attempt("192.0.2.99")).status).toBe(429);
-    expect(clientAddress(new Headers({ "x-forwarded-for": "1.1.1.1, 2.2.2.2" }))).toBe("2.2.2.2");
-    expect(clientAddress(new Headers({ "cf-connecting-ip": "9.9.9.9" }))).toBe("unknown");
+    expect(await clientAddress(new Headers({ "x-forwarded-for": "1.1.1.1, 2.2.2.2" }))).toBe(
+      "2.2.2.2",
+    );
+    expect(await clientAddress(new Headers({ "cf-connecting-ip": "9.9.9.9" }))).toBe("unknown");
   });
 
   it.each([
@@ -166,5 +170,87 @@ describe("made-up paths", () => {
     expect(await rateLimitKey(headers, "/x1")).not.toBe(
       await rateLimitKey(headers, "/sign-in/email"),
     );
+  });
+});
+
+describe("behind a proxy that holds WEB_PROXY_SECRET", () => {
+  const SECRET = "proxy-secret-proxy-secret-0123456789";
+  const WRONG = "other-secret-other-secret-0123456789";
+  /** What the platform reports for every request the proxy makes. */
+  const PROXY = "198.51.100.200";
+  const from = (address: string, secret = SECRET) => ({
+    [CLIENT_ADDRESS_HEADER]: address,
+    [PROXY_SECRET_HEADER]: secret,
+  });
+
+  it("counts each visitor apart on the sign-in route", async () => {
+    vi.stubEnv("WEB_PROXY_SECRET", SECRET);
+    const t = deployment();
+    const attempt = (visitor: string) =>
+      browser(t, PROXY).call("/sign-in/email", { body: {}, headers: from(visitor) });
+
+    for (let i = 0; i < 5; i++) expect((await attempt("203.0.113.1")).status).not.toBe(429);
+    expect((await attempt("203.0.113.1")).status).toBe(429);
+    expect((await attempt("203.0.113.2")).status).not.toBe(429);
+    expect((await attempt("2001:db8::7")).status).not.toBe(429);
+  });
+
+  it("gives a caller with a forged address and no secret no new window", async () => {
+    vi.stubEnv("WEB_PROXY_SECRET", SECRET);
+    const t = deployment();
+    const attempt = (forged: string) =>
+      browser(t).call("/sign-in/email", { body: {}, headers: { [CLIENT_ADDRESS_HEADER]: forged } });
+
+    for (let i = 0; i < 5; i++) expect((await attempt(`192.0.2.${i}`)).status).not.toBe(429);
+    expect((await attempt("192.0.2.99")).status).toBe(429);
+  });
+
+  it.each<[string, string | undefined, Record<string, string>]>([
+    ["a wrong secret", SECRET, from("192.0.2.1", WRONG)],
+    ["no secret configured", undefined, from("192.0.2.1")],
+    ["a secret too short to be one", "short-secret", from("192.0.2.1", "short-secret")],
+    ["no secret sent", SECRET, { [CLIENT_ADDRESS_HEADER]: "192.0.2.1" }],
+    ["no address", SECRET, { [PROXY_SECRET_HEADER]: SECRET }],
+    ["an empty address", SECRET, from("")],
+    ["an invalid address", SECRET, from("not-an-address")],
+    ["a list of addresses", SECRET, from("192.0.2.1, 192.0.2.2")],
+  ])("keeps x-forwarded-for with %s", async (_, configured, headers) => {
+    if (configured) vi.stubEnv("WEB_PROXY_SECRET", configured);
+    const sent = new Headers({ ...headers, "x-forwarded-for": "1.1.1.1, 2.2.2.2" });
+
+    expect(await clientAddress(sent)).toBe("2.2.2.2");
+  });
+
+  it("warns once, naming no value, when the two sides drifted apart", async () => {
+    vi.stubEnv("WEB_PROXY_SECRET", SECRET);
+    vi.resetModules();
+    const fresh = await import("../convex/lib/authRateLimit");
+    const headers = new Headers(from("192.0.2.1", WRONG));
+
+    await fresh.clientAddress(headers);
+    await fresh.clientAddress(headers);
+
+    expect(network.logs.filter((line) => line.includes("WEB_PROXY_SECRET"))).toHaveLength(1);
+    const logged = network.logs.join(" ");
+    for (const value of [SECRET, WRONG, "192.0.2.1"]) expect(logged).not.toContain(value);
+  });
+
+  it.each([
+    ["the platform reports the proxy alone", PROXY],
+    ["the proxy forwards a list", `203.0.113.55, ${PROXY}`],
+  ])("records the visitor on the session when %s", async (_, forwardedFor) => {
+    vi.stubEnv("WEB_PROXY_SECRET", SECRET);
+    const t = deployment();
+
+    const response = await browser(t, forwardedFor).call("/sign-up/email", {
+      body: { email: "ada@example.com", password: PASSWORD, name: "Ada" },
+      headers: from("203.0.113.55"),
+    });
+
+    expect(response.status).toBe(200);
+    const sessions = await authRows(t, "session");
+    expect(sessions.map((session) => session.ipAddress)).toEqual(["203.0.113.55"]);
+    expect(JSON.stringify(sessions)).not.toContain(SECRET);
+    expect(network.logs.join(" ")).not.toContain(SECRET);
   });
 });

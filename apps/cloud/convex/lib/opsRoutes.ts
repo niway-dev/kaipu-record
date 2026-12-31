@@ -10,7 +10,7 @@ import { httpAction, type ActionCtx } from "../_generated/server";
 import { notFound } from "./api/http";
 import { clientAddress, tooManyRequests } from "./authRateLimit";
 import { getEnv, getOpsSecret } from "./env";
-import { sha256Hex } from "./hash";
+import { sha256Hex, timingSafeEqualText } from "./hash";
 import { MAX_INVITES, normalizeEmail } from "./signupGate";
 
 /** Failed attempts per caller address. The correct secret is never counted and never refused. */
@@ -64,14 +64,6 @@ async function toPerson(ctx: ActionCtx, user: UserDoc): Promise<Person> {
   };
 }
 
-/** Both sides are hashed first, so the time taken says nothing about where they differ. */
-async function timingSafeEqualText(a: string, b: string): Promise<boolean> {
-  const [left, right] = await Promise.all([sha256Hex(a), sha256Hex(b)]);
-  let difference = 0;
-  for (let i = 0; i < left.length; i++) difference |= left.charCodeAt(i) ^ right.charCodeAt(i);
-  return difference === 0;
-}
-
 function answer(body: object, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
   headers.set("Cache-Control", "no-store");
@@ -92,7 +84,7 @@ async function refuseOpsCaller(ctx: ActionCtx, request: Request): Promise<Respon
   if (await timingSafeEqualText(token, secret)) return null;
 
   const verdict = await ctx.runMutation(internal.rateLimits.consume, {
-    key: `ops|${await sha256Hex(clientAddress(request.headers))}`,
+    key: `ops|${await sha256Hex(await clientAddress(request.headers))}`,
     ...FAILURE_LIMIT,
   });
   if (!verdict.ok) return tooManyRequests(verdict.retryAfterMs);

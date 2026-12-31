@@ -17,7 +17,13 @@ import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
 import authConfig from "./auth.config";
 import { accountLinkingHooks, accountOptions } from "./lib/accountLinking";
-import { authPath, limitFor, rateLimitKey, tooManyRequests } from "./lib/authRateLimit";
+import {
+  authPath,
+  limitFor,
+  rateLimitKey,
+  tooManyRequests,
+  withVisitorAddress,
+} from "./lib/authRateLimit";
 import { withoutUnsignedBearer } from "./lib/bearer";
 import { buildResetUrl, buildVerifyUrl, emailLocale, sendAuthEmail } from "./lib/email";
 import { getEnv, type Env } from "./lib/env";
@@ -234,7 +240,7 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
         { status: 503 },
       );
     }
-    const headers = withoutUnsignedBearer(incoming.headers);
+    const headers = await withVisitorAddress(withoutUnsignedBearer(incoming.headers));
     const request = headers === incoming.headers ? incoming : new Request(incoming, { headers });
 
     const path = authPath(request.url);

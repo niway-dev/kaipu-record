@@ -85,8 +85,7 @@ for a dev Access key ([ops panel](/features/ops-panel/)). Outside Infisical: `RE
   authenticating as them ([Admin mode](/features/admin-mode/)). _Rejected:_ `/auth`. Write access
   still grants admin, governed by permissions rather than folders. (`CONSOLE_ADMIN_USER_IDS`,
   `OPERATOR_ACCESS_EMAIL` and API-side Access values were removed when ops moved to its own D1.)
-- **`GOOGLE_CLIENT_ID` is public, `GOOGLE_CLIENT_SECRET` is in `/auth`:** setup in
-  [Google OAuth](/deployment/google-oauth/).
+- **`GOOGLE_CLIENT_ID` is public, `GOOGLE_CLIENT_SECRET` is in `/auth`:** see [Google OAuth](/deployment/google-oauth/).
 - **Convex holds copies, set by each deploy:** one source to change and audit, and a new deployment
   is rebuilt from it. _Rejected:_ values set once on Convex by hand, which drift from Infisical.
   _Reopen when:_ Infisical syncs to Convex itself.
@@ -98,9 +97,10 @@ for a dev Access key ([ops panel](/features/ops-panel/)). Outside Infisical: `RE
 - **Kaipu Cloud's GitHub names start with `CLOUD_`:** the desktop release reads plain names,
   and `env:push prod` would overwrite or remove them. `release-ops.yml` reads `CLOUD_OPS_API_SECRET`
   on purpose, because both ends must hold the same value (`env:push prod` writes it; the Worker keeps
-  `OPS_API_SECRET`). _Rejected:_ sharing the names. _Reopen when:_ no other release reads them.
-- **The root folder stays empty:** a fetch without `--path` then returns nothing.
-  _Reopen when:_ a tool can only read `/`.
+  `OPS_API_SECRET`). `CLOUD_WEB_PROXY_SECRET` is for both the cloud and the website release: a website
+  in front of the server sends it to name the visitor for rate limits. Optional, 32 characters or more;
+  the website does not send it yet. _Rejected:_ sharing the names. _Reopen when:_ no other release reads them.
+- **The root folder stays empty:** a fetch without `--path` then returns nothing. _Reopen when:_ a tool can only read `/`.
 - **`RELEASE_PLEASE_TOKEN` stays in GitHub:** it is used there only, so a store adds no protection.
 
 ## Gotchas

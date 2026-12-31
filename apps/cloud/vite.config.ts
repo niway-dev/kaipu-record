@@ -17,6 +17,21 @@ function withoutPolicyInDev(): Plugin {
   };
 }
 
+/** A JSON import keeps a namespace whole: drop the legal documents, which only the website shows. */
+function legalNoticesOnly(): Plugin {
+  return {
+    name: "kaipu:legal-notices-only",
+    enforce: "pre",
+    transform(code, id) {
+      if (!/\/i18n\/messages\/(en|es)\.json$/.test(id)) return;
+      const messages = JSON.parse(code);
+      const { signupNotice, googleSignupNotice, signinNotice } = messages.legal;
+      messages.legal = { signupNotice, googleSignupNotice, signinNotice };
+      return { code: JSON.stringify(messages), map: null };
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   // `convex dev` writes the local deployment's HTTP URL to `.env.local`. Only the proxy reads it:
   // nothing about the server is built into the bundle.
@@ -28,6 +43,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       withoutPolicyInDev(),
+      legalNoticesOnly(),
       tanstackRouter({ target: "react" }),
       viteReact({
         babel: {
@@ -54,8 +70,12 @@ export default defineConfig(({ mode }) => {
       // React peer dependency can bind to either. Two copies in one bundle break every hook.
       dedupe: ["react", "react-dom"],
     },
-    // A font or image inlined as `data:` would be refused by the page's policy.
-    build: { assetsInlineLimit: 0 },
+    build: {
+      // A font or image inlined as `data:` would be refused by the page's policy.
+      assetsInlineLimit: 0,
+      // Not Vite's `assets`: `kaipu.app` serves these files next to the website's own `/assets/`.
+      assetsDir: "app-assets",
+    },
     server: { proxy: { "/api": proxy, "/.well-known": proxy } },
   };
 });

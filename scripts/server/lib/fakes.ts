@@ -52,6 +52,8 @@ export class FakeWorld {
   /** Folders that Infisical does not have. */
   missingFolders = new Set<string>();
   github = { secret: new Map<string, string>(), variable: new Map<string, string>() };
+  /** A website in front of the server, as `SITE_URL` can name. Down, it answers 503. */
+  website: { host: string; up: boolean } | null = null;
   /** A command line containing this fails, as when the person stops the run there. */
   failAt: string | null = null;
 
@@ -273,7 +275,9 @@ export class FakeWorld {
         ? new Response(null, { status: 404 })
         : new Response(null, { headers: { "content-length": String(size) } });
     }
-    if (!this.deployed) return new Response("", { status: 404 });
+    const website = url.host === this.website?.host ? this.website : null;
+    if (website && !website.up) return new Response("", { status: 503 });
+    if (!website && !this.deployed) return new Response("", { status: 404 });
     if (url.pathname === "/.well-known/kaipu.json") {
       return Response.json({
         product: "kaipu",
@@ -290,7 +294,7 @@ export class FakeWorld {
       });
     }
     if (url.pathname === "/api/v1/health") return Response.json({ status: "healthy" });
-    return this.uploaded
+    return website || this.uploaded
       ? new Response("<!doctype html>", { headers: { "content-type": "text/html" } })
       : new Response("", { status: 404 });
   };
