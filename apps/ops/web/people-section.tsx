@@ -33,9 +33,13 @@ import {
   listInvites,
   listPeople,
   parseAddresses,
+  planSummary,
+  storageText,
   unblockPerson,
+  updatePersonInList,
 } from "./people-api";
 import type { Invite, InviteList, InviteOutcome, Person } from "./people-api";
+import { PlanDrawer } from "./plan-drawer";
 
 const inviteColumns: DataTableColumn<Invite>[] = [
   { id: "email", header: "Email", mono: true },
@@ -49,6 +53,28 @@ const peopleColumns: DataTableColumn<Person>[] = [
     cell: (row) => <UserCell name={row.name} email={row.email} />,
   },
   { id: "createdAt", header: "Created", cell: (row) => formatDate(row.createdAt) },
+  {
+    id: "plan",
+    header: "Plan",
+    cell: (row) => {
+      const summary = planSummary(row.subscription);
+      return (
+        <Cluster gap="sm">
+          <Badge tone={summary.plan === "Pro" ? "accent" : "neutral"}>{summary.plan}</Badge>
+          {summary.detail ? (
+            <Text small muted>
+              {summary.detail}
+            </Text>
+          ) : null}
+        </Cluster>
+      );
+    },
+  },
+  {
+    id: "storage",
+    header: "Storage",
+    cell: (row) => <Text small>{storageText(row.storage)}</Text>,
+  },
   {
     id: "blocked",
     header: "Status",
@@ -87,6 +113,12 @@ export function PeopleSection() {
   const peopleRequest = useRef(0);
 
   const [pending, setPending] = useState<PendingChange | null>(null);
+  const [planPerson, setPlanPerson] = useState<Person | null>(null);
+
+  const handlePersonChange = useCallback((id: string, next: Person | null) => {
+    setPeople((current) => updatePersonInList(current, id, next));
+    setPlanPerson((current) => (current && current.id === id ? next : current));
+  }, []);
 
   const loadInvites = useCallback(() => {
     const request = ++invitesRequest.current;
@@ -422,15 +454,20 @@ export function PeopleSection() {
               />
             }
             rowActions={(row) => (
-              <Button
-                size="sm"
-                variant={row.blocked ? "secondary" : "danger"}
-                onClick={() =>
-                  setPending({ person: row, action: row.blocked ? "unblock" : "block" })
-                }
-              >
-                {row.blocked ? "Unblock" : "Block"}
-              </Button>
+              <Cluster gap="sm">
+                <Button size="sm" variant="secondary" onClick={() => setPlanPerson(row)}>
+                  Plan
+                </Button>
+                <Button
+                  size="sm"
+                  variant={row.blocked ? "secondary" : "danger"}
+                  onClick={() =>
+                    setPending({ person: row, action: row.blocked ? "unblock" : "block" })
+                  }
+                >
+                  {row.blocked ? "Unblock" : "Block"}
+                </Button>
+              </Cluster>
             )}
             footer={
               nextCursor ? (
@@ -446,6 +483,15 @@ export function PeopleSection() {
           />
         </Stack>
       </Stack>
+
+      {planPerson ? (
+        <PlanDrawer
+          key={planPerson.id}
+          person={planPerson}
+          onClose={() => setPlanPerson(null)}
+          onPersonChange={handlePersonChange}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={pending !== null}

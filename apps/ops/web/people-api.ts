@@ -4,14 +4,52 @@ export type Invite = { email: string; invitedAt: number };
 export type InviteList = { mode: string; signUpUrl: string; invites: Invite[] };
 export type InviteResult = "invited" | "already_invited" | "has_account" | "blocked" | "invalid";
 export type InviteOutcome = { email: string; result: InviteResult };
+export type PlanSubscription = {
+  plan: string;
+  status: "active" | "canceled" | "past_due";
+  provider: string;
+  currentPeriodEnd: number | null;
+  inForce: boolean;
+  updatedAt: number;
+};
+export type StorageUsage = { usedBytes: number; capacityBytes: number | null };
 export type Person = {
   id: string;
   email: string;
   name: string;
   createdAt: number;
   blocked: boolean;
+  subscription: PlanSubscription | null;
+  storage: StorageUsage;
 };
 export type PeoplePage = { people: Person[]; nextCursor: string | null };
+export type PlanGrantResult =
+  | "granted"
+  | "renewed"
+  | "open_ended"
+  | "changed"
+  | "provider_owned"
+  | "not_found";
+export type PlanRevokeResult = "revoked" | "changed" | "provider_owned" | "not_found";
+export type PlanResult = PlanGrantResult | PlanRevokeResult;
+export type PlanEvent = {
+  id: string;
+  kind: "granted" | "renewed" | "revoked";
+  source: string;
+  plan: string;
+  months: number | null;
+  periodStart: number | null;
+  periodEnd: number | null;
+  note: string | null;
+  createdAt: number;
+};
+export type PlanHistory = { person: Person | null; events: PlanEvent[] };
+export type PlanGrantInput = {
+  id: string;
+  months: number | null;
+  note?: string;
+  expectedUpdatedAt: number | null;
+};
 
 export const MAX_INVITES = 50;
 
@@ -54,6 +92,32 @@ function asRecord(value: unknown): Record<string, unknown> {
 }
 
 const SERVER_INVITE_RESULTS = new Set(["invited", "already_invited", "has_account", "blocked"]);
+const SUBSCRIPTION_STATUSES = new Set(["active", "canceled", "past_due"]);
+const PLAN_EVENT_KINDS = new Set(["granted", "renewed", "revoked"]);
+const GRANT_RESULTS = new Set([
+  "granted",
+  "renewed",
+  "open_ended",
+  "changed",
+  "provider_owned",
+  "not_found",
+]);
+const REVOKE_RESULTS = new Set(["revoked", "changed", "provider_owned", "not_found"]);
+
+function asNullableNumber(value: unknown): number | null {
+  return value === null ? null : asNumber(value);
+}
+
+function asNullableText(value: unknown): string | null {
+  return value === null ? null : asText(value);
+}
+
+function asSource(value: unknown): string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 64) {
+    throw new TypeError("not a source");
+  }
+  return value;
+}
 
 function toInviteList(value: unknown): InviteList {
   const body = asRecord(value);
@@ -83,6 +147,31 @@ function toCancelled(value: unknown): { cancelled: boolean } {
   return { cancelled: asBoolean(asRecord(value).cancelled) };
 }
 
+function toSubscription(value: unknown): PlanSubscription | null {
+  if (value === null) return null;
+  const row = asRecord(value);
+  const status = asText(row.status);
+  if (!SUBSCRIPTION_STATUSES.has(status)) throw new TypeError("not a subscription status");
+  const plan = asText(row.plan);
+  if (plan.length === 0 || plan.length > 64) throw new TypeError("not a plan");
+  return {
+    plan,
+    status: status as PlanSubscription["status"],
+    provider: asSource(row.provider),
+    currentPeriodEnd: asNullableNumber(row.currentPeriodEnd),
+    inForce: asBoolean(row.inForce),
+    updatedAt: asNumber(row.updatedAt),
+  };
+}
+
+function toStorage(value: unknown): StorageUsage {
+  const row = asRecord(value);
+  return {
+    usedBytes: asNumber(row.usedBytes),
+    capacityBytes: asNullableNumber(row.capacityBytes),
+  };
+}
+
 function toPerson(value: unknown): Person {
   const row = asRecord(value);
   return {
@@ -91,7 +180,51 @@ function toPerson(value: unknown): Person {
     name: asText(row.name),
     createdAt: asNumber(row.createdAt),
     blocked: asBoolean(row.blocked),
+    subscription: toSubscription(row.subscription),
+    storage: toStorage(row.storage),
   };
+}
+
+function toPlanEvent(value: unknown): PlanEvent {
+  const row = asRecord(value);
+  const kind = asText(row.kind);
+  if (!PLAN_EVENT_KINDS.has(kind)) throw new TypeError("not an event kind");
+  return {
+    id: asText(row.id),
+    kind: kind as PlanEvent["kind"],
+    source: asSource(row.source),
+    plan: asText(row.plan),
+    months: asNullableNumber(row.months),
+    periodStart: asNullableNumber(row.periodStart),
+    periodEnd: asNullableNumber(row.periodEnd),
+    note: asNullableText(row.note),
+    createdAt: asNumber(row.createdAt),
+  };
+}
+
+function toPlanHistory(value: unknown): PlanHistory {
+  const body = asRecord(value);
+  const person = body.person;
+  return {
+    person: person === null ? null : toPerson(person),
+    events: asList(body.events).map(toPlanEvent),
+  };
+}
+
+function toGrantResult(value: unknown): PlanGrantResult {
+  const result = asRecord(value).result;
+  if (typeof result !== "string" || !GRANT_RESULTS.has(result)) {
+    throw new TypeError("not a grant result");
+  }
+  return result as PlanGrantResult;
+}
+
+function toRevokeResult(value: unknown): PlanRevokeResult {
+  const result = asRecord(value).result;
+  if (typeof result !== "string" || !REVOKE_RESULTS.has(result)) {
+    throw new TypeError("not a revoke result");
+  }
+  return result as PlanRevokeResult;
 }
 
 function toPeoplePage(value: unknown): PeoplePage {
@@ -171,6 +304,31 @@ export function unblockPerson(id: string): Promise<{ found: boolean }> {
   return post("/api/ops/people/unblock", { id }, toFound);
 }
 
+export function grantPlan(input: PlanGrantInput): Promise<PlanGrantResult> {
+  const body: Record<string, unknown> = {
+    id: input.id,
+    months: input.months,
+    expectedUpdatedAt: input.expectedUpdatedAt,
+  };
+  if (input.note !== undefined) body.note = input.note;
+  return post("/api/ops/people/plan", body, toGrantResult);
+}
+
+export function removePlan(input: {
+  id: string;
+  expectedUpdatedAt: number;
+}): Promise<PlanRevokeResult> {
+  return post(
+    "/api/ops/people/plan/remove",
+    { id: input.id, expectedUpdatedAt: input.expectedUpdatedAt },
+    toRevokeResult,
+  );
+}
+
+export function planHistory(id: string): Promise<PlanHistory> {
+  return request(`/api/ops/people/plan-history?id=${encodeURIComponent(id)}`, toPlanHistory);
+}
+
 export function describeOpsError(error: unknown): string {
   if (error instanceof OpsApiError) {
     if (error.code === "api_not_linked") {
@@ -230,4 +388,137 @@ export function formatDate(timestamp: number): string {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return "Unknown date";
   return date.toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" });
+}
+
+const PLAN_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** UTC plan dates: see features/ops-panel.md. */
+export function formatPlanDate(timestamp: number): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return "Unknown date";
+  return PLAN_DATE_FORMAT.format(date);
+}
+
+export type PlanSummary = { plan: "Free" | "Pro"; detail: string | null };
+
+export function isProSubscription(subscription: PlanSubscription | null): boolean {
+  return subscription !== null && subscription.plan === "pro" && subscription.inForce;
+}
+
+export function canRemovePlan(subscription: PlanSubscription | null): boolean {
+  return isProSubscription(subscription) && subscription?.provider === "manual";
+}
+
+export function planSummary(subscription: PlanSubscription | null): PlanSummary {
+  if (!subscription) return { plan: "Free", detail: null };
+  const isPro = isProSubscription(subscription);
+  let plan: "Free" | "Pro" = "Free";
+  let detail: string | null = null;
+  if (isPro) {
+    plan = "Pro";
+    detail =
+      subscription.currentPeriodEnd === null
+        ? "No end date"
+        : `Until ${formatPlanDate(subscription.currentPeriodEnd)}`;
+  } else if (subscription.plan === "pro" && subscription.status !== "active") {
+    detail = subscription.status === "canceled" ? "Pro canceled" : "Pro payment overdue";
+  } else if (subscription.plan === "pro") {
+    detail =
+      subscription.currentPeriodEnd === null
+        ? "Pro ended"
+        : `Pro ended ${formatPlanDate(subscription.currentPeriodEnd)}`;
+  }
+  if (subscription.provider !== "manual") {
+    detail = detail === null ? subscription.provider : `${detail} · ${subscription.provider}`;
+  }
+  return { plan, detail };
+}
+
+const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"];
+
+export function formatBytesDecimal(bytes: number): string {
+  let value = Math.max(0, bytes);
+  let unit = 0;
+  while (value >= 1000 && unit < BYTE_UNITS.length - 1) {
+    value /= 1000;
+    unit += 1;
+  }
+  const decimals = unit === 0 || value >= 10 || Number.isInteger(value) ? 0 : 1;
+  return `${value.toFixed(decimals)} ${BYTE_UNITS[unit]}`;
+}
+
+export function storageText(storage: StorageUsage): string {
+  const used = formatBytesDecimal(storage.usedBytes);
+  if (storage.capacityBytes === null) return used;
+  return `${used} of ${formatBytesDecimal(storage.capacityBytes)}`;
+}
+
+export function planChangeText(kind: PlanEvent["kind"]): string {
+  switch (kind) {
+    case "granted":
+      return "Given";
+    case "renewed":
+      return "Extended";
+    case "revoked":
+      return "Removed";
+  }
+}
+
+export function planSourceText(source: string): string {
+  if (source === "ops") return "Ops";
+  if (source === "command") return "Command";
+  return source;
+}
+
+export function planHistorySummary(events: readonly PlanEvent[]): string | null {
+  if (events.length === 0) return null;
+  const extensions = events.filter((event) => event.kind === "renewed").length;
+  const extended =
+    extensions === 0
+      ? "Never extended."
+      : extensions === 1
+        ? "Extended once."
+        : `Extended ${extensions} times.`;
+  const grants = events.filter((event) => event.kind === "granted" || event.kind === "renewed");
+  if (grants.length === 0 || grants.some((event) => event.months === null)) return extended;
+  const months = grants.reduce((total, event) => total + (event.months ?? 0), 0);
+  return `${extended} ${months} ${months === 1 ? "month" : "months"} given in total.`;
+}
+
+export function planResultMessage(result: PlanResult): string {
+  switch (result) {
+    case "granted":
+      return "Pro given.";
+    case "renewed":
+      return "Pro extended.";
+    case "revoked":
+      return "Pro removed.";
+    case "changed":
+      return "This account's plan changed meanwhile. Check it and try again.";
+    case "open_ended":
+      return "This account already has Pro with no end date.";
+    case "provider_owned":
+      return "This account's plan is managed by a payment provider. Change it there.";
+    case "not_found":
+      return "That account no longer exists.";
+  }
+}
+
+export function isPlanResultSuccess(result: PlanResult): boolean {
+  return result === "granted" || result === "renewed" || result === "revoked";
+}
+
+export function updatePersonInList(
+  people: readonly Person[] | null,
+  id: string,
+  person: Person | null,
+): Person[] | null {
+  if (people === null) return null;
+  if (person === null) return people.filter((row) => row.id !== id);
+  return people.map((row) => (row.id === id ? person : row));
 }

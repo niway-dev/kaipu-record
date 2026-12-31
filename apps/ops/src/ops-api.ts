@@ -80,6 +80,16 @@ function apiFailed(c: Context<AppEnv>, error: unknown) {
 
 const notLinked = (c: Context<AppEnv>) => c.json({ error: "api_not_linked" }, 503);
 
+const isPersonId = (value: unknown): value is string =>
+  typeof value === "string" && value.trim().length > 0 && value.length <= 128;
+const isMonths = (value: unknown): value is number | null =>
+  value === null ||
+  (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 36);
+const isTimestamp = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+const isNullableTimestamp = (value: unknown): value is number | null =>
+  value === null || isTimestamp(value);
+
 export function registerOpsApi(app: App) {
   app.use("/api/ops/*", requireOperator);
   app.use("/api/ops/*", sameOrigin);
@@ -165,6 +175,62 @@ export function registerOpsApi(app: App) {
     if (typeof id !== "string" || id.trim().length === 0 || id.length > 128) return invalid(c);
     try {
       return c.json(await users.unblockPerson(id));
+    } catch (error) {
+      return apiFailed(c, error);
+    }
+  });
+
+  app.post("/api/ops/people/plan", async (c) => {
+    const users = kaipuUsersClient(c.env);
+    if (!users) return notLinked(c);
+    const body = await jsonObject(c);
+    const id = body?.id;
+    const months = body?.months;
+    const expectedUpdatedAt = body?.expectedUpdatedAt;
+    if (!isPersonId(id) || !isMonths(months) || !isNullableTimestamp(expectedUpdatedAt)) {
+      return invalid(c);
+    }
+    let note: string | undefined;
+    if (body && Object.hasOwn(body, "note") && body.note !== undefined) {
+      if (typeof body.note !== "string" || body.note.length > 200) return invalid(c);
+      const trimmed = body.note.trim();
+      if (trimmed.length > 0) note = trimmed;
+    }
+    try {
+      const result = await users.grantPlan({
+        id,
+        months,
+        ...(note === undefined ? {} : { note }),
+        expectedUpdatedAt,
+      });
+      return c.json({ result });
+    } catch (error) {
+      return apiFailed(c, error);
+    }
+  });
+
+  app.post("/api/ops/people/plan/remove", async (c) => {
+    const users = kaipuUsersClient(c.env);
+    if (!users) return notLinked(c);
+    const body = await jsonObject(c);
+    const id = body?.id;
+    const expectedUpdatedAt = body?.expectedUpdatedAt;
+    if (!isPersonId(id) || !isTimestamp(expectedUpdatedAt)) return invalid(c);
+    try {
+      const result = await users.revokePlan({ id, expectedUpdatedAt });
+      return c.json({ result });
+    } catch (error) {
+      return apiFailed(c, error);
+    }
+  });
+
+  app.get("/api/ops/people/plan-history", async (c) => {
+    const users = kaipuUsersClient(c.env);
+    if (!users) return notLinked(c);
+    const id = c.req.query("id");
+    if (!isPersonId(id)) return invalid(c);
+    try {
+      return c.json(await users.planHistory(id));
     } catch (error) {
       return apiFailed(c, error);
     }

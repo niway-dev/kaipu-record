@@ -62,20 +62,26 @@ npx wrangler deploy --dry-run --outdir "$TMPDIR/ops-dryrun"
 Ops and the API (`apps/cloud`, on Convex) call each other over HTTPS, each proving itself with
 `Authorization: Bearer <OPS_API_SECRET>`, the same value on both sides, 32 characters or more.
 
-| Call                                                                                   | From | To                       |
-| -------------------------------------------------------------------------------------- | ---- | ------------------------ |
-| `POST {KAIPU_API_URL}/ops/v1/users.{findByEmail,findByIds,search}`                     | Ops  | The people a flag is for |
-| `POST {KAIPU_API_URL}/ops/v1/invites.{list,add,cancel}`, `people.{list,block,unblock}` | Ops  | Invitations and accounts |
-| `GET {OPS_URL}/internal/flag-decisions?userId=…`                                       | API  | The saved switches       |
+| Call                                                                                                                    | From | To                              |
+| ----------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------------- |
+| `POST {KAIPU_API_URL}/ops/v1/users.{findByEmail,findByIds,search}`                                                      | Ops  | The people a flag is for        |
+| `POST {KAIPU_API_URL}/ops/v1/invites.{list,add,cancel}`, `people.{list,block,unblock,grantPlan,revokePlan,planHistory}` | Ops  | Invitations, accounts and plans |
+| `GET {OPS_URL}/internal/flag-decisions?userId=…`                                                                        | API  | The saved switches              |
 
 `KAIPU_API_URL` is a var in `wrangler.jsonc`; `OPS_URL` is set on the API. Both are bare https
 origins (no path, query or user; `http` on localhost only). Without the secret, ops names nobody,
 offers no picker and the People section says the API is not linked; none of those `/ops/v1` routes
 exists.
 
-To try both locally: run `npx convex dev` in `apps/cloud`, set `OPS_API_SECRET` and
-`OPS_URL=http://localhost:3002` there with `npx convex env set`, and put the same secret and
-`KAIPU_API_URL=http://127.0.0.1:3211` in this app's `.env`.
+To try both locally: run `npx convex dev` in `apps/cloud`, set `OPS_API_SECRET`,
+`OPS_URL=http://localhost:3002`, `PLANS_ENFORCED=true` and `STORAGE_QUOTA_ENFORCED=true` there
+with `npx convex env set`, and put the same secret and `KAIPU_API_URL=http://127.0.0.1:3211` in
+this app's `.env`. Without the two enforcement variables every account reports Pro with no cap,
+so the plan and storage columns prove nothing.
+
+To see an ended Pro row locally, give Pro through the panel and then set its `currentPeriodEnd`
+in the local Convex dashboard, or import a `subscriptions` row with `npx convex import`. There is
+no function for an ended row; do not add one.
 
 ## Owner runbook (agents do not run these)
 

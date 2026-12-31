@@ -10,12 +10,34 @@ const USERS = [
 ];
 
 export type FakeInvite = { email: string; invitedAt: number };
+export type FakeSubscription = {
+  plan: string;
+  status: "active" | "canceled" | "past_due";
+  provider: string;
+  currentPeriodEnd: number | null;
+  inForce: boolean;
+  updatedAt: number;
+};
 export type FakePerson = {
   id: string;
   email: string;
   name: string;
   createdAt: number;
   blocked: boolean;
+  subscription: FakeSubscription | null;
+  storage: { usedBytes: number; capacityBytes: number | null };
+};
+export type FakeEvent = {
+  id: string;
+  userId: string;
+  kind: "granted" | "renewed" | "revoked";
+  source: string;
+  plan: string;
+  months: number | null;
+  periodStart: number | null;
+  periodEnd: number | null;
+  note: string | null;
+  createdAt: number;
 };
 
 const initialPeople = (): FakePerson[] => [
@@ -25,6 +47,8 @@ const initialPeople = (): FakePerson[] => [
     name: "Ana",
     createdAt: Date.UTC(2026, 0, 2),
     blocked: false,
+    subscription: null,
+    storage: { usedBytes: 0, capacityBytes: 250_000_000 },
   },
   {
     id: "kaipu-bea",
@@ -32,6 +56,8 @@ const initialPeople = (): FakePerson[] => [
     name: "Bea",
     createdAt: Date.UTC(2026, 0, 3),
     blocked: false,
+    subscription: null,
+    storage: { usedBytes: 0, capacityBytes: 250_000_000 },
   },
 ];
 
@@ -40,11 +66,13 @@ export const fakeState: {
   signUpUrl: string;
   invites: FakeInvite[];
   people: FakePerson[];
+  events: FakeEvent[];
 } = {
   mode: "allowlist",
   signUpUrl: "https://app.test/auth/signup",
   invites: [],
   people: initialPeople(),
+  events: [],
 };
 
 type Asked = { route: string; body: Record<string, unknown>; init: RequestInit };
@@ -53,6 +81,16 @@ type Asked = { route: string; body: Record<string, unknown>; init: RequestInit }
 export const api: { asked: Asked[]; answer?: () => Promise<Response> } = { asked: [] };
 
 const normalize = (email: string) => email.trim().toLowerCase();
+
+function addUtcMonths(timestamp: number, months: number): number {
+  const date = new Date(timestamp);
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+  date.setUTCDate(Math.min(day, lastDay));
+  return date.getTime();
+}
 
 function reply(route: string, body: Record<string, unknown>): unknown {
   if (route === "users.findByEmail") {
@@ -111,6 +149,102 @@ function reply(route: string, body: Record<string, unknown>): unknown {
     person.blocked = route === "people.block";
     return { found: true };
   }
+  if (route === "people.grantPlan") {
+    const person = fakeState.people.find((candidate) => candidate.id === body.id);
+    if (!person) return { result: "not_found" };
+    const current = person.subscription;
+    if (current && current.provider !== "manual") {
+      return { result: "provider_owned", provider: current.provider };
+    }
+    const expected = body.expectedUpdatedAt as number | null;
+    if ((current?.updatedAt ?? null) !== expected) return { result: "changed" };
+    const months = body.months as number | null;
+    const now = Date.now();
+    const note = typeof body.note === "string" ? body.note : null;
+    if (current && current.plan === "pro" && current.inForce) {
+      if (current.currentPeriodEnd === null) return { result: "open_ended" };
+      const start = current.currentPeriodEnd;
+      const end = months === null ? null : addUtcMonths(start, months);
+      const updatedAt = Math.max(now, current.updatedAt + 1);
+      person.subscription = {
+        ...current,
+        currentPeriodEnd: end,
+        inForce: true,
+        updatedAt,
+      };
+      fakeState.events.push({
+        id: `event-${fakeState.events.length + 1}`,
+        userId: person.id,
+        kind: "renewed",
+        source: "ops",
+        plan: "pro",
+        months,
+        periodStart: start,
+        periodEnd: end,
+        note,
+        createdAt: now,
+      });
+      return { result: "renewed" };
+    }
+    const start = now;
+    const end = months === null ? null : addUtcMonths(start, months);
+    const updatedAt = Math.max(now, (current?.updatedAt ?? 0) + 1);
+    person.subscription = {
+      plan: "pro",
+      status: "active",
+      provider: "manual",
+      currentPeriodEnd: end,
+      inForce: true,
+      updatedAt,
+    };
+    fakeState.events.push({
+      id: `event-${fakeState.events.length + 1}`,
+      userId: person.id,
+      kind: "granted",
+      source: "ops",
+      plan: "pro",
+      months,
+      periodStart: start,
+      periodEnd: end,
+      note,
+      createdAt: now,
+    });
+    return { result: "granted" };
+  }
+  if (route === "people.revokePlan") {
+    const person = fakeState.people.find((candidate) => candidate.id === body.id);
+    if (!person) return { result: "not_found" };
+    const current = person.subscription;
+    if (!current) return { result: "changed" };
+    if (current.provider !== "manual") {
+      return { result: "provider_owned", provider: current.provider };
+    }
+    if (current.updatedAt !== body.expectedUpdatedAt) return { result: "changed" };
+    const now = Date.now();
+    person.subscription = null;
+    fakeState.events.push({
+      id: `event-${fakeState.events.length + 1}`,
+      userId: person.id,
+      kind: "revoked",
+      source: "ops",
+      plan: current.plan,
+      months: null,
+      periodStart: null,
+      periodEnd: now,
+      note: null,
+      createdAt: now,
+    });
+    return { result: "revoked" };
+  }
+  if (route === "people.planHistory") {
+    const person = fakeState.people.find((candidate) => candidate.id === body.id);
+    if (!person) return { person: null, events: [] };
+    const events = fakeState.events
+      .filter((event) => event.userId === person.id)
+      .reverse()
+      .map(({ userId: _userId, ...event }) => event);
+    return { person, events };
+  }
   throw new Error(`unexpected fake API route: ${route}`);
 }
 
@@ -136,6 +270,7 @@ beforeEach(() => {
   fakeState.signUpUrl = "https://app.test/auth/signup";
   fakeState.invites = [];
   fakeState.people = initialPeople();
+  fakeState.events = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(fakeFetch);
 });
 
