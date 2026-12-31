@@ -85,7 +85,6 @@ describe("DangerZone", () => {
     const link = await screen.findByRole("link", { name: "Sign in again" });
     expect(auth.signIn.email).not.toHaveBeenCalled();
 
-    // Signed out first: the sign-in page would send a live session straight back here.
     const assign = vi.fn();
     vi.stubGlobal("location", { assign });
     fireEvent.click(link);

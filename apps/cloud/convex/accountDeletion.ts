@@ -76,7 +76,9 @@ export const requeue = internalMutation({
       .query("accountDeletions")
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .first();
-    if (row) await ctx.db.patch(row._id, { scheduledAt: Date.now() });
+    // Due rows only: a restore and a new request in between start a new grace period.
+    const now = Date.now();
+    if (row && row.scheduledAt <= now) await ctx.db.patch(row._id, { scheduledAt: now });
     return null;
   },
 });
@@ -152,7 +154,7 @@ export const finalizeDue = internalAction({
         }
       } catch (err) {
         // A later run retries it, after the accounts that have been waiting.
-        await ctx.runMutation(internal.accountDeletion.requeue, { userId });
+        await ctx.runMutation(internal.accountDeletion.requeue, { userId }).catch(() => undefined);
         logEvent({
           name: "account.deletion.failed",
           userId,

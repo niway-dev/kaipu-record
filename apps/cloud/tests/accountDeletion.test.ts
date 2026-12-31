@@ -150,20 +150,25 @@ describe("the hourly job", () => {
     vi.useRealTimers();
   });
 
-  it("puts an account it failed on behind the ones still waiting", async () => {
+  it("requeues a due account behind the others, and leaves a new schedule alone", async () => {
     const t = deployment();
-    await t.run((ctx) =>
-      ctx.db.insert("accountDeletions", {
-        userId: "stuck",
-        requestedAt: 0,
-        scheduledAt: 1,
-        locale: "en",
-      }),
-    );
+    const later = Date.now() + 7 * DAY;
+    for (const [userId, scheduledAt] of [
+      ["stuck", 1],
+      ["waiting", 2],
+      ["rescheduled", later],
+    ] as const) {
+      await t.run((ctx) =>
+        ctx.db.insert("accountDeletions", { userId, requestedAt: 0, scheduledAt, locale: "en" }),
+      );
+    }
 
     await t.mutation(internal.accountDeletion.requeue, { userId: "stuck" });
+    await t.mutation(internal.accountDeletion.requeue, { userId: "rescheduled" });
 
-    expect((await deletions(t))[0]!.scheduledAt).toBeGreaterThan(1);
+    const due = await t.query(internal.accountDeletion.listDue, {});
+    expect(due).toEqual(["waiting", "stuck"]);
+    expect((await deletions(t)).find((d) => d.userId === "rescheduled")!.scheduledAt).toBe(later);
   });
 
   it("keeps a block on the email of an account that deleted itself", async () => {
