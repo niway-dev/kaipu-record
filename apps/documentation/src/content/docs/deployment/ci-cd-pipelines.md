@@ -99,7 +99,7 @@ The repository is public, so GitHub Environments are the boundary around secrets
 - The `kaipu-web` Worker may still hold `DATABASE_URL` and `VITE_SERVER_URL` secrets from earlier
   releases; nothing reads them.
 - The desktop upload needs R2's own S3 keys; `CLOUDFLARE_API_TOKEN` does not work for it.
-- `kaipu-api`'s `workers.dev` URL is its public address for the desktop (`MAIN_VITE_SERVER_URL`).
-  Keep `workers_dev` on until the API gets a custom domain and that value moves.
+- The desktop's `MAIN_VITE_SERVER_URL` must be `https://kaipu.app`: every build job refuses another
+  value, because it names each user's profile ([server profiles](/features/server-profiles/)).
 - Version URLs of `kaipu-web` run with production secrets; keep Cloudflare Access in front of them
   and of `ops.kaipu.app` (`workers_dev` and `preview_urls` stay `false`). Both are dashboard settings.

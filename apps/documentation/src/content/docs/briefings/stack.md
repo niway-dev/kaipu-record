@@ -34,17 +34,15 @@ listed one row at a time.
 
 | Technology                    | Role here                                             | Why                                                                                                                                                 |
 | ----------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| TanStack Start + React Router | SSR web app (landing + authenticated app shell)       | Deploys as a Cloudflare Worker; its server functions are what proxy `/api/*` to the API Worker (see below)                                          |
+| TanStack Start + React Router | SSR web app (landing + authenticated app shell)       | Deploys as a Cloudflare Worker; its Worker passes account requests to Kaipu Cloud (see below)                                                       |
 | TanStack Query                | Server-state caching for the oRPC client              | Pairs directly with `@orpc/tanstack-query` — typed queries/mutations with no separate fetching layer                                                |
 | Tailwind CSS v4 + shadcn/ui   | Styling + component primitives                        | Utility-first styling on top of `@kaipu/tokens` CSS variables; shadcn gives ownable, un-abstracted component source instead of an opaque UI library |
 | `@base-ui/react`              | Low-level unstyled primitives (used alongside shadcn) | Accessible interaction behavior without imposing visual style                                                                                       |
 
-**Same-origin proxy architecture**: the web Worker forwards `/api/auth/*` and
-`/api/v1/*` to the API Worker — via a Cloudflare **Service Binding** in production
-(direct Worker-to-Worker, no public DNS) and a plain `fetch()` fallback locally —
-rewriting `Set-Cookie` to drop `domain=`. This exists specifically because
-cross-origin cookies don't work on Cloudflare Workers, and Better Auth's session
-cookie has to reach the browser same-origin.
+**Same-origin proxy architecture**: the web Worker passes `/api/auth/*`, `/api/v1/*`, discovery
+and the account pages to the Kaipu Cloud deployment on Convex with a plain `fetch()`, dropping
+`domain=` from `Set-Cookie`, so Better Auth's session cookie belongs to `kaipu.app`. See
+[Authentication hardening](/features/authentication-hardening/).
 
 ## Desktop (`apps/kaipu-record`)
 

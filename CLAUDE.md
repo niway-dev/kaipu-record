@@ -96,36 +96,44 @@ packages/infra-auth/    Infrastructure. Server-only. Better Auth configuration.
 
 Infrastructure packages use the `infra-*` naming convention to make architectural intent explicit.
 
-## Client-Server Architecture (Web + Hono API)
+## Client-Server Architecture (website + Kaipu Cloud)
 
-The web app (`apps/web-hono`, TanStack Start) proxies all API requests through itself to the
-Hono backend (`apps/server-hono`, oRPC). This solves cookie-based auth on Cloudflare Workers
-where cross-origin cookies don't work.
+`kaipu.app` is Kaipu Cloud's official address. The website (`apps/web-hono`, TanStack Start) serves
+the marketing and legal pages and passes everything about an account to the Convex deployment
+(`apps/cloud`), so a browser and the desktop app only ever see `kaipu.app` and its cookies are
+first-party. Convex creates and validates every session. Production switches with the owner's
+releases (cloud, then web, then desktop), not with a merge.
 
 **How it works:**
 
-- Browser talks only to the web Worker domain (same-origin)
-- Web Worker proxies `/api/auth/*` and `/api/v1/*` to the API Worker
-- In production: Cloudflare Service Bindings (direct Worker-to-Worker, no public DNS)
-- In local dev: regular `fetch()` fallback (Service Bindings not available)
-- Set-Cookie headers are rewritten to strip `domain=` so cookies are assigned to the web domain
-- The API reads the operator's flag switches from `apps/ops` through its `OPS_FLAGS` binding
+- `/api/auth/*` and `/api/v1/*` pass with any method. `/auth`, `/videos`, `/account`, `/app-assets`
+  and `/.well-known/kaipu.json` pass for GET and HEAD. `/ops/*` never passes
+- The account pages are the SPA that the Convex deployment hosts (`apps/cloud/src`); the website has
+  no sign-in, dashboard or account UI of its own, and old `/dashboard` links are redirected
+- Plain `fetch()` to `KAIPU_API_URL`, the deployment's `*.convex.site` address: no Service Binding
+- The proxy strips the caller's address headers, `Domain` from cookies and `set-auth-token` (the
+  desktop reads the same signed token from `Set-Cookie`)
+- With `WEB_PROXY_SECRET`, the visitor's address goes to Convex in its own header, so rate limits
+  count each visitor and not the Worker
+- Only the deployment's `SITE_URL` is a trusted web origin
+- A self-hosted server is used at its own address and has none of this
 
 **Key files:**
 
-- `apps/web-hono/src/lib/api-fetch.ts` — Service Binding fetch wrapper with local dev fallback
-- `apps/web-hono/src/routes/api/auth/$.ts` — Auth proxy (forwards x-forwarded-host/proto)
-- `apps/web-hono/src/routes/api/v1/$.ts` — API proxy
-- `packages/infra-cloudflare/src/proxy-handler.ts` — what both proxies forward and strip
-- `apps/web-hono/wrangler.jsonc` — Service Binding declared in `services` array
-- `apps/web-hono/src/lib/orpc-client.ts` — oRPC client, uses `window.location.origin` (not server URL)
-- `packages/api-contract/` — the API contract shared with the web client and `apps/cloud`
+- `apps/web-hono/src/server.ts` — the Worker's entry: which paths pass, which old ones redirect
+- `apps/web-hono/src/lib/cloud-proxy.ts` — the proxy, with the Worker's variables
+- `packages/infra-cloudflare/src/proxy-handler.ts` — what it forwards and strips
+- `packages/domain/src/constants/web-proxy.ts` — the names of the address and secret headers
+- `apps/cloud/convex/lib/authRateLimit.ts` — when the deployment believes the forwarded address
+- `apps/web-hono/wrangler.jsonc` — `KAIPU_API_URL` and the `kaipu.app` routes
 
 **Important:**
 
-- Web app does NOT run Better Auth locally — it proxies to the backend's auth
+- Local development needs `KAIPU_API_URL=http://127.0.0.1:3211` in `apps/web-hono/.env` (a local
+  deployment, `bun run dev:cloud`). Without it the website talks to the **production** deployment
 - `@kaipu/infra-auth` is NOT a dependency of the web app
-- CORS on the server only allows `exp://` and `mobile://` — web is same-origin via proxy
+- Details: `features/authentication-hardening` in the docs site. `apps/server-hono` is the old API,
+  no longer behind the website
 - After modifying a `wrangler.jsonc`, run `wrangler types` to regenerate `worker-configuration.d.ts`
 
 ## Package Import Rules

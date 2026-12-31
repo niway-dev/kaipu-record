@@ -2,7 +2,8 @@
 
 The Kaipu server as one [Convex](https://www.convex.dev) deployment: database, Better Auth, cloud
 storage on R2 and the web app it serves. It also serves `/api/v1` and `/.well-known/kaipu.json`.
-`apps/server-hono` still serves production.
+Kaipu Cloud is this deployment behind the website at `kaipu.app` (`apps/web-hono`), from the
+owner's `cloud-v*` and `web-v*` releases on. `apps/server-hono` is the old API.
 
 ## Run it locally
 
@@ -16,6 +17,21 @@ altogether, prefix the command with `CONVEX_AGENT_MODE=anonymous`. The CLI write
 one that serves `/api/*`, and the web app's dev server proxies `/api` and `/.well-known` to it. Set
 `SITE_URL=http://localhost:5173` on that deployment, so sign-in requests from the dev server pass
 the origin check.
+
+### Behind the website, as Kaipu Cloud runs
+
+A self-hosted server needs none of this. To have `apps/web-hono` (`http://localhost:3001`) in front
+of the local deployment:
+
+```bash
+cd apps/cloud
+npx convex env set SITE_URL http://localhost:3001
+npx @convex-dev/static-hosting upload --build   # the account pages the website passes on
+```
+
+Then, with `KAIPU_API_URL=http://127.0.0.1:3211` in `apps/web-hono/.env`, run
+`bun run dev:web-hono` from the root. Without that line the website talks to the **production**
+deployment.
 
 ## Configure it
 

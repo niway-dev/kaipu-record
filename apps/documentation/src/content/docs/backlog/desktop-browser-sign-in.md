@@ -5,6 +5,9 @@ description: "How the desktop app signs in on kaipu.app and comes back through a
 
 # Desktop sign-in through the browser
 
+> **Removed from the website:** `kaipu.app` now passes these pages to Kaipu Cloud's web app
+> (`apps/cloud/src`); see the feature doc for how sign-in works now.
+
 > **Status: 🟢 Built on `main`, ready to validate.** Linear: NIW2-471.
 > The Better Auth upgrade, the server plugin with the web pages, and the desktop client have all
 > landed; the desktop no longer has a password form.

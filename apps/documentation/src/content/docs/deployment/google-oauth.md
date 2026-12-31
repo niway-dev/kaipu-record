@@ -16,6 +16,16 @@ Users can sign in with Google on the web. The API registers Google only when bot
 and logs a warning. Scopes are Better Auth's Google default, `openid email profile`, and the account
 chooser is always shown (`prompt: select_account`).
 
+## Kaipu Cloud
+
+Behind `kaipu.app`, the Convex deployment handles Google sign-in (`apps/cloud/convex/auth.ts`). It
+builds the redirect URI from its `SITE_URL`, so production needs
+`https://kaipu.app/api/auth/callback/google` on the prod client, added without removing the current
+ones. `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` come from Infisical `prod`, tag `cloud`, by
+`bun env:push prod` ([Secrets layout](/deployment/secrets-layout/)); with only one of the two set, the
+server refuses sign-in. A self-hosted server registers `<its address>/api/auth/callback/google`. The
+rest of this page is about the old API, `apps/server-hono`.
+
 ## How it works
 
 - Better Auth builds `redirect_uri` from `BETTER_AUTH_URL` plus `/api/auth/callback/google`.
