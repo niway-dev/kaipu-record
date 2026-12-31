@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/niway-dev/kaipu-record/compare/ops-v1.1.0...ops-v1.2.0) (2026-12-31)
+
+
+### Features
+
+* **ops:** give, extend and remove Pro from People, with history ([#910](https://github.com/niway-dev/kaipu-record/issues/910)) ([bb02c68](https://github.com/niway-dev/kaipu-record/commit/bb02c68b56dcc89d86f2fe07fa26ee0d23dc29cd))
+
 ## [1.1.0](https://github.com/niway-dev/kaipu-record/compare/ops-v1.0.0...ops-v1.1.0) (2026-12-30)
 
 
