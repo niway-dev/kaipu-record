@@ -33,8 +33,7 @@ negligible. The landing's entire problem is how long it takes to show anything.
 
 Lighthouse 13.5.0 (same instrument), against a **Cloudflare Version URL** — real edge,
 real brotli, real TTFB — serving `main` at `976105a`, uploaded by the manual
-[Preview Web](https://github.com/niway-dev/kaipu-record/actions/workflows/preview-web.yml)
-workflow. Same code path as the first row: nothing was optimized in between, so the
+Preview Web workflow (since removed). Same code path as the first row: nothing was optimized in between, so the
 delta below is the compression-and-edge effect the first row's caveats predicted, and
 nothing else.
 
@@ -113,10 +112,9 @@ The series is only a series if every row used the same instrument. Do not substi
 hand-rolled script, and do not measure the dev server — Vite serves CSS as modules there,
 so the page flashes unstyled in development and does not in production.
 
-**The edge way (preferred since the second row):** run the manual **Preview Web** workflow
-from Actions; its run summary prints the version URL and these same Lighthouse commands
-pointed at it. Disable Cloudflare Access on the worker's preview URLs for the window,
-re-enable it after, and record the commit the run uploaded.
+**The edge way:** the Preview Web workflow behind rows two and three was removed on 2026-12-31
+([why](/deployment/ci-cd-pipelines/#decisions)). Measure `https://kaipu.app` after a release and
+record its tag. It is the same edge, but the change is already live.
 
 **The localhost way (how the first row was taken):**
 
@@ -197,8 +195,6 @@ check that the key exists.
 
 ### How to settle the mobile question
 
-Upload `976105a` as a second Version URL through the
-[Preview Web](https://github.com/niway-dev/kaipu-record/actions/workflows/preview-web.yml)
-workflow and measure both URLs back to back on the same host. Two commits, one machine, one
-sitting — that isolates the dedup properly, and it is cheap because the workflow takes a
-`ref`.
+Build `976105a` and `0b6f4c4` locally and measure both back to back on the same host. Two commits,
+one machine, one sitting: that isolates the dedup properly. The absolute scores are not comparable
+with the edge rows, because localhost sends no compression.

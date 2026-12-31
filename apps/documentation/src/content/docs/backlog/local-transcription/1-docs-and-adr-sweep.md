@@ -17,7 +17,7 @@ Read-only sweep. Do not edit, commit or create anything.
 
 When this sweep ran, the decision records lived in a folder of 49 ADRs (numbered 0001-0058, with gaps). The folder has since been migrated: each decision now sits in the `## Decisions` section of the doc that owns the topic, and the folder is gone. The topics the sweep listed, with where they live today:
 
-- **CI, release and previews:** [PR checks](/deployment/pr-checks/) (local-first verification, release-candidate-only checks, the advisory Claude review), [Release pipeline](/deployment/release-pipeline/) (Draft to Ready readiness, one desktop release workflow with a build job per OS) and [Web preview deploys](/deployment/web-preview/).
+- **CI, release and previews:** [PR checks](/deployment/pr-checks/) (local-first verification, release-candidate-only checks, the advisory Claude review), [Release pipeline](/deployment/release-pipeline/) (Draft to Ready readiness, one desktop release workflow with a build job per OS) and [CI/CD pipelines](/deployment/ci-cd-pipelines/) (no web previews).
 - **Desktop E2E harness:** [Desktop E2E harness](/testing/desktop-e2e-harness/).
 - **Shared UI and styling (StyleX):** [Shared UI](/features/shared-ui/).
 - **Capture and recording:** [Screenshot capture flow](/features/screenshot-capture-flow/), [Recording pipeline](/desktop/recording-pipeline/), [Native cursor capture](/features/native-cursor-capture/) and [Overlay and shade windows](/desktop/overlay-and-shade-windows/) (activation policy).

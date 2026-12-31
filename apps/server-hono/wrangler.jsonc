@@ -4,7 +4,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2025-10-31",
   "compatibility_flags": ["nodejs_compat", "nodejs_compat_populate_process_env"],
-  "preview_urls": true,
+  "preview_urls": false,
   "observability": {
     "enabled": true,
   },

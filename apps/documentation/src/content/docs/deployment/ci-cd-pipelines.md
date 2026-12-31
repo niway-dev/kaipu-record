@@ -8,7 +8,6 @@ paths:
   - .github/workflows/release-ops.yml
   - .github/workflows/release-cloud.yml
   - .github/workflows/release-please.yml
-  - .github/workflows/preview-web.yml
   - .github/workflows/pr-checks.yml
   - .github/dependabot.yml
   - scripts/deploy-worker.sh
@@ -52,7 +51,7 @@ is no `production` branch. Each release workflow also has a `workflow_dispatch` 
    ([UI state catalog](/features/ui-state-catalog/)).
 
 `kaipu-web` passes account requests to the Convex deployment named by `KAIPU_API_URL` in its
-`wrangler.jsonc`, and its release refuses to deploy without `CLOUD_WEB_PROXY_SECRET`. See [Web preview](/deployment/web-preview/) and [PR checks](/deployment/pr-checks/).
+`wrangler.jsonc`, and its release refuses to deploy without `CLOUD_WEB_PROXY_SECRET`. See [PR checks](/deployment/pr-checks/).
 
 ## Contracts
 
@@ -61,7 +60,6 @@ The repository is public, so GitHub Environments are the boundary around secrets
 | Environment  | Declared by                                         | Holds                                |
 | ------------ | --------------------------------------------------- | ------------------------------------ |
 | `production` | the four release workflows and `release-please.yml` | deploy, runtime and signing secrets  |
-| `preview`    | `preview-web.yml` (uploads a version only)          | Cloudflare token and account id      |
 | `testing`    | the desktop E2E job in `pr-checks.yml`              | the public desktop `MAIN_VITE_*` URL |
 
 - **A `pull_request` job never declares `production`.** Values a PR job needs go in `testing`.
@@ -73,8 +71,7 @@ The repository is public, so GitHub Environments are the boundary around secrets
 - **Least-privilege tokens:** workflows default to `contents: read`; jobs needing more declare it. The
   repository's default workflow token is read-only and cannot approve PRs.
 - **Actions and reusable workflows are pinned to a full commit SHA** with a version comment.
-- **Dispatch inputs are untrusted:** `preview-web.yml` validates `ref` and `message` first; never
-  interpolate `${{ inputs.* }}` or `${{ github.event.* }}` inside `run:`.
+- **Dispatch inputs are untrusted:** validate them first; never interpolate `${{ inputs.* }}` or `${{ github.event.* }}` inside `run:`.
 
 ## Decisions
 
@@ -84,7 +81,7 @@ The repository is public, so GitHub Environments are the boundary around secrets
 - **One tag line per component:** each ships without the others. _Rejected:_ a `production` branch.
   _Reopen when:_ two components must always ship together.
 - **Secrets travel with the deploy:** the action's `secrets:` input deploys old code with new
-  secrets first, which Cloudflare refuses after `preview-web.yml` uploads an undeployed version
+  secrets first, which Cloudflare refuses once an uploaded version is not deployed
   (`web-v0.9.0`). _Rejected:_ that input. _Reopen when:_ wrangler drops `--secrets-file`.
 - **One deploy script, dry-run on the release candidate:** `cloudflare/wrangler-action` resolves
   wrangler with `npx` inside the app, so `server-hono`'s 4.63.0 shadowed the pin (`api-v0.5.0`).
@@ -94,9 +91,10 @@ The repository is public, so GitHub Environments are the boundary around secrets
 - **Dependabot keeps the action pins current,** in one grouped PR a week after a 7-day cooldown: GitHub
   raises no alert for an action pinned to a SHA, so that PR is the only sign that a pin is old.
   _Rejected:_ Renovate, a second bot for the same result. _Reopen when:_ Dependabot stops updating pins.
-- **`preview` holds its own Cloudflare token, limited to Workers Scripts → Edit:** anyone with write
-  access can run `Preview Web` on any ref, and the production token also edits DNS. The owner sets it;
-  the repository cannot confirm it. _Reopen when:_ a preview needs more than a version upload.
+- **No web previews:** `preview_urls` is `false` on every Worker. Each release also made a public address
+  that kept that version's production secrets, and the preview workflow ran twice. _Rejected:_ Cloudflare
+  Access plus a token of its own, upkeep for a step nobody uses. _Reopen when:_ a release needs a look on
+  the real edge first; [deploy environments](/backlog/deploy-environments/) has the options.
 - **Production Workers answer only on `kaipu.app` hostnames:** zone rules (WAF, rate limits) do not reach
   `workers.dev`. `kaipu-api` is the exception until it stops. _Reopen when:_ a Worker needs no zone rule.
 - **`RELEASE_PLEASE_TOKEN` is a PAT:** tags created with `GITHUB_TOKEN` trigger no workflow.
@@ -107,9 +105,8 @@ The repository is public, so GitHub Environments are the boundary around secrets
   Removal requires a deliberate `wrangler secret delete`, which deploys a new version by itself. Do it
   last: drop the variable from the code, release, then delete before any preview upload, because
   Cloudflare refuses secret edits while a newer version is not deployed.
-- Keep the wrangler pin in `preview-web.yml` equal to `scripts/wrangler-pinned.sh`.
 - The desktop upload needs R2's own S3 keys; `CLOUDFLARE_API_TOKEN` does not work for it.
 - The desktop's `MAIN_VITE_SERVER_URL` must be `https://kaipu.app`: every build job refuses another
   value, because it names each user's profile ([server profiles](/features/server-profiles/)).
-- Version URLs of `kaipu-web` run with production secrets; keep Cloudflare Access in front of them
-  and of `ops.kaipu.app` (`workers_dev` and `preview_urls` stay `false`). Both are dashboard settings.
+- `preview_urls` in `wrangler.jsonc` is applied only by a deploy; the dashboard switch acts at once. Keep both off.
+- Cloudflare Access must stay in front of `ops.kaipu.app`. It is a dashboard setting.
