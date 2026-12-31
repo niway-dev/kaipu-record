@@ -10,9 +10,13 @@ on:
       - "web-v*.*.*"
   workflow_dispatch:
 
+# A release run is never cancelled by another one: it waits its turn. A dispatch and a tag run
+# once cancelled each other, two runs for web-v0.9.1 and zero deploys (2026-10-06).
+# `queue: max` covers the waiting runs too: by default a newer run replaces the pending one.
 concurrency:
   group: ${{ github.workflow }}
-  cancel-in-progress: true
+  cancel-in-progress: false
+  queue: max
 
 # Least privilege: every job here only reads the repository.
 permissions:

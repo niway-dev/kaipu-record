@@ -44,9 +44,11 @@ on:
       - "desktop-v*.*.*"
   workflow_dispatch:
 
+# A run waits for the others on the same ref and never cancels them. Reason: release-web.yml.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
+  queue: max
 
 # Read-only by default; only the job that publishes the Release is granted write.
 permissions:
