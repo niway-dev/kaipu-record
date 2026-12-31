@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# A desktop release bakes MAIN_VITE_SERVER_URL into the binary, and that origin identifies each
-# user's profile (features/server-profiles). A wrong value cannot be fixed by a later release
-# without signing people out, so every build job refuses anything but the official address.
+# Why only this address: apps/documentation/src/content/docs/features/server-profiles.md
 set -euo pipefail
 
 OFFICIAL="https://kaipu.app"

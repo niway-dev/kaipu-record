@@ -60,7 +60,7 @@ Values are changed only in Infisical. `scripts/server/lib/variables.ts` lists th
   and copies the two desktop addresses `MAIN_VITE_SERVER_URL` and `MAIN_VITE_WEB_URL`.
 - `release-cloud.yml` runs `scripts/server/release.ts`: build, set the variables, deploy, check. A
   missing required value stops it before anything changes. `R2_ENDPOINT` comes from `R2_ACCOUNT_ID`.
-- **Behind `kaipu.app`:** prod `SITE_URL`, `MAIN_VITE_SERVER_URL` and `MAIN_VITE_WEB_URL` are
+- **Behind `kaipu.app`:** from the owner's switch, prod `SITE_URL`, `MAIN_VITE_SERVER_URL` and `MAIN_VITE_WEB_URL` are
   `https://kaipu.app`, plus `WEB_PROXY_SECRET`. Release cloud, web, then desktop, one right after
   the other: between cloud and web, sign-in works nowhere.
 

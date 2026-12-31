@@ -18,10 +18,10 @@ set -euo pipefail
 #   MAIN_VITE_WEB_URL=https://kaipu.app bun run build:mac
 #
 # They are not in Infisical `prod` yet; the release workflow passes them from
-# GitHub Variables. Until that is migrated, an unset value means the build fails
-# its own startup guard rather than shipping a wrong endpoint silently.
+# GitHub Variables.
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+export ROOT
 
 echo "→ Signing identities available:"
 security find-identity -v -p codesigning | grep "Developer ID Application" || true
@@ -38,6 +38,7 @@ bash "$ROOT/scripts/rebuild-native.sh"
 
 exec bash "$ROOT/scripts/with-env.sh" --env prod --path /kaipu-record -- bash -c '
   set -euo pipefail
+  bash "$ROOT/scripts/check-release-server-url.sh"
   # 1) build renderer + main with electron-vite (includes typecheck)
   npm run build
   # Stop before notarization if the OCR helper is missing (features/image-text-recognition-warm-up).

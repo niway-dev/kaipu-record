@@ -3,6 +3,7 @@ title: "Google OAuth setup"
 description: How Google sign-in is wired, and how to create its OAuth clients and set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and BETTER_AUTH_URL.
 lastVerified: 2026-12-30
 paths:
+  - apps/cloud/convex/auth.ts
   - apps/server-hono/src/lib/auth.ts
   - apps/server-hono/src/lib/social-providers.ts
   - packages/infra-env/src/server.ts

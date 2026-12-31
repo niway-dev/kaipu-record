@@ -34,8 +34,7 @@ listed one row at a time.
 
 | Technology                    | Role here                                             | Why                                                                                                                                                 |
 | ----------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| TanStack Start + React Router | SSR web app (landing + authenticated app shell)       | Deploys as a Cloudflare Worker; its Worker passes account requests to Kaipu Cloud (see below)                                                       |
-| TanStack Query                | Server-state caching for the oRPC client              | Pairs directly with `@orpc/tanstack-query` — typed queries/mutations with no separate fetching layer                                                |
+| TanStack Start + React Router | SSR web app (marketing and legal pages)               | Deploys as a Cloudflare Worker; its Worker passes account requests to Kaipu Cloud (see below)                                                       |
 | Tailwind CSS v4 + shadcn/ui   | Styling + component primitives                        | Utility-first styling on top of `@kaipu/tokens` CSS variables; shadcn gives ownable, un-abstracted component source instead of an opaque UI library |
 | `@base-ui/react`              | Low-level unstyled primitives (used alongside shadcn) | Accessible interaction behavior without imposing visual style                                                                                       |
 
