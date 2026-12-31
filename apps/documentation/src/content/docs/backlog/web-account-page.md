@@ -6,8 +6,8 @@ description: "The authenticated /account page on the web (NIW2-220): what is bui
 # Web account page
 
 > **Removed from the website:** `kaipu.app` now passes these pages to Kaipu Cloud's web app
-> (`apps/cloud/src`); there is no account deletion there yet. The text below is the record of
-> the old page.
+> (`apps/cloud/src`), and account deletion works there:
+> [Account deletion](../features/account-deletion). The text below is the record of the old page.
 
 > **Moved by NIW2-470:** the page now lives in the [web dashboard](./web-dashboard). `/account`
 > redirects to `/dashboard/profile` (profile and sign-in methods) and its plan, language and danger

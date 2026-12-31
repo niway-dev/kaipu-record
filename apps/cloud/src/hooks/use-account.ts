@@ -12,6 +12,7 @@ export const accountKeys = {
   storage: () => [...accountKeys.all, "storage"] as const,
   entitlements: () => [...accountKeys.all, "entitlements"] as const,
   linked: () => [...accountKeys.all, "linked-accounts"] as const,
+  deletion: () => [...accountKeys.all, "deletion"] as const,
 };
 
 export function useEntitlements() {
@@ -19,6 +20,16 @@ export function useEntitlements() {
     queryKey: accountKeys.entitlements(),
     queryFn: async () => dataOf(await client.me.entitlements()),
     retry: retryTransient,
+  });
+}
+
+/** Whether the account is waiting to be deleted. */
+export function useDeletionStatus() {
+  return useQuery({
+    queryKey: accountKeys.deletion(),
+    queryFn: async () => dataOf(await client.account.deletionStatus()),
+    retry: retryTransient,
+    refetchOnWindowFocus: true,
   });
 }
 

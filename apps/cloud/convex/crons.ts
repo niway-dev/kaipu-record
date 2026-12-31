@@ -6,6 +6,8 @@ const crons = cronJobs();
 
 crons.interval("prune expired rows", { hours: 1 }, internal.maintenance.pruneExpired, {});
 
+crons.interval("delete due accounts", { hours: 1 }, internal.accountDeletion.finalizeDue, {});
+
 // Storage cleanup: each does nothing on a deployment without a bucket.
 crons.interval(
   "release expired reservations",

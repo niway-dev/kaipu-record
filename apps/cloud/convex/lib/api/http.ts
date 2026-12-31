@@ -2,7 +2,7 @@
  * `/api/v1` over HTTP actions: the shared contract, served by oRPC's OpenAPI handler. The web app
  * shares this origin and the desktop calls from its main process, so there is no CORS.
  */
-import { contract } from "@kaipu/api-contract";
+import { accountContract, contract } from "@kaipu/api-contract";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { implement, onError, ORPCError } from "@orpc/server";
 
@@ -10,18 +10,22 @@ import { httpAction, type ActionCtx } from "../../_generated/server";
 import { isRequestAllowed } from "../csrf";
 import { ConfigError, getEnv, getLimits } from "../env";
 import { logEvent } from "../events";
+import { accountRouter } from "./account";
 import { cloudRouter } from "./cloud";
 import type { ApiContext } from "./context";
 import { flagsRouter } from "./flags";
 import { meRouter } from "./me";
 import { workspaceDirectoryRouter } from "./workspaceDirectory";
 
-const router = implement(contract).$context<ApiContext>().router({
-  me: meRouter,
-  cloud: cloudRouter,
-  workspaceDirectory: workspaceDirectoryRouter,
-  flags: flagsRouter,
-});
+const router = implement({ ...contract, account: accountContract })
+  .$context<ApiContext>()
+  .router({
+    me: meRouter,
+    cloud: cloudRouter,
+    workspaceDirectory: workspaceDirectoryRouter,
+    flags: flagsRouter,
+    account: accountRouter,
+  });
 
 const openApi = new OpenAPIHandler(router, {
   interceptors: [

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 
+import { DeletionGate } from "@/components/account/deletion-gate";
 import { AppShell } from "@/components/shell/app-shell";
 import { getSession } from "@/lib/get-session";
 
@@ -25,7 +26,9 @@ function AppLayout() {
   return (
     <AccountQueries key={session.user.id}>
       <AppShell user={session.user}>
-        <Outlet />
+        <DeletionGate>
+          <Outlet />
+        </DeletionGate>
       </AppShell>
     </AccountQueries>
   );

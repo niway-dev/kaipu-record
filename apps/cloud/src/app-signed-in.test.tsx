@@ -81,6 +81,7 @@ async function answer(request: Request): Promise<Response> {
       { id: "a1", providerId: "credential", createdAt: "2026-09-01T10:00:00.000Z" },
     ]);
   }
+  if (path === "/api/v1/me/account-deletion") return data({ status: "active" });
   if (path === "/api/v1/me/entitlements") return data(ENTITLEMENTS_FREE);
   if (path === "/api/v1/me/storage") return data(STORAGE.noCap);
   if (path === "/api/v1/me/notices/take") return data({ credentialDropped: false });

@@ -27,6 +27,17 @@ export const directoryConnection = v.union(
 );
 
 export default defineSchema({
+  /** Accounts waiting out the grace period before they are deleted. */
+  accountDeletions: defineTable({
+    userId: v.string(),
+    requestedAt: v.number(),
+    scheduledAt: v.number(),
+    /** For the last email, captured when the deletion was asked for. */
+    locale: v.union(v.literal("en"), v.literal("es")),
+  })
+    .index("by_user", ["userId"])
+    .index("by_scheduled", ["scheduledAt"]),
+
   cloudAssets: defineTable({
     userId: v.string(),
     assetId: v.string(),

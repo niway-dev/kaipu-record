@@ -18,6 +18,8 @@ export const contract = oc.router({
 
 export type Contract = typeof contract;
 
+export { accountContract } from "./account.contract";
+
 export { cloudContract, flagsContract, meContract, workspaceDirectoryContract };
 export { toOrpcError } from "./cloud-errors";
 export { setPasswordInputSchema } from "./me.contract";

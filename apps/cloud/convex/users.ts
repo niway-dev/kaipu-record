@@ -69,6 +69,10 @@ async function deleteBatch(ctx: MutationCtx, userId: string) {
       .query("accountNotices")
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .take(BATCH),
+    ctx.db
+      .query("accountDeletions")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .take(BATCH),
   ]);
   const rows = batches.flat();
   for (const row of rows) await ctx.db.delete(row._id);
