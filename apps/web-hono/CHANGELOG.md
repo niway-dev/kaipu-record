@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.16.0](https://github.com/niway-dev/kaipu-record/compare/web-v0.15.0...web-v0.16.0) (2026-12-31)
+
+
+### Features
+
+* **cloud:** release Kaipu Cloud with its variables taken from Infisical ([#894](https://github.com/niway-dev/kaipu-record/issues/894)) ([e13da18](https://github.com/niway-dev/kaipu-record/commit/e13da185ff3e58e1e7f101f24c7b8291127d5739))
+* **cloud:** serve /api/v1 and discovery from Convex ([#877](https://github.com/niway-dev/kaipu-record/issues/877)) ([7bb0a0a](https://github.com/niway-dev/kaipu-record/commit/7bb0a0aface1a1ee3a342288e75e7fcd632498c6))
+* **desktop:** support a cloud server with no storage cap ([#874](https://github.com/niway-dev/kaipu-record/issues/874)) ([429b8b0](https://github.com/niway-dev/kaipu-record/commit/429b8b023c452f217934c98403912ff93c5bab24))
+* **web:** serve Kaipu Cloud from kaipu.app ([#902](https://github.com/niway-dev/kaipu-record/issues/902)) ([f53cd6a](https://github.com/niway-dev/kaipu-record/commit/f53cd6aee61c55a3a6a049dd5f91aa41af63047b))
+
+
+### Bug Fixes
+
+* **auth:** harden authentication and upgrade vulnerable dependencies [NIW2-324] ([#278](https://github.com/niway-dev/kaipu-record/issues/278)) ([0d6a128](https://github.com/niway-dev/kaipu-record/commit/0d6a128f5e79599e2ef3aafc91567cea6af08a81))
+* **web:** fall back to the dark theme on a badly encoded theme cookie ([#871](https://github.com/niway-dev/kaipu-record/issues/871)) ([798703d](https://github.com/niway-dev/kaipu-record/commit/798703d82099d4b9c388343c93667dafdfd0e8b4)), closes [#821](https://github.com/niway-dev/kaipu-record/issues/821)
+
+
+### Performance Improvements
+
+* **test:** add renderer-node Vitest project and scope web-hono tsconfigPaths ([#833](https://github.com/niway-dev/kaipu-record/issues/833)) ([eb895bc](https://github.com/niway-dev/kaipu-record/commit/eb895bceed25a5ed114b8428038b5025551fa9f1))
+
 ## [0.15.0](https://github.com/niway-dev/kaipu-record/compare/web-v0.14.0...web-v0.15.0) (2026-12-12)
 
 
