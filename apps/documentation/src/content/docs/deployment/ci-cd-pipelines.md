@@ -1,7 +1,7 @@
 ---
 title: CI/CD pipelines — releases & deploys
 description: How desktop, web, ops and cloud are versioned, tagged and deployed to Cloudflare from GitHub Actions, and which Environments hold the secrets.
-lastVerified: 2026-12-30
+lastVerified: 2026-12-31
 paths:
   - .github/workflows/release-desktop.yml
   - .github/workflows/release-web.yml
@@ -10,6 +10,7 @@ paths:
   - .github/workflows/release-please.yml
   - .github/workflows/preview-web.yml
   - .github/workflows/pr-checks.yml
+  - .github/dependabot.yml
   - scripts/deploy-worker.sh
   - scripts/wrangler-pinned.sh
   - scripts/migrate-ops-d1.sh
@@ -69,7 +70,8 @@ The repository is public, so GitHub Environments are the boundary around secrets
   admin bypass off; `main` requires a PR and `Release candidate verified`, blocking force pushes and
   deletion; fork PRs wait for approval; secret scanning, push protection and Dependabot alerts are on.
   Audit: [public-repo-production-protection](https://github.com/csdev19/general-knowledge/blob/main/monorepos/public-repo-production-protection.md).
-- **Least-privilege tokens:** workflows default to `contents: read`; jobs needing more declare it.
+- **Least-privilege tokens:** workflows default to `contents: read`; jobs needing more declare it. The
+  repository's default workflow token is read-only and cannot approve PRs.
 - **Actions and reusable workflows are pinned to a full commit SHA** with a version comment.
 - **Dispatch inputs are untrusted:** `preview-web.yml` validates `ref` and `message` first; never
   interpolate `${{ inputs.* }}` or `${{ github.event.* }}` inside `run:`.
@@ -89,12 +91,22 @@ The repository is public, so GitHub Environments are the boundary around secrets
   _Rejected:_ the action for deploys. _Reopen when:_ the workspace wrangler has `--secrets-file`.
 - **Ops uses its own four Worker secrets:** `release-ops.yml` never shares `server-hono`'s
   `BETTER_AUTH_SECRET`. _Rejected:_ shared auth secrets. _Reopen when:_ ops merges into the API Worker.
+- **Dependabot keeps the action pins current,** in one grouped PR a week after a 7-day cooldown: GitHub
+  raises no alert for an action pinned to a SHA, so that PR is the only sign that a pin is old.
+  _Rejected:_ Renovate, a second bot for the same result. _Reopen when:_ Dependabot stops updating pins.
+- **`preview` holds its own Cloudflare token, limited to Workers Scripts → Edit:** anyone with write
+  access can run `Preview Web` on any ref, and the production token also edits DNS. The owner sets it;
+  the repository cannot confirm it. _Reopen when:_ a preview needs more than a version upload.
+- **Production Workers answer only on `kaipu.app` hostnames:** zone rules (WAF, rate limits) do not reach
+  `workers.dev`. `kaipu-api` is the exception until it stops. _Reopen when:_ a Worker needs no zone rule.
 - **`RELEASE_PLEASE_TOKEN` is a PAT:** tags created with `GITHUB_TOKEN` trigger no workflow.
 
 ## Gotchas
 
 - `--secrets-file` is additive and jobs drop empty values: emptying a GitHub secret revokes nothing.
-  Removal requires a deliberate `wrangler secret delete`.
+  Removal requires a deliberate `wrangler secret delete`, which deploys a new version by itself. Do it
+  last: drop the variable from the code, release, then delete before any preview upload, because
+  Cloudflare refuses secret edits while a newer version is not deployed.
 - Keep the wrangler pin in `preview-web.yml` equal to `scripts/wrangler-pinned.sh`.
 - The `kaipu-web` Worker may still hold `DATABASE_URL` and `VITE_SERVER_URL` secrets from earlier
   releases; nothing reads them.
