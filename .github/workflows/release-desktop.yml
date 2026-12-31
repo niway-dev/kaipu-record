@@ -676,8 +676,7 @@ jobs:
         # because a draft carries no tag to match on.
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
-          # `prerelease` is the review gate; `draft` has no effect on the release that
-          # release-please already published. Promotion: deployment/release-pipeline.md.
+          # Review gate, and why `draft` stays: deployment/release-pipeline.md.
           draft: true
           prerelease: true
           fail_on_unmatched_files: true

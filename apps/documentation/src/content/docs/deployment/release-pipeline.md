@@ -58,7 +58,7 @@ the PR gate: [PR checks](/deployment/pr-checks/).
   `desktop-linux`). `publish` needs all three, runs only on a tag (`startsWith(github.ref, 'refs/tags/')`,
   so a manual dispatch never releases), pushes to R2 (`updates/`, `download/<version>/`,
   `download/latest/`, then prunes old versions) and makes the only `softprops/action-gh-release` call, with
-  `prerelease: true`. Latest waits for a person: `gh release edit desktop-v<version> --prerelease=false --latest`.
+  `prerelease: true` until a person promotes it: `gh release edit desktop-v<version> --prerelease=false --latest`.
 - **Windows signing is a hook.** `electron-builder.yml` sets `win.signtoolOptions.sign` to
   `scripts/sign-windows.cjs`. Without `WIN_SIGN_VENDOR` it warns and skips; stray signing vars without
   a vendor, or an unknown vendor, throw. `azure` and `sslcom` only validate inputs and fail. The first
@@ -113,7 +113,7 @@ the PR gate: [PR checks](/deployment/pr-checks/).
 
 - Editing the PR body no longer re-verifies: `edited` is not a trigger, because a body-rewrite twin run
   once let an unverified PR read as passing. A retargeted stacked PR keeps its earlier result.
-- release-please publishes the Release first: `draft: true` changes nothing, a failed build leaves it empty.
+- release-please publishes first: a failed build leaves an empty Release; `draft` only acts on hand-pushed tags.
 - `Release candidate verified` is the check the live `main release` ruleset requires. The workflow's real
   gate job is `Merge requirements`, and the job `legacy-gate` mirrors it under the old name; see
   [PR checks](/deployment/pr-checks/).
