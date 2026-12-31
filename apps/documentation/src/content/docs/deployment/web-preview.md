@@ -1,7 +1,7 @@
 ---
 title: Web preview deploys
 description: How to look at the web app on the real Cloudflare edge before a release, through an uploaded Worker Version URL that routes no production traffic.
-lastVerified: 2026-12-30
+lastVerified: 2026-12-31
 paths:
   - .github/workflows/preview-web.yml
   - apps/web-hono/wrangler.jsonc
@@ -46,9 +46,11 @@ It is a looking glass, not a gate: nothing forces a run before a tag.
   answers 403 to every method but `GET` and `HEAD` on the proxied paths, so Kaipu Cloud counts a
   preview's requests as the Worker's. This is the uploaded code's own check: a ref from before it
   has none.
-- **Cloudflare Access protects the Worker's preview URLs** and is switched off only for a
-  measurement window, because unauthenticated measurers such as PageSpeed would otherwise score the
-  Access login page. This is dashboard state; the repository cannot confirm it.
+- **Cloudflare Access must protect the Worker's preview URLs** (Worker → Access → Previews only, so it
+  follows the Worker and not a hostname). It goes off only for a PageSpeed window, which would
+  otherwise score the login page; local Lighthouse should send an Access service token (not built).
+  This is dashboard state: check it with `curl -sI <version URL>`, which must redirect to the Access
+  login. A `200` means every version is public.
 - **Cloudflare stamps `x-robots-tag: noindex`** on Version URLs, so SEO scores there are not
   representative and previews cannot create duplicate-content problems.
 
