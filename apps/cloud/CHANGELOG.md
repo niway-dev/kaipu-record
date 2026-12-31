@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/niway-dev/kaipu-record/compare/cloud-v0.1.0...cloud-v0.2.0) (2026-12-31)
+
+
+### Features
+
+* **cloud:** let Kaipu Cloud stand behind the website ([#901](https://github.com/niway-dev/kaipu-record/issues/901)) ([42a09f4](https://github.com/niway-dev/kaipu-record/commit/42a09f4be5efcfacc1d444aa8522e8932f91fbf0))
+
 ## 0.1.0 (2026-12-30)
 
 
