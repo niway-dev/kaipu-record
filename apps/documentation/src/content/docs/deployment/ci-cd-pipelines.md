@@ -51,7 +51,7 @@ is no `production` branch. Each release workflow also has a `workflow_dispatch` 
    ([UI state catalog](/features/ui-state-catalog/)).
 
 `kaipu-web` passes account requests to the Convex deployment named by `KAIPU_API_URL` in its
-`wrangler.jsonc`, and its release refuses to deploy without `CLOUD_WEB_PROXY_SECRET`. See [PR checks](/deployment/pr-checks/).
+`wrangler.jsonc` (not a secret; a local `.env` overrides it), and its release refuses to deploy without `CLOUD_WEB_PROXY_SECRET`. See [PR checks](/deployment/pr-checks/).
 
 ## Contracts
 
@@ -91,8 +91,9 @@ The repository is public, so GitHub Environments are the boundary around secrets
 - **Dependabot keeps the action pins current,** in one grouped PR a week after a 7-day cooldown: GitHub
   raises no alert for an action pinned to a SHA, so that PR is the only sign that a pin is old.
   _Rejected:_ Renovate, a second bot for the same result. _Reopen when:_ Dependabot stops updating pins.
-- **No web previews:** `preview_urls` is `false` on every Worker. Each release also made a public address
-  that kept that version's production secrets, and the preview workflow ran twice. _Rejected:_ Cloudflare
+- **No web previews:** `preview_urls` is `false` on every Worker, and switched off in Cloudflare since
+  2026-12-31. Each release also made a public address that kept that version's production secrets, and
+  the preview workflow ran twice. _Rejected:_ Cloudflare
   Access plus a token of its own, upkeep for a step nobody uses. _Reopen when:_ a release needs a look on
   the real edge first; [deploy environments](/backlog/deploy-environments/) has the options.
 - **Production Workers answer only on `kaipu.app` hostnames:** zone rules (WAF, rate limits) do not reach
@@ -103,8 +104,8 @@ The repository is public, so GitHub Environments are the boundary around secrets
 
 - `--secrets-file` is additive and jobs drop empty values: emptying a GitHub secret revokes nothing.
   Removal requires a deliberate `wrangler secret delete`, which deploys a new version by itself. Do it
-  last: drop the variable from the code, release, then delete before any preview upload, because
-  Cloudflare refuses secret edits while a newer version is not deployed.
+  last: drop the variable from the code, release, then delete. Cloudflare refuses secret
+  edits while a newer version is uploaded but not deployed.
 - The desktop upload needs R2's own S3 keys; `CLOUDFLARE_API_TOKEN` does not work for it.
 - The desktop's `MAIN_VITE_SERVER_URL` must be `https://kaipu.app`: every build job refuses another
   value, because it names each user's profile ([server profiles](/features/server-profiles/)).

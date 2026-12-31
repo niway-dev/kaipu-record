@@ -21,7 +21,7 @@
   // Both off, so production answers only on kaipu.app: deployment/ci-cd-pipelines.md.
   "preview_urls": false,
   "workers_dev": false,
-  // Not a secret; a local `.env` overrides it.
+  // See deployment/ci-cd-pipelines.md.
   "vars": {
     "KAIPU_API_URL": "https://mild-hornet-968.convex.site",
   },
