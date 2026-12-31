@@ -397,7 +397,7 @@ const PLAN_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
-/** "30 Mar 2027", in UTC like the months rule: a plan never ends on a different day than granted. */
+/** UTC plan dates: see features/ops-panel.md. */
 export function formatPlanDate(timestamp: number): string {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return "Unknown date";
@@ -406,9 +406,17 @@ export function formatPlanDate(timestamp: number): string {
 
 export type PlanSummary = { plan: "Free" | "Pro"; detail: string | null };
 
+export function isProSubscription(subscription: PlanSubscription | null): boolean {
+  return subscription !== null && subscription.plan === "pro" && subscription.inForce;
+}
+
+export function canRemovePlan(subscription: PlanSubscription | null): boolean {
+  return isProSubscription(subscription) && subscription?.provider === "manual";
+}
+
 export function planSummary(subscription: PlanSubscription | null): PlanSummary {
   if (!subscription) return { plan: "Free", detail: null };
-  const isPro = subscription.plan === "pro" && subscription.inForce;
+  const isPro = isProSubscription(subscription);
   let plan: "Free" | "Pro" = "Free";
   let detail: string | null = null;
   if (isPro) {
@@ -433,7 +441,6 @@ export function planSummary(subscription: PlanSubscription | null): PlanSummary 
 
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"];
 
-/** Decimal units like the product: 1 GB = 1,000,000,000 bytes, at most one decimal. */
 export function formatBytesDecimal(bytes: number): string {
   let value = Math.max(0, bytes);
   let unit = 0;
@@ -506,7 +513,6 @@ export function isPlanResultSuccess(result: PlanResult): boolean {
   return result === "granted" || result === "renewed" || result === "revoked";
 }
 
-/** Replaces one row in place (or removes it): search, loaded pages and cursor stay as they are. */
 export function updatePersonInList(
   people: readonly Person[] | null,
   id: string,

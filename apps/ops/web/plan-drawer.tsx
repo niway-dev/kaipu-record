@@ -19,6 +19,7 @@ import {
 } from "niway-admin-kit/ui";
 import type { DataTableColumn, SelectOption } from "niway-admin-kit/ui";
 import {
+  canRemovePlan,
   describeOpsError,
   formatPlanDate,
   grantPlan,
@@ -77,8 +78,7 @@ export function PlanDrawer({ person, onClose, onPersonChange }: PlanDrawerProps)
   const manualOrNone = !subscription || subscription.provider === "manual";
   const openEndedPro = isPro && subscription?.currentPeriodEnd === null;
   const canEdit = manualOrNone && !openEndedPro;
-  const canRemove =
-    subscription !== null && subscription.provider === "manual" && subscription.inForce;
+  const canRemove = canRemovePlan(subscription);
 
   const [events, setEvents] = useState<PlanEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -89,6 +89,7 @@ export function PlanDrawer({ person, onClose, onPersonChange }: PlanDrawerProps)
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const historyRequest = useRef(0);
   const alive = useRef(true);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     alive.current = true;
@@ -124,7 +125,8 @@ export function PlanDrawer({ person, onClose, onPersonChange }: PlanDrawerProps)
   }, [loadHistory]);
 
   async function submitGrant() {
-    if (busy || !canEdit) return;
+    if (submittingRef.current || !canEdit) return;
+    submittingRef.current = true;
     setBusy(true);
     const input: PlanGrantInput = {
       id: person.id,
@@ -152,12 +154,14 @@ export function PlanDrawer({ person, onClose, onPersonChange }: PlanDrawerProps)
       });
     } finally {
       await loadHistory();
+      submittingRef.current = false;
       if (alive.current) setBusy(false);
     }
   }
 
   async function submitRemove() {
-    if (busy || !subscription) return;
+    if (submittingRef.current || !subscription) return;
+    submittingRef.current = true;
     setBusy(true);
     try {
       const result = await removePlan({
@@ -177,6 +181,7 @@ export function PlanDrawer({ person, onClose, onPersonChange }: PlanDrawerProps)
       });
     } finally {
       await loadHistory();
+      submittingRef.current = false;
       if (alive.current) setBusy(false);
     }
   }

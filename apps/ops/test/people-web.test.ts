@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  canRemovePlan,
   describeOpsError,
   grantPlan,
   inviteResultText,
@@ -201,6 +202,15 @@ describe("people panel helpers", () => {
         detail: "Pro canceled · stripe",
       },
     );
+  });
+
+  it("offers Remove Pro only for an in-force manual Pro plan", () => {
+    expect(canRemovePlan(null)).toBe(false);
+    expect(canRemovePlan({ ...pro, plan: "free" })).toBe(false);
+    expect(canRemovePlan({ ...pro, provider: "stripe" })).toBe(false);
+    expect(canRemovePlan({ ...pro, inForce: false })).toBe(false);
+    expect(canRemovePlan({ ...pro, status: "canceled", inForce: false })).toBe(false);
+    expect(canRemovePlan(pro)).toBe(true);
   });
 
   it("prints storage in decimal units, with the cap when there is one", () => {

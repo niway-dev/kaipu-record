@@ -184,7 +184,7 @@ const GRANT_RESULTS = new Set([
 ]);
 const REVOKE_RESULTS = new Set(["revoked", "changed", "provider_owned", "not_found"]);
 
-/** A provider or event source: a name ops does not know yet still must parse. */
+/** Unknown provider or source names still parse: see features/ops-panel.md. */
 function toSource(value: unknown): string {
   if (typeof value !== "string" || value.length === 0 || value.length > 64) {
     throw new TypeError("not a source");
