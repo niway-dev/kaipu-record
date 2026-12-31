@@ -3,15 +3,24 @@
  * `OPS_API_SECRET`, is the whole credential; with none, the routes answer as if they did not
  * exist. Answers carry `id`, `email` and `name`, and nothing here logs any of them.
  */
+import {
+  deriveEntitlements,
+  isSubscriptionInForce,
+  type EnforcedLimits,
+  type Plan,
+  type SubscriptionProvider,
+  type SubscriptionStatus,
+} from "@kaipu/domain/schemas";
 import { z } from "zod";
 
 import { components, internal } from "../_generated/api";
 import { httpAction, type ActionCtx } from "../_generated/server";
 import { notFound } from "./api/http";
 import { clientAddress, tooManyRequests } from "./authRateLimit";
-import { getEnv, getOpsSecret } from "./env";
+import { getEnv, getLimits, getOpsSecret } from "./env";
 import { sha256Hex, timingSafeEqualText } from "./hash";
 import { MAX_INVITES, normalizeEmail } from "./signupGate";
+import { toSubscription } from "./subscriptionRows";
 
 /** Failed attempts per caller address. The correct secret is never counted and never refused. */
 const FAILURE_LIMIT = { windowMs: 60_000, max: 10 };
@@ -43,6 +52,31 @@ interface Person {
   name: string;
   createdAt: number;
   blocked: boolean;
+  subscription: {
+    plan: Plan;
+    status: SubscriptionStatus;
+    provider: SubscriptionProvider;
+    currentPeriodEnd: number | null;
+    inForce: boolean;
+    updatedAt: number;
+  } | null;
+  storage: { usedBytes: number; capacityBytes: number | null };
+}
+
+interface AccountFact {
+  blocked: boolean;
+  subscription: {
+    id: string;
+    userId: string;
+    plan: string;
+    status: SubscriptionStatus;
+    currentPeriodEnd: number | null;
+    provider: SubscriptionProvider;
+    providerRef: string | null;
+    createdAt: number;
+    updatedAt: number;
+  } | null;
+  usedBytes: number;
 }
 
 const toDirectoryUser = ({ _id, email, name }: UserDoc): DirectoryUser => ({
@@ -52,16 +86,55 @@ const toDirectoryUser = ({ _id, email, name }: UserDoc): DirectoryUser => ({
 });
 
 const emailInput = z.string().max(320).transform(normalizeEmail).pipe(z.email());
+const personId = z.string().min(1).max(128);
+const planNote = z
+  .string()
+  .max(200)
+  .optional()
+  .transform((value) => {
+    const trimmed = value?.trim();
+    return trimmed ? trimmed : undefined;
+  });
+const grantMonths = z.union([z.number().int().min(1).max(36), z.null()]);
 
-async function toPerson(ctx: ActionCtx, user: UserDoc): Promise<Person> {
-  const rule = await ctx.runQuery(internal.accessRules.ruleFor, { email: user.email });
+function toPerson(user: UserDoc, fact: AccountFact, limits: EnforcedLimits, now: Date): Person {
+  const sub = fact.subscription ? toSubscription(fact.subscription) : null;
   return {
     id: user._id,
     email: user.email,
     name: user.name,
     createdAt: user.createdAt,
-    blocked: rule === "blocked",
+    blocked: fact.blocked,
+    subscription: sub
+      ? {
+          plan: sub.plan,
+          status: sub.status,
+          provider: sub.provider,
+          currentPeriodEnd: sub.currentPeriodEnd === null ? null : sub.currentPeriodEnd.getTime(),
+          inForce: isSubscriptionInForce(sub, now),
+          updatedAt: sub.updatedAt.getTime(),
+        }
+      : null,
+    storage: {
+      usedBytes: fact.usedBytes,
+      capacityBytes: deriveEntitlements(sub, now, { cloudAccess: false, limits }).features
+        .cloudStorageBytes,
+    },
   };
+}
+
+/** One `accountFacts` query for the whole page, then the derived view of each person. */
+async function toPeople(
+  ctx: ActionCtx,
+  users: UserDoc[],
+  limits: EnforcedLimits,
+): Promise<Person[]> {
+  if (users.length === 0) return [];
+  const facts = (await ctx.runQuery(internal.subscriptions.accountFacts, {
+    accounts: users.map((user) => ({ userId: user._id, email: user.email })),
+  })) as AccountFact[];
+  const now = new Date();
+  return users.map((user, index) => toPerson(user, facts[index]!, limits, now));
 }
 
 function answer(body: object, init: ResponseInit = {}): Response {
@@ -117,15 +190,26 @@ async function findByEmail(ctx: ActionCtx, email: string): Promise<DirectoryUser
   return user ? toDirectoryUser(user) : null;
 }
 
-async function findByIds(ctx: ActionCtx, ids: string[]): Promise<DirectoryUser[]> {
+async function findRawByIds(ctx: ActionCtx, ids: string[]): Promise<UserDoc[]> {
   if (ids.length === 0) return [];
   // An id that is malformed or unknown is simply not found.
   const { page } = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
     model: "user",
     where: [{ field: "_id", operator: "in", value: [...new Set(ids)] }],
-    paginationOpts: { cursor: null, numItems: MAX_IDS },
+    paginationOpts: { cursor: null, numItems: Math.min(Math.max(ids.length, 1), MAX_IDS) },
   })) as { page: UserDoc[] };
+  return page;
+}
+
+async function findByIds(ctx: ActionCtx, ids: string[]): Promise<DirectoryUser[]> {
+  if (ids.length === 0) return [];
+  const page = await findRawByIds(ctx, ids);
   return page.map(toDirectoryUser);
+}
+
+async function findUserById(ctx: ActionCtx, id: string): Promise<UserDoc | null> {
+  const [user] = await findRawByIds(ctx, [id]);
+  return user ?? null;
 }
 
 /**
@@ -227,13 +311,14 @@ export const opsRoutes = [
         })
         .strict(),
       async (ctx, { cursor, query }): Promise<object | Response> => {
+        const limits = getLimits();
         if (query !== undefined) {
           const found = await search(ctx, query);
           if (!found) {
             return answer({ error: { message: "Search timed out" } }, { status: 503 });
           }
           return {
-            people: await Promise.all(found.map((user) => toPerson(ctx, user))),
+            people: await toPeople(ctx, found, limits),
             nextCursor: null,
           };
         }
@@ -243,7 +328,7 @@ export const opsRoutes = [
           paginationOpts: { cursor: cursor ?? null, numItems: PEOPLE_PAGE_SIZE },
         })) as { page: UserDoc[]; isDone: boolean; continueCursor: string };
         return {
-          people: await Promise.all(result.page.map((user) => toPerson(ctx, user))),
+          people: await toPeople(ctx, result.page, limits),
           nextCursor: result.isDone ? null : result.continueCursor,
         };
       },
@@ -266,5 +351,54 @@ export const opsRoutes = [
         return await ctx.runMutation(internal.accessRules.unblock, { userId: id });
       },
     ),
+  },
+  {
+    path: "/ops/v1/people.grantPlan",
+    handler: opsRoute(
+      z
+        .object({
+          id: personId,
+          months: grantMonths,
+          note: planNote,
+          expectedUpdatedAt: z.union([z.number(), z.null()]),
+        })
+        .strict(),
+      async (ctx, { id, months, note, expectedUpdatedAt }): Promise<object> => {
+        return await ctx.runMutation(internal.subscriptions.grantPlan, {
+          userId: id,
+          months,
+          ...(note === undefined ? {} : { note }),
+          expectedUpdatedAt,
+        });
+      },
+    ),
+  },
+  {
+    path: "/ops/v1/people.revokePlan",
+    handler: opsRoute(
+      z
+        .object({
+          id: personId,
+          expectedUpdatedAt: z.number(),
+        })
+        .strict(),
+      async (ctx, { id, expectedUpdatedAt }): Promise<object> => {
+        return await ctx.runMutation(internal.subscriptions.revokePlan, {
+          userId: id,
+          expectedUpdatedAt,
+        });
+      },
+    ),
+  },
+  {
+    path: "/ops/v1/people.planHistory",
+    handler: opsRoute(z.object({ id: personId }).strict(), async (ctx, { id }): Promise<object> => {
+      const user = await findUserById(ctx, id);
+      if (!user) return { person: null, events: [] };
+      const limits = getLimits();
+      const [person] = await toPeople(ctx, [user], limits);
+      const events = await ctx.runQuery(internal.subscriptions.history, { userId: id });
+      return { person, events };
+    }),
   },
 ];

@@ -1,7 +1,7 @@
 ---
 title: Pro mode — entitlements conditions
 description: When an account counts as pro, what that grants, how the desktop keeps the answer offline, and how an operator grants or revokes it by hand.
-lastVerified: 2026-12-28
+lastVerified: 2026-12-30
 paths:
   - packages/domain/src/schemas/subscription.ts
   - packages/domain/src/constants/plans.ts
@@ -9,6 +9,10 @@ paths:
   - packages/infra-db/src/schema/subscription.ts
   - packages/infra-db/src/repositories/subscription.repository.ts
   - packages/infra-db/src/repositories/manual-plan-grant.repository.ts
+  - apps/cloud/convex/schema.ts
+  - apps/cloud/convex/subscriptions.ts
+  - apps/cloud/convex/lib/subscriptionRows.ts
+  - apps/cloud/convex/lib/opsRoutes.ts
   - apps/server-hono/src/modules/me
   - apps/server-hono/scripts/plan.ts
   - apps/kaipu-record/src/shared/entitlements.ts
@@ -19,20 +23,24 @@ paths:
 ## What it does
 
 An account's plan is `free` or `pro`, and the server derives from it what the account may do. Today
-`pro` raises the cloud capacity; an operator grants it by hand because there is no billing yet. Plan
-contents and limits are in [Plans — Free and Pro](/features/plans/). Local recording and export have
-no watermark on any plan: the "Made with Kaipu" badge is an opt-in setting (`showBrandBadge`).
+`pro` raises the cloud capacity; an operator gives or removes it from ops (People) or `convex run`
+because there is no billing yet. Plan contents and limits are in
+[Plans — Free and Pro](/features/plans/). Local recording and export have no watermark on any plan:
+the "Made with Kaipu" badge is an opt-in setting (`showBrandBadge`).
 
 ## How it works
 
 1. A `subscription` row, or no row, goes into `deriveEntitlements(subscription, now, inputs)`.
 2. `GET /api/v1/me/entitlements` returns the result, plus `userId` and `admin` for
    [Admin mode](/features/admin-mode/). Cloud upload intents and `GET /me/storage` use the same rule.
-3. The desktop main process fetches it at sign-in and on each successful session check, and stores
-   it in the encrypted session file beside the token. There is no push and no background sync.
-4. A failed fetch keeps the stored copy. With the server unreachable the status is `unknown`, still
+3. `subscriptionEvents` records every manual change (granted, renewed, removed) with its source,
+   plan, months, period and optional note; permissions never read it.
+4. The desktop main process fetches the entitlements at sign-in and on each successful session
+   check, and stores them in the encrypted session file beside the token. There is no push and no
+   background sync.
+5. A failed fetch keeps the stored copy. With the server unreachable the status is `unknown`, still
    carrying that copy.
-5. A new sign-in starts from free and then fetches. Sign-out, or a session the server says is gone,
+6. A new sign-in starts from free and then fetches. Sign-out, or a session the server says is gone,
    deletes the stored copy.
 
 ## Contracts
@@ -52,22 +60,33 @@ no watermark on any plan: the "Made with Kaipu" badge is an opt-in setting (`sho
 - The table is for a server that enforces both limits, as `apps/server-hono` does. `apps/cloud` turns
   them on with `PLANS_ENFORCED` and `STORAGE_QUOTA_ENFORCED`: without the first every account gets
   the pro row, and without the second `cloudStorageBytes` is `null`, no cap.
-- One row per user (`userId` is unique), deleted with the user.
+- One current `subscriptions` row per user (`userId` unique) is what permissions read.
+  `subscriptionEvents` is append-only history (kind, source, plan, optional months, periodStart,
+  periodEnd, 200-character note, createdAt), written in the same mutation as the row and never read
+  to decide a permission. A lapse writes no event; removal deletes the row and keeps the `revoked`
+  event; account deletion deletes its history.
 
 ### Grant or revoke by hand
 
-The account must already exist. From the repository root:
+On Kaipu Cloud the operator uses **ops → People**: give Pro for 1 to 36 calendar months or with no
+end date, extend it (starting at the current end), remove it, and read the history. Months are UTC
+calendar months clamped to the month's last day. Every write sends the `updatedAt` it saw; a mismatch
+answers `changed`, so a retry cannot add the months twice. A row owned by `stripe` or `autumn` is
+refused; an open-ended grant writes nothing.
+
+From `apps/cloud`, the same write path is reachable with `convex run` (`months` omitted means no end
+date; `source` is `command`):
 
 ```bash
-bun run plan show <email>     # current plan
-bun run plan grant <email>    # active, non-expiring manual pro
-bun run plan revoke <email>   # deletes the manual row, back to free
+npx convex run subscriptions:grantManual '{"email":"ana@example.com"}'
+npx convex run subscriptions:grantManual '{"email":"ana@example.com","months":3}'
+npx convex run subscriptions:revokeManual '{"email":"ana@example.com"}'
 ```
 
-The command reads `DATABASE_URL` from `packages/infra-db/.env` (filled in by hand); a value
-set inline wins, which is how to target another database. It prints the database host, refuses a row
-owned by `stripe` or `autumn`, and has no API route. To try the lapsed cases, edit `status` or
-`current_period_end` in `bun run db:studio`. Restart the desktop app, or sign out and in, to see it.
+The account must already exist. The old self-hosted `bun run plan show|grant|revoke <email>` command
+(`apps/server-hono/scripts/plan.ts`) still writes the Postgres row directly and has no history. To
+try the lapsed cases, edit `status` or `current_period_end` in `bun run db:studio`; restart the
+desktop app, or sign out and in, to see it.
 
 ## Decisions
 
@@ -81,10 +100,12 @@ owned by `stripe` or `autumn`, and has no API route. To try the lapsed cases, ed
   of the session clears it, so a network failure never downgrades an account. The server enforces
   cloud capacity. _Rejected:_ a "valid for N days" window. _Reopen when:_ the desktop gates a local
   paid feature, which would also need `currentPeriodEnd` checked on the device.
-- **Manual grants are an operator script:** `grantManualPlan` and `revokeManualPlan` sit behind
-  `IManualPlanGrantRepository`, wired by `apps/server-hono/scripts/plan.ts` and by the internal
-  mutations in `apps/cloud/convex/subscriptions.ts` (`convex run`). _Rejected:_ an API
-  route or hand-written SQL. _Reopen when:_ a payment provider is chosen or the ops panel must grant.
+- **Manual grants on Kaipu Cloud go through ops or the internal Convex commands:** one write path
+  in `apps/cloud/convex/subscriptions.ts` serves `grantPlan`/`revokePlan` and
+  `grantManual`/`revokeManual`, writing the current row and its history event in one mutation, with
+  months or no end date. _Rejected:_ an operator script writing SQL directly, or logging only in the
+  ops route (a command would leave a hole in the history). _Reopen when:_ a payment provider is
+  chosen, or a second operator needs the history to name who gave it.
 
 Why billing is apart from auth is decided in [plans](/features/plans/#decisions).
 

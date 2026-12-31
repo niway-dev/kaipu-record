@@ -79,6 +79,62 @@ export function isSubscriptionInForce(sub: SubscriptionBase, now: Date): boolean
   return true;
 }
 
+const MAX_MANUAL_MONTHS = 36;
+
+/** Invalid input to `manualGrantPeriod`: months must be a whole number from 1 to 36 or null. */
+export class ManualGrantPeriodError extends Error {
+  constructor(message = "months must be a whole number from 1 to 36, or null") {
+    super(message);
+    this.name = "ManualGrantPeriodError";
+  }
+}
+
+export type ManualGrantPeriod =
+  | { kind: "open-ended" }
+  | { kind: "granted"; start: Date; end: Date | null }
+  | { kind: "renewed"; start: Date; end: Date | null };
+
+/** UTC calendar months, clamped to the target month's last day, keeping the time of day. */
+function addUtcMonths(date: Date, months: number): Date {
+  const total = date.getUTCMonth() + months;
+  const year = date.getUTCFullYear() + Math.floor(total / 12);
+  const month = ((total % 12) + 12) % 12;
+  const lastDay = new Date(0);
+  lastDay.setUTCFullYear(year, month + 1, 0);
+  const result = new Date(0);
+  result.setUTCFullYear(year, month, Math.min(date.getUTCDate(), lastDay.getUTCDate()));
+  result.setUTCHours(
+    date.getUTCHours(),
+    date.getUTCMinutes(),
+    date.getUTCSeconds(),
+    date.getUTCMilliseconds(),
+  );
+  return result;
+}
+
+/**
+ * The decision for a manual grant, pure and without I/O. Extending a plan still in force starts
+ * at its current end; anything else starts now. Null months means no end date.
+ */
+export function manualGrantPeriod(
+  current: SubscriptionBase | null,
+  plan: Plan,
+  months: number | null,
+  now: Date,
+): ManualGrantPeriod {
+  if (months !== null && (!Number.isInteger(months) || months < 1 || months > MAX_MANUAL_MONTHS)) {
+    throw new ManualGrantPeriodError();
+  }
+  const end = (start: Date) => (months === null ? null : addUtcMonths(start, months));
+  if (current !== null && current.plan === plan && isSubscriptionInForce(current, now)) {
+    if (current.currentPeriodEnd === null) return { kind: "open-ended" };
+    if (months === null) return { kind: "renewed", start: now, end: null };
+    const start = current.currentPeriodEnd;
+    return { kind: "renewed", start, end: end(start) };
+  }
+  return { kind: "granted", start: now, end: end(now) };
+}
+
 /** Which limits a server enforces. The hosted service enforces both; a self-hosted one may not. */
 export interface EnforcedLimits {
   /** Off: every account has the paid features, whatever its subscription row says. */

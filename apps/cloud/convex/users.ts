@@ -62,6 +62,10 @@ async function deleteBatch(ctx: MutationCtx, userId: string) {
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .take(BATCH),
     ctx.db
+      .query("subscriptionEvents")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .take(BATCH),
+    ctx.db
       .query("workspaceDirectoryEntries")
       .withIndex("by_user_workspace", (q) => q.eq("userId", userId))
       .take(BATCH),

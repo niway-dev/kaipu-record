@@ -129,6 +129,19 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_user", ["userId"]),
 
+  /** Append-only history of manual plan changes; never read to decide a permission. */
+  subscriptionEvents: defineTable({
+    userId: v.string(),
+    kind: v.union(v.literal("granted"), v.literal("renewed"), v.literal("revoked")),
+    source: v.union(v.literal("ops"), v.literal("command")),
+    plan: v.string(),
+    months: v.optional(v.number()),
+    periodStart: v.optional(v.number()),
+    periodEnd: v.optional(v.number()),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index("by_user", ["userId"]),
+
   workspaceDirectoryEntries: defineTable({
     userId: v.string(),
     workspaceId: v.string(),

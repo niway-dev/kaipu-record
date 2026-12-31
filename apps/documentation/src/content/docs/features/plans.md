@@ -1,10 +1,13 @@
 ---
 title: Plans — Free and Pro
 description: "The canonical description of Kaipu's plans: who gets cloud, how much space each plan includes, the per-file limits, and where the single source of truth lives in code. Other docs link here instead of restating numbers."
-lastVerified: 2026-12-12
+lastVerified: 2026-12-30
 paths:
   - packages/domain/src/constants/plans.ts
+  - packages/domain/src/schemas/subscription.ts
   - packages/domain/src/repositories/subscription.repository.ts
+  - apps/cloud/convex/schema.ts
+  - apps/cloud/convex/subscriptions.ts
   - packages/infra-db/src/schema/subscription.ts
 ---
 
@@ -46,29 +49,22 @@ product shows and the server enforces.
 
 ## Existing accounts
 
-**Rule (owner decision, 2026-10-19):** existing accounts follow the plan table, with no
-grandfathering and no special rule. An account's capacity is whatever `PLANS` in
-`packages/domain/src/constants/plans.ts` says, so changing a constant changes it for every
-account, existing ones included, as soon as the server deploys it. Do not add logic that
-preserves an older capacity.
-
-With today's table, a verified Free account created when the server granted 1 GB has 250 MB,
-and a manual Pro grant has 15 GB instead of 25 GB. This supersedes the "preserve existing
-accounts' capacity" line in the
-[cloud trial and approval spec](/specs/2026-09-15-cloud-trial-and-approval/). Accounts that
-end up over the new limit follow the next section.
+**Rule (owner decision, 2026-10-19):** existing accounts follow `PLANS` in
+`packages/domain/src/constants/plans.ts`, with no grandfathering and no logic that preserves an
+older capacity; changing a constant changes every account when the server deploys it. Today a
+verified Free account created under 1 GB has 250 MB, and a manual Pro grant has 15 GB instead of
+25 GB (supersedes the "preserve existing accounts' capacity" line in the
+[cloud trial and approval spec](/specs/2026-09-15-cloud-trial-and-approval/)).
 
 ## When an account is over its capacity
 
-An account can hold more than its plan allows — for example a Free account that uploaded
-under the old 1 GB rule, or a Pro grant that lapsed. Then:
+An account can hold more than its plan allows (a Free account from the old 1 GB rule, or a lapsed
+Pro grant). Then:
 
-- **New uploads are refused** with a `quota-exceeded` error carrying the missing bytes. The
-  reservation is checked atomically in the database
-  (`used + reserved + new ≤ capacity`), so nothing is written.
+- **New uploads are refused** with `quota-exceeded` and the missing bytes; the reservation is
+  checked atomically (`used + reserved + new ≤ capacity`), so nothing is written.
 - **Nothing is deleted.** Existing assets stay readable, downloadable and deletable.
-- `GET /me/storage` reports the real `usedBytes` and `availableBytes: 0`; the desktop bar is
-  clamped to full.
+- `GET /me/storage` reports the real `usedBytes` and `availableBytes: 0`; the bar is clamped full.
 
 ## Decisions
 
@@ -84,16 +80,20 @@ under the old 1 GB rule, or a Pro grant that lapsed. Then:
   picks the provider before any payment exists); one `profile` table for settings and plan
   (different writers and owners). _Reopen when:_ a real payment provider does not fit behind the
   port, which says the port was wrong, not the split from auth.
-- **The provider stays open and `manual` is a first-class provider.** Only the Postgres
-  repository exists; the provider column allows `stripe` and `autumn`, and a hand-granted row
+- **The provider stays open and `manual` is a first-class provider.** Postgres and Convex
+  repositories exist; the provider column allows `stripe` and `autumn`, and a hand-granted row
   coexists with provider rows. Autumn is deliberately not rejected: it is queried live, so choosing
   it replaces the repository. _Reopen when:_ a payment provider is chosen.
 - **The desktop asks for the plan in a second request.** `GET /me/entitlements` runs beside
   `get-session` and is cached in the same on-disk envelope, so a network failure never downgrades
   an account. _Rejected:_ the plan inside the session payload (ties billing to the auth
   lifecycle). _Reopen when:_ the extra round-trip at startup is measured and matters.
-- **One row per user, no history.** Multi-seat plans are not modeled. _Reopen when:_ multi-seat
-  plans are needed, which drops the unique `userId`.
+- **One current row per user plus an append-only history.** `subscriptions` stays one row per user,
+  what permissions read; `subscriptionEvents` records each manual grant, renewal or removal with
+  source, plan, months and period, in the same mutation, and is deleted with the account. A lapse
+  writes no event. _Rejected:_ several period rows per user (changes every reader); counters or no
+  history (loses the dates and how). _Reopen when:_ payments need record retention, or multi-seat
+  plans need more than one current row.
 
 ## Single source of truth
 
