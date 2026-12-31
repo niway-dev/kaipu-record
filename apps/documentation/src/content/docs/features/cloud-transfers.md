@@ -87,8 +87,9 @@ commands from `apps/cloud`; see its [README](https://github.com/niway-dev/kaipu-
 
 1. Close uploads first: `npx convex run --prod cloud/access:setUploadsEnabled '{"enabled":false}'`.
    With no row, uploads read as **on**.
-2. Check that the four `CLOUD_R2_*` values of the release environment point to a private bucket. With
-   none set, uploads are unavailable and the cleanup jobs log that they skipped.
+2. Check that the four `CLOUD_R2_*` values of the release environment point to a private bucket. The
+   release fails without them. A deployment with no `R2_*` variables of its own has uploads
+   unavailable, and its cleanup jobs log that they skipped.
 3. Receive a real verification email: Cloud needs a verified address.
 4. In `npx convex logs --prod`, see `cloud.job.ran` for the cleanup jobs, not `cloud.job.skipped`
    or `cloud.job.failed`.

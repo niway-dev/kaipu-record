@@ -278,6 +278,9 @@ export const markReady = internalMutation({
     if (revision.status !== "reserved") {
       return revision.status === "ready" ? toRevisionRecord(revision) : null;
     }
+    // Deleted while the upload was in flight: stay reserved, so expiry releases it.
+    const asset = await assetDoc(ctx, userId, revision.assetId);
+    if (asset?.deletedAt !== undefined) return null;
 
     const now = Date.now();
     await ctx.db.patch(revision._id, { status: "ready", verifiedAt, updatedAt: now });
@@ -291,7 +294,6 @@ export const markReady = internalMutation({
       });
     }
 
-    const asset = await assetDoc(ctx, userId, revision.assetId);
     if (asset) {
       // The pointer only moves to a newer revision: confirming an old one late changes nothing.
       const current = asset.currentRevisionId

@@ -101,6 +101,24 @@ describe("reservations", () => {
     expect((await assets.findAsset("u1", assetId))?.asset.currentRevisionId).toBe(newer.revisionId);
   });
 
+  it("does not confirm an upload whose asset was deleted in flight", async () => {
+    const t = emptyDeployment();
+    const assets = new ConvexCloudAssetRepository(runCtx(t));
+    const pending = reservation("u1");
+    await assets.reserve(pending);
+    await t.run(async (ctx) => {
+      const asset = await ctx.db.query("cloudAssets").first();
+      await ctx.db.patch(asset!._id, { deletedAt: Date.now() });
+    });
+
+    expect(await assets.markReady("u1", pending.revisionId, new Date())).toBeNull();
+    expect(await assets.usage("u1")).toEqual({
+      usedBytes: 0,
+      reservedBytes: 600,
+      pendingUploads: 1,
+    });
+  });
+
   it("releases the reservation when the ticket cannot be signed", async () => {
     const assets = new ConvexCloudAssetRepository(runCtx(emptyDeployment()));
     const storage = {
