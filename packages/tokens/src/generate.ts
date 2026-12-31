@@ -17,8 +17,8 @@ const HEADER = `/*
  * `kaipu-` so it can never shadow web-ui's shadcn variables.
  */
 export function generateCss(prefix = ""): string {
-  // Over-long declarations wrap onto a continuation line, matching oxfmt's CSS
-  // style — the generated files must be oxfmt-stable (lint-staged formats staged
+  // Over-long declarations wrap onto a continuation line, matching the formatter's CSS
+  // style — the generated files must be formatter-stable (lint-staged formats staged
   // css, and a formatter rewrite here would break the drift test).
   const declare = (name: string, value: string) => {
     const line = `  --${prefix}${name}: ${value};`;
@@ -48,7 +48,7 @@ export function generateCss(prefix = ""): string {
 /**
  * Render the typed StyleX layer: `defineVars` with LITERAL values from the
  * same sources as the css flavors (dark is the default, matching :root), plus
- * a `createTheme` carrying the light overrides — ADR 0008, stage 1. A token
+ * a `createTheme` carrying the light overrides (features/shared-ui). A token
  * typo is a compile error; light/dark in the StyleX world is the exported
  * theme, applied by each surface at its themed root. The css flavors keep
  * being generated for every existing `var()` consumer; they retire when the
@@ -56,9 +56,9 @@ export function generateCss(prefix = ""): string {
  */
 export function generateStylex(): string {
   const camel = (name: string) => name.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
-  // Same oxfmt-stability rule as `declare` in generateCss: the generated file
+  // Same formatter-stability rule as `declare` in generateCss: the generated file
   // must survive the formatter byte-identical, or the drift test dies.
-  // oxfmt picks single quotes when the string contains double quotes; mirror it.
+  // The formatter picks single quotes when the string contains double quotes; mirror it.
   const quote = (value: string) =>
     value.includes('"') && !value.includes("'") ? `'${value}'` : JSON.stringify(value);
   const line = (name: string, value: string) => {

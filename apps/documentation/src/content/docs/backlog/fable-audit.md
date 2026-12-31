@@ -65,7 +65,7 @@ The highest-stakes area; a bug here ruins every recording.
 - **`recorder-engine.ts`** — the newly merged aspect-ratio path: `fitToCap()` (height-cap +
   source-AR width, even rounding, never-upscale), the native-ceiling capture, the measured
   `getSettings()` source size, and the **compositor-vs-raw** decision (`needsResize ||
-watermark`). Check: odd/edge source dimensions, missing `getSettings()` values (fallback
+  watermark`). Check: odd/edge source dimensions, missing `getSettings()` values (fallback
   path), portrait/ultrawide/window sources, thumbnail sizing.
 - **`recording-compositor.ts`** (renamed from `watermark-compositor.ts`) — uniform reframe
   preserving AR, high-quality downscale, watermark-optional, per-frame cost, the canvas track
@@ -86,7 +86,7 @@ watermark`). Check: odd/edge source dimensions, missing `getSettings()` values (
 
 - **Annotations** — freehand pen (smoothing), blur/redaction boxes, auto-select on create +
   resize handles, the scene model, compositor (SVG/canvas export). Watch the
-  [clip-path + translate double-shift gotcha](/backlog/) and the crop viewBox rework.
+  clip-path + translate double-shift gotcha and the crop viewBox rework.
 - **Crop** — non-destructive, canvas/frame-relative (viewBox), native-pixel export.
 - **Beautify** — backgrounds, padding, the beautified-frame export path.
 - **Re-edit** — loading a saved scene back into the editor without loss.

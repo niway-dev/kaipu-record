@@ -35,3 +35,15 @@
   font-size: var(--font-size-xs);
   color: var(--accent-yellow);
 }
+
+.transferLine {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.transferLine[data-transfer-state="failed"] {
+  color: var(--accent-red);
+}

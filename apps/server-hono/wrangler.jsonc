@@ -8,4 +8,6 @@
   "observability": {
     "enabled": true,
   },
+  // Release ops first: see features/ops-panel.md.
+  "services": [{ "binding": "OPS_FLAGS", "service": "kaipu-ops", "entrypoint": "FlagDecisions" }],
 }

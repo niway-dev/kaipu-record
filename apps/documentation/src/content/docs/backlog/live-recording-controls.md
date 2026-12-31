@@ -11,10 +11,14 @@ description: "Proposal: let the user mute the microphone, turn system audio on o
 > [Recording pipeline](/desktop/recording-pipeline/) · sibling:
 > [Roadmap → Video editor v2 wave](./roadmap#video-editor-v2-wave-2026-09-22--23).
 
+> **Update (instant-capture PR #570):** the three global shortcuts (`toggleMicrophone`,
+> `toggleSystemAudio`, `toggleCamera`) were removed to keep the global set to five. The toggles
+> stay on the control bar, the capture panel and the Record page; only the global bindings went.
+
 ## Problem
 
 Once a take starts, every input is frozen. The main window hides, the floating
-[control bar](/desktop/recording-pipeline/#ventanas-flotantes-transparentes-barra-y-burbuja)
+[control bar](/desktop/recording-pipeline/#floating-windows)
 offers **pause · resume · stop** and nothing else, and the three toggles the user set
 before recording — microphone, system audio, camera — cannot be touched until the take
 ends. The situations this hurts are the ordinary ones:

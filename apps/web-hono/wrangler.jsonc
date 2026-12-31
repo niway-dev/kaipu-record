@@ -3,7 +3,7 @@
   "name": "kaipu-web",
   "compatibility_date": "2025-10-04",
   "compatibility_flags": ["nodejs_compat"],
-  "main": "@tanstack/react-start/server-entry",
+  "main": "src/server.ts",
   "observability": {
     "enabled": true,
   },
@@ -13,8 +13,7 @@
   },
   // Custom domains for the public site. Requires the `kaipu.app` zone to live in
   // the same Cloudflare account; on deploy, Wrangler provisions the proxied DNS
-  // records + SSL automatically. The API is reached via the Service Binding below
-  // (same-origin proxy), so it needs no public domain of its own.
+  // records + SSL automatically. Also Kaipu Cloud's official address: features/authentication-hardening.md.
   "routes": [
     { "pattern": "kaipu.app", "custom_domain": true },
     { "pattern": "www.kaipu.app", "custom_domain": true },
@@ -35,14 +34,12 @@
   // deploys preserve the decision rather than to apply it. Two things follow
   // from enabling it: the URLs are
   // public (restrict them with Cloudflare Access under the worker's Preview URLs
-  // settings), and a version runs with the worker's real secrets and service
-  // bindings, so it reads production data. It is the last look before a tag, not
-  // a sandbox.
+  // settings), and a version inherits the worker's real secrets and variables:
+  // apps/documentation/src/content/docs/deployment/web-preview.md.
   "preview_urls": true,
-  "services": [
-    {
-      "binding": "API_SERVICE",
-      "service": "kaipu-api",
-    },
-  ],
+  "workers_dev": false,
+  // Not a secret; a local `.env` overrides it: deployment/web-preview.md.
+  "vars": {
+    "KAIPU_API_URL": "https://mild-hornet-968.convex.site",
+  },
 }

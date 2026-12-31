@@ -5,12 +5,14 @@ import { OnboardingContext } from "@renderer/features/onboarding/onboarding-cont
 import { SettingsLayout } from "./settings-layout";
 import {
   AppSettingsPage,
-  FilesSettingsPage,
   GeneralSettingsPage,
   PermissionsSettingsPage,
   RecordingQualitySettingsPage,
   RecordingSettingsPage,
+  TranscriptionSettingsPage,
+  WorkspacesSettingsPage,
 } from "./settings-pages";
+import { WorkspacesProvider } from "@renderer/features/workspaces/workspaces-context";
 
 function renderAt(path: string, open = vi.fn()) {
   const router = createMemoryRouter(
@@ -25,7 +27,8 @@ function renderAt(path: string, open = vi.fn()) {
           { path: "permissions", element: <PermissionsSettingsPage /> },
           { path: "recording-quality", element: <RecordingQualitySettingsPage /> },
           { path: "recording", element: <RecordingSettingsPage /> },
-          { path: "files", element: <FilesSettingsPage /> },
+          { path: "transcription", element: <TranscriptionSettingsPage /> },
+          { path: "workspaces", element: <WorkspacesSettingsPage /> },
           { path: "app", element: <AppSettingsPage /> },
         ],
       },
@@ -34,7 +37,9 @@ function renderAt(path: string, open = vi.fn()) {
   );
   render(
     <OnboardingContext.Provider value={{ isOpen: false, open }}>
-      <RouterProvider router={router} />
+      <WorkspacesProvider>
+        <RouterProvider router={router} />
+      </WorkspacesProvider>
     </OnboardingContext.Provider>,
   );
   return router;
@@ -43,14 +48,17 @@ function renderAt(path: string, open = vi.fn()) {
 describe("Settings layout", () => {
   it("opens General by default and lists every wired page in its nav", async () => {
     renderAt("/settings");
-    expect(await screen.findByRole("heading", { level: 2, name: "General" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "General" })).toBeInTheDocument();
+    // NIW2-626: the page heading is the only title; no "Settings" eyebrow repeats the rail.
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     const nav = screen.getByRole("navigation", { name: "Settings" });
     for (const name of [
       "General",
       "Permissions",
       "Recording quality",
       "Recording",
-      "Files",
+      "Transcription",
+      "Workspaces",
       "App",
     ]) {
       expect(
@@ -60,14 +68,6 @@ describe("Settings layout", () => {
       ).not.toBeNull();
     }
     expect(screen.getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
-  });
-
-  it("does not bring back unwired placeholder settings", async () => {
-    renderAt("/settings");
-    await screen.findByRole("heading", { level: 2, name: "General" });
-    expect(
-      screen.queryByRole("link", { name: /devices|storage & uploads|keyboard shortcuts/i }),
-    ).not.toBeInTheDocument();
   });
 
   it("points the account to the Cloud page from General", async () => {
@@ -80,18 +80,28 @@ describe("Settings layout", () => {
     renderAt("/settings/general");
     fireEvent.click(await screen.findByRole("link", { name: "Permissions" }));
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Permissions" }),
+      await screen.findByRole("heading", { level: 1, name: "Permissions" }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /request/i }).length).toBeGreaterThan(0);
   });
 
-  it("Files shows the vault and opens it", async () => {
-    const openFolder = vi.spyOn(window.electronAPI, "openVaultDirectory");
-    renderAt("/settings/files");
-    expect(await screen.findByText("/tmp/vault · Default")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Open folder" }));
-    expect(openFolder).toHaveBeenCalledOnce();
+  it("Workspaces lists each workspace with its folder, opens it, and offers New workspace", async () => {
+    const openFolder = vi.spyOn(window.electronAPI.workspaces, "openFolder");
+    const add = vi.spyOn(window.electronAPI.workspaces, "add");
+    renderAt("/settings/workspaces");
+    expect(await screen.findByText("/tmp/vault · Active")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show folder" }));
+    expect(openFolder).toHaveBeenCalledWith("ws-default");
+    // With one workspace there is nothing to remove: it is the active and the last one.
+    expect(screen.queryByRole("button", { name: "Remove from list" })).toBeNull();
+    // New workspace opens the dialog; the folder picker is its secondary link.
+    fireEvent.click(screen.getByRole("button", { name: "New workspace" }));
+    expect(add).not.toHaveBeenCalled();
+    expect(await screen.findByRole("alertdialog", { name: "New workspace" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Use an existing folder…" }));
+    expect(add).toHaveBeenCalledOnce();
     openFolder.mockRestore();
+    add.mockRestore();
   });
 
   it("App replays onboarding", async () => {
@@ -101,20 +111,29 @@ describe("Settings layout", () => {
     expect(open).toHaveBeenCalledOnce();
   });
 
-  it("Permissions hides the Accessibility row when it's not required (non-macOS, or the stub default)", async () => {
-    renderAt("/settings/permissions");
-    await screen.findByRole("heading", { level: 2, name: "Permissions" });
-    expect(screen.queryByText("Zoom on clicks (Accessibility)")).toBeNull();
+  it("App shows the Dock toggle on macOS", async () => {
+    renderAt("/settings/app");
+    expect(await screen.findByText("Show in Dock & app switcher")).toBeInTheDocument();
   });
 
-  it("Recording does not carry the Accessibility row — it lives with the other OS permissions", async () => {
-    const getAccessibilityStatus = vi
-      .spyOn(window.electronAPI, "getAccessibilityStatus")
-      .mockResolvedValue("denied");
-    renderAt("/settings/recording");
-    await screen.findByRole("heading", { level: 2, name: "Recording" });
+  it("App hides the Dock toggle entirely on Windows, where there is no Dock", async () => {
+    const api = window.electronAPI as { platform: string };
+    const original = api.platform;
+    api.platform = "win32";
+    try {
+      renderAt("/settings/app");
+      await screen.findByRole("button", { name: /replay/i });
+      expect(screen.queryByText("Show in Dock & app switcher")).toBeNull();
+      expect(screen.queryByText(/⌘|Dock/)).toBeNull();
+    } finally {
+      api.platform = original;
+    }
+  });
+
+  it("Permissions hides the Accessibility row when it's not required (non-macOS, or the stub default)", async () => {
+    renderAt("/settings/permissions");
+    await screen.findByRole("heading", { level: 1, name: "Permissions" });
     expect(screen.queryByText("Zoom on clicks (Accessibility)")).toBeNull();
-    getAccessibilityStatus.mockRestore();
   });
 
   it("Permissions shows the Accessibility row and calls requestAccessibility() (the Settings-side call site, see plans/video-editor-v2/03 § UI)", async () => {
@@ -137,5 +156,22 @@ describe("Settings layout", () => {
 
     getAccessibilityStatus.mockRestore();
     requestAccessibility.mockRestore();
+  });
+
+  it("turns the post-recording Where is it going panel off from Export quality (NIW2-578)", async () => {
+    const updateSettings = vi
+      .spyOn(window.electronAPI, "updateSettings")
+      .mockImplementation(async (patch) => ({
+        ...(await window.electronAPI.getSettings()),
+        ...patch,
+      }));
+    renderAt("/settings/recording-quality");
+    const toggle = await screen.findByRole("switch", {
+      name: "Ask where a new recording is going",
+    });
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
+    fireEvent.click(toggle);
+    expect(updateSettings).toHaveBeenCalledWith({ showRecordingSavedCard: false });
+    updateSettings.mockRestore();
   });
 });

@@ -84,6 +84,14 @@ export const BITRATE_BPS: Record<BitrateStep, number> = {
  */
 export const AUDIO_BITRATE_BPS = 128_000;
 
+/**
+ * Sample rate of the audio mixer, and so of the AAC track. Fixed, never the output device's:
+ * an output at 16 kHz (seen in production; a Bluetooth headset in call mode runs at that
+ * rate) made macOS's AAC encoder refuse 16 kHz stereo, and the take failed to start.
+ * Web Audio resamples every input to this rate.
+ */
+export const AUDIO_SAMPLE_RATE_HZ = 48_000;
+
 /** Short label shown under each resolution step. */
 export const RESOLUTION_STEP_LABELS: Record<ResolutionStep, string> = {
   720: "720p",
@@ -130,7 +138,7 @@ export const BITRATE_STEP_LABELS: Record<
  */
 export const QUALITY_PRESETS: Record<NamedPresetId, RecordingQuality> = {
   light: { resolution: 720, fps: 24, bitrate: "light" },
-  balanced: { resolution: 1080, fps: 30, bitrate: "medium" },
+  balanced: { resolution: 1440, fps: 30, bitrate: "medium" },
   max: { resolution: 1440, fps: 60, bitrate: "high" },
 };
 

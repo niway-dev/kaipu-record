@@ -44,6 +44,8 @@ import {
   handlesFor,
   hitHandle,
   resizeAnnotation,
+  fitTextEditor,
+  placeTextEditor,
   type HandleId,
 } from "@renderer/features/screenshots/annotations";
 import { newId, type VideoOverlay } from "../scene";
@@ -93,10 +95,15 @@ export interface VideoAnnotationLayerProps {
   onInteractStart(): void;
   onInteractEnd(): void;
   /** Fired when the SELECT tool is active and a plain click (no drag) lands on empty
-   *  space — no shape and no resize handle hit. Lets the video underneath still
-   *  toggle play/pause even though this layer sits on top of it and swallows the
-   *  click (see preview-stage.tsx: the layer is a full-cover sibling of <video>). */
+   *  space — no shape and no resize handle hit. This layer is a full-cover sibling of
+   *  <video> and swallows the click, so this is the only way a caller can react to a
+   *  click on the picture. The editor page used it to toggle play/pause until
+   *  NIW2-611 left that to the play button and Space. */
   onBackgroundClick?(): void;
+  /** Asked first when the SELECT tool presses empty space (after shapes and handles had
+   *  their chance). Returning true claims the press — the drawn cursor uses it to open
+   *  its settings — and it then neither deselects nor toggles playback. */
+  onBackgroundPress?(clientX: number, clientY: number): boolean;
 }
 
 /** The visibility window for a freshly created overlay — clamped so a 0-length
@@ -121,6 +128,7 @@ export function VideoAnnotationLayer({
   onInteractStart,
   onInteractEnd,
   onBackgroundClick,
+  onBackgroundPress,
 }: VideoAnnotationLayerProps): React.JSX.Element {
   const t = useTranslations("videoEditor");
   const ref = useRef<HTMLDivElement>(null);
@@ -173,8 +181,7 @@ export function VideoAnnotationLayer({
       // Size it to its content NOW. The textarea is born `rows={1}` and its auto-grow
       // lives in `onInput`, which never fires for a prefilled value — so reopening a
       // multi-line label showed one line and you arrowed down through the rest.
-      el.style.height = "auto";
-      el.style.height = `${el.scrollHeight}px`;
+      fitTextEditor(el, false);
       // Caret at the end, so reopening continues the label instead of overwriting it.
       el.setSelectionRange(el.value.length, el.value.length);
     }
@@ -231,6 +238,7 @@ export function VideoAnnotationLayer({
       // the selected one (rendered dimmed even off-window — see the SVG below).
       const candidates = overlays.filter((o) => visibleIds.has(o.id) || o.id === selectedId);
       const hit = hitTest(candidates, p, size);
+      if (!hit && onBackgroundPress?.(e.clientX, e.clientY)) return;
       onSelect(hit?.id ?? null);
       if (hit) {
         onInteractStart();
@@ -335,8 +343,7 @@ export function VideoAnnotationLayer({
     clickCandidate.current = null;
     if (!d) {
       // Confirmed empty-space click in select mode: nothing was hit and the pointer
-      // never drifted past tolerance — forward it as the play/pause toggle the video
-      // underneath would otherwise have handled (see onBackgroundClick prop doc).
+      // never drifted past tolerance (see onBackgroundClick prop doc).
       if (wasBackgroundClick && tool === "select") onBackgroundClick?.();
       return;
     }
@@ -449,8 +456,11 @@ export function VideoAnnotationLayer({
           // does not wrap, so soft-wrapping here would not match what it renders.
           wrap="off"
           style={{
-            left: editingText.x * size.w,
-            top: editingText.y * size.h,
+            ...placeTextEditor(
+              editingText.x * size.w,
+              editingText.y * size.h,
+              resolveFontPx(editingText.size ?? toolState.textSize, editingText.fontPx),
+            ),
             color: toolState.color,
             fontFamily: HAND_FONT,
             fontSize: resolveFontPx(editingText.size ?? toolState.textSize, editingText.fontPx),
@@ -461,12 +471,10 @@ export function VideoAnnotationLayer({
           }}
           onPointerDown={(e) => e.stopPropagation()}
           onInput={(e) => {
-            // Grow with the content so every line stays visible while typing.
-            const el = e.currentTarget;
-            el.style.height = "auto";
-            el.style.height = `${el.scrollHeight}px`;
+            fitTextEditor(e.currentTarget, false);
           }}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
             // Plain Enter commits; Shift/Alt+Enter fall through to the textarea's own
             // newline, the way a spreadsheet cell behaves.
             if (e.key === "Enter" && !e.altKey && !e.shiftKey) {

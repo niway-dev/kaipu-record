@@ -6,51 +6,42 @@
 .panel {
   width: 280px;
   flex-shrink: 0;
-  border-left: 1px solid var(--border);
-  background: var(--bg-sidebar);
+  border-left: 1px solid var(--ie-sep);
+  background: var(--ie-panel);
   padding: var(--space-lg) var(--space-md);
   overflow-y: auto;
 }
 
+/* In the tabbed side panel: its body is the frame, so this panel only lays out its content. */
+.embedded {
+  width: auto;
+  flex-shrink: 1;
+  padding: 0;
+  overflow: visible;
+  border-left: 0;
+  background: transparent;
+}
+
 .heading {
   margin: 0 0 var(--space-lg);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  letter-spacing: 0.16em;
-  color: var(--text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-label);
+  letter-spacing: 0;
+  color: var(--ie-faint);
 }
 
 .label {
   margin: 0 0 var(--space-sm);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
+  color: var(--ie-tx);
 }
 
-.swatches {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: var(--space-sm);
+/* Spacing under the swatch grid (the grid itself is background-swatches.module.css). */
+.swatchesSpacing {
   margin-bottom: var(--space-xl);
-}
-
-.swatch {
-  aspect-ratio: 1 / 1;
-  border: none;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-  transition: transform 0.1s ease;
-}
-
-.swatch:hover {
-  transform: translateY(-1px);
-}
-
-.selected {
-  box-shadow:
-    0 0 0 2px var(--bg-sidebar),
-    0 0 0 3.5px var(--accent-primary);
 }
 
 /* ── Sliders ────────────────────────────────── */
@@ -69,13 +60,13 @@
 .controlLabel {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
+  color: var(--ie-tx);
 }
 
 .controlValue {
-  font-family: var(--font-mono);
+  font-family: var(--ie-font-mono);
   font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  color: var(--ie-tx2);
 }
 
 .range {
@@ -84,10 +75,10 @@
   width: 100%;
   height: 4px;
   border-radius: 2px;
-  background: var(--border);
+  background: var(--ie-sep);
   outline: none;
   cursor: pointer;
-  accent-color: var(--accent-primary);
+  accent-color: var(--ie-accent);
 }
 
 .range::-webkit-slider-thumb {
@@ -97,15 +88,15 @@
   height: 15px;
   border-radius: 50%;
   background: #fff;
-  border: 2px solid var(--accent-primary);
+  border: 2px solid var(--ie-accent);
   cursor: pointer;
 }
 
 .tip {
   margin: var(--space-md) 0 0;
   padding-top: var(--space-lg);
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--ie-sep);
   font-size: var(--font-size-sm);
-  color: var(--text-muted);
+  color: var(--ie-mut);
   line-height: 1.5;
 }

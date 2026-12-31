@@ -3,29 +3,44 @@
  * from base.css — same convention as the screenshot editor.
  */
 
-/* Three rows: the top bar, the workspace, the timeline. The fourth row this
-   once reserved belonged to the title header, which is now the window title. */
+/* Two rows: the workspace and the timeline. The top bar that used to be the first
+   row moved out (NIW2-611; its actions are in the title bar since NIW2-619), so the
+   preview gets its height. */
 .page {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: 1fr auto;
   height: 100%;
 }
 
-.header {
+/* A read-only editor (a synced project that cannot be read or saved) puts a banner row on top. */
+.page[data-read-only] {
+  grid-template-rows: auto 1fr auto;
+}
+
+.readOnlyBanner {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-md);
-  padding: var(--space-sm) var(--space-md);
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  flex-shrink: 0;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.readOnlyBanner p {
+  margin: 0;
+}
+
+/* Wraps the "ORIGINAL UNTOUCHED" badge so the title bar can hide it (data-collapse);
+   the Badge itself takes no attributes. Not an inline style: that would beat the
+   title bar's display: none. */
+.badgeSlot {
+  display: contents;
 }
 
 /* "ORIGINAL UNTOUCHED" — a reminder, not a control (v2 PR 10 polish, W12). */
 .saveState {
-  margin-left: 10px;
   background: none;
   border: none;
   padding: 0;
@@ -41,14 +56,6 @@
   cursor: pointer;
 }
 
-.title {
-  margin: 0;
-  font-size: 20px;
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: -0.02em;
-  color: var(--text-primary);
-}
-
 .stage {
   position: relative;
   /* Two rows: video region takes all available space, transport bar is always visible.
@@ -56,138 +63,37 @@
   display: grid;
   grid-template-rows: 1fr auto;
   overflow: hidden;
-  background: var(--bg-app);
+  background: var(--bg-canvas);
 }
 
-/* Video region: centers PreviewStage and caps it at 50 vh so the video is a
-   contained "player" window (CapCut-style) rather than filling the whole stage.
-   The 50 vh cap keeps the toolbar, transport, and timeline all comfortably visible
-   on a normal window without the video eating the screen. In fullscreen mode the
-   page lifts this cap via an inline style (isFullscreen ? { maxHeight: "none" } : …).
+/* Video region: centers PreviewStage in whatever height the stage's 1fr row leaves.
    min-height: 0 prevents the grid row from growing beyond its allocated fraction. */
+/* Kaipu Black ambient glow (NIW2-616): behind the footage only, layered over the canvas
+   token so the light theme keeps its own base. Never on panels. */
 .videoRegion {
+  background:
+    radial-gradient(60% 50% at 50% 40%, rgba(246, 5, 92, 0.06), transparent 70%), var(--bg-canvas);
   display: grid;
-  place-items: center;
+  /* The picture is centred, 12 px from every edge (NIW2-633). It fills the height, so
+     the spare width splits evenly on both sides instead of collecting on the right,
+     where it looked like space reserved for the tool flyout. The container query units
+     below resolve against the content box, so the padding is already taken off the
+     picture's caps. */
+  align-items: center;
+  justify-items: center;
+  padding: 12px;
   min-height: 0;
   overflow: hidden;
   /* Makes this the box that .content's container query units measure. Safe as a size
      container because both of its own dimensions come from the grid, never from its
-     contents: the column for width, the stage area's 1fr row (capped below) for height. */
+     contents: the column for width, the stage area's 1fr row for height. */
   container-type: size;
-  /* v2 PR 10 polish: row-relative, not just viewport-relative. The footer grew with
-     PR 6/8's lanes (≈196–238 px), so below a ≈810–850 px window this 1fr row is
-     already shorter than 50vh — a bare `max-height: 50vh` then let .content (below)
-     size itself up to the viewport figure instead of the row's real, smaller one, and
-     `overflow: hidden` clipped the picture. `100%` here is this grid item's own
-     stretched box (definite, from the page grid's 1fr row), so the smaller of the two
-     always wins. */
-  max-height: min(50vh, 100%);
-}
-
-/* Transport bar: always-visible auto row below the video region. */
-.transport {
-  /* v2: three columns instead of one centred flex row. `justify-content: center` over a
-     flat row meant the play button drifted left as soon as the zoom count was inserted
-     on its right; with 1fr auto 1fr the centre column stays centred whatever the sides
-     weigh, and the count stays right-aligned next to the fullscreen toggle. */
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: var(--space-md);
-  padding: var(--space-sm) var(--space-lg);
-  border-top: 1px solid var(--border);
-  background: var(--bg-card);
-  flex-shrink: 0;
-}
-
-.transportSide {
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-  min-width: 0;
-}
-
-.transportRight {
-  justify-content: flex-end;
-}
-
-/* Prominent accent circular play/pause button — the primary transport action. */
-.playButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  background: var(--accent-primary);
-  border: none;
-  border-radius: 50%;
-  color: #fff;
-  cursor: pointer;
-  box-shadow: var(--glow-accent);
-  transition:
-    background var(--transition),
-    transform var(--transition);
-}
-
-.playButton:hover {
-  background: var(--accent-primary-hover);
-  transform: scale(1.05);
-}
-
-.playButton:active {
-  transform: scale(0.97);
-}
-
-/* Secondary transport action — subtle to not compete with the play button. */
-.muteButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition:
-    background var(--transition),
-    color var(--transition);
-}
-
-.muteButton:hover {
-  background: var(--bg-card-hover);
-  color: var(--text-primary);
-}
-
-/* Fullscreen toggle — secondary transport action matching the mute button style,
-   placed at the right of the transport bar to match common player conventions. */
-.fullscreenButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition:
-    background var(--transition),
-    color var(--transition);
-}
-
-.fullscreenButton:hover {
-  background: var(--bg-card-hover);
-  color: var(--text-primary);
-}
-
-.timeDisplay {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-sm);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
+  /* NIW2-611: no longer capped at 50vh. The cap kept the video a small "player" while
+     a top bar, the transport and the timeline all shared the height; with the top bar
+     moved to the right-hand column it was the cap, not the room, that kept the
+     picture small. `100%` (this grid item's own stretched box) still stops .content
+     from sizing itself past the row and getting clipped. */
+  max-height: 100%;
 }
 
 .timeline {
@@ -195,15 +101,14 @@
      ≈196 px with PR 6's five rows, ≈238 px once PR 8 adds the 38 px Privacy lane. */
   min-height: 160px;
   flex-shrink: 0;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  /* Flat (NIW2-611): a rule above, not a card; the page runs edge to edge. */
+  border-top: 1px solid var(--line);
 }
 
 /* v2: the stage and the 288 px properties column share the middle row. */
 .workspace {
   display: flex;
-  gap: var(--space-sm);
   min-height: 0;
 }
 
@@ -212,9 +117,27 @@
   min-width: 0;
 }
 
-/* "4 zooms detected" · "2 private regions" (UI spec § 5). */
-.counts {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
+/* Right-hand column: the inspector (the actions moved to the title bar, NIW2-619).
+   The width is set here, not left to the content: a flex item's auto width is its
+   max-content width, so a long hint (Spanish especially) would widen the column, and
+   shrink the video, every time the tool or the selection changed. */
+.side {
+  display: flex;
+  flex-direction: column;
+  width: 288px;
+  min-height: 0;
+  flex-shrink: 0;
+  border-left: 1px solid var(--line);
+  background: var(--bg-panel);
+}
+
+/* NIW2-560: the item the route named is gone; nothing is loaded under its old id. */
+.unavailable {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
 }

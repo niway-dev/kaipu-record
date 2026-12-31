@@ -12,8 +12,8 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "check-types": "tsc --noEmit",
-    "lint": "oxlint src",
+    "check-types": "bun ../../scripts/tsc7.ts --noEmit",
+    "lint": "bash ../../scripts/require-bun.sh lint --no-script src",
     "test": "vitest run",
     "test:watch": "vitest"
   },

@@ -9,38 +9,91 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  gap: var(--space-md);
+  gap: 0;
 }
 
 /* ── Toolbar ─────────────────────────────────────── */
 
+/*
+ * One row (mock B1): mode switch, tools, undo/redo, the title in the middle, then the actions.
+ * 52px on the app background. Below 1000px the page sets data-compact (useCompactEditor in
+ * features/screenshots/toolbar) and the row folds (mock B3): 46px, the tools into the Draw and
+ * "..." menus, no title, Copy as an icon, the right panel behind a toggle.
+ */
 .toolbar {
+  position: relative;
+  z-index: 3;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: var(--space-sm) var(--space-md);
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  gap: 2px;
+  height: 52px;
+  padding: 0 12px;
   flex-shrink: 0;
+  background: var(--ie-app);
+  border-bottom: 1px solid var(--ie-sep);
+}
+
+.toolbar[data-compact="true"] {
+  height: 46px;
+  padding: 0 8px;
+}
+
+.toolbar[data-tight="true"] {
+  padding: 0 8px;
 }
 
 .actions {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+/* No title in the middle to take the slack: the actions stay at the right edge. */
+.toolbar[data-compact="true"] .actions {
+  margin-left: auto;
+}
+
+.toolbar[data-tight="true"] .actions {
+  gap: 4px;
+}
+
+/* The text beside an action's icon; compact and tight drop it from the secondary actions (Save keeps its own). */
+.label,
+.saveLabel {
+  white-space: nowrap;
+}
+
+.toolbar[data-compact="true"] .label,
+.toolbar[data-tight="true"] .label {
+  display: none;
+}
+
+.toolbar[data-compact="true"] .secondary,
+.toolbar[data-compact="true"] .save {
+  height: 30px;
+}
+
+/* Icon-only: square-ish buttons, matching the other compact controls. */
+.toolbar[data-compact="true"] .secondary,
+.toolbar[data-tight="true"] .secondary {
+  padding: 0 var(--space-sm);
+}
+
+.toolbar[data-tight="true"] .divider {
+  margin: 0 3px;
 }
 
 .iconBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
+  width: 32px;
   height: 34px;
   background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  color: var(--text-secondary);
+  border: none;
+  border-radius: 6px;
+  color: var(--ie-tx2);
   cursor: pointer;
   transition:
     background var(--transition),
@@ -48,8 +101,8 @@
 }
 
 .iconBtn:hover:not(:disabled) {
-  background: var(--bg-card-hover);
-  color: var(--text-primary);
+  background: var(--ie-hover);
+  color: var(--ie-tx);
 }
 
 .iconBtn:disabled {
@@ -58,10 +111,11 @@
 }
 
 .divider {
+  flex-shrink: 0;
   width: 1px;
-  height: 24px;
-  background: var(--border);
-  margin: 0 var(--space-xs);
+  height: 20px;
+  background: var(--ie-sep);
+  margin: 0 5px;
 }
 
 /* ── Floating zoom pill (foot of the canvas) ─────── */
@@ -75,10 +129,10 @@
   align-items: center;
   gap: 2px;
   padding: 3px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
+  background: var(--ie-card);
+  border: 1px solid var(--ie-sep);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg, 0 8px 24px -8px rgba(0, 0, 0, 0.55));
+  box-shadow: var(--ie-shadow);
 }
 
 .zoomBtn {
@@ -90,7 +144,7 @@
   background: transparent;
   border: none;
   border-radius: var(--radius-md);
-  color: var(--text-secondary);
+  color: var(--ie-tx2);
   cursor: pointer;
   transition:
     background var(--transition),
@@ -98,8 +152,8 @@
 }
 
 .zoomBtn:hover:not(:disabled) {
-  background: var(--bg-card-hover);
-  color: var(--text-primary);
+  background: var(--ie-hover);
+  color: var(--ie-tx);
 }
 
 .zoomBtn:disabled {
@@ -114,8 +168,8 @@
   background: transparent;
   border: none;
   border-radius: var(--radius-md);
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
+  color: var(--ie-tx2);
+  font-family: var(--ie-font-mono);
   font-size: var(--font-size-sm);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
@@ -125,12 +179,46 @@
 }
 
 .zoomLabel:hover:not(:disabled) {
-  background: var(--bg-card-hover);
-  color: var(--text-primary);
+  background: var(--ie-hover);
+  color: var(--ie-tx);
 }
 
 .zoomLabel:disabled {
   cursor: default;
+}
+
+/* Canvas mode: a divider, then the Fit icon (mock A6). Accent while the off-content notice shows. */
+.zoomDivider {
+  width: 1px;
+  height: 16px;
+  margin: 0 var(--space-xs);
+  background: var(--ie-sep);
+}
+
+.zoomFit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-md);
+  color: var(--ie-tx2);
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    color var(--transition);
+}
+
+.zoomFit:hover {
+  background: var(--ie-hover);
+  color: var(--ie-tx);
+}
+
+.zoomFit[data-notice="true"] {
+  color: var(--ie-accent);
 }
 
 .secondary,
@@ -139,30 +227,30 @@
   align-items: center;
   gap: var(--space-sm);
   height: 34px;
-  padding: 0 var(--space-lg);
-  border-radius: var(--radius-md);
+  padding: 0 12px;
+  border-radius: 6px;
   font-family: var(--font-family);
-  font-size: var(--font-size-base);
-  font-weight: var(--font-weight-medium);
+  font-size: 12.5px;
+  font-weight: var(--font-weight-semibold);
   cursor: pointer;
 }
 
 .secondary {
   background: transparent;
-  border: 1px solid var(--border-light);
-  color: var(--text-primary);
+  border: 1px solid var(--ie-strong);
+  color: var(--ie-tx);
   transition:
     background var(--transition),
     border-color var(--transition);
 }
 
 .secondary:hover {
-  background: var(--bg-card-hover);
-  border-color: var(--text-muted);
+  background: var(--ie-hover);
+  border-color: var(--ie-mut);
 }
 
 .save {
-  background: var(--accent-primary);
+  background: var(--ie-accent);
   border: none;
   color: #fff;
   font-weight: var(--font-weight-semibold);
@@ -199,10 +287,10 @@
   align-items: center;
   gap: 11px;
   padding: 10px 16px 10px 11px;
-  background: var(--bg-modal);
-  border: 1px solid var(--border-light);
+  background: var(--ie-panel);
+  border: 1px solid var(--ie-strong);
   border-radius: 12px;
-  box-shadow: 0 14px 36px -10px rgba(0, 0, 0, 0.65);
+  box-shadow: var(--ie-shadow);
   animation: toastIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -227,12 +315,12 @@
 .savedToastTitle {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
+  color: var(--ie-tx);
 }
 
 .savedToastName {
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--ie-mut);
 }
 
 @keyframes toastIn {
@@ -249,12 +337,11 @@
 /* ── Body: canvas + beautify panel ───────────────── */
 
 .body {
+  position: relative;
   flex: 1;
   display: flex;
   min-height: 0;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  background: var(--ie-stage);
   overflow: hidden;
 }
 
@@ -265,6 +352,14 @@
   display: flex;
   min-width: 0;
   min-height: 0;
+  /* A size container, so the frame can bound a tall shot by the stage height (`--stage-h`
+     below, read in beautified-frame.module.css). Here and not on `.canvas`: layout containment,
+     which comes with it, makes the element the containing block of its absolute children, and
+     `.canvasArea` already is one (`position: relative`), while `.canvas` is a scroll container
+     in the zoomed classic editor, where the Inspect layer would then scroll with it. The area
+     has a definite size (flex: 1 in a sized row), so size containment changes nothing about
+     its own layout. */
+  container-type: size;
 }
 
 .canvas {
@@ -274,12 +369,15 @@
   align-items: safe center;
   justify-content: safe center;
   padding: var(--space-xl);
+  /* The room the frame has: the area's height (`cqh` resolves where it is read, against
+     `.canvasArea`) minus this padding, the box the frame's `max-height: 100%` resolves against. */
+  --stage-h: calc(100cqh - 2 * var(--space-xl));
   /* `auto`, not `hidden`: the shot fits at zoom 1 (no spurious scroll); the
      view-zoom overflows → scroll/pan the view. */
   overflow: auto;
   min-width: 0;
   min-height: 0;
-  background: var(--bg-app);
+  background: var(--ie-stage);
 }
 
 /* Once zoomed in, anchor the shot to the top-left so it lines up with the frame's
@@ -289,10 +387,58 @@
   justify-content: flex-start;
 }
 
-/* Floating per-tool options panel, pinned to the canvas (doesn't scroll away). */
-.optionsFloat {
+/* Canvas mode (NIW2-698): the view pans by transform, so the canvas never scrolls, and the
+   frame stays centred at any zoom (its rest position is what the pan is measured from). */
+.canvas[data-canvas="true"] {
+  overflow: hidden;
+  align-items: center;
+  justify-content: center;
+  /* The dot grid: one dot per tile, centred. useDotGrid pins the tiles to the shot so the
+     dots pan and zoom with it; the defaults are its rest values before the first measure. */
+  background-image: radial-gradient(circle, var(--ie-dot) 1.2px, transparent 1.6px);
+  background-size: var(--dot-size, 24px) var(--dot-size, 24px);
+  background-position: var(--dot-x, 0) var(--dot-y, 0);
+}
+
+/* Space held / middle-button drag: the hand, over every child's own cursor. */
+.canvas[data-pan="ready"],
+.canvas[data-pan="ready"] * {
+  cursor: grab !important;
+}
+
+.canvas[data-pan="active"],
+.canvas[data-pan="active"] * {
+  cursor: grabbing !important;
+}
+
+/* ── Right panel as a sheet (compact, mock B3) ───── */
+
+/* Over the stage's right edge, 280px like the panel in the flow; the panel brings its own
+   width, border and background, the sheet adds the shadow. */
+.sheet {
   position: absolute;
-  top: var(--space-md);
-  left: var(--space-md);
-  z-index: 2;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  box-shadow: var(--ie-shadow);
+}
+
+/* The side panel fills the sheet and scrolls inside its own body. */
+.sheet > * {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* The stage beside the sheet: a click on it closes the sheet. */
+.sheetScrim {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 280px;
+  z-index: 29;
 }

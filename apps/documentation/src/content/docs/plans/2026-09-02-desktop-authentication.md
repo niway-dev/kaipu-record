@@ -1085,7 +1085,7 @@ git commit -m "feat(auth): wire registerAuth into the main process, document MAI
 
 - Consumes: `window.electronAPI.getAuthStatus/signIn/signUp/signOut/onAuthStatusChanged` (Task 6).
 - Produces: `useAuthStatus(): { status: AuthStatus; refresh; signIn; signUp; signOut; pending:
-boolean; error: AuthError | null }` — Task 9 (`account-panel.tsx`) is the consumer.
+  boolean; error: AuthError | null }` — Task 9 (`account-panel.tsx`) is the consumer.
 
 - [ ] **Step 1: Extend the renderer test stub**
 

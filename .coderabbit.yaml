@@ -1,10 +1,6 @@
 language: en
-allow_apply_suggestions: true
 reviews:
   review_status: true
-  base_branches:
-    - production
-    - master
   auto_review:
     enabled: true
     base_branches:

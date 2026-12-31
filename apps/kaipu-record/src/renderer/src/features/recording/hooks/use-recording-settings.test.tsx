@@ -9,6 +9,7 @@ const SETTINGS = (over: Partial<RecordingSettings> = {}): RecordingSettings => (
   isMicrophoneEnabled: true,
   isSystemAudioEnabled: false,
   isCameraEnabled: false,
+  area: null,
   ...over,
 });
 
@@ -17,8 +18,8 @@ describe("useRecordingSettings", () => {
 
   beforeEach(() => {
     listeners = [];
-    window.electronAPI.getRecordingSettings = vi.fn(
-      async (): Promise<RecordingSettings> => SETTINGS(),
+    window.electronAPI.getRecordingSettings = vi.fn(async (): Promise<RecordingSettings> =>
+      SETTINGS(),
     );
     window.electronAPI.updateRecordingSettings = vi.fn();
     window.electronAPI.onRecordingSettingsChanged = vi.fn(
@@ -30,8 +31,8 @@ describe("useRecordingSettings", () => {
   });
 
   it("adopts the settings queried on mount", async () => {
-    window.electronAPI.getRecordingSettings = vi.fn(
-      async (): Promise<RecordingSettings> => SETTINGS({ isCameraEnabled: true }),
+    window.electronAPI.getRecordingSettings = vi.fn(async (): Promise<RecordingSettings> =>
+      SETTINGS({ isCameraEnabled: true }),
     );
     const { result } = renderHook(() => useRecordingSettings());
     await waitFor(() => expect(result.current.isCameraEnabled).toBe(true));

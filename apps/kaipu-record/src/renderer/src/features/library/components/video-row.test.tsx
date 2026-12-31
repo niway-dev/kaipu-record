@@ -1,7 +1,8 @@
-import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LibraryVideo } from "@renderer/features/library/types";
 import { VideoRow } from "./video-row";
+import { stubTranscriptionStatus } from "./stub-transcription-status";
 
 function makeVideo(overrides: Partial<LibraryVideo> = {}): LibraryVideo {
   return {
@@ -19,8 +20,11 @@ function makeVideo(overrides: Partial<LibraryVideo> = {}): LibraryVideo {
     editing: "project-available",
     transfer: { state: "idle" },
     derivedFromAssetId: null,
+    sourceVideoAssetId: null,
+    sourceTimeSeconds: null,
     editSavedAt: null,
     editExportedSavedAt: null,
+    transcribedAt: null,
     ...overrides,
   };
 }
@@ -34,7 +38,65 @@ function renderRow(overrides: Partial<React.ComponentProps<typeof VideoRow>> = {
   return { ...result, onNavigate, onDelete };
 }
 
+const realElectronApi = window.electronAPI;
+
 describe("VideoRow", () => {
+  it("shows the neutral Not downloaded poster in the list for an offloaded file, like the grid card", () => {
+    renderRow({ video: makeVideo({ evicted: "media" }) });
+    expect(screen.getByText("Not downloaded")).toBeInTheDocument();
+    expect(
+      screen.getByTitle("Not downloaded: download it in Finder to open it here."),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the plain film icon for a row without a poster that is not offloaded", () => {
+    renderRow({ video: makeVideo() });
+    expect(screen.queryByText("Not downloaded")).not.toBeInTheDocument();
+  });
+
+  it("says an imported video was imported in its specs line (NIW2-579)", () => {
+    renderRow({
+      video: makeVideo({ capture: { mode: "import", width: 1920, height: 1080, ratio: null } }),
+    });
+    expect(screen.getByText(/· Imported$/)).toBeInTheDocument();
+  });
+
+  it("says nothing about importing for a recording made in Kaipu", () => {
+    renderRow({
+      video: makeVideo({ capture: { mode: "screen", width: 1920, height: 1080, ratio: null } }),
+    });
+    expect(screen.queryByText(/Imported/)).toBeNull();
+  });
+
+  it("tags an original as the master; a copy keeps its kind badge (NIW2-585)", () => {
+    const { rerender } = renderRow();
+    expect(screen.getByText("Master · full quality")).toBeInTheDocument();
+    rerender(
+      <VideoRow
+        video={makeVideo({ derivedFromAssetId: "src" })}
+        onNavigate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText("Master · full quality")).toBeNull();
+    expect(screen.getByText("Recording")).toBeInTheDocument();
+  });
+
+  it("tags an original screenshot as the master and keeps its Screenshot badge", () => {
+    renderRow({ video: makeVideo({ kind: "screenshot", durationSeconds: 0 }) });
+    const tag = screen.getByText("Master · full quality");
+    expect(tag.closest("[title]")?.getAttribute("title")).toMatch(/original screenshot/);
+    expect(screen.getByText("Screenshot")).toBeInTheDocument();
+  });
+
+  it("Export a copy opens Export without opening the row (NIW2-585)", () => {
+    const onPrepare = vi.fn();
+    const { onNavigate } = renderRow({ onPrepare });
+    fireEvent.click(screen.getByRole("button", { name: "Export a copy" }));
+    expect(onPrepare).toHaveBeenCalledOnce();
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
   it("navigates when the row is clicked", () => {
     const { container, onNavigate } = renderRow();
     fireEvent.click(container.firstChild as HTMLElement);
@@ -96,5 +158,96 @@ describe("VideoRow", () => {
   it("shows the edit badge when given one", () => {
     renderRow({ badge: "never-exported" });
     expect(screen.getByText(/edited · not exported/i)).toBeInTheDocument();
+  });
+});
+
+describe("VideoRow keyboard and select mode (PR 479)", () => {
+  it("Enter on a control inside the row does not open the row", () => {
+    const { onNavigate } = renderRow({ moveMenu: <button type="button">menu</button> });
+    fireEvent.keyDown(screen.getByRole("button", { name: "menu" }), { key: "Enter" });
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it("in select mode the row says whether it is checked", () => {
+    const selection = { checked: true, disabledReason: null, label: "Select", onToggle: vi.fn() };
+    const { container } = renderRow({ selection });
+    expect(container.firstElementChild).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("VideoRow Transcribe button (NIW2-818)", () => {
+  afterEach(() => {
+    window.electronAPI = realElectronApi;
+  });
+
+  it("shows nothing where the engine cannot run", async () => {
+    const getStatus = stubTranscriptionStatus("ready", {
+      status: "unavailable",
+      reason: "unsupported-platform",
+    });
+    render(<VideoRow video={makeVideo()} onNavigate={vi.fn()} onDelete={vi.fn()} />);
+    await waitFor(() => expect(getStatus).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Transcribe" })).toBeNull();
+  });
+
+  it("offers Transcribe on a local recording, in its catalog area", async () => {
+    stubTranscriptionStatus("ready");
+    const { container } = render(
+      <VideoRow video={makeVideo()} onNavigate={vi.fn()} onDelete={vi.fn()} />,
+    );
+    expect(await screen.findByRole("button", { name: "Transcribe" })).toBeInTheDocument();
+    expect(container.querySelector('[data-ui-area="library.videoRowTranscribe"]')).not.toBeNull();
+  });
+
+  it("clicking Transcribe does not open the item", async () => {
+    stubTranscriptionStatus("missing");
+    const onNavigate = vi.fn();
+    render(<VideoRow video={makeVideo()} onNavigate={onNavigate} onDelete={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Transcribe" }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a screenshot", { kind: "screenshot" as const }],
+    ["a GIF export", { kind: "gif" as const }],
+    ["a cloud-only item", { id: null }],
+  ])("is not offered for %s", async (_name, over) => {
+    stubTranscriptionStatus("ready");
+    render(<VideoRow video={makeVideo(over)} onNavigate={vi.fn()} onDelete={vi.fn()} />);
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Transcribe" })).toBeNull();
+  });
+
+  it("shows a Transcribed badge for a video that already has a transcript", async () => {
+    stubTranscriptionStatus("ready");
+    render(
+      <VideoRow video={makeVideo({ transcribedAt: 5 })} onNavigate={vi.fn()} onDelete={vi.fn()} />,
+    );
+    expect(await screen.findByTestId("transcribe-done")).toHaveTextContent("Transcribed");
+  });
+
+  it("does not open an item that is still copying, and opens an outside file read-only", () => {
+    const { onNavigate, rerender } = renderRow({ video: makeVideo({ stillCopying: true }) });
+    fireEvent.click(screen.getByRole("button", { name: /My Recording/ }));
+    fireEvent.keyDown(screen.getByRole("button", { name: /My Recording/ }), { key: "Enter" });
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /My Recording/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    rerender(
+      <VideoRow
+        video={makeVideo({ notInLibrary: true })}
+        onNavigate={onNavigate}
+        onDelete={vi.fn()}
+      />,
+    );
+    // The row offers no delete action for a file with no record, but it does open.
+    expect(screen.queryByTitle("Delete")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /My Recording/ }));
+    expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 });

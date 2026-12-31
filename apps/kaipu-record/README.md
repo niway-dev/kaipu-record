@@ -33,6 +33,6 @@ $ npm run build:mac
 $ npm run build:linux
 ```
 
-> **macOS firmado + notarizado (descarga directa):** `build:mac` produce un `.app`/`.dmg`
-> firmado con Developer ID y notarizado. Requiere configurar `.env.signing` una sola vez —
-> ver el runbook [`docs/macos-build-signing.md`](docs/macos-build-signing.md).
+> **Signed and notarized macOS build (direct download):** `build:mac` produces a Developer ID signed,
+> notarized `.app`/`.dmg` and needs the signing credentials. See
+> [macOS build signing](../documentation/src/content/docs/deployment/macos-build-signing.md).

@@ -120,7 +120,14 @@
     "react/no-unescaped-entities": "warn",
     "react/no-unknown-property": "warn",
     "react/react-in-jsx-scope": "off",
-    "react/rules-of-hooks": "warn"
+    "react/rules-of-hooks": "warn",
+    "eslint/no-misleading-character-class": "off",
+    "react/globals": "off",
+    "react/immutability": "off",
+    "react/preserve-manual-memoization": "off",
+    "react/purity": "off",
+    "react/refs": "off",
+    "react/set-state-in-effect": "off"
   },
   "settings": {
     "jsx-a11y": {

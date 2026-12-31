@@ -1,0 +1,14 @@
+version: 2
+updates:
+  # Actions are pinned to full SHAs by the CI hardening; Dependabot proposes the next
+  # pinned versions in one grouped PR per week, after a short cooldown.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - "*"

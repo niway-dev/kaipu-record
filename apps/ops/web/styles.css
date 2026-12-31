@@ -1,0 +1,144 @@
+:root {
+  color-scheme: light dark;
+  --ops-page: #f6f7f3;
+  --ops-bar: #edf0e8;
+  --ops-line: #dde3d8;
+  --ops-text: #24332d;
+  --ops-muted: #66766b;
+  --ops-quiet: #53664d;
+  --ops-link: #234d38;
+  --ops-refused-bg: #f8e5df;
+  --ops-refused-text: #983e28;
+  font-family: "Helvetica Neue", Helvetica, sans-serif;
+  color: var(--ops-text);
+  background: var(--ops-page);
+  font-synthesis: none;
+  font-size: 14px;
+}
+/* The kit's panel follows the system scheme, so the page around it does too. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ops-page: #0b0b0d;
+    --ops-bar: #151518;
+    --ops-line: #ffffff24;
+    --ops-text: #f4f4f6;
+    --ops-muted: #a1a1aa;
+    --ops-quiet: #a1a1aa;
+    --ops-link: #8fc7a6;
+    --ops-refused-bg: #e5484d29;
+    --ops-refused-text: #ff8f93;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+a {
+  outline-offset: 4px;
+}
+.state {
+  max-width: 520px;
+  margin: 12vh auto;
+  padding: 28px;
+}
+.wordmark {
+  font-size: 29px;
+  font-weight: 800;
+  letter-spacing: -2px;
+}
+.wordmark span {
+  font-size: 11px;
+  letter-spacing: 2px;
+  margin-left: 9px;
+  font-weight: 600;
+}
+.state .wordmark {
+  margin-bottom: 32px;
+}
+.muted {
+  color: var(--ops-muted);
+}
+.refused {
+  line-height: 1.6;
+  padding: 14px 16px;
+  background: var(--ops-refused-bg);
+  color: var(--ops-refused-text);
+  border-radius: 6px;
+  margin: 0 0 20px;
+}
+.state-actions {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.state-actions button,
+.ops-bar button {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid #234d38;
+  background: #234d38;
+  color: #fff;
+  border-radius: 6px;
+  padding: 11px 18px;
+  font-weight: 600;
+}
+.state-actions button:disabled,
+.ops-bar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.state-actions button:hover:not(:disabled),
+.ops-bar button:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+.state-actions a {
+  color: var(--ops-link);
+  font-weight: 600;
+}
+.ops-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 24px;
+  background: var(--ops-bar);
+  border-bottom: 1px solid var(--ops-line);
+}
+.ops-account {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.ops-user {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ops-quiet);
+  font-size: 12px;
+}
+.ops-bar .quiet {
+  background: none;
+  border-color: transparent;
+  color: var(--ops-quiet);
+  padding: 6px 8px;
+}
+.ops-loading {
+  padding: 24px;
+}
+@media (max-width: 640px) {
+  .state {
+    margin: 4vh auto;
+    padding: 20px;
+  }
+  .ops-bar {
+    padding: 12px 16px;
+  }
+  .ops-user {
+    display: none;
+  }
+}

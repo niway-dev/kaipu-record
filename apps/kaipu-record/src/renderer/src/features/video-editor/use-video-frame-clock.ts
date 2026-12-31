@@ -17,43 +17,104 @@
  * new path reaches the DOM without waiting for the next frame.
  */
 import { useEffect, useRef } from "react";
+import type { FrameSource } from "./playback-media";
 
 export function useVideoFrameClock(
-  videoRef: React.RefObject<HTMLVideoElement | null>,
+  /** A `<video>`, or the preview's `MediaSwitch`: either way `currentTime` and `mediaTime` are
+   *  AXIS seconds (features/video-editor-timeline), and the switch drops frames of a recording that
+   *  is not on screen.
+   *  The switch also reports `presentedTime`, the frame on screen while a switch is pending. */
+  videoRef: React.RefObject<FrameSource | null>,
   onTime: (sourceSeconds: number) => void,
   /** Re-run the callback immediately when this value changes (e.g. a new camera path). */
   trigger?: unknown,
+  options: { animate?: boolean } = {},
 ): void {
+  const animate = options.animate ?? false;
   const callback = useRef(onTime);
   callback.current = onTime;
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    callback.current(video.currentTime);
+    // The frame on screen, which a switch with a pending recording keeps apart from `currentTime`.
+    const shownTime = (): number => video.presentedTime ?? video.currentTime;
+    const playing = (): boolean => video.paused === false && video.ended !== true;
+    let floor = -Infinity;
+    const apply = (t: number): void => {
+      if (animate && playing()) {
+        floor = Math.max(floor, t);
+        callback.current(floor);
+      } else {
+        floor = -Infinity;
+        callback.current(t);
+      }
+    };
+    apply(shownTime());
     let stopped = false;
     let handle = 0;
-    const hasFrameCallback = typeof video.requestVideoFrameCallback === "function";
+    let frameSeen = false;
+    let tick = 0;
+    const loop = (): void => {
+      tick = 0;
+      if (stopped || !playing()) return;
+      if (frameSeen) frameSeen = false;
+      else apply(shownTime());
+      tick = requestAnimationFrame(loop);
+    };
+    const startLoop = (): void => {
+      if (animate && !stopped && !tick && playing()) tick = requestAnimationFrame(loop);
+    };
+    const stopLoop = (): void => {
+      if (tick) cancelAnimationFrame(tick);
+      tick = 0;
+    };
+    const request = video.requestVideoFrameCallback?.bind(video);
+    const cancel = video.cancelVideoFrameCallback?.bind(video);
     const onFrame: VideoFrameRequestCallback = (_now, metadata) => {
       if (stopped) return;
-      callback.current(metadata.mediaTime);
-      handle = video.requestVideoFrameCallback(onFrame);
+      frameSeen = true;
+      apply(metadata.mediaTime);
+      handle = request!(onFrame);
     };
-    if (hasFrameCallback) handle = video.requestVideoFrameCallback(onFrame);
-    const onSeek = (): void => callback.current(video.currentTime);
+    if (request) handle = request(onFrame);
+    const onTimeUpdate = (): void => apply(shownTime());
+    const onSeek = (): void => {
+      floor = -Infinity;
+      apply(shownTime());
+    };
+    const onPlay = (): void => startLoop();
+    const onStop = (): void => {
+      stopLoop();
+      floor = -Infinity;
+    };
     video.addEventListener("seeked", onSeek);
-    video.addEventListener("timeupdate", onSeek);
+    video.addEventListener("timeupdate", onTimeUpdate);
+    video.addEventListener("play", onPlay);
+    video.addEventListener("playing", onPlay);
+    video.addEventListener("pause", onStop);
+    video.addEventListener("ended", onStop);
+    startLoop();
+    // A switch of recording moves the picture, the cursor and the webcam to other data with
+    // no seek on a paused preview (a primed element only starts showing): apply at once.
+    const stopWatching = video.onActiveChange?.(onSeek);
     return () => {
       stopped = true;
-      if (hasFrameCallback) video.cancelVideoFrameCallback(handle);
+      stopLoop();
+      if (cancel) cancel(handle);
       video.removeEventListener("seeked", onSeek);
-      video.removeEventListener("timeupdate", onSeek);
+      video.removeEventListener("timeupdate", onTimeUpdate);
+      video.removeEventListener("play", onPlay);
+      video.removeEventListener("playing", onPlay);
+      video.removeEventListener("pause", onStop);
+      video.removeEventListener("ended", onStop);
+      stopWatching?.();
     };
-  }, [videoRef]);
+  }, [videoRef, animate]);
 
   // Live updates land here, not in the subscription above: same loop, fresh callback.
   useEffect(() => {
     const video = videoRef.current;
-    if (video) callback.current(video.currentTime);
+    if (video) callback.current(video.presentedTime ?? video.currentTime);
   }, [videoRef, trigger]);
 }

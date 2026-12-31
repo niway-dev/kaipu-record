@@ -1,0 +1,116 @@
+/*
+ * The image editor's "Add image" menu (NIW2-703) and its toolbar button (mock B1: a 34px icon
+ * button like the tools beside it). Editor tokens only.
+ */
+.anchor {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ie-tx2);
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    color var(--transition);
+}
+
+.button:hover {
+  background: var(--ie-hover);
+  color: var(--ie-tx);
+}
+
+/* The menu or the Library picker is open: it reads as the selected tool (mocks E1, E2). */
+.button[data-active="true"],
+.button[data-active="true"]:hover {
+  background: var(--ie-accent);
+  color: #fff;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 46;
+  width: 232px;
+  padding: 5px;
+  border: 1px solid var(--ie-strong);
+  border-radius: 8px;
+  background: var(--ie-card);
+  box-shadow: var(--ie-shadow);
+  color: var(--ie-tx);
+  text-align: left;
+  transform-origin: top left;
+  animation: pop-in 0.15s ease-out;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 32px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ie-tx);
+  font-family: var(--font-family);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item svg {
+  flex-shrink: 0;
+  color: var(--ie-tx2);
+}
+
+.item:hover:not(:disabled),
+.item:focus-visible,
+.item:focus {
+  background: var(--ie-hover);
+  outline: none;
+}
+
+.item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 5px 4px 0;
+  padding: 7px 5px 3px;
+  border-top: 1px solid var(--ie-sep);
+  color: var(--ie-mut);
+  font-size: 11px;
+}

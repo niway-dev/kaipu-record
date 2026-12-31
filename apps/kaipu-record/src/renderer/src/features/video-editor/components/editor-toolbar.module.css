@@ -1,69 +1,144 @@
 /*
  * Video-editor chrome, in two pieces.
  *
- * `.toolbar` is the top row: the active tool's hint, the history and clip
- * actions, the status chips and Export. `.rail` is the vertical tool column
- * beside the preview — the drawing tools moved there because a horizontal strip
- * of them spent the full width of the window on eight icons, and width is what
- * the timeline needs.
+ * `.toolbar` is the row of editor actions the page puts in the title bar: the
+ * history and clip actions, the status chips and Export. `.rail` is the vertical
+ * tool column to the right of the preview — a horizontal strip of tools spent the
+ * full width of the window on a few icons, and width is what the timeline needs.
  *
  * Tokens still mirror the screenshot editor's top bar
  * (screenshot-editor-page.module.css: .toolbar/.actions/.iconBtn/.divider) so
  * both editors read as the same product.
  */
 
-/* The vertical tool column. Scrolls rather than squeezing: a tool that shrinks
-   below its hit target is worse than one the user has to scroll to. */
+/* The tool column right of the preview: 44 px wide (Kaipu Black, NIW2-619), five
+   tools plus the webcam and cursor buttons a recording may add. It scrolls with the
+   wheel rather than squeezing a tool below its hit target, and never shows a
+   scrollbar — a vertical bar in a column this narrow also forced a horizontal one. */
 .rail {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: var(--space-sm) 6px;
-  overflow-y: auto;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  gap: 4px;
+  width: 44px;
+  padding: 6px 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  background: var(--bg-panel);
+  /* Flat (NIW2-611): a rule on its left, not a card. */
+  border-left: 1px solid var(--line);
   flex-shrink: 0;
 }
 
-/* Inside the rail the groups stack, so their own border would draw a box around
-   two icons; the separator between groups does that job instead. */
-.railGroup {
+.rail::-webkit-scrollbar {
+  display: none;
+}
+
+.rail .tool {
+  position: relative;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+}
+
+/* A group with variants: a small corner mark, bottom right, says the button holds more
+   than the tool it shows. A static glyph: it ignores the pointer and never animates. */
+.rail .tool[data-variants]::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  border-style: solid;
+  border-width: 0 0 5px 5px;
+  border-color: transparent transparent currentColor transparent;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* The flyout: every option of a group, to the left of the rail. Portalled to the body
+   and placed with fixed coordinates, because the rail clips its overflow. */
+.flyout {
+  position: fixed;
+  z-index: 50;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
+  min-width: 190px;
+  padding: 4px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  box-shadow: var(--shadow-popover);
+}
+
+.flyoutItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.flyoutItem:hover,
+.flyoutItem:focus-visible {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.flyoutCurrent {
+  color: var(--accent-primary);
+}
+
+.flyoutItem.flyoutCurrent:hover,
+.flyoutItem.flyoutCurrent:focus-visible {
+  color: var(--accent-primary);
+}
+
+.flyoutLabel {
+  flex: 1;
+  min-width: 0;
+}
+
+.flyoutKey {
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-tertiary, var(--text-secondary));
+  opacity: 0.8;
+}
+
+.flyoutCheck {
+  flex-shrink: 0;
+  visibility: hidden;
+}
+
+.flyoutCheck[data-shown="true"] {
+  visibility: visible;
 }
 
 .railSeparator {
+  flex-shrink: 0;
   width: 22px;
   height: 1px;
-  margin: 2px 0;
-  background: var(--border);
+  margin: 1px 0;
+  background: var(--line);
 }
 
+/* The editor's actions in the title bar's right side (Kaipu Black, NIW2-619): undo,
+   redo, image, split, delete, the status chips and Export on one row. */
 .toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: var(--space-sm) var(--space-md);
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  flex-shrink: 0;
-}
-
-/* Annotation tool group (select/box/arrow/text) — same tokens as the screenshot
-   editor's AnnotationToolbar (annotation-toolbar.module.css) so both editors read
-   as the same product. .toolbar's justify-content: space-between keeps this on the
-   left and .actions on the right without needing an explicit flex-grow here. */
-.toolGroup {
-  display: flex;
-  gap: 3px;
-  padding: 3px;
-  background: var(--bg-modal);
-  border: 1px solid var(--border);
-  border-radius: 7px;
+  gap: var(--space-sm);
+  min-width: 0;
 }
 
 .tool {
@@ -73,7 +148,7 @@
   width: 36px;
   height: 34px;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
@@ -82,31 +157,52 @@
     color var(--transition);
 }
 
-.tool:hover {
+/* Hover and press fill the WHOLE button, flat: no scale, no ripple, nothing that
+   starts at the corner mark. */
+.tool:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-primary);
+}
+
+.tool:active:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
   color: var(--text-primary);
 }
 
 .toolActive,
-.toolActive:hover {
+.toolActive:hover:not(:disabled),
+.toolActive:active:not(:disabled) {
   background: var(--accent-primary);
   color: #fff;
 }
 
+/* The first thing to give way in a narrow title bar: clipped, never wrapped. */
 .actions {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* The original-untouched pill and the autosave state, on the title bar's one line. */
+.status {
+  display: flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  min-width: 0;
 }
 
 .iconBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
   color: var(--text-secondary);
   cursor: pointer;
   transition:
@@ -127,27 +223,25 @@
 .divider {
   width: 1px;
   height: 24px;
-  background: var(--border);
+  background: var(--line);
   margin: 0 var(--space-xs);
-}
-
-/* The native file picker is triggered programmatically from the ImagePlus button —
-   the <input> itself never renders. */
-.hiddenInput {
-  display: none;
 }
 
 /* Primary export CTA — filled accent button (vs. the ghost .iconBtn group), so it
    reads as the toolbar's main action rather than another utility icon. */
+/* Always last and always whole: it never shrinks, the icon group gives way instead. */
 .exportBtn {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  height: 34px;
+  height: 28px;
   padding: 0 var(--space-md);
-  background: var(--accent-primary);
+  background: var(--accent);
+  box-shadow: 0 6px 16px -8px rgba(246, 5, 92, 0.7);
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border-radius: 6px;
   color: #fff;
   font-family: var(--font-family);
   font-size: var(--font-size-base);
@@ -165,16 +259,4 @@
 .exportBtn:disabled {
   opacity: 0.5;
   cursor: default;
-}
-
-/* Contextual hint (UI spec § 3.2): one line, muted, takes the free space between the
-   tool groups and the actions so the actions stay right-aligned. */
-.hint {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
 }

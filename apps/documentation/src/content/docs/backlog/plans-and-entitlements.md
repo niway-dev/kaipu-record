@@ -20,25 +20,27 @@ description: Status tracker for the plan/entitlements vertical (free/pro, waterm
 
 ## Where the detail lives
 
+What each plan includes (capacity, limits): **[Plans — Free and Pro](/features/plans)**.
+
 This page tracks status only. The design and the operational detail were split out into
 their permanent homes, following the project's own convention of keeping an ADR separate
 from the operational document once a decision is made:
 
-- **[ADR 0002 — Plan entitlements kept separate from auth](/architecture/decisions/0002-plan-entitlements-separate-from-auth)**
+- **[plans decisions](/features/plans/#decisions)**
   — the decision, why identity and billing are two modules, and every alternative that was
   rejected (`additionalFields`, the `admin` plugin, `@better-auth/stripe`, a shared
   `profile` table) with the reasoning for each.
-- **[Pro mode — entitlements conditions](/features/pro-mode)** — the reviewable reference:
-  the exact grant/revoke rule, the offline behavior table, every file involved, how to grant
-  or revoke a plan by hand, and the test commands.
+- **[Pro mode — entitlements conditions](/features/pro-mode/)** — the reviewable reference:
+  the exact grant/revoke rule, the offline behavior, and how to grant or revoke a plan by
+  hand.
 
 ## What's left before this leaves the backlog
 
-- A real account flipping to `pro` (via the manual-grant SQL in the [pro mode
-  doc](/features/pro-mode#how-to-grant-or-revoke-pro-by-hand)) and confirming an exported
-  recording has no watermark. Once run, flip this page's status to ✅ and fold it into
-  `features/pro-mode.mdx` directly (drop this row per the usual backlog → feature promotion).
-- A payment provider is not chosen yet. See ADR 0002's "Alternatives considered" for how
+- A real account flipping to `pro` (with the [plan
+  command](/features/pro-mode/#grant-or-revoke-by-hand)) and confirming that the cloud capacity
+  changes. Once run, flip this page's status to ✅; the lasting rules already live in
+  [Pro mode](/features/pro-mode/).
+- A payment provider is not chosen yet. See the [plans decisions](/features/plans/#decisions) for how
   Stripe or Autumn plug into the existing `ISubscriptionRepository` port without changing
   the route or the desktop.
 

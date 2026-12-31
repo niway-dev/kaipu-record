@@ -7,7 +7,22 @@
 import { access, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { EditingState } from "@shared/types/library-item";
+import { webcamTrackState, type WebcamState } from "./webcam-track-state";
 import { sessionMetaPath, type SessionMeta } from "./video-edit-session";
+
+/** How a session meta file is read; a synced workspace passes its bounded reader. */
+type ReadText = (path: string) => Promise<string>;
+
+const readUtf8: ReadText = (path) => readFile(path, "utf-8");
+
+/**
+ * The provider could not hand the file over right now: it is offloaded (`EVICTED`) or the
+ * bounded read gave up (`ETIMEDOUT`). The answer is unknown, which is not a damaged file.
+ */
+function isUnavailableNow(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  return code === "EVICTED" || code === "ETIMEDOUT";
+}
 
 async function exists(path: string): Promise<boolean> {
   try {
@@ -31,6 +46,8 @@ export function hasEditSession(vaultDir: string, id: string): Promise<boolean> {
 export async function probeEditing(
   vaultDir: string,
   local: { id: string; filePath: string; derivedFromAssetId: string | null } | null,
+  /** How `.edit.meta.json` is read: a synced workspace passes its bounded reader (never a bare read). */
+  readText: ReadText = readUtf8,
 ): Promise<EditingState> {
   if (!local) return "needs-source";
   if (!(await hasEditSession(vaultDir, local.id))) {
@@ -45,8 +62,12 @@ export async function probeEditing(
   }
   let meta: SessionMeta;
   try {
-    meta = JSON.parse(await readFile(metaPath, "utf-8")) as SessionMeta;
-  } catch {
+    meta = JSON.parse(await readText(metaPath)) as SessionMeta;
+  } catch (error) {
+    // Offloaded or stalled: nothing to compare the source against, so trust the session, as
+    // for a meta that was never written. Unknown counts as fine; only a file that was read
+    // and is damaged is a problem.
+    if (isUnavailableNow(error)) return "project-available";
     // Present but unreadable/corrupt: unlike the absent case above, this is a real
     // problem with a file that should exist and be trustworthy.
     return "missing-dependencies";
@@ -67,6 +88,33 @@ export async function probeEditing(
   return "project-available";
 }
 
+export type { WebcamState } from "./webcam-track-state";
+
+/**
+ * The webcam track of one item (features/webcam), by the rule `describe()` shares
+ * (`webcamTrackState`): "present" while `.kaipu/<id>.webcam.mp4` exists, "missing" when the
+ * sidecar recorded a webcam but the file is gone, "none" for a recording that never had one.
+ * Read-only; never touches the video.
+ */
+export async function probeWebcam(
+  vaultDir: string,
+  id: string,
+  /** How the sidecar is read: a synced workspace passes its bounded reader (never a bare read). */
+  readText: ReadText = readUtf8,
+): Promise<WebcamState> {
+  const fileExists = await exists(join(vaultDir, ".kaipu", `${id}.webcam.mp4`));
+  // The file alone makes it "present": the sidecar is only read when it is not there.
+  if (fileExists) return webcamTrackState(true, undefined).state;
+  let sidecarWebcam: unknown;
+  try {
+    const sidecar = JSON.parse(await readText(join(vaultDir, ".kaipu", `${id}.json`)));
+    sidecarWebcam = sidecar?.webcam;
+  } catch {
+    sidecarWebcam = undefined;
+  }
+  return webcamTrackState(false, sidecarWebcam).state;
+}
+
 /** When the session was last written, and which of those writes has been exported. */
 export interface EditSessionState {
   /** Epoch ms of the last session write, or null with no session/meta sidecar. */
@@ -85,11 +133,21 @@ const NO_SESSION: EditSessionState = { savedAt: null, exportedSavedAt: null };
  * The library badge compares the two for equality. It deliberately does NOT compare
  * `savedAt` against the exports' `createdAt`: see `SessionMeta.exportedSavedAt` for
  * why that comparison could never be right.
+ *
+ * A meta that cannot be read (offloaded, or the provider timed out) answers `NO_SESSION`, the same
+ * as an unreadable one: no stamps, so the Library shows no edit badge for that item in that
+ * listing (`editBadge` needs `savedAt`). That is on purpose: a badge of "never exported" or
+ * "stale" would be a claim nobody checked. `probeEditing` keeps the project available.
  */
-export async function probeEditSession(vaultDir: string, id: string): Promise<EditSessionState> {
+export async function probeEditSession(
+  vaultDir: string,
+  id: string,
+  /** How `.edit.meta.json` is read: a synced workspace passes its bounded reader (never a bare read). */
+  readText: ReadText = readUtf8,
+): Promise<EditSessionState> {
   if (!(await hasEditSession(vaultDir, id))) return NO_SESSION;
   try {
-    const meta = JSON.parse(await readFile(sessionMetaPath(vaultDir, id), "utf-8")) as SessionMeta;
+    const meta = JSON.parse(await readText(sessionMetaPath(vaultDir, id))) as SessionMeta;
     return {
       savedAt: typeof meta.savedAt === "number" ? meta.savedAt : null,
       // Sessions written before the stamp existed have no field here. Reading that as
@@ -99,5 +157,20 @@ export async function probeEditSession(vaultDir: string, id: string): Promise<Ed
     };
   } catch {
     return NO_SESSION;
+  }
+}
+
+/**
+ * When the item's transcript file was last written (epoch ms), or null when there is none.
+ * One `stat`, no read and no parse: `list()` runs this per item, and whether a transcript is
+ * valid is the reader's concern. Any stat error reads as "no transcript" so a vault the
+ * list can still open never fails because of this one probe.
+ */
+export async function probeTranscribedAt(vaultDir: string, id: string): Promise<number | null> {
+  try {
+    const info = await stat(join(vaultDir, ".kaipu", `${id}.transcript.json`));
+    return info.isFile() ? Math.trunc(info.mtimeMs) : null;
+  } catch {
+    return null;
   }
 }

@@ -1,107 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FREE_ENTITLEMENTS } from "@shared/entitlements";
-import {
-  getEntitlements,
-  getSession,
-  signInWithPassword,
-  signOutRemote,
-  signUpWithPassword,
-} from "./auth-client";
+import { getEntitlements, getSession, getSignInOptions, signOutRemote } from "./auth-client";
 
 const config = { serverUrl: "http://localhost:3000" };
 
 afterEach(() => {
   vi.unstubAllGlobals();
-});
-
-describe("signInWithPassword", () => {
-  it("extracts the token from set-auth-token, not Set-Cookie", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ user: { id: "user-1", email: "a@b.com", name: "A" } }), {
-          status: 200,
-          headers: { "set-auth-token": "tok_123" },
-        }),
-      ),
-    );
-    const result = await signInWithPassword(config, { email: "a@b.com", password: "pw" });
-    expect(result).toEqual({ token: "tok_123", userId: "user-1", email: "a@b.com", name: "A" });
-  });
-
-  it("rejects with invalid-credentials on a 401/400 body", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
-    await expect(
-      signInWithPassword(config, { email: "a@b.com", password: "wrong" }),
-    ).rejects.toMatchObject({ kind: "invalid-credentials" });
-  });
-
-  it("rejects with network on a fetch throw", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
-    await expect(
-      signInWithPassword(config, { email: "a@b.com", password: "pw" }),
-    ).rejects.toMatchObject({ kind: "network" });
-  });
-});
-
-describe("signUpWithPassword", () => {
-  it("returns the same shape as sign-in", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ user: { id: "user-2", email: "new@b.com", name: "New" } }), {
-          status: 200,
-          headers: { "set-auth-token": "tok_456" },
-        }),
-      ),
-    );
-    const result = await signUpWithPassword(config, {
-      email: "new@b.com",
-      password: "pw",
-      name: "New",
-    });
-    expect(result).toEqual({
-      token: "tok_456",
-      userId: "user-2",
-      email: "new@b.com",
-      name: "New",
-    });
-  });
-
-  it("rejects with email-taken on a 422 body", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 422 })));
-    await expect(
-      signUpWithPassword(config, { email: "dup@b.com", password: "pw", name: "Dup" }),
-    ).rejects.toMatchObject({ kind: "email-taken" });
-  });
-
-  it("reads the body's code so PASSWORD_TOO_SHORT is not reported as email-taken", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ code: "PASSWORD_TOO_SHORT", message: "too short" }), {
-          status: 400,
-        }),
-      ),
-    );
-    await expect(
-      signUpWithPassword(config, { email: "new@b.com", password: "short", name: "New" }),
-    ).rejects.toMatchObject({ kind: "password-too-short" });
-  });
-
-  it("falls back to the endpoint's default kind for any other error code", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(JSON.stringify({ code: "USER_ALREADY_EXISTS" }), { status: 422 }),
-        ),
-    );
-    await expect(
-      signUpWithPassword(config, { email: "dup@b.com", password: "long enough", name: "Dup" }),
-    ).rejects.toMatchObject({ kind: "email-taken" });
-  });
 });
 
 describe("getSession", () => {
@@ -160,16 +64,20 @@ describe("signOutRemote", () => {
 });
 
 describe("getEntitlements", () => {
-  // The server does not send `cloudUploads`/`cloudStorageBytes` yet (see
-  // src/shared/entitlements.ts) — a real response body today carries only this.
+  // An answer without `cloudUploads`: it is defaulted. `cloudStorageBytes` is required.
   const PRO_BODY = {
     plan: "pro",
     status: "active",
     currentPeriodEnd: null,
-    features: { watermarkRemoval: true },
+    features: { watermarkRemoval: true, cloudStorageBytes: 15_000_000_000 },
   };
 
-  it("unwraps the { data } envelope, sends the bearer token, and defaults the cloud fields the server does not send yet", async () => {
+  const answer = (features: Record<string, unknown>): Response =>
+    new Response(JSON.stringify({ data: { ...PRO_BODY, features }, error: null }), {
+      status: 200,
+    });
+
+  it("unwraps the { data } envelope, sends the bearer token, and defaults the feature flags the body omits", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValue(
@@ -182,7 +90,7 @@ describe("getEntitlements", () => {
       features: {
         watermarkRemoval: true,
         cloudUploads: false,
-        cloudStorageBytes: FREE_ENTITLEMENTS.features.cloudStorageBytes,
+        cloudStorageBytes: 15_000_000_000,
       },
     });
 
@@ -190,6 +98,20 @@ describe("getEntitlements", () => {
     expect(url).toBe("http://localhost:3000/api/v1/me/entitlements");
     expect(new Headers(init.headers).get("Authorization")).toBe("Bearer tok");
   });
+
+  it.each([null, 0])("keeps a cloud capacity of %s as the server sent it", async (capacity) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(answer({ cloudStorageBytes: capacity })));
+    const entitlements = await getEntitlements(config, "tok");
+    expect(entitlements.features.cloudStorageBytes).toBe(capacity);
+  });
+
+  it.each([{}, { cloudStorageBytes: "250" }, { cloudStorageBytes: -1 }])(
+    "rejects an answer whose capacity is missing or not a capacity (%j)",
+    async (features) => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(answer(features)));
+      await expect(getEntitlements(config, "tok")).rejects.toThrow("cloudStorageBytes");
+    },
+  );
 
   it("rejects on a network failure so the caller keeps its cached copy", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
@@ -202,7 +124,12 @@ describe("getEntitlements", () => {
   });
 
   it("defaults watermarkRemoval to false too when the body omits it", async () => {
-    const bare = { plan: "free", status: "active", currentPeriodEnd: null, features: {} };
+    const bare = {
+      plan: "free",
+      status: "active",
+      currentPeriodEnd: null,
+      features: { cloudStorageBytes: FREE_ENTITLEMENTS.features.cloudStorageBytes },
+    };
     vi.stubGlobal(
       "fetch",
       vi
@@ -218,6 +145,27 @@ describe("getEntitlements", () => {
     });
   });
 
+  it("passes the account id and the admin flag through untouched, and does not invent them", async () => {
+    const stub = (data: unknown): void =>
+      void vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValue(new Response(JSON.stringify({ data, error: null }), { status: 200 })),
+      );
+    stub({ ...PRO_BODY, userId: "u1", admin: true });
+    await expect(getEntitlements(config, "tok")).resolves.toMatchObject({
+      userId: "u1",
+      admin: true,
+    });
+
+    // An older server sends neither: they stay absent, which the auth store reads as not admin.
+    stub(PRO_BODY);
+    const older = await getEntitlements(config, "tok");
+    expect(older).not.toHaveProperty("admin");
+    expect(older).not.toHaveProperty("userId");
+  });
+
   it("rejects when the envelope carries an error instead of data", async () => {
     vi.stubGlobal(
       "fetch",
@@ -228,5 +176,86 @@ describe("getEntitlements", () => {
         ),
     );
     await expect(getEntitlements(config, "tok")).rejects.toThrow();
+  });
+});
+
+describe("getSignInOptions", () => {
+  const serverUrl = "http://localhost:3000";
+  const webUrl = "https://web.test";
+  const BOTH = { google: true, emailPassword: true, forgotPasswordUrl: null };
+  const document = (authMethods: object): Response =>
+    new Response(
+      JSON.stringify({
+        product: "kaipu",
+        protocolVersion: 1,
+        name: "Test server",
+        webUrl,
+        authMethods,
+        signup: "open",
+        capabilities: { cloudUploads: true, workspaceDirectory: true },
+      }),
+      { status: 200 },
+    );
+
+  it("offers what the server's discovery document says, with the reset link on the web", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(document({ emailPassword: true, google: false, passwordReset: true }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getSignInOptions({ serverUrl }, webUrl)).resolves.toEqual({
+      google: false,
+      emailPassword: true,
+      forgotPasswordUrl: "https://web.test/auth/forgot-password",
+    });
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(
+      "http://localhost:3000/.well-known/kaipu.json",
+    );
+  });
+
+  it("shows no reset link when the server cannot send one, or the web address is unknown", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(document({ emailPassword: true, google: true, passwordReset: false })),
+    );
+    await expect(getSignInOptions({ serverUrl }, webUrl)).resolves.toEqual(BOTH);
+
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(document({ emailPassword: true, google: true, passwordReset: true })),
+    );
+    await expect(getSignInOptions({ serverUrl }, undefined)).resolves.toEqual(BOTH);
+  });
+
+  it.each([
+    ["a server without the document", () => Promise.resolve(new Response(null, { status: 404 }))],
+    ["an unreadable document", () => Promise.resolve(new Response("{}", { status: 200 }))],
+    ["no connection", () => Promise.reject(new TypeError("fetch failed"))],
+    [
+      "an answer over the size limit",
+      () => Promise.resolve(new Response("x".repeat(65 * 1024), { status: 200 })),
+    ],
+  ])("offers both ways with %s", async (_name, answer) => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(answer));
+    await expect(getSignInOptions({ serverUrl }, webUrl)).resolves.toEqual(BOTH);
+  });
+
+  it("does not follow a redirect to another origin", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(null, { status: 302, headers: { location: "https://elsewhere.test/x" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getSignInOptions({ serverUrl }, webUrl)).resolves.toEqual(BOTH);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0]).toMatchObject([
+      expect.anything(),
+      { redirect: "manual", credentials: "omit" },
+    ]);
   });
 });

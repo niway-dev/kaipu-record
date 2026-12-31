@@ -18,7 +18,28 @@ export function toLibraryVideo(item: LibraryItem): LibraryVideo {
     editing: item.editing,
     transfer: item.transfer,
     derivedFromAssetId: item.derivedFromAssetId,
+    sourceVideoAssetId: item.sourceVideoAssetId,
+    sourceTimeSeconds: item.sourceTimeSeconds,
+    ...(item.sourceSceneSourceId !== undefined
+      ? { sourceSceneSourceId: item.sourceSceneSourceId }
+      : {}),
     editSavedAt: item.editSavedAt,
     editExportedSavedAt: item.editExportedSavedAt,
+    transcribedAt: item.transcribedAt,
+    tagIds: item.local?.tagIds ?? [],
+    gif: item.local?.gif ?? null,
+    export: item.local?.export ?? null,
+    editorOpenedAt: item.local?.editorOpenedAt ?? null,
+    editorSavedAt: item.local?.editorSavedAt ?? null,
+    favorite: item.local?.favorite === true,
+    sweepKeptUntil: item.local?.sweepKeptUntil ?? null,
+    capture: item.capture ?? null,
+    webcam: item.local?.webcam ?? null,
+    thumbnailNeedsWebcam: item.local?.thumbnailNeedsWebcam ?? false,
+    metadataIssue: item.local?.metadataIssue,
+    ...(item.local?.evicted ? { evicted: item.local.evicted } : {}),
+    ...(item.local?.notInLibrary ? { notInLibrary: true as const } : {}),
+    ...(item.local?.stillCopying ? { stillCopying: true as const } : {}),
+    ...(item.local?.outside ? { outside: true as const } : {}),
   };
 }

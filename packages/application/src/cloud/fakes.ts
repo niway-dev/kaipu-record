@@ -1,3 +1,4 @@
+import { fitsIn } from "@kaipu/domain/capacity";
 import type {
   AccountUsage,
   AssetPage,
@@ -70,7 +71,7 @@ export function makeFakeAssets(): ICloudAssetRepository & {
 
       const a = account(data.userId);
       if (a.pendingUploads >= data.maxPending) return { kind: "too-many-pending" };
-      if (a.usedBytes + a.reservedBytes + data.reservedBytes > data.capacityBytes) {
+      if (!fitsIn(a.usedBytes + a.reservedBytes + data.reservedBytes, data.capacityBytes)) {
         return { kind: "quota-exceeded", usedBytes: a.usedBytes, reservedBytes: a.reservedBytes };
       }
       a.reservedBytes += data.reservedBytes;
@@ -165,7 +166,11 @@ export function makeFakeAssets(): ICloudAssetRepository & {
         });
       return ready;
     },
-    async release(userId, revisionId) {
+    async release(userId, revisionId, opts) {
+      const current = revisions.get(revisionId);
+      if (opts?.ticketExpiredBy && current && current.ticketExpiresAt > opts.ticketExpiredBy) {
+        return null;
+      }
       const flipped = flip(userId, revisionId, "reserved", "expired");
       if (!flipped) return null;
       const a = account(userId);
@@ -239,11 +244,21 @@ export function makeFakeAssets(): ICloudAssetRepository & {
         .filter((r) => r.status === "reserved" && r.ticketExpiresAt < before)
         .slice(0, limit);
     },
-    async listDeleting(limit) {
-      return [...revisions.values()].filter((r) => r.status === "deleting").slice(0, limit);
+    async listDeleting(limit, ticketExpiredBy) {
+      return [...revisions.values()]
+        .filter((r) => r.status === "deleting" && r.ticketExpiresAt <= ticketExpiredBy)
+        .slice(0, limit);
     },
-    async listAccountsTouchedSince() {
-      return [...accounts.keys()];
+    async findRevisionsByStorageKeys(userId, keys) {
+      const wanted = new Set(keys);
+      return [...revisions.values()].filter(
+        (r) =>
+          r.userId === userId &&
+          (wanted.has(r.storageKey) || (r.thumbnailKey !== null && wanted.has(r.thumbnailKey))),
+      );
+    },
+    async listAccountsTouchedSince(_since, limit) {
+      return [...accounts.keys()].slice(0, limit);
     },
   };
 }
@@ -298,6 +313,8 @@ export function makeFakeStorage(): IStorageService & {
   downloads: string[];
   deletes: string[];
   failDeletes: boolean;
+  /** Runs right after `listObjectKeys` builds its page — lets a test land an object mid-sweep. */
+  afterList: (() => void) | null;
   land(key: string, meta: Partial<ObjectMetadata> & { sizeBytes: number }): void;
 } {
   const state = {
@@ -306,6 +323,7 @@ export function makeFakeStorage(): IStorageService & {
     downloads: [] as string[],
     deletes: [] as string[],
     failDeletes: false,
+    afterList: null as (() => void) | null,
   };
   return Object.assign(state, {
     land(key: string, meta: Partial<ObjectMetadata> & { sizeBytes: number }) {
@@ -328,9 +346,10 @@ export function makeFakeStorage(): IStorageService & {
         expiresAt: new Date(Date.now() + request.expiresInSeconds * 1000),
       };
     },
-    async createDownloadUrl(key: string) {
+    async createDownloadUrl(key: string, options?: { downloadFilename?: string }) {
       state.downloads.push(key);
-      return `https://r2.example/${key}?sig=down`;
+      const name = options?.downloadFilename;
+      return `https://r2.example/${key}?sig=down${name ? `&filename=${encodeURIComponent(name)}` : ""}`;
     },
     async objectExists(key: string) {
       return state.objects.has(key);
@@ -344,10 +363,9 @@ export function makeFakeStorage(): IStorageService & {
       state.objects.delete(key);
     },
     async listObjectKeys(prefix: string) {
-      return {
-        keys: [...state.objects.keys()].filter((k) => k.startsWith(prefix)),
-        nextCursor: null,
-      };
+      const keys = [...state.objects.keys()].filter((k) => k.startsWith(prefix));
+      state.afterList?.();
+      return { keys, nextCursor: null };
     },
   });
 }

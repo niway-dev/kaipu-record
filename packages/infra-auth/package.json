@@ -18,9 +18,10 @@
     "build": "tsdown",
     "dev:watch": "tsdown --watch",
     "clean": "rm -rf dist",
-    "check-types": "tsc --noEmit",
-    "lint": "oxlint src",
-    "lint:fix": "oxlint --fix src"
+    "check-types": "bun ../../scripts/tsc7.ts --noEmit",
+    "test": "vitest run",
+    "lint": "bash ../../scripts/require-bun.sh lint --no-script src",
+    "lint:fix": "bash ../../scripts/require-bun.sh lint --no-script --fix src"
   },
   "dependencies": {
     "@kaipu/domain": "workspace:*",
@@ -32,6 +33,7 @@
   "devDependencies": {
     "@kaipu/config": "workspace:*",
     "tsdown": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "^4.1.9"
   }
 }

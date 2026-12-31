@@ -141,6 +141,26 @@ describe("VideoAnnotationLayer — text tool", () => {
     expect(props.onSelect).toHaveBeenCalledWith(committed[0].id);
   });
 
+  it("widens the editor to the typed text and waits for an IME composition", () => {
+    // jsdom does no layout, so the content width is stubbed.
+    const scrollWidth = vi
+      .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return ((this as HTMLTextAreaElement).value?.length ?? 0) * 10;
+      });
+    try {
+      const { props, layer } = renderLayer({ tool: "text" });
+      fireEvent.pointerDown(layer, { clientX: 40, clientY: 30 });
+      const input = screen.getByPlaceholderText("Type…") as HTMLTextAreaElement;
+      fireEvent.input(input, { target: { value: "a label longer than twenty columns" } });
+      expect(input.style.width).toBe(`${input.value.length * 10 + 1}px`);
+      fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+      expect(props.onCommit).not.toHaveBeenCalled();
+    } finally {
+      scrollWidth.mockRestore();
+    }
+  });
+
   it("does not commit on Escape (cancel)", () => {
     const { props, layer } = renderLayer({ tool: "text" });
     fireEvent.pointerDown(layer, { clientX: 40, clientY: 30 });
@@ -221,6 +241,40 @@ describe("VideoAnnotationLayer — select tool", () => {
     fireEvent.pointerUp(layer, { clientX: 350, clientY: 280 });
 
     expect(onBackgroundClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the drawn cursor claim an empty-space press: no deselect, no play/pause", () => {
+    const onBackgroundClick = vi.fn();
+    const onSelect = vi.fn();
+    const onBackgroundPress = vi.fn(() => true);
+    const { layer } = renderLayer({
+      tool: "select",
+      onBackgroundClick,
+      onSelect,
+      onBackgroundPress,
+    });
+    fireEvent.pointerDown(layer, { clientX: 350, clientY: 280 });
+    fireEvent.pointerUp(layer, { clientX: 350, clientY: 280 });
+
+    expect(onBackgroundPress).toHaveBeenCalledWith(350, 280);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onBackgroundClick).not.toHaveBeenCalled();
+  });
+
+  it("never asks the cursor when the press hits an annotation", () => {
+    const onBackgroundPress = vi.fn(() => true);
+    const onSelect = vi.fn();
+    const { layer } = renderLayer({
+      tool: "select",
+      overlays: [box],
+      visibleIds: new Set(["b1"]),
+      onSelect,
+      onBackgroundPress,
+    });
+    fireEvent.pointerDown(layer, { clientX: 80, clientY: 60 });
+
+    expect(onBackgroundPress).not.toHaveBeenCalled();
+    expect(onSelect).toHaveBeenCalledWith("b1");
   });
 
   it("does not fire onBackgroundClick when the click hits a shape", () => {

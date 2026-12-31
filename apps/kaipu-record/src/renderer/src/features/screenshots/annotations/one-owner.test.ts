@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { dirnameOf } from "../../../test/source-tree";
 
 /**
  * The invariant, enforced rather than written down: NO consumer computes text geometry.
@@ -19,7 +20,7 @@ import { describe, expect, it } from "vitest";
  * test catches "someone wrote an eighth copy", and the failure it guards has now shipped
  * seven times.
  */
-const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), "../..");
+const ROOT = path.join(dirnameOf(import.meta.url), "../..");
 
 /** Where the presets legitimately live: the module that owns them. */
 const OWNER = path.join(ROOT, "screenshots/annotations/tools.ts");
@@ -37,7 +38,7 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
 }
 
 describe("text geometry has one owner", () => {
-  it("nothing outside tools.ts indexes the preset table", () => {
+  it("nothing outside tools.ts indexes the preset tables", () => {
     const offenders = sourceFiles(ROOT)
       .filter((file) => file !== OWNER)
       .filter((file) => {
@@ -45,7 +46,8 @@ describe("text geometry has one owner", () => {
           // Comments may name it while explaining exactly this rule.
           .replace(/\/\*[\s\S]*?\*\//g, "")
           .replace(/\/\/.*$/gm, "");
-        return /TEXT_PX\s*\[/.test(code);
+        // STEP_PX (step badge diameters) follows the same rule: read it through stepDiameterPx.
+        return /\b(TEXT_PX|STEP_PX)\s*\[/.test(code);
       })
       .map((file) => path.relative(ROOT, file));
 

@@ -1,0 +1,228 @@
+/* The camera popover's content. It has to stay near 400 px tall so it fits under or over
+   its card in a 1280x800 window without scrolling as a whole. */
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.blockedButton:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+.note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.note:empty {
+  display: none;
+}
+
+.note[data-live] {
+  color: var(--accent-primary);
+  background: rgba(246, 5, 92, 0.08);
+  border: 1px solid rgba(246, 5, 92, 0.24);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+}
+
+.blocked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px 4px;
+  text-align: center;
+}
+
+.blockedIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(248, 81, 73, 0.4);
+  color: #f88b85;
+}
+
+.blockedTitle {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
+.blockedBody {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.blockedButton {
+  margin-top: 4px;
+  height: 30px;
+  padding: 0 12px;
+  background: var(--accent-primary);
+  border: none;
+  border-radius: var(--radius-sm);
+  color: #fff;
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.mirror {
+  margin-top: 4px;
+}
+
+.framing {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.padRow {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* A 4:3 box: the dot is where the visible window sits inside the camera image. */
+.pad {
+  position: relative;
+  width: 80px;
+  aspect-ratio: 4 / 3;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.pad:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.pad[data-disabled] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.padDot {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  pointer-events: none;
+}
+
+.reset {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 2px 4px;
+  color: var(--text-secondary);
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.reset:hover {
+  color: var(--text-primary);
+}
+
+.reset:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Five rows show; more scroll inside the list. 5 x 28 px rows + 4 x 2 px gaps. */
+.sources {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sources[data-scrolls] {
+  max-height: calc(5 * 28px + 4 * 2px);
+  overflow-y: auto;
+}
+
+.help {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 8px;
+  box-sizing: border-box;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-family: var(--font-family);
+  text-align: left;
+  appearance: none;
+  cursor: pointer;
+}
+
+.source[aria-checked="true"] {
+  background: rgba(246, 5, 92, 0.12);
+  border-color: rgba(246, 5, 92, 0.32);
+  color: var(--text-primary);
+}
+
+.source[data-missing] {
+  opacity: 0.6;
+}
+
+.source:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+.dot {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border: 2px solid var(--text-muted);
+  border-radius: 50%;
+}
+
+.source[aria-checked="true"] .dot {
+  border-color: var(--accent-primary);
+  background: var(--accent-primary);
+  box-shadow: inset 0 0 0 2px var(--bg-card);
+}
+
+.sourceName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}

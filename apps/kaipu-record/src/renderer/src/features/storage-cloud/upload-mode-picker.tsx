@@ -19,6 +19,7 @@ export interface UploadModePickerProps {
   /** Why cloud modes are blocked, or `null` when they can be chosen. Local-only never is. */
   cloudBlocker: CloudBlocker | null;
   onChange(mode: UploadMode): void;
+  cloudTransfersEnabled?: boolean;
 }
 
 /**
@@ -31,6 +32,7 @@ export function UploadModePicker({
   mode,
   cloudBlocker,
   onChange,
+  cloudTransfersEnabled = false,
 }: UploadModePickerProps): React.JSX.Element {
   const t = useTranslations("storageCloud");
   const name = React.useId();
@@ -44,13 +46,16 @@ export function UploadModePicker({
       : cloudModeWaiting
         ? t("modeSignedOutSaved")
         : t("modeSignInRequired");
+  const legacyAutomatic = cloudTransfersEnabled && mode === "automatic";
+  const effectiveMode = legacyAutomatic ? "manual" : mode;
 
   return (
     <div className={styles.modeBlock}>
       <div role="radiogroup" aria-label={t("saveMode")} className={styles.modeList}>
         {UPLOAD_MODES.map((option) => {
-          const disabled = option !== "local-only" && !cloudAvailable;
-          const checked = mode === option;
+          const automaticDisabled = cloudTransfersEnabled && option === "automatic";
+          const disabled = (option !== "local-only" && !cloudAvailable) || automaticDisabled;
+          const checked = effectiveMode === option;
           return (
             <label
               key={option}
@@ -63,11 +68,21 @@ export function UploadModePicker({
                 value={option}
                 checked={checked}
                 disabled={disabled}
-                onChange={() => onChange(option)}
+                onChange={() => {
+                  if (!disabled) onChange(option);
+                }}
+                onClick={() => {
+                  if (legacyAutomatic && option === "manual" && !disabled) onChange("manual");
+                }}
                 className={styles.modeRadio}
               />
               <span className={styles.modeText}>
-                <span className={styles.modeLabel}>{t(COPY[option].label)}</span>
+                <span className={styles.modeLabelRow}>
+                  <span className={styles.modeLabel}>{t(COPY[option].label)}</span>
+                  {automaticDisabled && (
+                    <span className={styles.comingSoon}>{t("modeAutomaticComingSoon")}</span>
+                  )}
+                </span>
                 <span className={styles.modeDescription}>{t(COPY[option].description)}</span>
               </span>
             </label>
@@ -79,9 +94,14 @@ export function UploadModePicker({
           {blockedNote}
         </p>
       )}
-      {cloudAvailable && mode === "automatic" && (
+      {cloudAvailable && !cloudTransfersEnabled && mode === "automatic" && (
         <p className={styles.note} role="note">
           {t("modeAutomaticNote")}
+        </p>
+      )}
+      {legacyAutomatic && (
+        <p className={styles.note} role="note">
+          {t("modeAutomaticLegacy")}
         </p>
       )}
       <p className={styles.footnote}>{t("modeFootnote")}</p>

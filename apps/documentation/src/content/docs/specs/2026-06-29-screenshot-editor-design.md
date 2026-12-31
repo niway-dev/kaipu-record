@@ -141,7 +141,7 @@ Stroke widths: `[2, 3.4, 5.4]`. Text: Caveat, sizes S/M/L, slight `rotate(-5deg)
 ### 4.4 Beautify panel — exact values
 
 - **Background** — 5-col swatch grid, 9 presets (selected ring = `0 0 0 2px var(--bg-sidebar),
-0 0 0 3.5px var(--accent-primary)`):
+  0 0 0 3.5px var(--accent-primary)`):
   `Ninguno` (transparent checker) · `Oscuro` (`--bg-app`) · `Carbón` (`--bg-card`) · `Magenta`
   `linear-gradient(135deg,#ff2d6e,#a3044a)` · `Púrpura` `#a855f7→#6d28d9` · `Océano`
   `#2563eb→#06b6d4` · `Atardecer` `#f59e0b→#ef4444` · `Bosque` `#22c55e→#0ea5e9` · `Grafito`

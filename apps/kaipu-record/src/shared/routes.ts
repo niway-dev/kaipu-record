@@ -11,17 +11,38 @@
  * value imports from workspace packages, per the preload rule in CLAUDE.md.
  */
 export const ROUTES = {
+  /** The Capture page (the old Record route; the name stays until the widget PR lands). */
   record: "/",
   library: "/library",
   libraryDetail: "/library/:assetId",
+  /** Kaipu's own Trash: local items deleted from the Library wait 30 days here (features/library-trash). */
+  trash: "/trash",
+  /** Export a copy of a recording for where it is going; `?to=` preselects a destination. */
+  export: "/export/:assetId",
+  /** Export with no recording yet: drop or pick a video, from Kaipu or from outside. */
+  exportNew: "/export",
+  /** Legacy (Prepare, NIW2-578), redirects to `export` keeping the query. */
+  prepare: "/prepare/:assetId",
+  /** Legacy (Prepare with no recording, NIW2-587), redirects to `exportNew` keeping the query. */
+  prepareNew: "/prepare",
+  /** Legacy (the Screenshots page merged into Capture), redirects to `record`. */
   screenshots: "/screenshots",
+  /** The Editor workspace: recent items when nothing is open. */
+  editor: "/editor",
+  editorVideo: "/editor/video/:assetId",
+  editorImage: "/editor/image/:assetId",
+  /** An empty editor waiting for an image pasted from the clipboard. */
+  editorNew: "/editor/new",
+  /** A fresh capture that is not in the vault yet; its image travels in router state. */
+  editorCapture: "/editor/capture",
+  /** Legacy, redirects to `editorImage`/`editorCapture`. */
   screenshotEditor: "/screenshot-editor",
+  /** Legacy, redirects to `editorVideo`. */
   videoEditor: "/video-editor",
   shortcuts: "/shortcuts",
   cloud: "/cloud",
   settings: "/settings",
   signIn: "/sign-in",
-  signUp: "/sign-up",
 } as const;
 
 export type RouteName = keyof typeof ROUTES;

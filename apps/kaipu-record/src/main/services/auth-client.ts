@@ -1,84 +1,56 @@
-import { FREE_ENTITLEMENTS, type Entitlements } from "@shared/entitlements";
-import type { AuthCredentials, AuthError, SignUpInput } from "@shared/types/auth";
+import type { Entitlements, EntitlementsAnswer } from "@shared/entitlements";
+import type { SignInOptions } from "@shared/types/auth";
+import { fetchServerDiscovery } from "../servers/discovery";
 
 export interface AuthClientConfig {
   serverUrl: string;
 }
 
+/** The `Origin` of the app's own requests to Better Auth; every Kaipu server trusts it. */
+export const DESKTOP_APP_ORIGIN = "kaipu-record://app";
+
+/** The signed session token from a `Set-Cookie` header, URL-decoded — the same `token.signature`
+ *  string the server hands out in `set-auth-token`. Fallback for when the header is missing. */
+export function sessionTokenFromSetCookie(setCookie: string | null): string | null {
+  if (!setCookie) return null;
+  const match = /(?:^|[,;]\s*)(?:__Secure-)?[\w.-]*session_token=([^;,\s]+)/.exec(setCookie);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What the sign-in screen offers, from the server's discovery document. When it cannot be read
+ * (offline, or a server without one) both ways are offered and the server answers for itself;
+ * the reset link is shown only when the server says it can send it.
+ */
+export async function getSignInOptions(
+  config: AuthClientConfig,
+  webUrl: string | undefined,
+): Promise<SignInOptions> {
+  // The same bounded read as adding a server: size and time limits, no cross-origin redirect.
+  const result = await fetchServerDiscovery(config.serverUrl);
+  if (!result.ok) return { google: true, emailPassword: true, forgotPasswordUrl: null };
+  const { authMethods } = result.discovery;
+  return {
+    google: authMethods.google,
+    emailPassword: authMethods.emailPassword,
+    forgotPasswordUrl:
+      authMethods.passwordReset && webUrl
+        ? new URL("/auth/forgot-password", webUrl).toString()
+        : null,
+  };
+}
+
+/** What a completed browser sign-in yields: the session token plus who it belongs to. */
 export interface SignInResult {
   token: string;
   userId: string;
   email: string;
   name: string;
-}
-
-/** The per-endpoint default reported for a rejected credential submission, used whenever the
- *  response body carries no more specific code. */
-type DefaultFailureKind = "invalid-credentials" | "email-taken";
-
-function networkError(): AuthError {
-  return { kind: "network" };
-}
-
-async function callCredentialEndpoint(
-  config: AuthClientConfig,
-  path: string,
-  body: AuthCredentials | SignUpInput,
-  invalidStatusKind: DefaultFailureKind,
-): Promise<SignInResult> {
-  let res: Response;
-  try {
-    res = await fetch(`${config.serverUrl}/api/auth/${path}`, {
-      method: "POST",
-      // This Origin is load-bearing, not decorative: Electron's main-process fetch()
-      // (Chromium's network stack) attaches Sec-Fetch-* headers even outside a page
-      // context, which trips better-auth's Sec-Fetch-gated CSRF check on sign-in/email
-      // and sign-up/email specifically — without a trusted Origin, both 403 with
-      // MISSING_OR_NULL_ORIGIN. Must stay byte-identical to the trustedOrigins entry in
-      // apps/server-hono/src/lib/auth.ts, which explains the mechanism in full.
-      headers: { "Content-Type": "application/json", Origin: "kaipu-record://app" },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw networkError();
-  }
-
-  if (!res.ok) {
-    // better-auth answers an error with a `{code, message}` JSON body. Only PASSWORD_TOO_SHORT
-    // is special-cased: baseConfig sets no `minPasswordLength`, so better-auth's default of 8
-    // applies, and a shorter sign-up password would otherwise be reported to the user as "that
-    // email is already registered" — actively misleading. Every other code keeps the
-    // per-endpoint default, which is already the common case for its endpoint
-    // (INVALID_EMAIL_OR_PASSWORD on sign-in, USER_ALREADY_EXISTS on sign-up).
-    const body = (await res.json().catch(() => null)) as { code?: string } | null;
-    if (body?.code === "PASSWORD_TOO_SHORT")
-      throw { kind: "password-too-short" } satisfies AuthError;
-    throw { kind: invalidStatusKind } satisfies AuthError;
-  }
-
-  const token = res.headers.get("set-auth-token");
-  if (!token)
-    throw {
-      kind: "unknown",
-      message: "sign-in succeeded but no session token was issued",
-    } satisfies AuthError;
-
-  const data = (await res.json()) as { user: { id: string; email: string; name: string } };
-  return { token, userId: data.user.id, email: data.user.email, name: data.user.name };
-}
-
-export function signInWithPassword(
-  config: AuthClientConfig,
-  credentials: AuthCredentials,
-): Promise<SignInResult> {
-  return callCredentialEndpoint(config, "sign-in/email", credentials, "invalid-credentials");
-}
-
-export function signUpWithPassword(
-  config: AuthClientConfig,
-  input: SignUpInput,
-): Promise<SignInResult> {
-  return callCredentialEndpoint(config, "sign-up/email", input, "email-taken");
 }
 
 /**
@@ -117,28 +89,34 @@ export async function getSession(
 export async function getEntitlements(
   config: AuthClientConfig,
   token: string,
-): Promise<Entitlements> {
+): Promise<EntitlementsAnswer> {
   const res = await fetch(`${config.serverUrl}/api/v1/me/entitlements`, {
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`me/entitlements failed: ${res.status}`);
   const body = (await res.json()) as {
-    data: (Omit<Entitlements, "features"> & { features: Partial<Entitlements["features"]> }) | null;
+    data:
+      | (Omit<EntitlementsAnswer, "features"> & { features: Partial<Entitlements["features"]> })
+      | null;
     error: { message: string } | null;
   };
   if (!body.data) throw new Error(body.error?.message ?? "me/entitlements returned no data");
-  // The server does not send `cloudUploads`/`cloudStorageBytes` yet (and `watermarkRemoval`
-  // may also be absent on an older server) — default whatever the body omits instead of
-  // letting `undefined` reach a feature check downstream. See the docstring on
-  // `Entitlements` in @shared/entitlements.
+  // The capacity has no default: `null` is a server with no cap, and an answer without the field
+  // is invalid, not "no cap" and not the Free plan. Rejecting keeps the caller's last good copy.
+  const capacity: unknown = body.data.features.cloudStorageBytes;
+  if (capacity !== null && !(typeof capacity === "number" && capacity >= 0)) {
+    throw new Error("me/entitlements returned no usable cloudStorageBytes");
+  }
+  // The flags are defaulted when the body omits them, instead of letting `undefined` reach a
+  // feature check downstream. `userId` and `admin` ride along in `...body.data` exactly as sent
+  // (absent from an older server); the auth store decides what they mean.
   return {
     ...body.data,
     features: {
       watermarkRemoval: body.data.features.watermarkRemoval ?? false,
       cloudUploads: body.data.features.cloudUploads ?? false,
-      cloudStorageBytes:
-        body.data.features.cloudStorageBytes ?? FREE_ENTITLEMENTS.features.cloudStorageBytes,
+      cloudStorageBytes: capacity,
     },
   };
 }
@@ -154,7 +132,7 @@ export async function resendVerificationEmail(
   try {
     const res = await fetch(`${config.serverUrl}/api/auth/send-verification-email`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Origin: "kaipu-record://app" },
+      headers: { "Content-Type": "application/json", Origin: DESKTOP_APP_ORIGIN },
       body: JSON.stringify({ email, callbackURL: "/auth/email-verified" }),
       signal: AbortSignal.timeout(15_000),
     });
@@ -166,11 +144,16 @@ export async function resendVerificationEmail(
 
 /** Best-effort — never rejects. A failed remote sign-out just means the orphaned server-side
  *  session expires on its own schedule; it must never block the caller's local sign-out. */
-export async function signOutRemote(config: AuthClientConfig, token: string): Promise<void> {
+export async function signOutRemote(
+  config: AuthClientConfig,
+  token: string,
+  signal?: AbortSignal,
+): Promise<void> {
   try {
     await fetch(`${config.serverUrl}/api/auth/sign-out`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
+      ...(signal ? { signal } : {}),
     });
   } catch {
     // best-effort, see docstring

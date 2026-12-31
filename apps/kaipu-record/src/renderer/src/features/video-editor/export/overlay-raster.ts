@@ -35,7 +35,7 @@ export async function rasterizeOverlays(
   previewWidth: number,
 ): Promise<RasterizedOverlay[]> {
   const scale = previewWidth > 0 ? videoWidth / previewWidth : 1;
-  return Promise.all(
+  const settled = await Promise.allSettled(
     overlays.map(async (overlay) => ({
       overlayId: overlay.id,
       bitmap: await rasterize(
@@ -45,6 +45,15 @@ export async function rasterizeOverlays(
       ),
     })),
   );
+  const failed = settled.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  const made = settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  if (failed) {
+    // One overlay that cannot rasterize fails the export: close the siblings that did, since
+    // the caller never receives them.
+    for (const r of made) r.bitmap.close();
+    throw failed.reason;
+  }
+  return made;
 }
 
 /** Builds one full-frame transparent SVG for a single overlay. Exported for tests. */

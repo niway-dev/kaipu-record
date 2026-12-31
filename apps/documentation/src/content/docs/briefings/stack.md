@@ -14,10 +14,10 @@ listed one row at a time.
 
 | Technology         | Role here                                                     | Why                                                                                                  |
 | ------------------ | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Bun (`^1.3.4`)     | Package manager + JS runtime for scripts (`db:push`, tests)   | Fast install/run, native workspace support, one runtime instead of node + a separate package manager |
+| Bun (`^1.5.0`)     | Package manager + JS runtime for scripts (`db:push`, tests)   | Fast install/run, native workspace support, one runtime instead of node + a separate package manager |
 | Turborepo          | Task orchestration + caching across `apps/*` and `packages/*` | Per-project `ci-*.yml` pipelines (see Deployment) run only what changed, cached between runs         |
 | TypeScript (`5.9`) | Language, everywhere                                          | End-to-end type safety from Zod schema → oRPC contract → React client → desktop IPC                  |
-| oxlint / oxfmt     | Lint + format                                                 | Rust-based, materially faster than ESLint/Prettier at this repo's size; wired into `lefthook`        |
+| bun lint / bun fmt | Lint + format                                                 | Built into Bun, no extra dependency; wired into `lefthook`                                           |
 | Zod (`4.x`)        | Schema definition + validation, shared by every layer         | Domain schemas double as runtime validation and static types (`z.infer`) — one definition, not two   |
 
 ## Backend (`apps/server-hono`)
@@ -34,28 +34,25 @@ listed one row at a time.
 
 | Technology                    | Role here                                             | Why                                                                                                                                                 |
 | ----------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| TanStack Start + React Router | SSR web app (landing + authenticated app shell)       | Deploys as a Cloudflare Worker; its server functions are what proxy `/api/*` to the API Worker (see below)                                          |
-| TanStack Query                | Server-state caching for the oRPC client              | Pairs directly with `@orpc/tanstack-query` — typed queries/mutations with no separate fetching layer                                                |
+| TanStack Start + React Router | SSR web app (marketing and legal pages)               | Deploys as a Cloudflare Worker; its Worker passes account requests to Kaipu Cloud (see below)                                                       |
 | Tailwind CSS v4 + shadcn/ui   | Styling + component primitives                        | Utility-first styling on top of `@kaipu/tokens` CSS variables; shadcn gives ownable, un-abstracted component source instead of an opaque UI library |
 | `@base-ui/react`              | Low-level unstyled primitives (used alongside shadcn) | Accessible interaction behavior without imposing visual style                                                                                       |
 
-**Same-origin proxy architecture**: the web Worker forwards `/api/auth/*` and
-`/api/v1/*` to the API Worker — via a Cloudflare **Service Binding** in production
-(direct Worker-to-Worker, no public DNS) and a plain `fetch()` fallback locally —
-rewriting `Set-Cookie` to drop `domain=`. This exists specifically because
-cross-origin cookies don't work on Cloudflare Workers, and Better Auth's session
-cookie has to reach the browser same-origin.
+**Same-origin proxy architecture**: the web Worker passes `/api/auth/*`, `/api/v1/*`, discovery
+and the account pages to the Kaipu Cloud deployment on Convex with a plain `fetch()`, dropping
+`domain=` from `Set-Cookie`, so Better Auth's session cookie belongs to `kaipu.app`. See
+[Authentication hardening](/features/authentication-hardening/).
 
 ## Desktop (`apps/kaipu-record`)
 
-| Technology                              | Role here                                                                                      | Why                                                                                                                                                                                                                                    |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Electron + electron-vite                | Native macOS app shell                                                                         | Renderer runs in Chromium, which gives native WebCodecs support (below) — a hard requirement, not incidental                                                                                                                           |
-| mediabunny                              | Capture + mux to MP4 via WebCodecs                                                             | Replaces `MediaRecorder` + FFmpeg for the live pipeline — see [ADR 0001](../architecture/decisions/0001-mediabunny-over-ffmpeg): real seekable MP4 from the first byte, hardware encode, ~70 kB vs 50–80 MB of bundled FFmpeg binaries |
-| electron-builder + electron-updater     | Packaging, code signing/notarization, auto-update                                              | Signs + notarizes with a Developer ID for direct-download distribution outside the Mac App Store; updater reads a feed hosted on the same R2 bucket as the installers                                                                  |
-| Playwright (`@playwright/test`)         | End-to-end tests against the packaged Electron app                                             | Drives the real app, not a browser mock — catches the main/renderer/IPC integration bugs unit tests can't                                                                                                                              |
-| PostHog (`posthog-js` + `posthog-node`) | Feature flags + analytics/error capture                                                        | One flag store for both processes (renderer via `useFlag`, main via `posthog-node`), offline-safe (missing key → flag defaults, no crash)                                                                                              |
-| Vitest                                  | Unit tests (pure logic: recording-quality math, watermark resolution, storage-key rules, etc.) | Fast, same config shape as the rest of the monorepo                                                                                                                                                                                    |
+| Technology                              | Role here                                                                                      | Why                                                                                                                                                                                                                                                       |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Electron + electron-vite                | Native macOS app shell                                                                         | Renderer runs in Chromium, which gives native WebCodecs support (below) — a hard requirement, not incidental                                                                                                                                              |
+| mediabunny                              | Capture + mux to MP4 via WebCodecs                                                             | Replaces `MediaRecorder` + FFmpeg for the live pipeline — see [mediabunny over FFmpeg](/desktop/recording-pipeline/#why-mediabunny-and-not-ffmpeg): real seekable MP4 from the first byte, hardware encode, ~70 kB vs 50–80 MB of bundled FFmpeg binaries |
+| electron-builder + electron-updater     | Packaging, code signing/notarization, auto-update                                              | Signs + notarizes with a Developer ID for direct-download distribution outside the Mac App Store; updater reads a feed hosted on the same R2 bucket as the installers                                                                                     |
+| Playwright (`@playwright/test`)         | End-to-end tests against the packaged Electron app                                             | Drives the real app, not a browser mock — catches the main/renderer/IPC integration bugs unit tests can't                                                                                                                                                 |
+| PostHog (`posthog-js` + `posthog-node`) | Feature flags + analytics/error capture                                                        | One flag store for both processes (renderer via `useFlag`, main via `posthog-node`), offline-safe (missing key → flag defaults, no crash)                                                                                                                 |
+| Vitest                                  | Unit tests (pure logic: recording-quality math, watermark resolution, storage-key rules, etc.) | Fast, same config shape as the rest of the monorepo                                                                                                                                                                                                       |
 
 ## Shared design & i18n
 

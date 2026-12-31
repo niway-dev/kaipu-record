@@ -15,7 +15,6 @@ import type { Namespace } from "@kaipu/i18n";
 export type MessageSlice = Namespace | "legal.links";
 
 const MARKETING_CHROME: readonly MessageSlice[] = ["landing", "roadmap", "settings", "legal.links"];
-const APP_CHROME: readonly MessageSlice[] = ["header", "settings", "auth", "legal"];
 
 /**
  * First match wins. `exact` rules match the whole pathname, the others match the
@@ -29,10 +28,9 @@ const ROUTE_SLICES: ReadonlyArray<{
   slices: readonly MessageSlice[];
 }> = [
   { path: "/", exact: true, slices: [...MARKETING_CHROME, "record", "nav"] },
+  { path: "/features", slices: [...MARKETING_CHROME, "features"] },
   { path: "/roadmap", slices: MARKETING_CHROME },
   { path: "/legal", slices: [...MARKETING_CHROME, "legal"] },
-  { path: "/auth", slices: APP_CHROME },
-  { path: "/recordings", slices: [...APP_CHROME, "recordings"] },
 ];
 
 function normalizePath(pathname: string): string {

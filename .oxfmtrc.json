@@ -1,7 +1,10 @@
 {
+  "embeddedLanguageFormatting": "off",
   "ignorePatterns": [
     "**/CHANGELOG.md",
+    ".github/pull_request_template.md",
     "**/.claude/worktrees/**",
+    "**/.dev-context/**",
     "apps/documentation/public/mockups/**",
     "apps/documentation/public/audits/**",
     "**/routeTree.gen.ts",

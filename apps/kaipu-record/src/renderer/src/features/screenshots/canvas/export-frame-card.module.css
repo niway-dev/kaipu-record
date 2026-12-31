@@ -1,0 +1,61 @@
+/* The export frame tool's options (mock A5), in the side panel's Tool tab (NIW2-723). */
+.card {
+  box-sizing: border-box;
+}
+
+.title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ie-tx);
+}
+
+.body {
+  margin: 4px 0 10px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ie-mut);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.button {
+  padding: 5px 9px;
+  background: transparent;
+  border: 1px solid var(--ie-strong);
+  border-radius: 5px;
+  color: var(--ie-tx2);
+  font-family: var(--font-family);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    color var(--transition);
+}
+
+.button:hover:not(:disabled) {
+  background: var(--ie-hover);
+  color: var(--ie-tx);
+}
+
+.button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Done: the card's one primary action, in the accent like the page's Save. */
+.done {
+  background: var(--ie-accent);
+  border-color: var(--ie-accent);
+  color: #fff; /* text on --ie-accent, as the page's .save does */
+}
+
+.done:hover:not(:disabled) {
+  background: var(--accent-primary-hover);
+  border-color: var(--accent-primary-hover);
+  color: #fff;
+}

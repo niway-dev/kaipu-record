@@ -11,14 +11,36 @@
  * delete preserve it; there is no reorder UI). If reordering ever ships, select the
  * handle blocks by sourceStart/sourceEnd instead of by position.
  */
-import { useRef } from "react";
+import { memo, useRef } from "react";
 import { Lock } from "lucide-react";
 import { useTranslations } from "@kaipu/i18n";
 import { sourceRangeToTimelineBlocks, sourceTimeAtTimeline } from "../source-time";
 import { type LayoutEntry, layoutDuration } from "../timeline";
-import type { ZoomSegment } from "../zoom/zoom-model";
-import { fractionToTime, timeToFraction } from "./timeline-geometry";
+import type { ActivityMark } from "../zoom/detect-zoom-segments";
+import { motionRamps, type ZoomSegment } from "../zoom/zoom-model";
+import { ActivityMarks } from "./activity-marks";
+import { timeToFraction } from "./timeline-geometry";
+import { useTimelinePointer } from "./timeline-pointer";
 import styles from "./zoom-lane.module.css";
+import { uiArea } from "@renderer/lib/ui-area";
+
+function overlap(aStart: number, aEnd: number, bStart: number, bEnd: number): number {
+  return Math.max(0, Math.min(aEnd, bEnd) - Math.max(aStart, bStart));
+}
+
+function rampShares(
+  segment: ZoomSegment,
+  piece: { sourceStart: number; sourceEnd: number },
+): { rampIn: number; rampOut: number } {
+  const { rampIn, rampOut } = motionRamps(segment);
+  const length = piece.sourceEnd - piece.sourceStart;
+  return {
+    rampIn:
+      overlap(segment.start, segment.start + rampIn, piece.sourceStart, piece.sourceEnd) / length,
+    rampOut:
+      overlap(segment.end - rampOut, segment.end, piece.sourceStart, piece.sourceEnd) / length,
+  };
+}
 
 export type EdgePhase = "start" | "move" | "end";
 
@@ -35,28 +57,36 @@ export interface ZoomLaneProps {
    *  silent for it instead of doubling up. Defaults to false for callers that don't pass
    *  it (e.g. existing tests with a fixed set of segments). */
   hasTrack?: boolean;
+  /** The cursor's evidence for the zooms (Cursor activity): a thin tick per click and a short
+   *  bar per pointer pause, drawn under the blocks. In SOURCE seconds, so a cut hides the
+   *  evidence of deleted footage exactly like it hides the footage. */
+  marks?: ActivityMark[];
+  /** Draw `marks`. Off while the user hides Cursor activity (the Zooms lane itself being
+   *  hidden is the page's concern: this component is then not rendered at all). */
+  showMarks?: boolean;
 }
 
-export function ZoomLane({
+export const ZoomLane = memo(function ZoomLane({
   segments,
   layout,
   selectedId,
   onSelect,
   onEdgeDrag,
   hasTrack = false,
+  marks = [],
+  showMarks = false,
 }: ZoomLaneProps): React.JSX.Element {
   const t = useTranslations("videoEditor");
   const laneRef = useRef<HTMLDivElement | null>(null);
   const dragEdge = useRef<{ id: string; edge: "start" | "end" } | null>(null);
   const duration = layoutDuration(layout);
 
+  // The pointer's SOURCE time, through the strip's one pixel-to-time conversion (it knows
+  // the zoom and the scroll; this lane does not). Null over a slide or while unmeasured.
+  const timeAtPointer = useTimelinePointer(laneRef, duration);
   const sourceFromPointer = (clientX: number): number | null => {
-    const rect = laneRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0) return null;
-    return sourceTimeAtTimeline(
-      layout,
-      fractionToTime((clientX - rect.left) / rect.width, duration),
-    );
+    const at = timeAtPointer(clientX);
+    return at === null ? null : sourceTimeAtTimeline(layout, at);
   };
 
   const handle = (segment: ZoomSegment, edge: "start" | "end", timelineAt: number) => {
@@ -102,36 +132,63 @@ export function ZoomLane({
   };
 
   return (
-    <div ref={laneRef} className={styles.lane} data-testid="zoom-lane">
+    <div
+      ref={laneRef}
+      {...uiArea("editorVideo.zoomLane")}
+      className={styles.lane}
+      data-testid="zoom-lane"
+    >
+      {showMarks && marks.length > 0 && (
+        <ActivityMarks marks={marks} layout={layout} duration={duration} />
+      )}
       {segments.length === 0 && hasTrack && <p className={styles.empty}>{t("zoomEmptyState")}</p>}
       {segments.flatMap((segment, index) => {
         const blocks = sourceRangeToTimelineBlocks(layout, segment.start, segment.end);
         const selected = segment.id === selectedId;
-        const nodes = blocks.map((block, i) => (
-          <button
-            key={`${segment.id}-${i}`}
-            type="button"
-            className={selected ? `${styles.block} ${styles.selected}` : styles.block}
-            style={{
-              left: `${timeToFraction(block.timelineStart, duration) * 100}%`,
-              width: `${timeToFraction(block.timelineEnd - block.timelineStart, duration) * 100}%`,
-            }}
-            data-zoom-id={segment.id}
-            // A block's visible text is "2.1×", which says nothing on its own; name it
-            // the same way the inspector heading does. Every piece of a split segment
-            // carries the same name and pressed state — they are one toggle.
-            aria-label={t("zoomTitle", { n: index + 1 })}
-            aria-pressed={selected}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={(event) => {
-              event.stopPropagation();
-              onSelect(segment.id);
-            }}
-          >
-            <span className={styles.level}>{segment.scale.toFixed(1)}×</span>
-            {segment.mode === "fixed" && <Lock size={10} className={styles.lock} />}
-          </button>
-        ));
+        const nodes = blocks.map((block, i) => {
+          const shares = rampShares(segment, block);
+          return (
+            <button
+              key={`${segment.id}-${i}`}
+              type="button"
+              className={selected ? `${styles.block} ${styles.selected}` : styles.block}
+              style={{
+                left: `${timeToFraction(block.timelineStart, duration) * 100}%`,
+                width: `${timeToFraction(block.timelineEnd - block.timelineStart, duration) * 100}%`,
+              }}
+              data-zoom-id={segment.id}
+              // A block's visible text is "2.1×", which says nothing on its own; name it
+              // the same way the inspector heading does. Every piece of a split segment
+              // carries the same name and pressed state — they are one toggle.
+              aria-label={t("zoomTitle", { n: index + 1 })}
+              aria-pressed={selected}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                onSelect(segment.id);
+              }}
+            >
+              {shares.rampIn > 0 && (
+                <span
+                  aria-hidden
+                  data-ramp="in"
+                  className={`${styles.ramp} ${styles.rampIn}`}
+                  style={{ width: `${shares.rampIn * 100}%` }}
+                />
+              )}
+              {shares.rampOut > 0 && (
+                <span
+                  aria-hidden
+                  data-ramp="out"
+                  className={`${styles.ramp} ${styles.rampOut}`}
+                  style={{ width: `${shares.rampOut * 100}%` }}
+                />
+              )}
+              <span className={styles.level}>{segment.scale.toFixed(1)}×</span>
+              {segment.mode === "fixed" && <Lock size={10} className={styles.lock} />}
+            </button>
+          );
+        });
         if (selected && blocks.length > 0) {
           const first = blocks[0];
           const last = blocks[blocks.length - 1];
@@ -143,4 +200,4 @@ export function ZoomLane({
       })}
     </div>
   );
-}
+});

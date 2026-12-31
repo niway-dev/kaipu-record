@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run a command with the environment it needs — and nothing more.
 #
-#   bash scripts/with-env.sh --path /database -- turbo run db:push
+#   bash scripts/with-env.sh --tags web-hono -- vite dev
 #   bash scripts/with-env.sh --env prod --path /kaipu-record -- electron-builder
 #
 # Paths are REQUIRED and repeatable. There is deliberately no "fetch everything"

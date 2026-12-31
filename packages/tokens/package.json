@@ -34,9 +34,9 @@
   "scripts": {
     "build": "tsdown",
     "generate": "bun src/generate.ts",
-    "check-types": "tsc --noEmit",
+    "check-types": "bun ../../scripts/tsc7.ts --noEmit",
     "test": "vitest run",
-    "lint": "oxlint src"
+    "lint": "bash ../../scripts/require-bun.sh lint --no-script src"
   },
   "dependencies": {
     "@stylexjs/stylex": "^0.19.1"
@@ -47,5 +47,5 @@
     "typescript": "catalog:",
     "vitest": "^4.1.9"
   },
-  "packageManager": "bun@1.3.4"
+  "packageManager": "bun@1.5.0"
 }

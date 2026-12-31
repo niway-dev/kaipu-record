@@ -5,7 +5,13 @@ description: Update and validate direct runtime dependencies with known security
 
 # Dependency security upgrades
 
-> **Status: 🔵 Proposed.** Blocking production rollout of cloud recordings.
+> **Status: 🟡 In progress.** Blocking production rollout of cloud recordings.
+>
+> NIW2-324 (PR #278, re-checked 2026-12-28 after merging `main`): `@orpc/*` 1.15.7, `better-auth`
+> 1.7.12, `seroval` 1.6.11 (root `overrides`) and `hono` 4.12.34 are on that branch. `bun audit`
+> still reports unrelated advisories. Follow-ups that touch auth: move `better-auth` to 1.7.16 or
+> later (GHSA-q747-mqgr-4gh7, only in the `phoneNumber` plugin, which is not configured), and the
+> `hono` 4.11.8 copy that the `shadcn` CLI pulls in (developer tool, not deployed).
 
 ## Why
 

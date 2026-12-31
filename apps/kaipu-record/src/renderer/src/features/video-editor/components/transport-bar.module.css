@@ -1,0 +1,474 @@
+/*
+ * The editor's transport bar (NIW2-664): everything that acts on the timeline, in one
+ * short row under the video. Three columns, `1fr auto 1fr`, so the play button stays
+ * optically centred however wide the side clusters get: the left holds the Tracks
+ * trigger (it opens the lane popover) and the counts, the centre rewind / play / forward and the time, the right
+ * the actions (split, delete, mute, playback speed) and fullscreen.
+ */
+.transport {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-md);
+  /* Short on purpose (NIW2-611): one compact row of 28 px controls. */
+  padding: 4px var(--space-md);
+  border-top: 1px solid var(--line);
+  background: var(--bg-panel);
+  flex-shrink: 0;
+  /* The counts pick their wording from this bar's own width (see .countShort), not the
+     window's: the inspector column takes 288 px of it. Only the inline size is
+     contained, and it comes from the parent, never from the content. */
+  container: transport / inline-size;
+}
+
+.side {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.right {
+  justify-content: flex-end;
+  /* Icon buttons sit closer to each other than a count sits to a button. */
+  gap: 6px;
+}
+
+/* Rewind / play / forward are the whole centre column, so play sits on the bar's
+   centre line. The time hangs off the column's right edge instead of widening it: in
+   flow it would push play left by half its own width (measured in the real app: 60 px). */
+.centre {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+/* Play/pause: the primary transport action, a small accent square (NIW2-611). */
+.playButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: var(--accent-primary);
+  border: none;
+  border-radius: 6px;
+  color: #fff;
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+.playButton:hover {
+  background: var(--accent-primary-hover);
+}
+
+.playButton:active {
+  transform: scale(0.96);
+}
+
+/* Secondary controls: subtle so they do not compete with play. Rewind and forward are
+   borderless (they flank play); the right-hand actions carry the editor's outline. */
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    color var(--transition);
+}
+
+.iconButton:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+.iconButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The playback-speed button (NIW2-666): outlined like the icon buttons beside it, but
+   it shows a value ("1×", "1.5×"), so it is wider and uses the mono face. The width is
+   fixed at 40 px so the right cluster, and the .timeDisplay threshold below, do not
+   change when the label does ("1×" and "0.5×" take the same room). */
+.speedButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    color var(--transition);
+}
+
+.speedButton:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+/* The timeline zoom (NIW2-667): `−`, slider, FIT, `+`, set off from the actions beside it
+   by a rule on each side (the mock's separators; borders, so they add no elements). */
+.zoomGroup {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+}
+
+/* Logarithmic, so every step feels the same size: a thin rule with an accent dot, like
+   the mock. Native range for keyboard, a11y and drag; only the paint is ours. */
+.zoomSlider {
+  appearance: none;
+  box-sizing: border-box;
+  width: 72px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.zoomSlider::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--line-strong);
+}
+
+.zoomSlider::-webkit-slider-thumb {
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  margin-top: -4px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent-primary);
+}
+
+.zoomSlider:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.zoomSlider:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* FIT: text, not an icon, in the mono face of the other values (the speed button). */
+.fitButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 4px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    color var(--transition);
+}
+
+.fitButton:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+.fitButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The zoom level ("100%", "480%", "480 %" in Spanish), always on screen (NIW2-675): no width
+   query below hides it. A fixed width for the widest value ("2,000%", "2000 %"), so the
+   buttons beside it do not move while the level changes, and the numbers the container
+   queries at the end of this file rely on stay put. */
+.zoomLevel {
+  box-sizing: border-box;
+  min-width: 6ch;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* Added on top of .iconButton. */
+.skipButton {
+  border-color: transparent;
+}
+
+/* The Tracks trigger: a labelled button, not an icon. It opens the lane popover and
+   stays lit (accent outline) while the popover is open. */
+.tracksButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--transition),
+    color var(--transition);
+}
+
+.tracksButton:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+/* Add recording (NIW2-782): the Tracks trigger's twin at the row's left end, lit with the
+   accent while its modal is open. */
+.addRecordingButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--transition),
+    color var(--transition);
+}
+
+.addRecordingButton:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+.addRecordingButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Doubled class: it must outrank `.addRecordingButton:hover:not(:disabled)` (0,3,0). */
+.addRecordingButton.addRecordingButtonOpen,
+.addRecordingButton.addRecordingButtonOpen:hover:not(:disabled) {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+/* Fullscreen: the timeline footer is not drawn, so there is nothing to choose. */
+.tracksButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tracksButtonOpen,
+.tracksButtonOpen:hover {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+/* `?` beside Tracks: the Timeline guide (NIW2-679). Square, so it reads as help, not a mode. */
+.guideButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    color var(--transition);
+}
+
+.guideButton:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+/* Fullscreen: the guide is portaled to <body>, which fullscreen does not draw (as Tracks). */
+.guideButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tracksCount {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+/* Out of flow, so it takes no layout width: it overlaps the right cluster once the
+   right `1fr` falls under the label's width plus the cluster's. At the editor's 1180 px
+   floor the right column is 318 px (bar 792 px) and at 1440 px 448 px; the label is 108 px
+   ("0:09.0 / 0:29.0") or 116 px for 10+ minutes, and starts on the column's left edge (it
+   hangs off the centre column, one grid gap before the column begins). What that leaves for
+   the cluster, and what the narrow bar therefore drops (the slider, FIT, the total), is
+   worked out at the end of this file. The speed button is a fixed 40 px and the zoom level a
+   fixed 6ch, so their text ("1x" to "1.5x", "100%" to "2,000%") never moves the numbers. A
+   wider centre column (it narrows both sides) or one more right-hand control must re-check
+   them. */
+.timeDisplay {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + var(--space-md));
+  transform: translateY(-50%);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* "4 zooms detected" · "2 private regions" (UI spec § 5). */
+.counts {
+  position: relative;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.countShort {
+  display: none;
+}
+
+/* The time's short form (the current time alone) is only for a bar too narrow for the full
+   label; see the container queries at the end of this file. */
+.timeShort {
+  display: none;
+}
+
+/* Measured at the editor's 1180 px floor (stage 827 px, side columns ~336 px): the
+   Spanish sentences need ~344 px (more with 2-digit counts), so both counts were cut
+   to "4 zooms detectad…". Below 880 px of bar the short form ("4 zooms") shows instead,
+   and the full sentence stays for screen readers and the tooltip. At 880 px the side
+   columns are ~374 px, enough for the longest full pair we measured (~357 px). */
+@container transport (max-width: 880px) {
+  .countFull {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .countShort {
+    display: inline;
+  }
+}
+
+/*
+ * UNVERIFIED AFTER THE 2000% CEILING: every figure in this block was measured at 5ch (33 px
+ * readout, "800%" / "800 %"). The ceiling made the readout 6ch ("2,000%" in English, "2000 %" in
+ * Spanish, about 40 px), so the cluster is about 6.6 px wider and each threshold below was moved
+ * up 14 px by arithmetic, not by measurement. The narrow query (792 px before, 806 px now) also
+ * drops the zoom group's padding to 0, which gains 8 px but leaves about 1 px clear at the
+ * 1180 px floor (4 px before) and puts the buttons against the group's border. Re-measure with
+ * `bun run verify -- timeline-zoom` on the Mac mini and rewrite the numbers below from the run.
+ *
+ * The right cluster (split, delete, mute, speed, the timeline zoom, fullscreen) and the time
+ * label share the right column: the label starts at the column's left edge, so the column
+ * must hold the label AND the cluster. Measured in the real app (NIW2-675,
+ * `verify/timeline-zoom.verify.ts`: the 10:05 recording, so the widest label, both counts,
+ * English and Spanish). The bar is the window minus 388 px; a container query reads its
+ * CONTENT box (the bar minus its 24 px of padding), and each side column is (that - 132) / 2.
+ * The label is 116 px (108 under 10 minutes); its short form (the current time) is 43 px. The
+ * level readout is 33 px (5ch) plus its 2 px gap. The right cluster measures:
+ *
+ *   `− level +`                    285 px (en and es)
+ *   `− FIT level +`                316 px (en) / 345 px (es, "Ajustar")
+ *   `− slider FIT level +`         390 px (en) / 419 px (es)
+ *
+ * So, with the full label, the whole cluster fits from a content box of 1202 px (es; 1144 en),
+ * without the slider from 1054 px (es; 996 en), `− level +` alone from 934 px; with the short
+ * time `− level +` needs 285 + 43 = 328 px of column, which is a content box of 788 px, 20 px
+ * more than the editor's 1180 px floor gives (768). The last query (792) therefore tightens
+ * the cluster by 14 px (gap 6 → 4 between the buttons, 4 → 2 px of padding in the zoom
+ * group): at 1180 px the column is 318 px, the cluster 271 px and the label 43 px, 4 px clear.
+ * Clear space measured between the label and the first right-hand button: 4 px at 1180, 40 px
+ * at 1280, 10 px at 1366 (full label), 47 px at 1440, 36 px (es) at 1536.
+ *
+ * Each query below drops one thing, cheapest first (NIW2-675): the slider (the wheel and the
+ * buttons do the same), then FIT (`−` steps back to it, and the level shows where you are),
+ * then the time's total (the ruler ends on it). `−`, the level and `+` are never hidden. The
+ * thresholds sit 2 to 4 px over the measured need of the longer (Spanish) text. In windows
+ * that means the slider shows from about 1620 px, FIT from about 1470 px and the full time
+ * from about 1350 px; the 1440 px window keeps `− level +` and the full time. Re-measure
+ * whenever a control joins the right cluster or the label grows: `bun run verify --
+ * timeline-zoom` on the Mac mini prints the numbers.
+ */
+@container transport (max-width: 1220px) {
+  .zoomSlider {
+    display: none;
+  }
+}
+
+@container transport (max-width: 1070px) {
+  .fitButton {
+    display: none;
+  }
+}
+
+@container transport (max-width: 952px) {
+  .timeFull {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .timeShort {
+    display: inline;
+  }
+}
+
+@container transport (max-width: 806px) {
+  .right {
+    gap: 4px;
+  }
+
+  .zoomGroup {
+    padding: 0;
+  }
+}

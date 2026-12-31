@@ -6,8 +6,8 @@ import type {
   ReserveRevisionData,
 } from "@kaipu/domain/repositories";
 import type { CloudAsset, CloudRevision } from "@kaipu/domain/schemas";
-import { AssetConflictError } from "@kaipu/domain/schemas";
-import { and, desc, eq, gt, lt, or, type SQL, sql } from "drizzle-orm";
+import { AssetConflictError, decodeAssetCursor, encodeAssetCursor } from "@kaipu/domain/schemas";
+import { and, desc, eq, gt, inArray, lt, lte, or, type SQL, sql } from "drizzle-orm";
 import type { DatabaseClient } from "../client";
 import { mapCloudAssetToDomain, mapCloudRevisionToDomain } from "../mappers/cloud.mapper";
 import { cloudAssetTable, cloudRevisionTable, cloudStorageAccountTable } from "../schema/cloud";
@@ -92,19 +92,6 @@ function isIntentKeyViolation(err: unknown): boolean {
   return false;
 }
 
-/** Keyset cursor: "<createdAtMillis>:<assetId>", opaque to clients. */
-function encodeCursor(createdAt: Date, assetId: string): string {
-  return Buffer.from(`${createdAt.getTime()}:${assetId}`).toString("base64url");
-}
-function decodeCursor(cursor: string): { createdAt: Date; assetId: string } | null {
-  const raw = Buffer.from(cursor, "base64url").toString();
-  const sep = raw.indexOf(":");
-  if (sep <= 0) return null;
-  const ms = Number(raw.slice(0, sep));
-  if (!Number.isFinite(ms)) return null;
-  return { createdAt: new Date(ms), assetId: raw.slice(sep + 1) };
-}
-
 export class CloudAssetRepository implements ICloudAssetRepository {
   constructor(private db: DatabaseClient) {}
 
@@ -127,6 +114,12 @@ export class CloudAssetRepository implements ICloudAssetRepository {
       .values({ userId: data.userId })
       .onConflictDoNothing();
 
+    // No cap is no condition: `<= null` would match no row and refuse every upload.
+    const withinCapacity =
+      data.capacityBytes === null
+        ? sql`true`
+        : sql`used_bytes + reserved_bytes + ${data.reservedBytes} <= ${data.capacityBytes}`;
+
     let rows: Array<{ asset: JsonRow | null; revision: JsonRow | null }>;
     try {
       const result = await this.db.execute<{ asset: JsonRow | null; revision: JsonRow | null }>(sql`
@@ -136,7 +129,7 @@ export class CloudAssetRepository implements ICloudAssetRepository {
               pending_uploads = pending_uploads + 1,
               updated_at = now()
           where user_id = ${data.userId}
-            and used_bytes + reserved_bytes + ${data.reservedBytes} <= ${data.capacityBytes}
+            and ${withinCapacity}
             and pending_uploads < ${data.maxPending}
           returning user_id
         ),
@@ -197,7 +190,10 @@ export class CloudAssetRepository implements ICloudAssetRepository {
       throw new AssetConflictError("The cloud asset was deleted; it cannot receive new revisions");
     }
     const current = await this.usage(data.userId);
-    if (current.pendingUploads >= data.maxPending) return { kind: "too-many-pending" };
+    // With no cap only the pending limit can refuse, even if an upload finished since the update.
+    if (data.capacityBytes === null || current.pendingUploads >= data.maxPending) {
+      return { kind: "too-many-pending" };
+    }
     return {
       kind: "quota-exceeded",
       usedBytes: current.usedBytes,
@@ -340,12 +336,22 @@ export class CloudAssetRepository implements ICloudAssetRepository {
     return row && row.status === "ready" ? mapCloudRevisionToDomain(row) : null;
   }
 
-  async release(userId: string, revisionId: string): Promise<CloudRevision | null> {
+  async release(
+    userId: string,
+    revisionId: string,
+    opts?: { ticketExpiredBy?: Date },
+  ): Promise<CloudRevision | null> {
+    // The window guard lives in the same statement as the status guard: a concurrent
+    // `extendTicket` moves `ticket_expires_at` forward and this update then matches nothing.
+    const windowGuard = opts?.ticketExpiredBy
+      ? sql`and ticket_expires_at <= ${toTimestamp(opts.ticketExpiredBy)}::timestamp`
+      : sql``;
     return this.runTransition(sql`
       with f as (
         update ${cloudRevisionTable}
         set status = 'expired', updated_at = now()
         where user_id = ${userId} and revision_id = ${revisionId} and status = 'reserved'
+          ${windowGuard}
         returning *
       ),
       acct as (
@@ -419,7 +425,7 @@ export class CloudAssetRepository implements ICloudAssetRepository {
     userId: string,
     params: { cursor: string | null; limit: number },
   ): Promise<AssetPage> {
-    const after = params.cursor ? decodeCursor(params.cursor) : null;
+    const after = params.cursor ? decodeAssetCursor(params.cursor) : null;
     const rows = await this.db
       .select({ asset: cloudAssetTable, revision: cloudRevisionTable })
       .from(cloudAssetTable)
@@ -452,7 +458,7 @@ export class CloudAssetRepository implements ICloudAssetRepository {
       })),
       nextCursor:
         rows.length > params.limit && last
-          ? encodeCursor(last.asset.createdAt, last.asset.assetId)
+          ? encodeAssetCursor(last.asset.createdAt, last.asset.assetId)
           : null,
     };
   }
@@ -529,13 +535,35 @@ export class CloudAssetRepository implements ICloudAssetRepository {
     return rows.map(mapCloudRevisionToDomain);
   }
 
-  async listDeleting(limit: number): Promise<CloudRevision[]> {
+  async listDeleting(limit: number, ticketExpiredBy: Date): Promise<CloudRevision[]> {
     const rows = await this.db
       .select()
       .from(cloudRevisionTable)
-      .where(eq(cloudRevisionTable.status, "deleting"))
+      .where(
+        and(
+          eq(cloudRevisionTable.status, "deleting"),
+          lte(cloudRevisionTable.ticketExpiresAt, ticketExpiredBy),
+        ),
+      )
       .orderBy(cloudRevisionTable.updatedAt)
       .limit(limit);
+    return rows.map(mapCloudRevisionToDomain);
+  }
+
+  async findRevisionsByStorageKeys(userId: string, keys: string[]): Promise<CloudRevision[]> {
+    if (keys.length === 0) return [];
+    const rows = await this.db
+      .select()
+      .from(cloudRevisionTable)
+      .where(
+        and(
+          eq(cloudRevisionTable.userId, userId),
+          or(
+            inArray(cloudRevisionTable.storageKey, keys),
+            inArray(cloudRevisionTable.thumbnailKey, keys),
+          ),
+        ),
+      );
     return rows.map(mapCloudRevisionToDomain);
   }
 

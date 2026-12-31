@@ -4,7 +4,7 @@
   -webkit-app-region: drag;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   height: 54px;
   width: max-content;
   padding: 0 14px 0 18px;
@@ -25,8 +25,9 @@
 
 /* Frameless widget: the OS focus ring (it picks up the system accent colour) makes
    a clicked button look pre-selected. Drop it — hover/active carry the affordance. */
-.bar button:focus {
-  outline: none;
+.bar button:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
 }
 
 .dot {
@@ -40,6 +41,12 @@
 .dot[data-paused] {
   background: var(--accent-yellow);
   animation: none;
+}
+
+/* Not recording yet: a muted (still pulsing) dot, so the bar never claims a take that may
+   not start. */
+.dot[data-starting] {
+  background: var(--text-muted);
 }
 
 .time {
@@ -94,6 +101,19 @@
   background: var(--border);
 }
 
+/* What is recorded: "16:9", "FRAME", "WINDOW" or "SCREEN", in mono caps. */
+.modeChip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
 /* Pause/resume — a squarer button with the icon centred and roomy padding. */
 .control {
   display: flex;
@@ -130,13 +150,32 @@
   filter: brightness(1.08);
 }
 
-/* Keyboard-shortcut hint, far right — subtle mono glyphs like the design. */
-.shortcut {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
+.inputs {
+  display: flex;
+  gap: 2px;
+}
+
+.control,
+.stop,
+.dot,
+.divider,
+.meter,
+.modeChip {
+  flex-shrink: 0;
+}
+
+.input[aria-pressed="true"] {
+  background: var(--bg-input);
+  color: var(--text-primary);
+}
+
+.input[aria-pressed="false"] {
   color: var(--text-muted);
-  padding-left: 4px;
+}
+
+.control:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 @keyframes pulse {
@@ -147,4 +186,13 @@
   50% {
     opacity: 0.4;
   }
+}
+
+/* Reuse the tray's small-size capture mark: Kai framed by four capture corners.
+   An alpha mask follows the button's foreground in both light and dark themes. */
+.screenshotIcon {
+  width: 22px;
+  height: 22px;
+  background: currentColor;
+  mask: url("../../../../../resources/tray-screenshot@2x.png") center / contain no-repeat;
 }

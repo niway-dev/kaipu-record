@@ -55,8 +55,8 @@ again for the desktop app.
 ## Cuts, ordered by minutes saved per unit of risk
 
 1. **Narrow the `packages/**`trigger.** A change to`packages/i18n`cannot break the API.
-Replace the blanket glob with the packages each app actually consumes, or gate the
-per-app workflows behind a`dorny/paths-filter` job that reads the real dependency
+   Replace the blanket glob with the packages each app actually consumes, or gate the
+   per-app workflows behind a`dorny/paths-filter` job that reads the real dependency
    graph. _Biggest volume win, near-zero risk._
 2. **Do not re-run desktop unit tests in two workflows.** Either `ci.yml` stops running
    `--filter='@kaipu/*'` tests that `ci-desktop` covers, or `ci-desktop`'s `unit` job goes

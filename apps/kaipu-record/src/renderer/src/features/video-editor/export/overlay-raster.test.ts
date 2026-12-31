@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { overlaySvg } from "./overlay-raster";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { overlaySvg, rasterizeOverlays } from "./overlay-raster";
 import type { TextOverlay } from "@renderer/features/video-editor/scene";
 
 /**
@@ -83,5 +83,38 @@ describe("a text overlay with a width", () => {
     const custom = overlaySvg({ ...label("hi"), fontPx: 123 }, 1920, 1080, 1);
     expect(custom).toContain('font-size="123"');
     expect(custom).not.toBe(preset);
+  });
+});
+
+describe("rasterizeOverlays, when one overlay cannot be drawn", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("closes the bitmaps of the siblings that were drawn, since nobody receives them", async () => {
+    const made = { close: vi.fn() };
+    let images = 0;
+    class FlakyImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) {
+        const failing = images++ === 1;
+        queueMicrotask(() => (failing ? this.onerror?.() : this.onload?.()));
+      }
+    }
+    vi.stubGlobal("Image", FlakyImage);
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(async () => made),
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+
+    await expect(
+      rasterizeOverlays([label("one"), { ...label("two"), id: "o2" }], 100, 100, 100),
+    ).rejects.toThrow("SVG rasterize failed");
+    expect(made.close).toHaveBeenCalledTimes(1);
   });
 });
