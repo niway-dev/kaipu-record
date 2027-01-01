@@ -1,7 +1,7 @@
 ---
 title: Ops panel
 description: How ops.kaipu.app signs the operator in through Cloudflare Access, stores feature flags in its own D1 and manages invitations and accounts through Convex.
-lastVerified: 2026-12-30
+lastVerified: 2027-01-01
 paths:
   - apps/ops
   - apps/cloud/convex/lib/opsRoutes.ts
@@ -19,7 +19,7 @@ paths:
 
 ## What it does
 
-`https://ops.kaipu.app` is Kaipu's operator panel: the owner signs in through Cloudflare Access alone and gets `niway-admin-kit` 1.2.0's `features` add-on, with `synced-workspaces` and `workspace-directory` (both off by default). A People section invites addresses, copies the sign-up link, lists accounts with their plan and storage, blocks or unblocks them, and gives, extends or removes Pro with a history. Invitations, blocks, subscription rows and their history live in Convex (`accessRules`, `subscriptions`, `subscriptionEvents`), never in ops D1. The API publishes the switches at `GET /api/v1/flags`, which the desktop app reads at launch, before PostHog ([flags](/desktop/analytics-and-flags/)).
+`https://ops.kaipu.app` is Kaipu's operator panel: the owner signs in through Cloudflare Access alone and gets `niway-admin-kit` 1.2.0's `features` add-on, with `synced-workspaces`, `workspace-directory`, `cloud-uploads` and `library-sweep` (all off by default). A People section invites addresses, copies the sign-up link, lists accounts with their plan and storage, blocks or unblocks them, and gives, extends or removes Pro with a history. Invitations, blocks, subscription rows and their history live in Convex (`accessRules`, `subscriptions`, `subscriptionEvents`), never in ops D1. The API publishes the switches at `GET /api/v1/flags`, which the desktop app reads at launch, before PostHog ([flags](/desktop/analytics-and-flags/)).
 
 ## How it works
 
@@ -37,7 +37,7 @@ paths:
 
 ## Modes & flags
 
-- **`synced-workspaces`** and **`workspace-directory`**: the only entries, both `default: false`. Labs is [designed](/specs/2026-11-05-console-on-admin-kit-and-labs-design/), not built.
+- **`synced-workspaces`**, **`workspace-directory`**, **`cloud-uploads`** and **`library-sweep`**: the only entries, all `default: false`. Labs is [designed](/specs/2026-11-05-console-on-admin-kit-and-labs-design/), not built.
 - **Feature modes:** On and Off apply to everyone. Under Targeted, or never saved, the feature is on for the Kaipu accounts added by email in "Manage people"; for anyone else ops does not decide.
 - **`SIGNUP_MODE`:** `allowlist` needs an `invited` row; `open` lets anyone create an account; a `blocked` address is refused in both.
 
@@ -66,7 +66,7 @@ paths:
 - **The People section goes through `<AdminPanel sections>` and `/api/ops/*`:** reuses the kit's sidebar, CSS and toasts and the Worker's existing `no-store` and JSON 404. _Rejected:_ a separate page with its own router. _Reopen when:_ the panel needs routes outside `AdminPanel`.
 - **Ops owns its auth and flags in its own D1, like Rumik:** owner decision on 2026-12-28 dropped the API-hosted version with its second proof and user-id allowlist. _Rejected:_ feature state in the API. _Reopen when:_ a second operator surface or the API needs those proofs again.
 - **Access-only sign-in:** Access is the outer door and the kit policy (`mode: "all"`) the inner one, so a stolen cookie or misrouted request grants nothing. _Rejected:_ Access alone, trusting `Cf-Access-Authenticated-User-Email`, or repeating the policy object. _Reopen when:_ Access is not the only route and the kit gains one server-side identity check.
-- **Only the `features` add-on, both flags `default: false`:** _Rejected:_ other add-ons or a flag on by default. _Reopen when:_ another add-on is planned, or a flag ships on.
+- **Only the `features` add-on, every flag `default: false`:** _Rejected:_ other add-ons or a flag on by default. _Reopen when:_ another add-on is planned, or a flag ships on.
 - **Ops and the API talk over HTTPS with one shared secret, `OPS_API_SECRET`:** ops keeps its Worker, D1 and Access; the one path the API calls needs an Access Bypass policy. _Rejected:_ an Access service token (a second credential to rotate for one call), or moving ops' state into Convex. _Reopen when:_ ops moves off Workers.
 - **Ops asks the API who a person is and keeps only the account id:** _Rejected:_ copying Kaipu users into ops or giving it the database, which spreads personal data. _Reopen when:_ ops has to work while the API is down.
 - **The people search reads every user and filters in code:** a Convex search index matches whole words and prefixes, not the middle. _Rejected:_ that index, or a lowercased copy of names to keep. _Reopen when:_ a search logs that it gave up at 5 s (500 users per page today).
@@ -77,6 +77,7 @@ paths:
 
 ## Gotchas
 
+- **The panel lists only the flags in `apps/ops/src/feature-registry.ts`.** A flag added to the desktop's `FLAG_NAMES` does not appear here until it is added there and ops is released.
 - **Release order: Kaipu Cloud before ops.** The API gets every new `/ops/v1` route, and the secret, before the ops release that uses them; People fails without the plan routes.
 - **Never set `ACCESS_JWKS_JSON` in production.** It replaces Access's real keys; the Worker ignores it (with one warning) unless `BETTER_AUTH_URL` is a loopback http origin.
 - **`BETTER_AUTH_SECRET` must be 32+ characters or every auth request returns 503:** Better Auth falls back to a public default when it is empty outside production, so `makeAuth` refuses.
