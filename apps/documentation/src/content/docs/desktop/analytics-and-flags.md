@@ -1,7 +1,7 @@
 ---
 title: Analytics and feature flags
 description: PostHog in the desktop app, per-platform flag defaults, Admin mode and dev pins, product events, privacy and error reporting.
-lastVerified: 2026-12-29
+lastVerified: 2027-01-01
 paths:
   - apps/kaipu-record/src/shared/analytics.ts
   - apps/kaipu-record/src/renderer/src/features/analytics
