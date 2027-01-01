@@ -157,7 +157,7 @@ describe("features admin routes", () => {
     expect(res.status).toBe(403);
   });
 
-  it("declares the two flags, both off by default", async () => {
+  it("declares the four flags, all off by default", async () => {
     const { cookie, jwt } = await operatorLogin();
     const config = await call("/api/auth/features/config", {
       jwt,
@@ -169,6 +169,8 @@ describe("features admin routes", () => {
       features: [
         { key: "synced-workspaces", default: false, labs: false },
         { key: "workspace-directory", default: false, labs: false },
+        { key: "cloud-uploads", default: false, labs: false },
+        { key: "library-sweep", default: false, labs: false },
       ],
     });
 
@@ -184,6 +186,8 @@ describe("features admin routes", () => {
     expect(body.features.map((f) => [f.key, f.mode, f.default])).toEqual([
       ["synced-workspaces", "targeted", false],
       ["workspace-directory", "targeted", false],
+      ["cloud-uploads", "targeted", false],
+      ["library-sweep", "targeted", false],
     ]);
   });
 
@@ -196,7 +200,12 @@ describe("features admin routes", () => {
     });
     expect(before.status).toBe(200);
     expect(await before.json()).toMatchObject({
-      flags: { "synced-workspaces": false, "workspace-directory": false },
+      flags: {
+        "synced-workspaces": false,
+        "workspace-directory": false,
+        "cloud-uploads": false,
+        "library-sweep": false,
+      },
     });
 
     const set = await call("/api/auth/features/set-state", {
@@ -209,7 +218,12 @@ describe("features admin routes", () => {
     expect(set.status).toBe(200);
     const after = await call("/api/auth/features/me", { jwt, cookie, headers: { origin: ORIGIN } });
     expect(await after.json()).toMatchObject({
-      flags: { "synced-workspaces": true, "workspace-directory": false },
+      flags: {
+        "synced-workspaces": true,
+        "workspace-directory": false,
+        "cloud-uploads": false,
+        "library-sweep": false,
+      },
     });
   });
 });

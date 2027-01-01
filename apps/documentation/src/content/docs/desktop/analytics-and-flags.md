@@ -45,6 +45,8 @@ The app reports crashes, errors and a few product events to PostHog when **Share
 | `zoom-filmstrip`          | on everywhere           | Per-tile frames on a zoomed filmstrip         |
 | `synced-workspaces`       | off                     | Labels for workspaces in synced folders       |
 | `workspace-directory`     | off                     | Account directory of workspaces               |
+| `cloud-uploads`           | off                     | Manual cloud uploads and the transfers panel  |
+| `library-sweep`           | off                     | Sweep, the Library cleanup session            |
 
 - **Platform defaults:** `FLAG_PLATFORM_DEFAULTS` maps a flag to a boolean or `{ default, darwin?, win32?, linux? }`. A **release flag** is one whose default is `false` on the running OS.
 - **Admin mode:** an account with the admin permission turns every release flag on. It is fixed at launch ("Restart to apply"), shown by a title-bar badge and tray line. See [Admin mode](/features/admin-mode/).
@@ -58,6 +60,8 @@ The app reports crashes, errors and a few product events to PostHog when **Share
 ### Flags that main also reads
 
 `workspace-directory` is reported to main by a window only after the flag resolves, so an unresolved window cannot switch another's `true` off. A reported `true` turns `false` when the flag stops resolving.
+
+`cloud-uploads` and `library-sweep` are reported by the main window with their current value, ops decision included.
 
 ### Native cursor kill switch
 
