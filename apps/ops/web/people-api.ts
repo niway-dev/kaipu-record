@@ -209,7 +209,6 @@ function toRevokeResult(value: unknown): PlanRevokeResult {
   return result as PlanRevokeResult;
 }
 
-/** Longer than the 5 s Ops waits for the API, so its own answer arrives first. */
 const REQUEST_TIMEOUT_MS = 10_000;
 
 async function request<T>(
