@@ -58,7 +58,7 @@ export const authComponent = createClient<DataModel>(components.betterAuth, {
           .withIndex("by_email", (q) => q.eq("email", email))
           .first();
         if (row?.kind === "invited") await ctx.db.delete(row._id);
-        await acceptInvitation(ctx, email);
+        await acceptInvitation(ctx, { id: user._id, email });
       },
       onDelete: async (ctx, user) => {
         const email = normalizeEmail(user.email);

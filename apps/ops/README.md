@@ -1,6 +1,6 @@
 # apps/ops (`ops.kaipu.app`)
 
-The operator panel: a stateless Cloudflare Worker serving `niway-admin-kit` 1.5.0's `<AdminPanel />`
+The operator panel: a stateless Cloudflare Worker serving `niway-admin-kit` 1.6.0's `<AdminPanel />`
 with the `people` and `features` add-ons behind Cloudflare Access. Invitations, feature state and
 grants live in Kaipu Cloud's Convex component `components.adminKit` (`apps/cloud`); ops stores
 nothing. The Worker proxies the allowlisted `/api/admin-kit/{people,features}/*` admin routes to
@@ -72,9 +72,11 @@ Ops and the API (`apps/cloud`, on Convex) talk over HTTPS, each proving itself w
 
 `KAIPU_API_URL` is a var in `wrangler.jsonc`, a bare https origin (no path, query or user; `http` on
 localhost only). Without the secret, the panel's calls answer 503 `api_not_linked` and the
-upstream `/ops/v1/*` routes do not exist. The proxy sets `redirect: "manual"`, a 5 s timeout,
+upstream `/ops/v1/*` routes do not exist. The proxy sets `redirect: "manual"`, a 5 s timeout
+(30 s to delete an account),
 forwards only pathname/query/body/`content-type`/`accept`, strips `Cookie`/incoming `Authorization`/`Cf-Access-*` and upstream
-`Set-Cookie`, and maps upstream 401/403/redirect/network errors to 502 `{ error: "api_failed" }`.
+`Set-Cookie`, and maps upstream 401/403/redirect/network errors to 502 `{ error: "api_failed" }`,
+except the kit's own refusals, which the panel shows.
 Admin Kit records shared-token audit entries as `token:ops` (acceptable for a single-operator setup).
 
 ## Owner runbook (agents do not run these)

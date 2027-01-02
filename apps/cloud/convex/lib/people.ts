@@ -62,6 +62,14 @@ const definition: PeopleDefinition<AdminKitCtx, PersonFacts> = peopleDefinition<
   },
   directory: peopleDirectory,
   sessions: true,
+  tags: true,
+  notes: true,
+  accountExport: true,
+  accountDeletion: {
+    // Why only this token: features/ops-panel.md, "Ops checks the fresh sign-in".
+    confirm: (_ctx, { actorId }) => actorId === "token:ops",
+    protect: (_ctx, user) => getEnv().adminUserIds.includes(user.id),
+  },
   maxBatchSize: MAX_INVITES,
   async enrich(ctx, users) {
     const facts = await personFacts(
@@ -108,9 +116,15 @@ const kitCtx = (ctx: QueryCtx | MutationCtx) => ctx as unknown as AdminKitCtx;
 export const isInvited = (ctx: QueryCtx | MutationCtx, email: string): Promise<boolean> =>
   definition.service.isInvited(kitCtx(ctx), email);
 
-/** An account was created: its pending invitation is accepted. */
-export const acceptInvitation = (ctx: MutationCtx, email: string): Promise<void> =>
-  definition.service.userSignedUp(kitCtx(ctx), { email });
+/** An account was created: its pending invitation is accepted, and linked to it. */
+export const acceptInvitation = (
+  ctx: MutationCtx,
+  user: { id: string; email: string },
+): Promise<void> => definition.service.userSignedUp(kitCtx(ctx), user);
+
+/** An account is being deleted: its tags, the notes about it and its invitation go with it. */
+export const forgetPerson = (ctx: MutationCtx, userId: string): Promise<void> =>
+  definition.api.purgeUser(kitCtx(ctx), { userId });
 
 /** Invites from a command, with no operator to record. */
 export const inviteByCommand = (ctx: MutationCtx, emails: string[]) =>

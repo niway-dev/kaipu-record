@@ -21,7 +21,7 @@
     },
     "apps/cloud": {
       "name": "@kaipu/cloud",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "dependencies": {
         "@better-auth/electron": "catalog:",
         "@convex-dev/better-auth": "0.13.1",
@@ -47,8 +47,8 @@
         "better-auth": "catalog:",
         "convex": "1.52.0",
         "lucide-react": "^0.525.0",
-        "niway-admin-kit": "1.5.0",
-        "niway-admin-kit-convex": "1.5.0",
+        "niway-admin-kit": "1.6.0",
+        "niway-admin-kit-convex": "1.6.0",
         "react": "19.2.3",
         "react-dom": "19.2.3",
         "zod": "catalog:",
@@ -145,11 +145,11 @@
     },
     "apps/ops": {
       "name": "ops",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "dependencies": {
         "hono": "catalog:",
         "jose": "^6.2.12",
-        "niway-admin-kit": "1.5.0",
+        "niway-admin-kit": "1.6.0",
         "react": "19.2.3",
         "react-dom": "19.2.3",
       },
@@ -2845,9 +2845,9 @@
 
     "next-themes": ["next-themes@0.4.6", "", { "peerDependencies": { "react": "^16.8 || ^17 || ^18 || ^19 || ^19.0.0-rc", "react-dom": "^16.8 || ^17 || ^18 || ^19 || ^19.0.0-rc" } }, "sha512-pZvgD5L0IEvX5/9GWyHMf3m8BKiVQwsCMHfoFosXtXBMnaS0ZnIJ9ST4b4NqLVKDEm8QBxoNNGNaBv2JNF6XNA=="],
 
-    "niway-admin-kit": ["niway-admin-kit@1.5.0", "", { "dependencies": { "@base-ui/react": "^1.10.0", "@stylexjs/stylex": "^0.19.2", "diff": "^8.0.4", "magicast": "^0.6.0", "zod": "^4.5.4" }, "peerDependencies": { "better-auth": "^1.7.7", "drizzle-orm": ">=0.44.0 <0.46.0", "hono": "^4.12.3", "react": "^19.0.0", "react-dom": "^19.0.0" }, "optionalPeers": ["better-auth", "drizzle-orm", "hono", "react", "react-dom"], "bin": { "admin-kit": "dist/cli.js" } }, "sha512-9J2lVV2+IjWFSBOdQhJdP2lukxKvzXY8oVdZyR/XftfNWKFO8YaZKU+rF65RMySNp7I2CXTte6dcH7KoEWkWcQ=="],
+    "niway-admin-kit": ["niway-admin-kit@1.6.0", "", { "dependencies": { "@base-ui/react": "^1.10.0", "@stylexjs/stylex": "^0.19.2", "diff": "^8.0.4", "magicast": "^0.6.0", "zod": "^4.5.4" }, "peerDependencies": { "better-auth": "^1.7.7", "drizzle-orm": ">=0.44.0 <0.46.0", "hono": "^4.12.3", "react": "^19.0.0", "react-dom": "^19.0.0" }, "optionalPeers": ["better-auth", "drizzle-orm", "hono", "react", "react-dom"], "bin": { "admin-kit": "dist/cli.js" } }, "sha512-wxPHui/2ShO0xez9aYpyDwdQAAN1GX/64f5dRhCqmDyc23fUiDk9LCxZ05T7aIdGlmOiiYpgRCIXex4HJok09A=="],
 
-    "niway-admin-kit-convex": ["niway-admin-kit-convex@1.5.0", "", { "dependencies": { "niway-admin-kit": "^1.5.0" }, "peerDependencies": { "convex": "^1.24.0" } }, "sha512-UlxdUKJvd17puwIF+XPT9VAjC/2wSYrF7rtWhNKceGIF9p1eMC50+PNSqM1pDgGX5ehdgYN36wbi3BRMVnx5hw=="],
+    "niway-admin-kit-convex": ["niway-admin-kit-convex@1.6.0", "", { "dependencies": { "niway-admin-kit": "^1.6.0" }, "peerDependencies": { "convex": "^1.24.0" } }, "sha512-mbSQKEMzK8XttCTw9/zTH3pjPyc7CSPO09zofhSZJ2eEk96nUcIgtMHBa+NpSDTGYfa9JtByYwfGLyXu6iLcmw=="],
 
     "nlcst-to-string": ["nlcst-to-string@4.0.0", "", { "dependencies": { "@types/nlcst": "^2.0.0" } }, "sha512-YKLBCcUYKAg0FNlOBT6aI91qFmSiFKiluk655WzPF+DDMA02qIyy8uiRqI8QXtcFpEvll12LpL5MXqEmAZ+dcA=="],
 

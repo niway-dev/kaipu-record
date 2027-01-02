@@ -23,9 +23,48 @@ const ALLOWED_ROUTES: ReadonlyMap<string, "GET" | "POST"> = new Map([
   ["/api/admin-kit/people/invitations/revoke", "POST"],
   ["/api/admin-kit/people/sessions/revoke", "POST"],
   ["/api/admin-kit/people/sessions/revoke-all", "POST"],
+  ["/api/admin-kit/people/tags", "GET"],
+  ["/api/admin-kit/people/tags/create", "POST"],
+  ["/api/admin-kit/people/tags/rename", "POST"],
+  ["/api/admin-kit/people/tags/delete", "POST"],
+  ["/api/admin-kit/people/tags/assign", "POST"],
+  ["/api/admin-kit/people/tags/unassign", "POST"],
+  ["/api/admin-kit/people/segments", "GET"],
+  ["/api/admin-kit/people/segments/targets", "GET"],
+  ["/api/admin-kit/people/segments/create", "POST"],
+  ["/api/admin-kit/people/segments/update", "POST"],
+  ["/api/admin-kit/people/segments/delete", "POST"],
+  ["/api/admin-kit/people/notes", "GET"],
+  ["/api/admin-kit/people/notes/create", "POST"],
+  ["/api/admin-kit/people/notes/update", "POST"],
+  ["/api/admin-kit/people/notes/delete", "POST"],
+  ["/api/admin-kit/people/account", "GET"],
+  ["/api/admin-kit/people/export", "POST"],
+  ["/api/admin-kit/people/export/download", "POST"],
+  ["/api/admin-kit/people/deletions", "GET"],
+  ["/api/admin-kit/people/delete", "POST"],
 ]);
 
+const DELETE_ROUTE = "/api/admin-kit/people/delete";
 const TIMEOUT_MS = 5_000;
+/** A deletion is a chain of steps in one request. */
+const DELETE_TIMEOUT_MS = 30_000;
+/** How old the operator's sign-in may be to delete an account. */
+const FRESH_SIGN_IN_SECONDS = 10 * 60;
+
+/** The 403s that reach the panel: see the allowlist contract in features/ops-panel.md. */
+const REFUSALS = new Set([
+  "CANNOT_DELETE_SELF",
+  "CONFIRMATION_REQUIRED",
+  "DOWNLOAD_EXPIRED",
+  "NOT_NOTE_AUTHOR",
+  "PROTECTED_ACCOUNT",
+]);
+
+async function isRefusal(response: Response): Promise<boolean> {
+  const body = (await response.json().catch(() => null)) as { code?: unknown } | null;
+  return typeof body?.code === "string" && REFUSALS.has(body.code);
+}
 
 export function registerAdminKitProxy(app: App) {
   app.use("/api/admin-kit/*", sameOrigin);
@@ -39,6 +78,17 @@ export function registerAdminKitProxy(app: App) {
     if (!allowed) return c.json({ error: "not_found" }, 404);
     if (method !== allowed) {
       return c.json({ error: "method_not_allowed" }, 405, { allow: allowed });
+    }
+
+    const signedInAt = c.get("access").iat ?? 0;
+    if (pathname === DELETE_ROUTE && Date.now() / 1000 - signedInAt > FRESH_SIGN_IN_SECONDS) {
+      return c.json(
+        {
+          code: "CONFIRMATION_REQUIRED",
+          message: "To delete an account, sign out, sign in again and retry within 10 minutes.",
+        },
+        403,
+      );
     }
 
     const address = c.env.KAIPU_API_URL?.trim();
@@ -62,7 +112,10 @@ export function registerAdminKitProxy(app: App) {
     const body = method === "POST" ? await c.req.arrayBuffer() : undefined;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const timer = setTimeout(
+      () => controller.abort(),
+      pathname === DELETE_ROUTE ? DELETE_TIMEOUT_MS : TIMEOUT_MS,
+    );
     let response: Response;
     let responseBody: ArrayBuffer;
     try {
@@ -76,7 +129,7 @@ export function registerAdminKitProxy(app: App) {
       if (
         response.status === 0 ||
         response.status === 401 ||
-        response.status === 403 ||
+        (response.status === 403 && !(await isRefusal(response.clone()))) ||
         (response.status >= 300 && response.status < 400)
       ) {
         void response.body?.cancel();
