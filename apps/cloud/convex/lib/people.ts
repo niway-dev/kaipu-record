@@ -66,7 +66,7 @@ const definition: PeopleDefinition<AdminKitCtx, PersonFacts> = peopleDefinition<
   notes: true,
   accountExport: true,
   accountDeletion: {
-    // Only Ops checks that the operator signed in minutes ago. The other token is a command's.
+    // Why only this token: features/ops-panel.md, "Ops checks the fresh sign-in".
     confirm: (_ctx, { actorId }) => actorId === "token:ops",
     protect: (_ctx, user) => getEnv().adminUserIds.includes(user.id),
   },

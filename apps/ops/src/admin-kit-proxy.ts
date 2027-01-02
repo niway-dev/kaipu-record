@@ -52,7 +52,7 @@ const DELETE_TIMEOUT_MS = 30_000;
 /** How old the operator's sign-in may be to delete an account. */
 const FRESH_SIGN_IN_SECONDS = 10 * 60;
 
-/** 403s about the request. Any other one is about our secret, and the panel cannot act on it. */
+/** The 403s that reach the panel: see the allowlist contract in features/ops-panel.md. */
 const REFUSALS = new Set([
   "CANNOT_DELETE_SELF",
   "CONFIRMATION_REQUIRED",
