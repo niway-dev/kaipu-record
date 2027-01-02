@@ -184,22 +184,28 @@ describe("accessRules functions", () => {
       });
     });
     expect(await ruleFor(t, "old7@example.com")).toBe("invited");
+    const invitationsOf = (email: string) =>
+      t.run((ctx) =>
+        ctx.runQuery(components.adminKit.store.read, {
+          op: "findMany",
+          model: "peopleInvitation",
+          query: { where: [{ field: "email", value: email }] },
+        }),
+      );
+    const accepted = await invitationsOf("both@example.com");
+    expect(accepted).toMatchObject([{ status: "accepted" }]);
 
     expect(await t.mutation(internal.accessRules.moveInvitations, {})).toEqual({ moved: 100 });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
 
     expect(await rules(t)).toMatchObject([{ email: "blocked@example.com", kind: "blocked" }]);
     expect(await ruleFor(t, "old7@example.com")).toBe("invited");
-    const moved = (await t.run((ctx) =>
-      ctx.runQuery(components.adminKit.store.read, {
-        op: "findMany",
-        model: "peopleInvitation",
-        query: { where: [{ field: "email", value: "old7@example.com" }] },
-      }),
-    )) as object[];
-    expect(moved).toMatchObject([{ status: "pending", createdAt: { __adminKitDate: 1007 } }]);
+    expect(await invitationsOf("old7@example.com")).toMatchObject([
+      { status: "pending", createdAt: { __adminKitDate: 1007 } },
+    ]);
     // The address already had a row, which keeps its history.
     expect(await ruleFor(t, "both@example.com")).toBeNull();
+    expect(await invitationsOf("both@example.com")).toEqual(accepted);
     expect(await t.mutation(internal.accessRules.moveInvitations, {})).toEqual({ moved: 0 });
     vi.useRealTimers();
   });

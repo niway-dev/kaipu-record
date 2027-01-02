@@ -35,8 +35,8 @@ function PlanButton({ listed, label, refresh }: PlanButtonProps) {
     [refresh],
   );
 
-  function close() {
-    if (open?.subscription?.updatedAt !== person?.subscription?.updatedAt) refresh();
+  function close(wrote: boolean) {
+    if (wrote || open?.subscription?.updatedAt !== person?.subscription?.updatedAt) refresh();
     setOpen(null);
   }
 

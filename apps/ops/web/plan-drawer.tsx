@@ -67,7 +67,8 @@ const historyColumns: DataTableColumn<PlanEvent>[] = [
 
 type PlanDrawerProps = {
   person: Person;
-  onClose: () => void;
+  /** `wrote`: a plan change was sent, so what the list shows may be old. */
+  onClose: (wrote: boolean) => void;
   onPersonChange: (id: string, person: Person | null) => void;
 };
 
@@ -90,6 +91,7 @@ export function PlanDrawer({ person, onClose, onPersonChange }: PlanDrawerProps)
   const historyRequest = useRef(0);
   const alive = useRef(true);
   const submittingRef = useRef(false);
+  const wrote = useRef(false);
 
   useEffect(() => {
     alive.current = true;
@@ -153,6 +155,7 @@ export function PlanDrawer({ person, onClose, onPersonChange }: PlanDrawerProps)
         description: describeOpsError(error),
       });
     } finally {
+      wrote.current = true;
       await loadHistory();
       submittingRef.current = false;
       if (alive.current) setBusy(false);
@@ -180,6 +183,7 @@ export function PlanDrawer({ person, onClose, onPersonChange }: PlanDrawerProps)
         description: describeOpsError(error),
       });
     } finally {
+      wrote.current = true;
       await loadHistory();
       submittingRef.current = false;
       if (alive.current) setBusy(false);
@@ -200,7 +204,8 @@ export function PlanDrawer({ person, onClose, onPersonChange }: PlanDrawerProps)
       <Drawer
         open
         onOpenChange={(open) => {
-          if (!open) onClose();
+          // Closing mid-write would leave the list with the old plan.
+          if (!open && !busy) onClose(wrote.current);
         }}
         title={person.name}
         description={person.email}
