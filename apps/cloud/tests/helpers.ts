@@ -3,8 +3,9 @@
  * The only fakes are the two network services, Google's token endpoint and Resend's send endpoint.
  */
 /// <reference types="vite/client" />
-import { register } from "@convex-dev/better-auth/test";
+import { register as registerBetterAuth } from "@convex-dev/better-auth/test";
 import { convexTest } from "convex-test";
+import { register as registerAdminKit } from "niway-admin-kit-convex/test";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import { components } from "../convex/_generated/api";
@@ -103,7 +104,8 @@ export function setupTestDeployment(env: Record<string, string> = {}) {
 
 export function deployment() {
   const t = convexTest(schema, modules);
-  register(t);
+  registerBetterAuth(t);
+  registerAdminKit(t);
   return t;
 }
 export type Deployment = ReturnType<typeof deployment>;

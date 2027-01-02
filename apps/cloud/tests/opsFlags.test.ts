@@ -1,38 +1,59 @@
-/** `GET /api/v1/flags`: what the ops panel decided, asked over HTTP. */
+/** `GET /api/v1/flags`: what ops decided, read directly from the Admin Kit component. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { OPS_FLAGS_TIMEOUT_MS } from "../convex/lib/opsFlags";
+import { components } from "../convex/_generated/api";
+import type { ActionCtx } from "../convex/_generated/server";
+import { readOpsFlags } from "../convex/lib/opsFlags";
 import { api, data, signedIn } from "./apiClient";
-import { deployment, network, setupTestDeployment } from "./helpers";
+import { deployment, network, setupTestDeployment, type Deployment } from "./helpers";
 
 setupTestDeployment();
 
-const SECRET = "ops-secret-ops-secret-ops-secret-01";
 const NONE = { available: false, flags: {} };
 
-interface Asked {
-  url: URL;
-  init: RequestInit;
-}
-
-let asked: Asked[] = [];
-let ops: () => Promise<Response>;
-
 beforeEach(() => {
-  asked = [];
-  ops = async () => Response.json({ "synced-workspaces": "on", "workspace-directory": "off" });
-  vi.stubEnv("OPS_URL", "https://ops.example.test/");
-  vi.stubEnv("OPS_API_SECRET", SECRET);
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init: RequestInit = {}) => {
-    asked.push({ url: new URL(String(input)), init });
-    return ops();
-  });
+  vi.stubEnv("OPS_API_SECRET", "");
 });
 
-describe("flags from ops", () => {
-  it("passes on what ops decided, asking as signed out without a session", async () => {
-    const t = deployment();
+async function saveState(
+  t: Deployment,
+  key: string,
+  mode: "on" | "off" | "targeted",
+  optInAllowed = false,
+) {
+  await t.run(async (ctx) => {
+    await ctx.runMutation(components.adminKit.store.write, {
+      op: "create",
+      model: "featureState",
+      data: { key, mode, optInAllowed, updatedBy: "ops", updatedAt: Date.now() },
+    });
+  });
+}
 
+async function grant(
+  t: Deployment,
+  userId: string,
+  key: string,
+  source: "granted" | "opt-in" = "granted",
+) {
+  await t.run(async (ctx) => {
+    await ctx.runMutation(components.adminKit.store.write, {
+      op: "create",
+      model: "featureGrant",
+      data: { userId, key, source, decidedBy: "ops", createdAt: Date.now() },
+    });
+  });
+}
+
+describe("flags read directly from the component", () => {
+  it("maps on and off, omits targeted, unsaved and unregistered keys, and calls no network", async () => {
+    const t = deployment();
+    await saveState(t, "synced-workspaces", "on");
+    await saveState(t, "workspace-directory", "off");
+    await saveState(t, "cloud-uploads", "targeted");
+    await saveState(t, "not-a-flag", "on");
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
     const response = await api(t, "/flags");
 
     expect(await data(response)).toEqual({
@@ -40,113 +61,84 @@ describe("flags from ops", () => {
       flags: { "synced-workspaces": "on", "workspace-directory": "off" },
     });
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(asked).toHaveLength(1);
-    expect(asked[0]!.url.href).toBe("https://ops.example.test/internal/flag-decisions");
-    expect(new Headers(asked[0]!.init.headers).get("authorization")).toBe(`Bearer ${SECRET}`);
-    expect(asked[0]!.init.redirect).toBe("manual");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(network.logs.join("\n")).not.toContain("flags: read failed");
   });
 
-  it("names the signed-in account, by bearer or cookie, until it signs out", async () => {
+  it("adds a grant for that person only, and saves off over a grant", async () => {
     const t = deployment();
     const ada = await signedIn(t, "ada@example.com");
+    const grace = await signedIn(t, "grace@example.com");
+    await grant(t, ada.userId, "synced-workspaces");
+    await grant(t, grace.userId, "workspace-directory");
 
-    await ada.call("/flags");
-    await ada.browserCall("/flags");
+    expect(await data(await api(t, "/flags"))).toEqual({ available: true, flags: {} });
+    expect(await data(await ada.call("/flags"))).toEqual({
+      available: true,
+      flags: { "synced-workspaces": "on" },
+    });
+    expect(await data(await ada.browserCall("/flags"))).toEqual({
+      available: true,
+      flags: { "synced-workspaces": "on" },
+    });
+    expect(await data(await grace.call("/flags"))).toEqual({
+      available: true,
+      flags: { "workspace-directory": "on" },
+    });
+
+    await saveState(t, "synced-workspaces", "off");
+    expect(await data(await ada.call("/flags"))).toEqual({
+      available: true,
+      flags: { "synced-workspaces": "off" },
+    });
+
+    await saveState(t, "workspace-directory", "on");
+    expect(await data(await grace.call("/flags"))).toEqual({
+      available: true,
+      flags: { "synced-workspaces": "off", "workspace-directory": "on" },
+    });
+  });
+
+  it("does not count opt-in grants or unregistered grants, and drops the user after sign-out", async () => {
+    const t = deployment();
+    const ada = await signedIn(t, "ada@example.com");
+    await grant(t, ada.userId, "synced-workspaces", "opt-in");
+    await grant(t, ada.userId, "not-a-flag");
+
+    expect(await data(await ada.call("/flags"))).toEqual({ available: true, flags: {} });
+
+    await grant(t, ada.userId, "library-sweep");
+    expect(await data(await ada.call("/flags"))).toEqual({
+      available: true,
+      flags: { "library-sweep": "on" },
+    });
+
     await ada.client.call("/sign-out", { body: {} });
-    await ada.call("/flags");
-    await api(t, "/flags", { headers: { authorization: `Bearer ${ada.token.split(".")[0]}` } });
-
-    expect(asked.map((call) => call.url.searchParams.get("userId"))).toEqual([
-      ada.userId,
-      ada.userId,
-      null,
-      null,
-    ]);
+    expect(await data(await ada.call("/flags"))).toEqual({ available: true, flags: {} });
   });
 
-  it.each([
-    ["no OPS_URL", { OPS_URL: "" }],
-    ["no OPS_API_SECRET", { OPS_API_SECRET: "" }],
-    ["a short secret", { OPS_API_SECRET: "short" }],
-    ["a URL that is not one", { OPS_URL: "ops.example.test" }],
-    ["plain http to another machine", { OPS_URL: "http://ops.example.test" }],
-    ["a path", { OPS_URL: "https://ops.example.test/panel" }],
-    ["a query", { OPS_URL: "https://ops.example.test?a=1" }],
-    ["a bare ?", { OPS_URL: "https://ops.example.test?" }],
-    ["a fragment", { OPS_URL: "https://ops.example.test#a" }],
-    ["a bare #", { OPS_URL: "https://ops.example.test/#" }],
-    ["a user and password", { OPS_URL: "https://ada:hunter2@ops.example.test" }],
-  ])("decides nothing, and asks nothing, with %s", async (_name, env) => {
+  it("answers unavailable without logging details when the session cannot be read", async () => {
     const t = deployment();
-    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
 
-    expect(await data(await api(t, "/flags"))).toEqual(NONE);
-    expect(asked).toEqual([]);
-  });
-
-  it("builds the request from the origin, plain http on this machine included", async () => {
-    const t = deployment();
-    vi.stubEnv("OPS_URL", "HTTP://LocalHost:3002");
-
-    await api(t, "/flags");
-
-    expect(asked.map((call) => call.url.href)).toEqual([
-      "http://localhost:3002/internal/flag-decisions",
-    ]);
-  });
-
-  it("warns about a bad OPS_URL once, without its value", async () => {
-    vi.stubEnv("OPS_URL", "https://ada:hunter2@ops.example.test");
-    // A fresh module: the cases above have warned already.
-    vi.resetModules();
-    const { getOpsLink } = await import("../convex/lib/env");
-
-    expect([getOpsLink(), getOpsLink(), getOpsLink()]).toEqual([null, null, null]);
-
-    const complaints = network.logs.filter((line) => line.includes("OPS_URL"));
-    expect(complaints).toHaveLength(1);
-    expect(complaints[0]).not.toContain("hunter2");
-  });
-
-  it.each<[string, () => Promise<Response>]>([
-    ["a 401", async () => Response.json({}, { status: 401 })],
-    ["a 500", async () => new Response("down", { status: 500 })],
-    ["a redirect", async () => Response.redirect("https://login.example.test", 302)],
-    ["invalid JSON", async () => new Response("<html>")],
-    ["another shape", async () => Response.json({ "synced-workspaces": true })],
-    ["a list", async () => Response.json(["on"])],
-    [
-      "a network error",
-      async () => {
-        throw new TypeError("no route to https://ops.example.test/?userId=secret-user");
-      },
-    ],
-  ])("decides nothing on %s", async (_name, answer) => {
-    const t = deployment();
-    ops = answer;
-
-    expect(await data(await api(t, "/flags"))).toEqual(NONE);
-    expect(network.logs.join("\n")).not.toContain("secret-user");
-    expect(network.logs.join("\n")).not.toContain(SECRET);
-  });
-
-  it("gives ops 1.5 seconds", async () => {
-    const t = deployment();
-    ops = () => new Promise<Response>(() => {});
-    expect(OPS_FLAGS_TIMEOUT_MS).toBe(1_500);
-    const started = performance.now();
-
-    const answer = await data(await api(t, "/flags"));
+    const answer = await t.run((ctx) =>
+      readOpsFlags(ctx as unknown as ActionCtx, async () => {
+        throw new Error("session failed for secret-user");
+      }),
+    );
 
     expect(answer).toEqual(NONE);
-    expect(performance.now() - started).toBeGreaterThanOrEqual(OPS_FLAGS_TIMEOUT_MS - 50);
-    expect(asked[0]!.init.signal?.aborted).toBe(true);
+    expect(network.logs.join("\n")).not.toContain("secret-user");
   });
 
-  it("counts a slow body against the same time", async () => {
-    const t = deployment();
-    ops = async () => new Response(new ReadableStream({ start() {} }));
+  it("answers unavailable when the component read fails", async () => {
+    const failing = {
+      runQuery: async () => {
+        throw new Error("store down for secret-user");
+      },
+    } as unknown as ActionCtx;
 
-    expect(await data(await api(t, "/flags"))).toEqual(NONE);
+    expect(await readOpsFlags(failing, async () => undefined)).toEqual(NONE);
+    expect(network.logs.join("\n")).toContain("flags: read failed Error");
+    expect(network.logs.join("\n")).not.toContain("secret-user");
   });
 });

@@ -199,7 +199,9 @@ export const MIN_SHARED_SECRET_LENGTH = 32;
 const warnedShortSecrets = new Set<string>();
 
 /** A secret another service of ours holds too: null when unset or too short to be one. */
-function sharedSecret(name: "OPS_API_SECRET" | "WEB_PROXY_SECRET"): string | null {
+function sharedSecret(
+  name: "OPS_API_SECRET" | "WEB_PROXY_SECRET" | "ADMIN_KIT_TOKEN" | "ADMIN_KIT_SECRET",
+): string | null {
   const secret = read(process.env[name]);
   if (secret === undefined) return null;
   if (secret.length >= MIN_SHARED_SECRET_LENGTH) return secret;
@@ -228,34 +230,12 @@ export function getWebProxySecret(): string | null {
   return sharedSecret("WEB_PROXY_SECRET");
 }
 
-let warnedBadOpsUrl = false;
-
-/**
- * The origin of a bare one: `https`, or `http` on this machine, so the secret never crosses a
- * network in clear. A path, query, fragment or user would change where a request goes, so null.
- */
-function bareOrigin(value: string): string | null {
-  if (!URL.canParse(value)) return null;
-  const url = new URL(value);
-  const local = url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
-  if (url.protocol !== "https:" && !local) return null;
-  // Compared as a whole: a bare `?` or `#` leaves `search` and `hash` empty.
-  return url.href === `${url.origin}/` ? url.origin : null;
+/** An optional separate operator token for the Admin Kit CLI. Null when unset or too short. */
+export function getAdminKitToken(): string | null {
+  return sharedSecret("ADMIN_KIT_TOKEN");
 }
 
-/** Where to ask for the flag decisions, or null when this server has no ops panel. */
-export function getOpsLink(): { origin: string; secret: string } | null {
-  const url = read(process.env.OPS_URL);
-  const secret = getOpsSecret();
-  if (url === undefined || secret === null) return null;
-  const origin = bareOrigin(url);
-  if (origin !== null) return { origin, secret };
-  // Every flags request reads this, so once. The value is not logged: it can carry a password.
-  if (!warnedBadOpsUrl) {
-    warnedBadOpsUrl = true;
-    console.error(
-      "OPS_URL: must be a bare https origin, with no path or query, so no flags are read",
-    );
-  }
-  return null;
+/** An optional secret that signs the Admin Kit's own links. Null when unset or too short. */
+export function getAdminKitSecret(): string | null {
+  return sharedSecret("ADMIN_KIT_SECRET");
 }

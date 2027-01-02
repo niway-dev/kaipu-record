@@ -98,22 +98,31 @@ stays `pending` with its last error.
 
 ## Ops panel
 
-The operator panel (`apps/ops`) and this server call each other over HTTPS. Both send
-`Authorization: Bearer <OPS_API_SECRET>`, the same value on each side.
+The operator panel (`apps/ops`) calls this server over HTTPS with
+`Authorization: Bearer <OPS_API_SECRET>`, the same value on each side. Feature switches and
+per-person grants live in the Admin Kit Convex component (`components.adminKit`) and its routes
+are mounted under `/api/admin-kit/*`; `GET /api/v1/flags` reads them directly.
 
-| Variable         | What it does                                                                                     |
-| ---------------- | ------------------------------------------------------------------------------------------------ |
-| `OPS_API_SECRET` | 32 characters or more. Without it `/ops/v1/*` answers 404 and no flags are read                  |
-| `OPS_URL`        | The panel's bare https origin. `GET /api/v1/flags` asks it, and publishes nothing when it cannot |
+| Variable           | What it does                                                                                         |
+| ------------------ | ---------------------------------------------------------------------------------------------------- |
+| `OPS_API_SECRET`   | 32 characters or more. Without it `/ops/v1/*` answers 404 and `/api/admin-kit/*` answers 401         |
+| `ADMIN_KIT_TOKEN`  | Optional, 32+ characters. A separate operator token for the Admin Kit CLI, shown as `token:operator` |
+| `ADMIN_KIT_SECRET` | Optional, 32+ characters. Signs the kit's own links; falls back to `OPS_API_SECRET`                  |
 
 ```bash
 openssl rand -base64 32 | npx convex env set OPS_API_SECRET
-npx convex env set OPS_URL https://ops.example.com
 ```
 
 The panel needs the same secret: read it back with `npx convex env get OPS_API_SECRET`.
 
-A server with no panel sets neither.
+A server with no panel sets none of them. `OPS_API_SECRET` is an operator token too, recorded as
+`token:ops` in the Admin Kit audit trail. Check the mounted routes with:
+
+```bash
+bunx niway-admin-kit doctor --url https://<deployment>.convex.site
+```
+
+Deleting an account also removes its feature grants from the component.
 
 ## Operating it
 

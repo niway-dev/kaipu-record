@@ -1,11 +1,22 @@
 import { registerStaticRoutes } from "@convex-dev/static-hosting";
 import { SERVER_DISCOVERY_PATH } from "@kaipu/domain/schemas";
 import { httpRouter } from "convex/server";
+import { roleAdminCheck } from "niway-admin-kit";
+import { featuresDefinition } from "niway-admin-kit/features/definition";
+import {
+  convexHost,
+  createConvexComponentStore,
+  mountConvexHttpRoutes,
+} from "niway-admin-kit-convex";
 
 import { components } from "./_generated/api";
+import { httpAction } from "./_generated/server";
 import { authComponent, createAuth } from "./auth";
+import { identity, type AdminKitCtx } from "./identity";
 import { apiV1, jsonNotFound } from "./lib/api/http";
 import { discovery } from "./lib/discovery";
+import { getAdminKitSecret, getOpsSecret } from "./lib/env";
+import { featureRegistry } from "./lib/featureRegistry";
 import { opsRoutes } from "./lib/opsRoutes";
 
 const http = httpRouter();
@@ -14,6 +25,25 @@ const http = httpRouter();
 authComponent.registerRoutes(http, createAuth);
 
 http.route({ path: SERVER_DISCOVERY_PATH, method: "GET", handler: discovery });
+
+// Admin Kit feature routes under `/api/admin-kit/*`: only the admin routes are mounted, so every
+// route requires an operator token. See features/ops-panel.md.
+const adminKitHost = convexHost<AdminKitCtx>({
+  store: createConvexComponentStore<AdminKitCtx>(components.adminKit),
+  identity,
+  secret: () => getAdminKitSecret() ?? getOpsSecret() ?? "",
+});
+const features = featuresDefinition({ host: adminKitHost, registry: featureRegistry });
+mountConvexHttpRoutes(http, {
+  addons: [{ ...features, routes: features.routes.filter((route) => route.auth === "admin") }],
+  runtime: {
+    identity: adminKitHost,
+    admin: roleAdminCheck(),
+    request: adminKitHost.request,
+    logger: adminKitHost.logger,
+  },
+  httpAction,
+});
 
 // The ops panel's lookups; an exact path wins over the `/ops/` prefix below.
 for (const route of opsRoutes) http.route({ ...route, method: "POST" });

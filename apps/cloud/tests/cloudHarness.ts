@@ -10,6 +10,7 @@
 import type { AccountUsage, ICloudAssetRepository } from "@kaipu/domain/repositories";
 import type { CloudAsset, CloudRevision } from "@kaipu/domain/schemas";
 import { convexTest } from "convex-test";
+import { register as registerAdminKit } from "niway-admin-kit-convex/test";
 
 import type { Id } from "../convex/_generated/dataModel";
 import { ConvexCloudAssetRepository, type RunCtx } from "../convex/lib/cloudAssetRepository";
@@ -18,7 +19,11 @@ import schema from "../convex/schema";
 
 const modules = import.meta.glob("../convex/**/*.{ts,js}");
 
-export const emptyDeployment = () => convexTest(schema, modules);
+export const emptyDeployment = () => {
+  const t = convexTest(schema, modules);
+  registerAdminKit(t);
+  return t;
+};
 
 /** What an adapter is built from in an action. */
 export function runCtx(t: { query: unknown; mutation: unknown }): RunCtx {

@@ -96,8 +96,9 @@ jobs:
           PLANS_ENFORCED: ${{ vars.CLOUD_PLANS_ENFORCED }}
           STORAGE_QUOTA_ENFORCED: ${{ vars.CLOUD_STORAGE_QUOTA_ENFORCED }}
           OPS_API_SECRET: ${{ secrets.CLOUD_OPS_API_SECRET }}
-          OPS_URL: ${{ vars.CLOUD_OPS_URL }}
           WEB_PROXY_SECRET: ${{ secrets.CLOUD_WEB_PROXY_SECRET }}
+          ADMIN_KIT_TOKEN: ${{ secrets.CLOUD_ADMIN_KIT_TOKEN }}
+          ADMIN_KIT_SECRET: ${{ secrets.CLOUD_ADMIN_KIT_SECRET }}
           R2_ACCOUNT_ID: ${{ secrets.CLOUD_R2_ACCOUNT_ID }}
           R2_BUCKET: ${{ secrets.CLOUD_R2_BUCKET }}
           R2_ACCESS_KEY_ID: ${{ secrets.CLOUD_R2_ACCESS_KEY_ID }}

@@ -1,0 +1,14 @@
+{
+  "framework": "unknown",
+  "orm": "unknown",
+  "authFile": "convex/auth.ts",
+  "authClientFile": "src/lib/auth-client.ts",
+  "srcDir": "src",
+  "addons": ["features"],
+  "adminRoute": null,
+  "convex": {
+    "dir": "convex",
+    "configFile": "convex/convex.config.ts",
+    "httpFile": "convex/http.ts"
+  }
+}
