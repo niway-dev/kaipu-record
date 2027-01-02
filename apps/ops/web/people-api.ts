@@ -209,6 +209,9 @@ function toRevokeResult(value: unknown): PlanRevokeResult {
   return result as PlanRevokeResult;
 }
 
+/** Longer than the 5 s Ops waits for the API, so its own answer arrives first. */
+const REQUEST_TIMEOUT_MS = 10_000;
+
 async function request<T>(
   path: string,
   parse: (value: unknown) => T,
@@ -216,7 +219,11 @@ async function request<T>(
 ): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, { credentials: "same-origin", ...init });
+    response = await fetch(path, {
+      credentials: "same-origin",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      ...init,
+    });
   } catch {
     throw new OpsApiError(0, "network_error");
   }

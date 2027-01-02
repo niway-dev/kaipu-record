@@ -86,6 +86,7 @@ paths:
 - **`OPS_ORIGIN` controls both write-origin checks and the loopback JWKS guard;** `KAIPU_API_URL` must be a bare https origin (http only on localhost).
 - **Blocking requires an existing account:** an invitation can be revoked, but a block starts from the account. Inviting a blocked address answers "already has an account", because the kit has no reason for a block.
 - **A host section with the id `people` hides the kit's People.** Add Kaipu's data through the `people` slots, never through `sections`.
+- **The plan drawer does not close while a change is saving:** the kit's `refresh` belongs to the search on screen when it was handed over, so calling it after the drawer is gone could bring back an older search. Closing after a write always reloads the list. `/api/ops/*` calls give up at 10 s, so a lost connection cannot hold the drawer open.
 - **Notes, tags and account deletion are off:** the kit's Convex component 1.5.0 publishes only `peopleInvitation` for People, so there is nowhere to store them.
 - **No ops D1, Better Auth or flag tables remain:** the old Better Auth secret, `/internal/flag-decisions` and the `kaipu-ops` D1 are cleanup items for the owner.
 

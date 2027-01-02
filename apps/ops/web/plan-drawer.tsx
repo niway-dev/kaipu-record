@@ -204,7 +204,6 @@ export function PlanDrawer({ person, onClose, onPersonChange }: PlanDrawerProps)
       <Drawer
         open
         onOpenChange={(open) => {
-          // Closing mid-write would leave the list with the old plan.
           if (!open && !busy) onClose(wrote.current);
         }}
         title={person.name}

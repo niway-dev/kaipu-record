@@ -251,6 +251,22 @@ describe("people panel helpers", () => {
     });
   });
 
+  it("gives up on a request that never answers", async () => {
+    const abort = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(abort.signal);
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      (_path, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("timed out")));
+        }),
+    );
+    const pending = expect(
+      grantPlan({ id: "kaipu-ana", months: 3, expectedUpdatedAt: null }),
+    ).rejects.toMatchObject({ status: 0, code: "network_error" });
+    abort.abort();
+    await pending;
+  });
+
   it("accepts every plan result and rejects an unknown one", async () => {
     for (const result of [
       "granted",
