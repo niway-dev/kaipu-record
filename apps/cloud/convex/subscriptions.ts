@@ -242,24 +242,17 @@ export const history = internalQuery({
 });
 
 export const accountFacts = internalQuery({
-  args: {
-    accounts: v.array(v.object({ userId: v.string(), email: v.string() })),
-  },
+  args: { userIds: v.array(v.string()) },
   returns: v.array(
     v.object({
-      blocked: v.boolean(),
       subscription: v.union(subscriptionRow, v.null()),
       usedBytes: v.number(),
     }),
   ),
-  handler: async (ctx, { accounts }) =>
+  handler: async (ctx, { userIds }) =>
     Promise.all(
-      accounts.map(async ({ userId, email }) => {
-        const [rule, subscription, storage] = await Promise.all([
-          ctx.db
-            .query("accessRules")
-            .withIndex("by_email", (q) => q.eq("email", normalizeEmail(email)))
-            .first(),
+      userIds.map(async (userId) => {
+        const [subscription, storage] = await Promise.all([
           ctx.db
             .query("subscriptions")
             .withIndex("by_user", (q) => q.eq("userId", userId))
@@ -270,7 +263,6 @@ export const accountFacts = internalQuery({
             .unique(),
         ]);
         return {
-          blocked: rule?.kind === "blocked",
           subscription: subscription ? toRow(subscription) : null,
           usedBytes: storage?.usedBytes ?? 0,
         };

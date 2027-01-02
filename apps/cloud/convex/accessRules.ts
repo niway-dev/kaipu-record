@@ -1,19 +1,24 @@
-// One row per normalized email; every write reads by_email first because Convex has no unique
-// constraint.
+/**
+ * Who may not sign in, and who may sign up. A row here blocks an address; invitations live in the
+ * Admin Kit component and are read through lib/people.ts. One row per normalized email: every
+ * write reads by_email first because Convex has no unique constraint.
+ */
 import { ConvexError, v } from "convex/values";
 import { z } from "zod";
 
-import { components } from "./_generated/api";
+import { components, internal } from "./_generated/api";
 import {
   internalMutation,
   internalQuery,
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { MAX_INVITES, normalizeEmail } from "./lib/signupGate";
+import { inviteByCommand, isInvited } from "./lib/people";
+import { MAX_INVITES, normalizeEmail, type AccessRuleKind } from "./lib/signupGate";
 
-const MAX_PENDING = 500;
 const SESSION_PAGE = 100;
+/** Each invitation is a few component calls, so a batch stays well inside one transaction. */
+const MOVE_BATCH = 100;
 
 type InviteResult = "invited" | "already_invited" | "has_account" | "blocked";
 const inviteResult = v.union(
@@ -22,6 +27,7 @@ const inviteResult = v.union(
   v.literal("has_account"),
   v.literal("blocked"),
 );
+const blockRow = v.object({ email: v.string(), reason: v.union(v.string(), v.null()) });
 
 const emailSchema = z.email();
 
@@ -34,9 +40,12 @@ const ruleForEmail = async (ctx: QueryCtx | MutationCtx, email: string) =>
 export const ruleFor = internalQuery({
   args: { email: v.string() },
   returns: v.union(v.literal("invited"), v.literal("blocked"), v.null()),
-  handler: async (ctx, { email }) => {
-    const row = await ruleForEmail(ctx, normalizeEmail(email));
-    return row ? row.kind : null;
+  handler: async (ctx, args): Promise<AccessRuleKind | null> => {
+    const email = normalizeEmail(args.email);
+    const row = await ruleForEmail(ctx, email);
+    // An `invited` row is one `moveInvitations` has not reached yet.
+    if (row) return row.kind;
+    return (await isInvited(ctx, email)) ? "invited" : null;
   },
 });
 
@@ -45,7 +54,10 @@ export const invite = internalMutation({
   returns: v.object({
     results: v.array(v.object({ email: v.string(), result: inviteResult })),
   }),
-  handler: async (ctx, { emails }) => {
+  handler: async (
+    ctx,
+    { emails },
+  ): Promise<{ results: { email: string; result: InviteResult }[] }> => {
     if (emails.length < 1 || emails.length > MAX_INVITES) {
       throw new ConvexError(`emails must hold 1 to ${MAX_INVITES} addresses`);
     }
@@ -57,41 +69,22 @@ export const invite = internalMutation({
       }
       if (!normalized.includes(email)) normalized.push(email);
     }
-    const now = Date.now();
-    const results: Array<{ email: string; result: InviteResult }> = [];
-    for (const email of normalized) {
-      const existing = await ruleForEmail(ctx, email);
-      if (existing?.kind === "blocked") {
-        results.push({ email, result: "blocked" });
-        continue;
-      }
-      const account = (await ctx.runQuery(components.betterAuth.adapter.findOne, {
-        model: "user",
-        where: [{ field: "email", value: email }],
-      })) as { _id: string } | null;
-      if (account) {
-        results.push({ email, result: "has_account" });
-        continue;
-      }
-      if (existing) {
-        results.push({ email, result: "already_invited" });
-        continue;
-      }
-      await ctx.db.insert("accessRules", { email, kind: "invited", createdAt: now });
-      results.push({ email, result: "invited" });
-    }
+    const { skipped } = await inviteByCommand(ctx, normalized);
+    const reasons = new Map(skipped.map(({ email, reason }) => [email, reason]));
+    const results = await Promise.all(
+      normalized.map(async (email) => {
+        const rule = await ruleForEmail(ctx, email);
+        if (rule?.kind === "blocked") return { email, result: "blocked" as const };
+        const reason = reasons.get(email);
+        if (reason === undefined) return { email, result: "invited" as const };
+        if (reason === "invalid") throw new ConvexError("emails holds an invalid address");
+        return {
+          email,
+          result: reason === "pending" ? ("already_invited" as const) : ("has_account" as const),
+        };
+      }),
+    );
     return { results };
-  },
-});
-
-export const cancel = internalMutation({
-  args: { email: v.string() },
-  returns: v.object({ cancelled: v.boolean() }),
-  handler: async (ctx, { email }) => {
-    const row = await ruleForEmail(ctx, normalizeEmail(email));
-    if (!row || row.kind !== "invited") return { cancelled: false };
-    await ctx.db.delete(row._id);
-    return { cancelled: true };
   },
 });
 
@@ -109,10 +102,19 @@ async function deleteAllSessions(ctx: MutationCtx, userId: string): Promise<void
   }
 }
 
-export const block = internalMutation({
+export const endSessions = internalMutation({
   args: { userId: v.string() },
-  returns: v.object({ found: v.boolean() }),
+  returns: v.null(),
   handler: async (ctx, { userId }) => {
+    await deleteAllSessions(ctx, userId);
+    return null;
+  },
+});
+
+export const block = internalMutation({
+  args: { userId: v.string(), reason: v.optional(v.string()) },
+  returns: v.object({ found: v.boolean() }),
+  handler: async (ctx, { userId, reason }) => {
     const user = (await ctx.runQuery(components.betterAuth.adapter.findOne, {
       model: "user",
       where: [{ field: "_id", value: userId }],
@@ -120,8 +122,10 @@ export const block = internalMutation({
     if (!user) return { found: false };
     const email = normalizeEmail(user.email);
     const existing = await ruleForEmail(ctx, email);
-    if (existing) await ctx.db.patch(existing._id, { kind: "blocked" });
-    else await ctx.db.insert("accessRules", { email, kind: "blocked", createdAt: Date.now() });
+    if (existing) await ctx.db.patch(existing._id, { kind: "blocked", reason });
+    else {
+      await ctx.db.insert("accessRules", { email, kind: "blocked", reason, createdAt: Date.now() });
+    }
     await deleteAllSessions(ctx, userId);
     return { found: true };
   },
@@ -142,16 +146,69 @@ export const unblock = internalMutation({
   },
 });
 
-export const pending = internalQuery({
+/** The blocks on the addresses of one page of accounts, which come in email order. */
+export const blockedBetween = internalQuery({
+  args: { from: v.string(), to: v.string() },
+  returns: v.array(blockRow),
+  handler: async (ctx, { from, to }) => {
+    const rows = await ctx.db
+      .query("accessRules")
+      .withIndex("by_kind_email", (q) =>
+        q.eq("kind", "blocked").gte("email", from).lte("email", to),
+      )
+      .collect();
+    return rows.map(({ email, reason }) => ({ email, reason: reason ?? null }));
+  },
+});
+
+export const blockedAfter = internalQuery({
+  args: { after: v.string(), limit: v.number() },
+  returns: v.array(blockRow),
+  handler: async (ctx, { after, limit }) => {
+    const rows = await ctx.db
+      .query("accessRules")
+      .withIndex("by_kind_email", (q) => q.eq("kind", "blocked").gt("email", after))
+      .take(limit);
+    return rows.map(({ email, reason }) => ({ email, reason: reason ?? null }));
+  },
+});
+
+/**
+ * Moves the invitations written before the panel used Admin Kit's. Every deploy calls it
+ * (scripts/server/upgrade.ts); with none left it does nothing. `ruleFor` honors a row until then.
+ */
+export const moveInvitations = internalMutation({
   args: {},
-  returns: v.array(v.object({ email: v.string(), invitedAt: v.number() })),
-  handler: async (ctx) => {
+  returns: v.object({ moved: v.number() }),
+  handler: async (ctx): Promise<{ moved: number }> => {
     const rows = await ctx.db
       .query("accessRules")
       .withIndex("by_kind_created", (q) => q.eq("kind", "invited"))
-      .order("desc")
-      .take(MAX_PENDING);
-    return rows.map((row) => ({ email: row.email, invitedAt: row.createdAt }));
+      .take(MOVE_BATCH);
+    for (const row of rows) {
+      const where = [{ field: "email", value: row.email }];
+      const existing = await ctx.runQuery(components.adminKit.store.read, {
+        op: "findOne",
+        model: "peopleInvitation",
+        where,
+      });
+      if (!existing) {
+        await ctx.runMutation(components.adminKit.store.write, {
+          op: "create",
+          model: "peopleInvitation",
+          data: {
+            email: row.email,
+            status: "pending",
+            createdAt: { __adminKitDate: row.createdAt },
+          },
+        });
+      }
+      await ctx.db.delete(row._id);
+    }
+    if (rows.length === MOVE_BATCH) {
+      await ctx.scheduler.runAfter(0, internal.accessRules.moveInvitations, {});
+    }
+    return { moved: rows.length };
   },
 });
 
@@ -159,10 +216,16 @@ export const hasAnyone = internalQuery({
   args: {},
   returns: v.boolean(),
   handler: async (ctx) => {
-    const invitation = await ctx.db
+    const waiting = await ctx.db
       .query("accessRules")
       .withIndex("by_kind_created", (q) => q.eq("kind", "invited"))
       .first();
+    if (waiting) return true;
+    const invitation = await ctx.runQuery(components.adminKit.store.read, {
+      op: "findOne",
+      model: "peopleInvitation",
+      where: [{ field: "status", value: "pending" }],
+    });
     if (invitation) return true;
     const { page } = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
       model: "user",

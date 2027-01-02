@@ -176,14 +176,19 @@ describe("the hourly job", () => {
     const t = deployment();
     await requested(t);
     await t.run((ctx) =>
-      ctx.db.insert("accessRules", { email: EMAIL, kind: "blocked", createdAt: 1 }),
+      ctx.db.insert("accessRules", {
+        email: EMAIL,
+        kind: "blocked",
+        reason: "Spam",
+        createdAt: 1,
+      }),
     );
     later(7 * DAY + 1000);
 
     await run(t);
 
     expect(await t.run((ctx) => ctx.db.query("accessRules").collect())).toMatchObject([
-      { email: EMAIL, kind: "blocked" },
+      { email: EMAIL, kind: "blocked", reason: "Spam" },
     ]);
     vi.useRealTimers();
   });

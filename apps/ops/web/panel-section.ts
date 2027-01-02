@@ -1,6 +1,6 @@
 import type { AddonId } from "niway-admin-kit/admin";
 
-export type PanelSection = "people" | AddonId;
+export type PanelSection = AddonId;
 
 export function sectionFromPath(pathname: string): PanelSection {
   return pathname.replace(/\/+$/, "") === "/people" ? "people" : "features";

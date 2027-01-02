@@ -4,7 +4,8 @@ import { adminKit, api } from "./fake-api";
 
 const GUARDED: [string, "GET" | "POST"][] = [
   ["/api/ops/session", "GET"],
-  ["/api/ops/invites", "GET"],
+  ["/api/ops/people/plan-history", "GET"],
+  ["/api/admin-kit/people/list", "GET"],
   ["/api/admin-kit/features/config", "GET"],
   ["/api/admin-kit/features/set-state", "POST"],
   ["/api/anything", "GET"],
@@ -108,8 +109,9 @@ describe("Access JWT guard", () => {
     const jwt = await accessJwt(STRANGER);
     for (const [method, path] of [
       ["GET", "/api/ops/session"],
-      ["GET", "/api/ops/invites"],
-      ["POST", "/api/ops/invites"],
+      ["GET", "/api/ops/people/plan-history"],
+      ["POST", "/api/ops/people/plan"],
+      ["GET", "/api/admin-kit/people/list"],
       ["GET", "/api/admin-kit/features/config"],
       ["POST", "/api/admin-kit/features/set-state"],
       ["GET", "/api/admin-kit/waitlist/config"],

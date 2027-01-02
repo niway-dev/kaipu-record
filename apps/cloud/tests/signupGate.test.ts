@@ -30,7 +30,7 @@ const google = (t: Deployment, email: string) => {
 };
 
 const emails = async (t: Deployment) => (await authRows(t, "user")).map((row) => row.email);
-const rules = (t: Deployment) => t.run((ctx) => ctx.db.query("accessRules").collect());
+const ruleFor = (t: Deployment, email: string) => t.query(internal.accessRules.ruleFor, { email });
 const invite = (t: Deployment, addresses: string[]) =>
   t.mutation(internal.accessRules.invite, { emails: addresses });
 
@@ -127,17 +127,17 @@ describe("sign-up gate", () => {
     expect((await signUpWith(t, "anyone@example.com")).status).toBe(200);
   });
 
-  it("an invited address signs up by email, ignoring case and spaces, and its rule is gone after", async () => {
+  it("an invited address signs up by email, ignoring case and spaces, and the invitation is spent", async () => {
     const t = deployment();
     await invite(t, [" Ada@Example.com "]);
 
     expect((await signUpWith(t, "ADA@example.COM")).status).toBe(200);
 
     expect(await emails(t)).toEqual(["ada@example.com"]);
-    expect(await rules(t)).toEqual([]);
+    expect(await ruleFor(t, "ada@example.com")).toBeNull();
   });
 
-  it("an invited address signs up with Google, ignoring case and spaces, and its rule is gone after", async () => {
+  it("an invited address signs up with Google, ignoring case and spaces, and the invitation is spent", async () => {
     const t = deployment();
     await invite(t, [" Grace@Example.com "]);
 
@@ -145,7 +145,7 @@ describe("sign-up gate", () => {
 
     expect(callback.headers.get("location")).toBe("/dashboard");
     expect(await emails(t)).toEqual(["grace@example.com"]);
-    expect(await rules(t)).toEqual([]);
+    expect(await ruleFor(t, "grace@example.com")).toBeNull();
   });
 
   it("registered, unknown and blocked addresses get the identical refusal in allowlist mode", async () => {
@@ -182,7 +182,7 @@ describe("sign-up gate", () => {
 
     expect(invited.status).toBe(400);
     expect(invited).toEqual(unknown);
-    expect(await rules(t)).toHaveLength(1);
+    expect(await ruleFor(t, "ada@example.com")).toBe("invited");
   });
 
   it("open mode refuses a blocked address that has no account yet", async () => {
@@ -216,19 +216,6 @@ describe("sign-up gate", () => {
 
     expect(blocked.status).toBe(422);
     expect(blocked).toEqual(registered);
-  });
-
-  it("a consumed invitation leaves an account that keeps signing in with no rule", async () => {
-    const t = deployment();
-    await invite(t, ["ada@example.com"]);
-    await signUp(browser(t), "ada@example.com");
-    expect(await rules(t)).toEqual([]);
-
-    const response = await browser(t).call("/sign-in/email", {
-      body: { email: "ada@example.com", password: PASSWORD },
-    });
-
-    expect(response.status).toBe(200);
   });
 
   it("answers a request rejected before the gate the same for invited, unknown, registered and blocked", async () => {

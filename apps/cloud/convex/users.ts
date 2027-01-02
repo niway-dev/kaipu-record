@@ -97,13 +97,23 @@ export const deleteRows = internalMutation({
  * Runs inside the transaction that deletes the Better Auth user. Removes the app rows and queues
  * the storage sweep: the objects can only be found by the user id, which is all the job keeps.
  */
-export async function deleteUserData(ctx: MutationCtx, userId: string): Promise<void> {
+export async function deleteUserData(
+  ctx: MutationCtx,
+  userId: string,
+  email: string,
+): Promise<void> {
   const { rows, more } = await deleteBatch(ctx, userId);
-  // Feature grants live in the Admin Kit component; a deleted account must not keep them.
+  // Feature grants and the invitation live in the Admin Kit component; a deleted account must
+  // not keep them.
   await ctx.runMutation(components.adminKit.store.write, {
     op: "deleteWhere",
     model: "featureGrant",
     where: [{ field: "userId", value: userId }],
+  });
+  await ctx.runMutation(components.adminKit.store.write, {
+    op: "deleteWhere",
+    model: "peopleInvitation",
+    where: [{ field: "email", value: email }],
   });
   if (more) await ctx.scheduler.runAfter(0, internal.users.deleteRows, { userId });
   await ctx.db.insert("cloudPurge", {

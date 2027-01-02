@@ -1,11 +1,12 @@
 # apps/ops (`ops.kaipu.app`)
 
 The operator panel: a stateless Cloudflare Worker serving `niway-admin-kit` 1.5.0's `<AdminPanel />`
-with the `features` add-on behind Cloudflare Access, plus the Kaipu `PeopleSection`. Feature state
-and grants live in Kaipu Cloud's Convex component `components.adminKit` (`apps/cloud`); ops stores
-nothing. The Worker proxies the allowlisted `/api/admin-kit/features/*` admin routes to
-`${KAIPU_API_URL}` with the shared `OPS_API_SECRET`, and proxies `/api/ops/*` to Convex's
-`/ops/v1/*` routes. See [ops panel](../../apps/documentation/src/content/docs/features/ops-panel.md).
+with the `people` and `features` add-ons behind Cloudflare Access. Invitations, feature state and
+grants live in Kaipu Cloud's Convex component `components.adminKit` (`apps/cloud`); ops stores
+nothing. The Worker proxies the allowlisted `/api/admin-kit/{people,features}/*` admin routes to
+`${KAIPU_API_URL}` with the shared `OPS_API_SECRET`, and `/api/ops/people/plan*` to Convex's
+`/ops/v1/people.*` plan routes, which fill the kit's People slots (`web/person-plan.tsx`). See
+[ops panel](../../apps/documentation/src/content/docs/features/ops-panel.md).
 
 ## Run it locally
 
@@ -34,7 +35,7 @@ Send the JWT as the `Cf-Access-Jwt-Assertion` header on every request, including
 
 The last call needs the API link. To try both locally: run `npx convex dev` in `apps/cloud`, set the
 same `OPS_API_SECRET` there with `npx convex env set`, and put it and
-`KAIPU_API_URL=http://127.0.0.1:3211` in this app's `.env`. For the People plan and storage columns
+`KAIPU_API_URL=http://127.0.0.1:3211` in this app's `.env`. For the plan and storage in People
 also set `PLANS_ENFORCED=true` and `STORAGE_QUOTA_ENFORCED=true` on Convex; without them every
 account reports Pro with no cap.
 
@@ -51,29 +52,28 @@ npx wrangler deploy --dry-run --outdir "$TMPDIR/ops-dryrun"
 
 ## Routes
 
-| Route                  | Who          | Guard                                                                                                                                                                                                                    |
-| ---------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /healthz`         | Anyone       | Answers a constant                                                                                                                                                                                                       |
-| `GET /api/ops/session` | The operator | Access JWT whose email is in `OPERATOR_EMAILS`; answers `{ email }`                                                                                                                                                      |
-| `/api/admin-kit/*`     | The operator | Access JWT + `OPERATOR_EMAILS`; writes need a same-origin `Origin`; only the allowlisted `GET`/`POST` `features` admin routes proxy to `${KAIPU_API_URL}/api/admin-kit/*` with `Authorization: Bearer ${OPS_API_SECRET}` |
-| `/api/ops/*`           | The operator | Access JWT + `OPERATOR_EMAILS`; writes need a same-origin `Origin`; calls `POST {KAIPU_API_URL}/ops/v1/*`                                                                                                                |
-| Everything else        | Access user  | Access JWT, then the panel's static files. Signed-in non-operators get the HTML, then `/api/ops/session` returns 403 `{ error: "forbidden", email }` and the page shows the styled refusal with a sign-out link          |
+| Route                  | Who          | Guard                                                                                                                                                                                                                                 |
+| ---------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /healthz`         | Anyone       | Answers a constant                                                                                                                                                                                                                    |
+| `GET /api/ops/session` | The operator | Access JWT whose email is in `OPERATOR_EMAILS`; answers `{ email }`                                                                                                                                                                   |
+| `/api/admin-kit/*`     | The operator | Access JWT + `OPERATOR_EMAILS`; writes need a same-origin `Origin`; only the allowlisted `GET`/`POST` `people` and `features` admin routes proxy to `${KAIPU_API_URL}/api/admin-kit/*` with `Authorization: Bearer ${OPS_API_SECRET}` |
+| `/api/ops/*`           | The operator | Access JWT + `OPERATOR_EMAILS`; writes need a same-origin `Origin`; calls `POST {KAIPU_API_URL}/ops/v1/*`                                                                                                                             |
+| Everything else        | Access user  | Access JWT, then the panel's static files. Signed-in non-operators get the HTML, then `/api/ops/session` returns 403 `{ error: "forbidden", email }` and the page shows the styled refusal with a sign-out link                       |
 
 ## The link to the Kaipu API
 
 Ops and the API (`apps/cloud`, on Convex) talk over HTTPS, each proving itself with
 `Authorization: Bearer <OPS_API_SECRET>`, the same value on both sides, 32 characters or more.
 
-| Call                                                                                                        | From | To                                          |
-| ----------------------------------------------------------------------------------------------------------- | ---- | ------------------------------------------- |
-| `POST {KAIPU_API_URL}/ops/v1/users.{findByEmail,findByIds,search}`, `invites.*`, `people.*`                 | Ops  | Kaipu accounts, invitations and plans       |
-| `GET\|POST {KAIPU_API_URL}/api/admin-kit/features/{config,list,stats,grants,people,set-state,grant,revoke}` | Ops  | Admin Kit feature state, grants and toggles |
+| Call                                                                                                     | From | To                                                        |
+| -------------------------------------------------------------------------------------------------------- | ---- | --------------------------------------------------------- |
+| `POST {KAIPU_API_URL}/ops/v1/people.{grantPlan,revokePlan,planHistory}`                                  | Ops  | Plans and their history                                   |
+| `GET\|POST {KAIPU_API_URL}/api/admin-kit/{people,features}/*`, the allowlist in `src/admin-kit-proxy.ts` | Ops  | Accounts, invitations, sessions, feature state and grants |
 
 `KAIPU_API_URL` is a var in `wrangler.jsonc`, a bare https origin (no path, query or user; `http` on
-localhost only). Without the secret, the Admin Kit panel answers 503 `api_not_linked`, the People
-section says the API is not linked and offers no picker, and the upstream `/ops/v1/*` routes do not
-exist. The proxy sets `redirect: "manual"`, a 5 s timeout, forwards only pathname/query/body/
-`content-type`/`accept`, strips `Cookie`/incoming `Authorization`/`Cf-Access-*` and upstream
+localhost only). Without the secret, the panel's calls answer 503 `api_not_linked` and the
+upstream `/ops/v1/*` routes do not exist. The proxy sets `redirect: "manual"`, a 5 s timeout,
+forwards only pathname/query/body/`content-type`/`accept`, strips `Cookie`/incoming `Authorization`/`Cf-Access-*` and upstream
 `Set-Cookie`, and maps upstream 401/403/redirect/network errors to 502 `{ error: "api_failed" }`.
 Admin Kit records shared-token audit entries as `token:ops` (acceptable for a single-operator setup).
 
@@ -86,8 +86,8 @@ Run from `apps/ops`, logged in to the Cloudflare account that owns `kaipu.app`.
    `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `OPERATOR_EMAILS` in the GitHub `production` environment.
 2. The link to the API, **before releasing**:
    - Release Kaipu Cloud (`apps/cloud`) first: it registers `components.adminKit`, mounts
-     `/api/admin-kit/features/*` (admin routes only), reads `/api/v1/flags` from the component and
-     needs the same `OPS_API_SECRET`.
+     `/api/admin-kit/{people,features}/*` (admin routes only), reads `/api/v1/flags` from the
+     component, moves the invitations it still holds into the component, and needs the same `OPS_API_SECRET`.
    - Make one random 32+ character string `OPS_API_SECRET` in Infisical `prod` with tag `cloud`, then
      run `bun env:push prod`: it writes `CLOUD_OPS_API_SECRET` to GitHub, which `release-ops.yml`
      writes to the Worker as `OPS_API_SECRET`. Do not create a GitHub secret by hand.
@@ -107,5 +107,5 @@ Run from `apps/ops`, logged in to the Cloudflare account that owns `kaipu.app`.
    delete the old D1 database `kaipu-ops` (`c18179b9-a779-4349-a727-60db3aba806c`) and optionally
    drop D1 permission from the deploy token.
 6. Verify: `https://ops.kaipu.app` opens the panel; toggling a flag and granting a person work;
-   `PeopleSection` works; a private window is stopped by Access; the Worker refuses requests without
-   the Access JWT; desktop `GET /api/v1/flags` reflects changes.
+   People lists the accounts with their plan; a private window is stopped by Access; the
+   Worker refuses requests without the Access JWT; desktop `GET /api/v1/flags` reflects changes.

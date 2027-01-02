@@ -1,9 +1,3 @@
-import { isValidEmail } from "../shared/email";
-
-export type Invite = { email: string; invitedAt: number };
-export type InviteList = { mode: string; signUpUrl: string; invites: Invite[] };
-export type InviteResult = "invited" | "already_invited" | "has_account" | "blocked" | "invalid";
-export type InviteOutcome = { email: string; result: InviteResult };
 export type PlanSubscription = {
   plan: string;
   status: "active" | "canceled" | "past_due";
@@ -17,12 +11,9 @@ export type Person = {
   id: string;
   email: string;
   name: string;
-  createdAt: number;
-  blocked: boolean;
   subscription: PlanSubscription | null;
   storage: StorageUsage;
 };
-export type PeoplePage = { people: Person[]; nextCursor: string | null };
 export type PlanGrantResult =
   | "granted"
   | "renewed"
@@ -50,8 +41,6 @@ export type PlanGrantInput = {
   note?: string;
   expectedUpdatedAt: number | null;
 };
-
-export const MAX_INVITES = 50;
 
 export class OpsApiError extends Error {
   constructor(
@@ -91,7 +80,6 @@ function asRecord(value: unknown): Record<string, unknown> {
   return value;
 }
 
-const SERVER_INVITE_RESULTS = new Set(["invited", "already_invited", "has_account", "blocked"]);
 const SUBSCRIPTION_STATUSES = new Set(["active", "canceled", "past_due"]);
 const PLAN_EVENT_KINDS = new Set(["granted", "renewed", "revoked"]);
 const GRANT_RESULTS = new Set([
@@ -117,34 +105,6 @@ function asSource(value: unknown): string {
     throw new TypeError("not a source");
   }
   return value;
-}
-
-function toInviteList(value: unknown): InviteList {
-  const body = asRecord(value);
-  return {
-    mode: asText(body.mode),
-    signUpUrl: asText(body.signUpUrl),
-    invites: asList(body.invites).map((item) => {
-      const invite = asRecord(item);
-      return { email: asText(invite.email), invitedAt: asNumber(invite.invitedAt) };
-    }),
-  };
-}
-
-function toInviteResults(value: unknown): { results: InviteOutcome[] } {
-  const body = asRecord(value);
-  return {
-    results: asList(body.results).map((item) => {
-      const row = asRecord(item);
-      const result = asText(row.result);
-      if (!SERVER_INVITE_RESULTS.has(result)) throw new TypeError("not an invite result");
-      return { email: asText(row.email), result: result as InviteResult };
-    }),
-  };
-}
-
-function toCancelled(value: unknown): { cancelled: boolean } {
-  return { cancelled: asBoolean(asRecord(value).cancelled) };
 }
 
 function toSubscription(value: unknown): PlanSubscription | null {
@@ -178,11 +138,33 @@ function toPerson(value: unknown): Person {
     id: asText(row.id),
     email: asText(row.email),
     name: asText(row.name),
-    createdAt: asNumber(row.createdAt),
-    blocked: asBoolean(row.blocked),
     subscription: toSubscription(row.subscription),
     storage: toStorage(row.storage),
   };
+}
+
+/**
+ * The person the panel lists, with the plan and storage Kaipu adds as `meta`. Null when the server
+ * could not read them or sent something else, so the row shows no plan rather than a wrong one.
+ */
+export function personFromPanel(listed: {
+  id: string;
+  email: string;
+  name: string | null;
+  meta: unknown;
+}): Person | null {
+  try {
+    const meta = asRecord(listed.meta);
+    return {
+      id: listed.id,
+      email: listed.email,
+      name: listed.name || listed.email,
+      subscription: toSubscription(meta.subscription),
+      storage: toStorage(meta.storage),
+    };
+  } catch {
+    return null;
+  }
 }
 
 function toPlanEvent(value: unknown): PlanEvent {
@@ -227,18 +209,7 @@ function toRevokeResult(value: unknown): PlanRevokeResult {
   return result as PlanRevokeResult;
 }
 
-function toPeoplePage(value: unknown): PeoplePage {
-  const body = asRecord(value);
-  const nextCursor = body.nextCursor;
-  if (nextCursor !== null && typeof nextCursor !== "string") {
-    throw new TypeError("not a cursor");
-  }
-  return { people: asList(body.people).map(toPerson), nextCursor };
-}
-
-function toFound(value: unknown): { found: boolean } {
-  return { found: asBoolean(asRecord(value).found) };
-}
+const REQUEST_TIMEOUT_MS = 10_000;
 
 async function request<T>(
   path: string,
@@ -247,7 +218,11 @@ async function request<T>(
 ): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, { credentials: "same-origin", ...init });
+    response = await fetch(path, {
+      credentials: "same-origin",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      ...init,
+    });
   } catch {
     throw new OpsApiError(0, "network_error");
   }
@@ -274,34 +249,6 @@ function post<T>(path: string, body: unknown, parse: (value: unknown) => T): Pro
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-}
-
-export function listInvites(): Promise<InviteList> {
-  return request("/api/ops/invites", toInviteList);
-}
-
-export function addInvites(emails: readonly string[]): Promise<{ results: InviteOutcome[] }> {
-  return post("/api/ops/invites", { emails }, toInviteResults);
-}
-
-export function cancelInvite(email: string): Promise<{ cancelled: boolean }> {
-  return post("/api/ops/invites/cancel", { email }, toCancelled);
-}
-
-export function listPeople(args: { cursor?: string; query?: string }): Promise<PeoplePage> {
-  const params = new URLSearchParams();
-  if (args.query) params.set("query", args.query);
-  if (args.cursor) params.set("cursor", args.cursor);
-  const query = params.toString();
-  return request(`/api/ops/people${query ? `?${query}` : ""}`, toPeoplePage);
-}
-
-export function blockPerson(id: string): Promise<{ found: boolean }> {
-  return post("/api/ops/people/block", { id }, toFound);
-}
-
-export function unblockPerson(id: string): Promise<{ found: boolean }> {
-  return post("/api/ops/people/unblock", { id }, toFound);
 }
 
 export function grantPlan(input: PlanGrantInput): Promise<PlanGrantResult> {
@@ -332,7 +279,7 @@ export function planHistory(id: string): Promise<PlanHistory> {
 export function describeOpsError(error: unknown): string {
   if (error instanceof OpsApiError) {
     if (error.code === "api_not_linked") {
-      return "Kaipu is not linked to ops yet, so invitations and accounts are unavailable.";
+      return "Kaipu is not linked to ops yet, so plans are unavailable.";
     }
     if (error.code === "api_failed") {
       return "Kaipu did not answer. Try again shortly.";
@@ -351,43 +298,6 @@ export function describeOpsError(error: unknown): string {
     }
   }
   return "Kaipu ops is unavailable. Try again shortly.";
-}
-
-export type AddressEntry = { raw: string; email: string; valid: boolean };
-
-export function parseAddresses(text: string): AddressEntry[] {
-  const seen = new Set<string>();
-  const entries: AddressEntry[] = [];
-  for (const part of text.split(/[\r\n,]+/)) {
-    const raw = part.trim();
-    if (!raw) continue;
-    const email = raw.toLowerCase();
-    if (seen.has(email)) continue;
-    seen.add(email);
-    entries.push({ raw, email, valid: isValidEmail(email) });
-  }
-  return entries;
-}
-
-export function inviteResultText(result: InviteResult): string {
-  switch (result) {
-    case "invited":
-      return "Invited";
-    case "already_invited":
-      return "Already invited";
-    case "has_account":
-      return "Already has an account";
-    case "blocked":
-      return "Blocked";
-    case "invalid":
-      return "Not a valid email address";
-  }
-}
-
-export function formatDate(timestamp: number): string {
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return "Unknown date";
-  return date.toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" });
 }
 
 const PLAN_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
@@ -511,14 +421,4 @@ export function planResultMessage(result: PlanResult): string {
 
 export function isPlanResultSuccess(result: PlanResult): boolean {
   return result === "granted" || result === "renewed" || result === "revoked";
-}
-
-export function updatePersonInList(
-  people: readonly Person[] | null,
-  id: string,
-  person: Person | null,
-): Person[] | null {
-  if (people === null) return null;
-  if (person === null) return people.filter((row) => row.id !== id);
-  return people.map((row) => (row.id === id ? person : row));
 }

@@ -1,11 +1,11 @@
 /**
- * Better Auth user lookups over the `betterAuth` component, shared by the `/ops/v1/users.*`
- * routes and the Admin Kit identity lookups.
+ * Better Auth user lookups over the `betterAuth` component, for the Admin Kit identity and People
+ * directory and the `/ops/v1/*` routes.
  */
 import { components } from "../_generated/api";
 import type { ActionCtx } from "../_generated/server";
 
-/** The kit asks for 100 at most per call; `apps/ops` splits a longer list. */
+/** The most ids one call looks up. */
 export const MAX_IDS = 100;
 export const SEARCH_LIMIT = 10;
 /** Shorter text matches almost everyone and would list accounts nobody asked for. */
@@ -13,7 +13,7 @@ export const SEARCH_MIN_LENGTH = 2;
 /** Each page is one query, so this is what one transaction reads. */
 export const SEARCH_PAGE_SIZE = 500;
 /**
- * How long a search keeps reading: `apps/ops` stops waiting at 5 s (kaipu-people.ts). A bound on
+ * How long a search keeps reading: `apps/ops` stops waiting at 5 s (admin-kit-proxy.ts). A bound on
  * time, not on pages, so no account is ever left out of an answer somebody reads.
  */
 export const SEARCH_DEADLINE_MS = 5_000;
@@ -49,12 +49,6 @@ export async function findRawByIds(ctx: ActionCtx, ids: string[]): Promise<UserD
     paginationOpts: { cursor: null, numItems: Math.min(Math.max(ids.length, 1), MAX_IDS) },
   })) as { page: UserDoc[] };
   return page;
-}
-
-export async function findByIds(ctx: ActionCtx, ids: string[]): Promise<DirectoryUser[]> {
-  if (ids.length === 0) return [];
-  const page = await findRawByIds(ctx, ids);
-  return page.map(toDirectoryUser);
 }
 
 export async function findUserById(ctx: ActionCtx, id: string): Promise<UserDoc | null> {

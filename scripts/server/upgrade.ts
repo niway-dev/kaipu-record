@@ -19,8 +19,9 @@ import { checkServer } from "./status";
 
 /**
  * Builds the web app, so that a build that fails leaves the server as it was, then deploys the
- * backend and the web app, then notes on the deployment which commit it runs. `configure` runs
- * after the build and before the new code, which may need a variable the old code did not.
+ * backend and the web app, moves what the new code stores elsewhere, then notes on the deployment
+ * which commit it runs. `configure` runs after the build and before the new code, which may need a
+ * variable the old code did not.
  */
 export async function deploy(
   context: Context,
@@ -34,6 +35,7 @@ export async function deploy(
   await context.convex.deployBackend();
   context.log("Uploading the web app…");
   await context.convex.uploadWeb();
+  await context.convex.moveInvitations();
   const commit = await checkoutCommit(context.root, context.run);
   const recorded = await variable(context.convex, names, COMMIT_VARIABLE);
   if (commit && commit !== recorded) {

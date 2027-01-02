@@ -17,5 +17,5 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["src", "web", "shared", "test", "scripts", "*.ts", "worker-configuration.d.ts"]
+  "include": ["src", "web", "test", "scripts", "*.ts", "worker-configuration.d.ts"]
 }

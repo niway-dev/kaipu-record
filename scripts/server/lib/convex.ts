@@ -114,6 +114,15 @@ export class ConvexCli {
     return parsed;
   }
 
+  /** Moves the invitations a server from before Admin Kit's People still holds, if any. */
+  async moveInvitations(): Promise<void> {
+    await this.checked("Moving the invitations", [
+      "run",
+      ...this.target,
+      "accessRules:moveInvitations",
+    ]);
+  }
+
   async invite(emails: string[]): Promise<InviteResult[]> {
     const out = await this.checked("Inviting addresses", [
       "run",

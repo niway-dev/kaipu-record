@@ -111,26 +111,6 @@ describe("accessRules functions", () => {
     expect(await ruleFor(t, "blocked@example.com")).toBe("blocked");
   });
 
-  it("cancel deletes only an invitation, never a block", async () => {
-    const t = deployment();
-    await invite(t, ["pending@example.com"]);
-    await signUp(browser(t), "blocked@example.com");
-    await blockByEmail(t, "blocked@example.com");
-
-    expect(
-      await t.mutation(internal.accessRules.cancel, { email: " PENDING@example.com " }),
-    ).toEqual({ cancelled: true });
-    expect(await ruleFor(t, "pending@example.com")).toBeNull();
-    expect(await t.mutation(internal.accessRules.cancel, { email: "pending@example.com" })).toEqual(
-      { cancelled: false },
-    );
-
-    expect(await t.mutation(internal.accessRules.cancel, { email: "blocked@example.com" })).toEqual(
-      { cancelled: false },
-    );
-    expect(await ruleFor(t, "blocked@example.com")).toBe("blocked");
-  });
-
   it("unblock deletes only a block, never an invitation, and ignores unknown accounts", async () => {
     const t = deployment();
     await signUp(browser(t), "member@example.com");
@@ -182,23 +162,52 @@ describe("accessRules functions", () => {
     expect(rows[0]).toMatchObject({ email: "member@example.com", kind: "blocked" });
   });
 
-  it("pending lists invitations newest first, at most five hundred", async () => {
+  it("moves invitations written before Admin Kit's, a batch at a time, and honors them until then", async () => {
+    vi.useFakeTimers();
     const t = deployment();
+    await invite(t, ["both@example.com"]);
+    await signUp(browser(t), "both@example.com");
+    await signUp(browser(t), "blocked@example.com");
+    await blockByEmail(t, "blocked@example.com");
     await t.run(async (ctx) => {
-      for (let i = 0; i < 505; i++) {
+      for (let i = 0; i < 100; i++) {
         await ctx.db.insert("accessRules", {
-          email: `e${String(i).padStart(3, "0")}@example.com`,
+          email: `old${i}@example.com`,
           kind: "invited",
           createdAt: 1000 + i,
         });
       }
+      await ctx.db.insert("accessRules", {
+        email: "both@example.com",
+        kind: "invited",
+        createdAt: 5000,
+      });
     });
+    expect(await ruleFor(t, "old7@example.com")).toBe("invited");
+    const invitationsOf = (email: string) =>
+      t.run((ctx) =>
+        ctx.runQuery(components.adminKit.store.read, {
+          op: "findMany",
+          model: "peopleInvitation",
+          query: { where: [{ field: "email", value: email }] },
+        }),
+      );
+    const accepted = await invitationsOf("both@example.com");
+    expect(accepted).toMatchObject([{ status: "accepted" }]);
 
-    const pending = await t.query(internal.accessRules.pending, {});
+    expect(await t.mutation(internal.accessRules.moveInvitations, {})).toEqual({ moved: 100 });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
 
-    expect(pending).toHaveLength(500);
-    expect(pending[0]).toEqual({ email: "e504@example.com", invitedAt: 1504 });
-    expect(pending.at(-1)).toEqual({ email: "e005@example.com", invitedAt: 1005 });
+    expect(await rules(t)).toMatchObject([{ email: "blocked@example.com", kind: "blocked" }]);
+    expect(await ruleFor(t, "old7@example.com")).toBe("invited");
+    expect(await invitationsOf("old7@example.com")).toMatchObject([
+      { status: "pending", createdAt: { __adminKitDate: 1007 } },
+    ]);
+    // The address already had a row, which keeps its history.
+    expect(await ruleFor(t, "both@example.com")).toBeNull();
+    expect(await invitationsOf("both@example.com")).toEqual(accepted);
+    expect(await t.mutation(internal.accessRules.moveInvitations, {})).toEqual({ moved: 0 });
+    vi.useRealTimers();
   });
 
   it("hasAnyone is true with a pending invitation or an account, and false on a fresh server", async () => {

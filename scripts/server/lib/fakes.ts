@@ -171,6 +171,9 @@ export class FakeWorld {
       if (args.includes("accessRules:hasAnyone")) {
         return done(JSON.stringify(this.invites.size > 0 || this.userEmails.size > 0));
       }
+      if (args.includes("accessRules:moveInvitations")) {
+        return done(JSON.stringify({ moved: 0 }));
+      }
       if (args.includes("accessRules:invite")) {
         const { emails } = JSON.parse(args.at(-1)!) as { emails: string[] };
         const results = emails.map((email) => {
