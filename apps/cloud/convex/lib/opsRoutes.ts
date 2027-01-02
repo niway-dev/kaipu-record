@@ -1,78 +1,23 @@
 /**
- * The operator API, `POST /ops/v1/<name>`: how the ops panel finds accounts. One shared secret,
- * `OPS_API_SECRET`, is the whole credential; with none, the routes answer as if they did not
- * exist. Answers carry `id`, `email` and `name`, and nothing here logs any of them.
+ * The operator API, `POST /ops/v1/<name>`: Kaipu's own plan changes, which Admin Kit knows nothing
+ * about. Accounts, invitations and blocking are its People add-on (lib/people.ts). One shared
+ * secret, `OPS_API_SECRET`, is the whole credential; with none, the routes answer as if they did
+ * not exist. Nothing here logs an id, an email or a name.
  */
-import {
-  deriveEntitlements,
-  isSubscriptionInForce,
-  type EnforcedLimits,
-  type Plan,
-  type SubscriptionProvider,
-  type SubscriptionStatus,
-} from "@kaipu/domain/schemas";
 import { z } from "zod";
 
-import { components, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import { httpAction, type ActionCtx } from "../_generated/server";
 import { notFound } from "./api/http";
 import { clientAddress, tooManyRequests } from "./authRateLimit";
-import { getEnv, getLimits, getOpsSecret } from "./env";
+import { getOpsSecret } from "./env";
 import { sha256Hex, timingSafeEqualText } from "./hash";
-import { MAX_INVITES, normalizeEmail } from "./signupGate";
-import { toSubscription } from "./subscriptionRows";
-import {
-  findByEmail,
-  findByIds,
-  findUserById,
-  MAX_IDS,
-  SEARCH_DEADLINE_MS,
-  SEARCH_PAGE_SIZE,
-  search,
-  toDirectoryUser,
-  type UserDoc,
-} from "./userDirectory";
-
-export { SEARCH_DEADLINE_MS, SEARCH_PAGE_SIZE };
+import { personFacts } from "./personFacts";
+import { findUserById, toDirectoryUser } from "./userDirectory";
 
 /** Failed attempts per caller address. The correct secret is never counted and never refused. */
 const FAILURE_LIMIT = { windowMs: 60_000, max: 10 };
-const PEOPLE_PAGE_SIZE = 50;
 
-interface Person {
-  id: string;
-  email: string;
-  name: string;
-  createdAt: number;
-  blocked: boolean;
-  subscription: {
-    plan: Plan;
-    status: SubscriptionStatus;
-    provider: SubscriptionProvider;
-    currentPeriodEnd: number | null;
-    inForce: boolean;
-    updatedAt: number;
-  } | null;
-  storage: { usedBytes: number; capacityBytes: number | null };
-}
-
-interface AccountFact {
-  blocked: boolean;
-  subscription: {
-    id: string;
-    userId: string;
-    plan: string;
-    status: SubscriptionStatus;
-    currentPeriodEnd: number | null;
-    provider: SubscriptionProvider;
-    providerRef: string | null;
-    createdAt: number;
-    updatedAt: number;
-  } | null;
-  usedBytes: number;
-}
-
-const emailInput = z.string().max(320).transform(normalizeEmail).pipe(z.email());
 const personId = z.string().min(1).max(128);
 const planNote = z
   .string()
@@ -83,45 +28,6 @@ const planNote = z
     return trimmed ? trimmed : undefined;
   });
 const grantMonths = z.union([z.number().int().min(1).max(36), z.null()]);
-
-function toPerson(user: UserDoc, fact: AccountFact, limits: EnforcedLimits, now: Date): Person {
-  const sub = fact.subscription ? toSubscription(fact.subscription) : null;
-  return {
-    id: user._id,
-    email: user.email,
-    name: user.name,
-    createdAt: user.createdAt,
-    blocked: fact.blocked,
-    subscription: sub
-      ? {
-          plan: sub.plan,
-          status: sub.status,
-          provider: sub.provider,
-          currentPeriodEnd: sub.currentPeriodEnd === null ? null : sub.currentPeriodEnd.getTime(),
-          inForce: isSubscriptionInForce(sub, now),
-          updatedAt: sub.updatedAt.getTime(),
-        }
-      : null,
-    storage: {
-      usedBytes: fact.usedBytes,
-      capacityBytes: deriveEntitlements(sub, now, { cloudAccess: false, limits }).features
-        .cloudStorageBytes,
-    },
-  };
-}
-
-async function toPeople(
-  ctx: ActionCtx,
-  users: UserDoc[],
-  limits: EnforcedLimits,
-): Promise<Person[]> {
-  if (users.length === 0) return [];
-  const facts = (await ctx.runQuery(internal.subscriptions.accountFacts, {
-    accounts: users.map((user) => ({ userId: user._id, email: user.email })),
-  })) as AccountFact[];
-  const now = new Date();
-  return users.map((user, index) => toPerson(user, facts[index]!, limits, now));
-}
 
 function answer(body: object, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -170,111 +76,6 @@ function opsRoute<Schema extends z.ZodType>(
 
 export const opsRoutes = [
   {
-    path: "/ops/v1/users.findByEmail",
-    handler: opsRoute(z.object({ email: z.string().max(320) }), async (ctx, { email }) => ({
-      user: await findByEmail(ctx, email),
-    })),
-  },
-  {
-    path: "/ops/v1/users.findByIds",
-    handler: opsRoute(
-      z.object({ ids: z.array(z.string().max(128)).max(MAX_IDS) }),
-      async (ctx, { ids }) => ({ users: await findByIds(ctx, ids) }),
-    ),
-  },
-  {
-    path: "/ops/v1/users.search",
-    handler: opsRoute(z.object({ query: z.string().max(320) }), async (ctx, { query }) => {
-      const users = await search(ctx, query);
-      return users
-        ? { users: users.map(toDirectoryUser) }
-        : answer({ error: { message: "Search timed out" } }, { status: 503 });
-    }),
-  },
-  {
-    path: "/ops/v1/invites.list",
-    handler: opsRoute(z.object({}).strict(), async (ctx): Promise<object> => {
-      const env = getEnv();
-      const invites: Array<{ email: string; invitedAt: number }> = await ctx.runQuery(
-        internal.accessRules.pending,
-        {},
-      );
-      return { mode: env.signup.mode, signUpUrl: `${env.siteUrl}/auth/signup`, invites };
-    }),
-  },
-  {
-    path: "/ops/v1/invites.add",
-    handler: opsRoute(
-      z.object({ emails: z.array(emailInput).min(1).max(MAX_INVITES) }).strict(),
-      async (ctx, { emails }): Promise<object> => {
-        const results: Array<{ email: string; result: string }> = (
-          await ctx.runMutation(internal.accessRules.invite, { emails })
-        ).results;
-        return { results };
-      },
-    ),
-  },
-  {
-    path: "/ops/v1/invites.cancel",
-    handler: opsRoute(
-      z.object({ email: emailInput }).strict(),
-      async (ctx, { email }): Promise<object> => {
-        return await ctx.runMutation(internal.accessRules.cancel, { email });
-      },
-    ),
-  },
-  {
-    path: "/ops/v1/people.list",
-    handler: opsRoute(
-      z
-        .object({
-          cursor: z.string().max(2048).optional(),
-          query: z.string().max(320).optional(),
-        })
-        .strict(),
-      async (ctx, { cursor, query }): Promise<object | Response> => {
-        const limits = getLimits();
-        if (query !== undefined) {
-          const found = await search(ctx, query);
-          if (!found) {
-            return answer({ error: { message: "Search timed out" } }, { status: 503 });
-          }
-          return {
-            people: await toPeople(ctx, found, limits),
-            nextCursor: null,
-          };
-        }
-        const result = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
-          model: "user",
-          sortBy: { field: "email", direction: "asc" },
-          paginationOpts: { cursor: cursor ?? null, numItems: PEOPLE_PAGE_SIZE },
-        })) as { page: UserDoc[]; isDone: boolean; continueCursor: string };
-        return {
-          people: await toPeople(ctx, result.page, limits),
-          nextCursor: result.isDone ? null : result.continueCursor,
-        };
-      },
-    ),
-  },
-  {
-    path: "/ops/v1/people.block",
-    handler: opsRoute(
-      z.object({ id: z.string().max(128) }).strict(),
-      async (ctx, { id }): Promise<object> => {
-        return await ctx.runMutation(internal.accessRules.block, { userId: id });
-      },
-    ),
-  },
-  {
-    path: "/ops/v1/people.unblock",
-    handler: opsRoute(
-      z.object({ id: z.string().max(128) }).strict(),
-      async (ctx, { id }): Promise<object> => {
-        return await ctx.runMutation(internal.accessRules.unblock, { userId: id });
-      },
-    ),
-  },
-  {
     path: "/ops/v1/people.grantPlan",
     handler: opsRoute(
       z
@@ -317,10 +118,9 @@ export const opsRoutes = [
     handler: opsRoute(z.object({ id: personId }).strict(), async (ctx, { id }): Promise<object> => {
       const user = await findUserById(ctx, id);
       if (!user) return { person: null, events: [] };
-      const limits = getLimits();
-      const [person] = await toPeople(ctx, [user], limits);
+      const [facts] = await personFacts(ctx, [id]);
       const events = await ctx.runQuery(internal.subscriptions.history, { userId: id });
-      return { person, events };
+      return { person: { ...toDirectoryUser(user), ...facts }, events };
     }),
   },
 ];

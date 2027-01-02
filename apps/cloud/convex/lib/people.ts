@@ -1,0 +1,117 @@
+/**
+ * The Admin Kit People add-on over Kaipu's accounts, and the kit's invitations as the sign-up
+ * gate reads them. See features/ops-panel.md.
+ */
+import type { IdentityUserRef } from "niway-admin-kit";
+import { peopleDefinition, type PeopleDefinition } from "niway-admin-kit/people/definition";
+import { convexHost, createConvexComponentStore } from "niway-admin-kit-convex";
+
+import { components, internal } from "../_generated/api";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { identity, type AdminKitCtx } from "../identity";
+import { getAdminKitSecret, getEnv, getOpsSecret } from "./env";
+import { peopleDirectory } from "./peopleDirectory";
+import { personFacts, type PersonFacts } from "./personFacts";
+import { MAX_INVITES } from "./signupGate";
+
+export const adminKitHost = convexHost<AdminKitCtx>({
+  store: createConvexComponentStore<AdminKitCtx>(components.adminKit),
+  identity,
+  secret: () => getAdminKitSecret() ?? getOpsSecret() ?? "",
+});
+
+const PLAN_DATE = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+interface PlanEvent {
+  id: string;
+  kind: "granted" | "renewed" | "revoked";
+  periodEnd: number | null;
+  note: string | null;
+  createdAt: number;
+}
+
+/** The panel shows a host's event exactly as written. */
+function planEventText({ kind, periodEnd }: PlanEvent): string {
+  if (kind === "revoked") return "Pro removed";
+  const until = periodEnd === null ? "with no end date" : `until ${PLAN_DATE.format(periodEnd)}`;
+  return `${kind === "granted" ? "Pro given" : "Pro extended"} ${until}`;
+}
+
+// Annotated, or its type would depend on the functions that import this module.
+const definition: PeopleDefinition<AdminKitCtx, PersonFacts> = peopleDefinition<
+  AdminKitCtx,
+  PersonFacts
+>({
+  host: {
+    ...adminKitHost,
+    /**
+     * The add-on asks this only to refuse inviting an address that is taken. A block outlives a
+     * deleted account, and its address must not look invited while sign-up refuses it.
+     */
+    async findUserByEmail(ctx, email): Promise<IdentityUserRef | null> {
+      const user = await adminKitHost.findUserByEmail!(ctx, email);
+      if (user) return user;
+      const rule: string | null = await ctx.runQuery(internal.accessRules.ruleFor, { email });
+      return rule === "blocked" ? { id: `blocked:${email}`, email, name: null } : null;
+    },
+  },
+  directory: peopleDirectory,
+  sessions: true,
+  maxBatchSize: MAX_INVITES,
+  async enrich(ctx, users) {
+    const facts = await personFacts(
+      ctx,
+      users.map((user) => user.id),
+    );
+    return new Map(users.map((user, index) => [user.id, facts[index]!]));
+  },
+  async activity(ctx, { userId }) {
+    const events: PlanEvent[] = await ctx.runQuery(internal.subscriptions.history, { userId });
+    return events.map((event) => ({
+      id: event.id,
+      source: "Plan",
+      event: planEventText(event),
+      occurredAt: new Date(event.createdAt),
+      subject: event.note,
+    }));
+  },
+});
+
+export const people = {
+  ...definition,
+  routes: definition.routes.map((route) =>
+    route.id === "peopleConfig"
+      ? {
+          ...route,
+          // Per request: a deployment's variables cannot be read while the routes load.
+          async handler(args: Parameters<typeof definition.route.peopleConfig.handler>[0]) {
+            const { signup, siteUrl } = getEnv();
+            return {
+              ...(await definition.route.peopleConfig.handler(args)),
+              invitationMode: signup.mode === "open" ? "open" : "invite-only",
+              signUpUrl: `${siteUrl}/auth/signup`,
+            };
+          },
+        }
+      : route,
+  ),
+};
+
+/** The add-on's calls need only `runQuery` and `runMutation`, and run in the caller's transaction. */
+const kitCtx = (ctx: QueryCtx | MutationCtx) => ctx as unknown as AdminKitCtx;
+
+export const isInvited = (ctx: QueryCtx | MutationCtx, email: string): Promise<boolean> =>
+  definition.service.isInvited(kitCtx(ctx), email);
+
+/** An account was created: its pending invitation is accepted. */
+export const acceptInvitation = (ctx: MutationCtx, email: string): Promise<void> =>
+  definition.service.userSignedUp(kitCtx(ctx), { email });
+
+/** Invites from a command, with no operator to record. */
+export const inviteByCommand = (ctx: MutationCtx, emails: string[]) =>
+  definition.service.invite(kitCtx(ctx), emails, { id: "command", email: "" });

@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { AdminPanel } from "niway-admin-kit/admin";
-import type { AdminSection } from "niway-admin-kit/admin";
 import { createAdminKitClient } from "niway-admin-kit/client";
 import "niway-admin-kit/admin.css";
 import { pathForSection, sectionFromPath } from "./panel-section";
 import type { PanelSection } from "./panel-section";
-import { PeopleSection } from "./people-section";
+import { personPlan } from "./person-plan";
 
 const client = createAdminKitClient({ basePath: "/api/admin-kit" });
-
-const sections: readonly AdminSection<"people">[] = [
-  { id: "people", title: "People", icon: "users", render: () => <PeopleSection /> },
-];
 
 export default function AdminView({ user }: { user: { email: string } }) {
   const [section, setSection] = useState<PanelSection>(() => sectionFromPath(location.pathname));
@@ -34,7 +29,7 @@ export default function AdminView({ user }: { user: { email: string } }) {
       branding={{ appName: "Kaipu" }}
       locale="en"
       user={user}
-      sections={sections}
+      people={personPlan}
       section={section}
       onSectionChange={onSectionChange}
     />

@@ -122,15 +122,16 @@ export const finalize = internalMutation({
       .query("accessRules")
       .withIndex("by_email", (q) => q.eq("email", email))
       .first();
-    const blocked = rule?.kind === "blocked" ? rule.createdAt : null;
+    const blocked = rule?.kind === "blocked" ? rule : null;
 
     // The delete trigger in auth.ts removes the app rows, this one too, and queues the purge.
     const auth = await createAuth(ctx).$context;
     await auth.internalAdapter.deleteUser(userId);
 
     // The trigger forgets the email's rule. A block must outlive an account that deletes itself.
-    if (blocked !== null) {
-      await ctx.db.insert("accessRules", { email, kind: "blocked", createdAt: blocked });
+    if (blocked) {
+      const { kind, reason, createdAt } = blocked;
+      await ctx.db.insert("accessRules", { email, kind, reason, createdAt });
     }
     return { email: user.email, locale: row.locale };
   },

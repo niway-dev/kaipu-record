@@ -2,10 +2,10 @@ import { Hono } from "hono";
 import { isAccessConfigured, verifyAccessJwt } from "./access";
 import type { AccessClaims } from "./access";
 import { registerAdminKitProxy } from "./admin-kit-proxy";
-import type { KaipuUsersEnv } from "./kaipu-people";
+import type { KaipuPlansEnv } from "./kaipu-people";
 import { registerOpsApi, requireOperator } from "./ops-api";
 
-export type Env = KaipuUsersEnv & {
+export type Env = KaipuPlansEnv & {
   ASSETS: Fetcher;
   OPS_ORIGIN: string;
   ACCESS_TEAM_DOMAIN: string;

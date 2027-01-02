@@ -1,14 +1,11 @@
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { isOperatorEmail } from "./access";
 import type { AccessClaims } from "./access";
-import { KaipuApiError, kaipuUsersClient } from "./kaipu-people";
+import { KaipuApiError, kaipuPlansClient } from "./kaipu-people";
 import type { Env } from "./worker";
-import { isValidEmail } from "../shared/email";
 
 export type AppEnv = { Bindings: Env; Variables: { access: AccessClaims } };
 export type App = Hono<AppEnv>;
-
-const MAX_INVITES = 50;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -74,95 +71,9 @@ export function registerOpsApi(app: App) {
 
   app.get("/api/ops/session", (c) => c.json({ email: c.get("access").email }));
 
-  app.get("/api/ops/invites", async (c) => {
-    const users = kaipuUsersClient(c.env);
-    if (!users) return notLinked(c);
-    try {
-      return c.json(await users.listInvites());
-    } catch (error) {
-      return apiFailed(c, error);
-    }
-  });
-
-  app.post("/api/ops/invites", async (c) => {
-    const users = kaipuUsersClient(c.env);
-    if (!users) return notLinked(c);
-    const body = await jsonObject(c);
-    const emails = body?.emails;
-    if (!Array.isArray(emails) || emails.length < 1 || emails.length > MAX_INVITES) {
-      return invalid(c);
-    }
-    if (
-      !emails.every((email): email is string => typeof email === "string" && isValidEmail(email))
-    ) {
-      return invalid(c);
-    }
-    try {
-      return c.json(await users.addInvites(emails));
-    } catch (error) {
-      return apiFailed(c, error);
-    }
-  });
-
-  app.post("/api/ops/invites/cancel", async (c) => {
-    const users = kaipuUsersClient(c.env);
-    if (!users) return notLinked(c);
-    const body = await jsonObject(c);
-    const email = body?.email;
-    if (typeof email !== "string" || !isValidEmail(email)) return invalid(c);
-    try {
-      return c.json(await users.cancelInvite(email));
-    } catch (error) {
-      return apiFailed(c, error);
-    }
-  });
-
-  app.get("/api/ops/people", async (c) => {
-    const users = kaipuUsersClient(c.env);
-    if (!users) return notLinked(c);
-    const query = c.req.query("query");
-    const cursor = c.req.query("cursor");
-    if (query !== undefined && query.length > 320) return invalid(c);
-    if (cursor !== undefined && (cursor.length === 0 || cursor.length > 2048)) return invalid(c);
-    const args: { query?: string; cursor?: string } = {};
-    if (query !== undefined && query.trim().length > 0) args.query = query.trim();
-    if (cursor !== undefined) args.cursor = cursor;
-    try {
-      return c.json(await users.listPeople(args));
-    } catch (error) {
-      return apiFailed(c, error);
-    }
-  });
-
-  app.post("/api/ops/people/block", async (c) => {
-    const users = kaipuUsersClient(c.env);
-    if (!users) return notLinked(c);
-    const body = await jsonObject(c);
-    const id = body?.id;
-    if (typeof id !== "string" || id.trim().length === 0 || id.length > 128) return invalid(c);
-    try {
-      return c.json(await users.blockPerson(id));
-    } catch (error) {
-      return apiFailed(c, error);
-    }
-  });
-
-  app.post("/api/ops/people/unblock", async (c) => {
-    const users = kaipuUsersClient(c.env);
-    if (!users) return notLinked(c);
-    const body = await jsonObject(c);
-    const id = body?.id;
-    if (typeof id !== "string" || id.trim().length === 0 || id.length > 128) return invalid(c);
-    try {
-      return c.json(await users.unblockPerson(id));
-    } catch (error) {
-      return apiFailed(c, error);
-    }
-  });
-
   app.post("/api/ops/people/plan", async (c) => {
-    const users = kaipuUsersClient(c.env);
-    if (!users) return notLinked(c);
+    const plans = kaipuPlansClient(c.env);
+    if (!plans) return notLinked(c);
     const body = await jsonObject(c);
     const id = body?.id;
     const months = body?.months;
@@ -177,7 +88,7 @@ export function registerOpsApi(app: App) {
       if (trimmed.length > 0) note = trimmed;
     }
     try {
-      const result = await users.grantPlan({
+      const result = await plans.grantPlan({
         id,
         months,
         ...(note === undefined ? {} : { note }),
@@ -190,14 +101,14 @@ export function registerOpsApi(app: App) {
   });
 
   app.post("/api/ops/people/plan/remove", async (c) => {
-    const users = kaipuUsersClient(c.env);
-    if (!users) return notLinked(c);
+    const plans = kaipuPlansClient(c.env);
+    if (!plans) return notLinked(c);
     const body = await jsonObject(c);
     const id = body?.id;
     const expectedUpdatedAt = body?.expectedUpdatedAt;
     if (!isPersonId(id) || !isTimestamp(expectedUpdatedAt)) return invalid(c);
     try {
-      const result = await users.revokePlan({ id, expectedUpdatedAt });
+      const result = await plans.revokePlan({ id, expectedUpdatedAt });
       return c.json({ result });
     } catch (error) {
       return apiFailed(c, error);
@@ -205,12 +116,12 @@ export function registerOpsApi(app: App) {
   });
 
   app.get("/api/ops/people/plan-history", async (c) => {
-    const users = kaipuUsersClient(c.env);
-    if (!users) return notLinked(c);
+    const plans = kaipuPlansClient(c.env);
+    if (!plans) return notLinked(c);
     const id = c.req.query("id");
     if (!isPersonId(id)) return invalid(c);
     try {
-      return c.json(await users.planHistory(id));
+      return c.json(await plans.planHistory(id));
     } catch (error) {
       return apiFailed(c, error);
     }

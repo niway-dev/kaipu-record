@@ -3,21 +3,16 @@ import { SERVER_DISCOVERY_PATH } from "@kaipu/domain/schemas";
 import { httpRouter } from "convex/server";
 import { roleAdminCheck } from "niway-admin-kit";
 import { featuresDefinition } from "niway-admin-kit/features/definition";
-import {
-  convexHost,
-  createConvexComponentStore,
-  mountConvexHttpRoutes,
-} from "niway-admin-kit-convex";
+import { mountConvexHttpRoutes } from "niway-admin-kit-convex";
 
 import { components } from "./_generated/api";
 import { httpAction } from "./_generated/server";
 import { authComponent, createAuth } from "./auth";
-import { identity, type AdminKitCtx } from "./identity";
 import { apiV1, jsonNotFound } from "./lib/api/http";
 import { discovery } from "./lib/discovery";
-import { getAdminKitSecret, getOpsSecret } from "./lib/env";
 import { featureRegistry } from "./lib/featureRegistry";
 import { opsRoutes } from "./lib/opsRoutes";
+import { adminKitHost, people } from "./lib/people";
 
 const http = httpRouter();
 
@@ -26,16 +21,14 @@ authComponent.registerRoutes(http, createAuth);
 
 http.route({ path: SERVER_DISCOVERY_PATH, method: "GET", handler: discovery });
 
-// Admin Kit feature routes under `/api/admin-kit/*`: only the admin routes are mounted, so every
-// route requires an operator token. See features/ops-panel.md.
-const adminKitHost = convexHost<AdminKitCtx>({
-  store: createConvexComponentStore<AdminKitCtx>(components.adminKit),
-  identity,
-  secret: () => getAdminKitSecret() ?? getOpsSecret() ?? "",
-});
+// Admin Kit's People and Features under `/api/admin-kit/*`: only the admin routes are mounted, so
+// every route requires an operator token. See features/ops-panel.md.
 const features = featuresDefinition({ host: adminKitHost, registry: featureRegistry });
 mountConvexHttpRoutes(http, {
-  addons: [{ ...features, routes: features.routes.filter((route) => route.auth === "admin") }],
+  addons: [
+    people,
+    { ...features, routes: features.routes.filter((route) => route.auth === "admin") },
+  ],
   runtime: {
     identity: adminKitHost,
     admin: roleAdminCheck(),

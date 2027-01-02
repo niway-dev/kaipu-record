@@ -34,6 +34,36 @@ const ALLOWED_ROUTES: ProxyRoute[] = [
     path: "/api/admin-kit/features/revoke",
     body: { key: "synced-workspaces", userId: "kaipu-ana" },
   },
+  { method: "GET", path: "/api/admin-kit/people/config" },
+  { method: "GET", path: "/api/admin-kit/people/list", query: "?limit=25&search=ana" },
+  { method: "GET", path: "/api/admin-kit/people/profile", query: "?userId=kaipu-ana" },
+  { method: "GET", path: "/api/admin-kit/people/invitations", query: "?status=pending" },
+  { method: "GET", path: "/api/admin-kit/people/sessions", query: "?userId=kaipu-ana" },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/set-status",
+    body: { userId: "kaipu-ana", status: "blocked", reason: "spam" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/invitations/create",
+    body: { emails: ["bea@example.com"] },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/invitations/revoke",
+    body: { ids: ["invitation-1"] },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/sessions/revoke",
+    body: { userId: "kaipu-ana", sessionId: "session-1" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/sessions/revoke-all",
+    body: { userId: "kaipu-ana" },
+  },
 ];
 
 type CallOptions = Parameters<typeof call>[1];
@@ -107,12 +137,17 @@ describe("/api/admin-kit/* proxy", () => {
     });
   }
 
-  it("rejects every path outside the features admin allowlist with 404", async () => {
+  it("rejects every path outside the admin allowlist with 404", async () => {
     const jwt = await accessJwt(OPERATOR);
     for (const path of [
       "/api/admin-kit/waitlist/config",
       "/api/admin-kit/early-access/config",
-      "/api/admin-kit/people/config",
+      "/api/admin-kit/people/run-action",
+      "/api/admin-kit/people/notes",
+      "/api/admin-kit/people/tags",
+      "/api/admin-kit/people/delete",
+      "/api/admin-kit/people/unknown",
+      "/api/admin-kit/people",
       "/api/admin-kit/banners/config",
       "/api/admin-kit/feedback/config",
       "/api/admin-kit/meta",

@@ -99,9 +99,10 @@ stays `pending` with its last error.
 ## Ops panel
 
 The operator panel (`apps/ops`) calls this server over HTTPS with
-`Authorization: Bearer <OPS_API_SECRET>`, the same value on each side. Feature switches and
-per-person grants live in the Admin Kit Convex component (`components.adminKit`) and its routes
-are mounted under `/api/admin-kit/*`; `GET /api/v1/flags` reads them directly.
+`Authorization: Bearer <OPS_API_SECRET>`, the same value on each side. Feature switches,
+per-person grants and invitations live in the Admin Kit Convex component (`components.adminKit`).
+The kit's People and Features routes are mounted under `/api/admin-kit/*`; `GET /api/v1/flags` and
+the sign-up gate read the component directly.
 
 | Variable           | What it does                                                                                         |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
@@ -122,7 +123,7 @@ A server with no panel sets none of them. `OPS_API_SECRET` is an operator token 
 bunx niway-admin-kit doctor --url https://<deployment>.convex.site
 ```
 
-Deleting an account also removes its feature grants from the component.
+Deleting an account also removes its feature grants and its invitation from the component.
 
 ## Operating it
 

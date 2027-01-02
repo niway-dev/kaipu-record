@@ -40,6 +40,14 @@ describe("server:upgrade", () => {
     );
   });
 
+  it("moves old invitations once the new backend runs, before noting the commit", async () => {
+    expect(await runUpgrade(world.context().context)).toBe(true);
+
+    const move = lines().indexOf("convex run --prod accessRules:moveInvitations");
+    expect(move).toBeGreaterThan(lines().indexOf("convex deploy --yes --codegen disable"));
+    expect(move).toBeLessThan(lines().indexOf("convex env set KAIPU_DEPLOYED_COMMIT --prod"));
+  });
+
   it("changes nothing when the web app does not build", async () => {
     world.failAt = "bun run build";
 

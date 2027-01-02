@@ -3,10 +3,8 @@ import {
   canRemovePlan,
   describeOpsError,
   grantPlan,
-  inviteResultText,
-  listPeople,
   OpsApiError,
-  parseAddresses,
+  personFromPanel,
   planChangeText,
   planHistory,
   planHistorySummary,
@@ -15,7 +13,6 @@ import {
   planSummary,
   removePlan,
   storageText,
-  updatePersonInList,
 } from "../web/people-api";
 import type { Person, PlanEvent, PlanSubscription } from "../web/people-api";
 import { pathForSection, sectionFromPath } from "../web/panel-section";
@@ -24,8 +21,6 @@ const ana: Person = {
   id: "kaipu-ana",
   email: "ana@example.com",
   name: "Ana",
-  createdAt: 1,
-  blocked: false,
   subscription: null,
   storage: { usedBytes: 0, capacityBytes: 250_000_000 },
 };
@@ -55,39 +50,6 @@ const event = (overrides: Partial<PlanEvent>): PlanEvent => ({
 describe("people panel helpers", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("splits comma and newline separated addresses, trimming and deduplicating", () => {
-    expect(
-      parseAddresses(" Ana@Example.com,\nbea@example.com, ana@example.com \n not-an-email"),
-    ).toEqual([
-      { raw: "Ana@Example.com", email: "ana@example.com", valid: true },
-      { raw: "bea@example.com", email: "bea@example.com", valid: true },
-      { raw: "not-an-email", email: "not-an-email", valid: false },
-    ]);
-    expect(parseAddresses(" , \n ")).toEqual([]);
-  });
-
-  it("marks the addresses the API rejects as invalid", () => {
-    expect(parseAddresses("ana@example..com, ana@example.c, ok@example.co")).toEqual([
-      { raw: "ana@example..com", email: "ana@example..com", valid: false },
-      { raw: "ana@example.c", email: "ana@example.c", valid: false },
-      { raw: "ok@example.co", email: "ok@example.co", valid: true },
-    ]);
-  });
-
-  it("names each invitation result in words", () => {
-    expect(
-      ["invited", "already_invited", "has_account", "blocked", "invalid"].map((result) =>
-        inviteResultText(result as Parameters<typeof inviteResultText>[0]),
-      ),
-    ).toEqual([
-      "Invited",
-      "Already invited",
-      "Already has an account",
-      "Blocked",
-      "Not a valid email address",
-    ]);
-  });
-
   it("describes ops API errors without upstream detail", () => {
     expect(describeOpsError(new OpsApiError(503, "api_not_linked"))).toContain("not linked");
     expect(describeOpsError(new OpsApiError(502, "api_failed"))).toContain("did not answer");
@@ -110,62 +72,44 @@ describe("people panel helpers", () => {
 
   it("rejects a 200 answer whose body is not the expected JSON", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("<html>", { status: 200 }));
-    await expect(listPeople({})).rejects.toMatchObject({
+    await expect(planHistory("kaipu-ana")).rejects.toMatchObject({
       status: 200,
       code: "invalid_response",
     });
 
     vi.mocked(globalThis.fetch).mockResolvedValue(Response.json({ nope: true }));
-    await expect(listPeople({})).rejects.toMatchObject({
+    await expect(planHistory("kaipu-ana")).rejects.toMatchObject({
       status: 200,
       code: "invalid_response",
     });
   });
 
-  it("keeps only the declared fields from a valid answer", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      Response.json({
-        people: [
-          {
-            ...ana,
-            subscription: {
-              ...pro,
-              currentPeriodEnd: null,
-              extra: "drop",
-            },
-            storage: { usedBytes: 180_000_000, capacityBytes: 250_000_000, extra: "drop" },
-            extra: "drop",
-          },
-        ],
-        nextCursor: null,
-        extra: "drop",
-      }),
-    );
-    await expect(listPeople({})).resolves.toEqual({
-      people: [
-        {
-          ...ana,
-          subscription: { ...pro, currentPeriodEnd: null },
-          storage: { usedBytes: 180_000_000, capacityBytes: 250_000_000 },
-        },
-      ],
-      nextCursor: null,
+  it("reads the plan and storage Kaipu adds to a listed person, and nothing else", () => {
+    const listed = { id: ana.id, email: ana.email, name: ana.name, status: "active" };
+    const storage = { usedBytes: 180_000_000, capacityBytes: 250_000_000 };
+    const meta = {
+      subscription: { ...pro, currentPeriodEnd: null, extra: "drop" },
+      storage: { ...storage, extra: "drop" },
+      extra: "drop",
+    };
+    expect(personFromPanel({ ...listed, meta })).toEqual({
+      ...ana,
+      subscription: { ...pro, currentPeriodEnd: null },
+      storage,
     });
+    expect(personFromPanel({ ...listed, name: null, meta })?.name).toBe("ana@example.com");
   });
 
-  it("refuses a people.list answer without subscription or storage", async () => {
-    for (const broken of [
-      { id: "kaipu-ana", email: "ana@example.com", name: "Ana", createdAt: 1, blocked: false },
-      { ...ana, subscription: undefined },
-      { ...ana, storage: undefined },
+  it("shows no plan, rather than Free, when the server could not read it", () => {
+    for (const meta of [
+      null,
+      undefined,
+      {},
+      { storage: ana.storage },
+      { subscription: null },
+      { subscription: { plan: "pro" }, storage: ana.storage },
     ]) {
-      vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        Response.json({ people: [broken], nextCursor: null }),
-      );
-      await expect(listPeople({}), JSON.stringify(broken)).rejects.toMatchObject({
-        status: 200,
-        code: "invalid_response",
-      });
+      expect(personFromPanel({ ...ana, meta }), JSON.stringify(meta)).toBeNull();
     }
   });
 
@@ -279,29 +223,6 @@ describe("people panel helpers", () => {
       "This account's plan is managed by a payment provider. Change it there.",
     );
     expect(planResultMessage("not_found")).toBe("That account no longer exists.");
-  });
-
-  it("updates a person from the second page without changing the list", () => {
-    const people: Person[] = Array.from({ length: 60 }, (_, index) => ({
-      ...ana,
-      id: `p${index}`,
-      email: `p${index}@example.com`,
-      name: `Person ${index}`,
-    }));
-    const updated: Person = {
-      ...people[55]!,
-      name: "Updated",
-      subscription: pro,
-    };
-    const next = updatePersonInList(people, "p55", updated);
-    expect(next).toHaveLength(60);
-    expect(next?.[55]).toBe(updated);
-    expect(next?.[0]).toBe(people[0]);
-    expect(next?.map((person) => person.id)).toEqual(people.map((person) => person.id));
-    const removed = updatePersonInList(next, "p55", null);
-    expect(removed).toHaveLength(59);
-    expect(removed?.some((person) => person.id === "p55")).toBe(false);
-    expect(updatePersonInList(null, "p55", updated)).toBeNull();
   });
 
   it("accepts an unknown history source and rejects an unknown kind", async () => {

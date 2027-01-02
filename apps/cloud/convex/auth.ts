@@ -27,6 +27,7 @@ import {
 import { withoutUnsignedBearer } from "./lib/bearer";
 import { buildResetUrl, buildVerifyUrl, emailLocale, sendAuthEmail } from "./lib/email";
 import { getEnv, type Env } from "./lib/env";
+import { acceptInvitation } from "./lib/people";
 import {
   assertSignupAllowed,
   normalizeEmail,
@@ -57,6 +58,7 @@ export const authComponent = createClient<DataModel>(components.betterAuth, {
           .withIndex("by_email", (q) => q.eq("email", email))
           .first();
         if (row?.kind === "invited") await ctx.db.delete(row._id);
+        await acceptInvitation(ctx, email);
       },
       onDelete: async (ctx, user) => {
         const email = normalizeEmail(user.email);
@@ -65,7 +67,7 @@ export const authComponent = createClient<DataModel>(components.betterAuth, {
           .withIndex("by_email", (q) => q.eq("email", email))
           .first();
         if (row) await ctx.db.delete(row._id);
-        await deleteUserData(ctx, user._id);
+        await deleteUserData(ctx, user._id, email);
       },
     },
     session: {

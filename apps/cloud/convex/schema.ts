@@ -175,12 +175,18 @@ export default defineSchema({
     .index("by_user", ["userId", "kind"])
     .index("by_expires", ["expiresAt"]),
 
-  /** One row per normalized email: notice nobody, invite them, or refuse them. */
+  /**
+   * One row per normalized email that may not sign in. `invited` is left from before invitations
+   * moved to the Admin Kit component; `accessRules.moveInvitations` empties it.
+   */
   accessRules: defineTable({
     email: v.string(),
     kind: v.union(v.literal("invited"), v.literal("blocked")),
+    /** Why, in the operator's words. Only operators read it. */
+    reason: v.optional(v.string()),
     createdAt: v.number(),
   })
     .index("by_email", ["email"])
+    .index("by_kind_email", ["kind", "email"])
     .index("by_kind_created", ["kind", "createdAt"]),
 });

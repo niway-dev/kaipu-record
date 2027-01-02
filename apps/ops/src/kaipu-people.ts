@@ -1,17 +1,8 @@
-import type { IdentityUserRef } from "niway-admin-kit";
 import { isLoopbackHttpOrigin } from "./access";
 import { opsApiSecret } from "./ops-secret";
 
-export type KaipuUsersEnv = { KAIPU_API_URL?: string; OPS_API_SECRET?: string };
+export type KaipuPlansEnv = { KAIPU_API_URL?: string; OPS_API_SECRET?: string };
 
-export type KaipuInvite = { email: string; invitedAt: number };
-export type KaipuInviteList = {
-  mode: string;
-  signUpUrl: string;
-  invites: KaipuInvite[];
-};
-export type KaipuInviteResult = "invited" | "already_invited" | "has_account" | "blocked";
-export type KaipuInviteAdd = { results: Array<{ email: string; result: KaipuInviteResult }> };
 export type KaipuSubscription = {
   plan: string;
   status: "active" | "canceled" | "past_due";
@@ -25,12 +16,9 @@ export type KaipuPerson = {
   id: string;
   email: string;
   name: string;
-  createdAt: number;
-  blocked: boolean;
   subscription: KaipuSubscription | null;
   storage: KaipuStorage;
 };
-export type KaipuPeopleList = { people: KaipuPerson[]; nextCursor: string | null };
 export type KaipuPlanGrantResult =
   | "granted"
   | "renewed"
@@ -60,16 +48,7 @@ export type KaipuGrantPlanInput = {
 export type KaipuRevokePlanInput = { id: string; expectedUpdatedAt: number };
 
 /** The API's `/ops/v1/*` routes (apps/cloud/convex/lib/opsRoutes.ts). */
-export type KaipuUsers = {
-  findByEmail(email: string): Promise<IdentityUserRef | null>;
-  findByIds(ids: readonly string[]): Promise<IdentityUserRef[]>;
-  search(query: string): Promise<IdentityUserRef[]>;
-  listInvites(): Promise<KaipuInviteList>;
-  addInvites(emails: readonly string[]): Promise<KaipuInviteAdd>;
-  cancelInvite(email: string): Promise<{ cancelled: boolean }>;
-  listPeople(args: { cursor?: string; query?: string }): Promise<KaipuPeopleList>;
-  blockPerson(id: string): Promise<{ found: boolean }>;
-  unblockPerson(id: string): Promise<{ found: boolean }>;
+export type KaipuPlans = {
   grantPlan(args: KaipuGrantPlanInput): Promise<KaipuPlanGrantResult>;
   revokePlan(args: KaipuRevokePlanInput): Promise<KaipuPlanRevokeResult>;
   planHistory(id: string): Promise<KaipuPlanHistory>;
@@ -87,9 +66,6 @@ export class KaipuApiError extends Error {
 }
 
 const TIMEOUT_MS = 5_000;
-/** The most ids `users.findByIds` takes; the panel can list more people than that. */
-const MAX_IDS = 100;
-const INVITE_RESULTS = new Set(["invited", "already_invited", "has_account", "blocked"]);
 
 function field(value: unknown, key: string): unknown {
   return (value as Record<string, unknown> | null)?.[key];
@@ -113,46 +89,6 @@ function toBoolean(value: unknown): boolean {
 function toList(value: unknown): unknown[] {
   if (!Array.isArray(value)) throw new TypeError("not a list");
   return value;
-}
-
-/** Only the three fields, whatever else an answer carries. */
-function toUser(value: unknown): IdentityUserRef {
-  return {
-    id: toText(field(value, "id")),
-    email: toText(field(value, "email")),
-    name: toText(field(value, "name")),
-  };
-}
-
-function toUsers(body: unknown): IdentityUserRef[] {
-  return toList(field(body, "users")).map(toUser);
-}
-
-function toInviteResult(value: unknown): KaipuInviteResult {
-  if (typeof value !== "string" || !INVITE_RESULTS.has(value)) {
-    throw new TypeError("not an invite result");
-  }
-  return value as KaipuInviteResult;
-}
-
-function toInviteList(body: unknown): KaipuInviteList {
-  return {
-    mode: toText(field(body, "mode")),
-    signUpUrl: toText(field(body, "signUpUrl")),
-    invites: toList(field(body, "invites")).map((invite) => ({
-      email: toText(field(invite, "email")),
-      invitedAt: toNumber(field(invite, "invitedAt")),
-    })),
-  };
-}
-
-function toInviteResults(body: unknown): KaipuInviteAdd {
-  return {
-    results: toList(field(body, "results")).map((row) => ({
-      email: toText(field(row, "email")),
-      result: toInviteResult(field(row, "result")),
-    })),
-  };
 }
 
 function toObject(value: unknown): Record<string, unknown> {
@@ -221,8 +157,6 @@ function toPerson(value: unknown): KaipuPerson {
     id: toText(field(row, "id")),
     email: toText(field(row, "email")),
     name: toText(field(row, "name")),
-    createdAt: toNumber(field(row, "createdAt")),
-    blocked: toBoolean(field(row, "blocked")),
     subscription: toSubscription(field(row, "subscription")),
     storage: toStorage(field(row, "storage")),
   };
@@ -270,17 +204,6 @@ function toRevokeResult(value: unknown): KaipuPlanRevokeResult {
   return result as KaipuPlanRevokeResult;
 }
 
-function toPeopleList(body: unknown): KaipuPeopleList {
-  const nextCursor = field(body, "nextCursor");
-  if (nextCursor !== null && typeof nextCursor !== "string") {
-    throw new TypeError("not a cursor");
-  }
-  return { people: toList(field(body, "people")).map(toPerson), nextCursor };
-}
-
-const toCancelled = (body: unknown) => ({ cancelled: toBoolean(field(body, "cancelled")) });
-const toFound = (body: unknown) => ({ found: toBoolean(field(body, "found")) });
-
 /**
  * The origin of a bare `https` one, or of a loopback `http` one. A path, query, fragment or user
  * would change where the secret goes, so null.
@@ -294,13 +217,13 @@ export function bareOrigin(address: string): string | null {
 }
 
 /** Asks the API over HTTPS, or `undefined` when the link is not set up. */
-export function kaipuUsersClient(env: KaipuUsersEnv): KaipuUsers | undefined {
+export function kaipuPlansClient(env: KaipuPlansEnv): KaipuPlans | undefined {
   const address = env.KAIPU_API_URL?.trim();
   const secret = opsApiSecret(env);
   if (!address || !secret) return undefined;
   const origin = bareOrigin(address);
   if (!origin) {
-    console.error("ops: KAIPU_API_URL must be a bare https origin, so nobody can be looked up");
+    console.error("ops: KAIPU_API_URL must be a bare https origin, so no plan can be read");
     return undefined;
   }
 
@@ -335,31 +258,6 @@ export function kaipuUsersClient(env: KaipuUsersEnv): KaipuUsers | undefined {
   }
 
   return {
-    findByEmail: (email) =>
-      ask("users.findByEmail", { email }, (body) => {
-        const user = field(body, "user");
-        return user === null ? null : toUser(user);
-      }),
-    async findByIds(ids) {
-      const found: IdentityUserRef[] = [];
-      for (let from = 0; from < ids.length; from += MAX_IDS) {
-        const batch = ids.slice(from, from + MAX_IDS);
-        found.push(...(await ask("users.findByIds", { ids: batch }, toUsers)));
-      }
-      return found;
-    },
-    search: (query) => ask("users.search", { query }, toUsers),
-    listInvites: () => ask("invites.list", {}, toInviteList),
-    addInvites: (emails) => ask("invites.add", { emails: [...emails] }, toInviteResults),
-    cancelInvite: (email) => ask("invites.cancel", { email }, toCancelled),
-    listPeople: (args) => {
-      const payload: { cursor?: string; query?: string } = {};
-      if (args.cursor !== undefined) payload.cursor = args.cursor;
-      if (args.query !== undefined) payload.query = args.query;
-      return ask("people.list", payload, toPeopleList);
-    },
-    blockPerson: (id) => ask("people.block", { id }, toFound),
-    unblockPerson: (id) => ask("people.unblock", { id }, toFound),
     grantPlan: ({ id, months, note, expectedUpdatedAt }) => {
       const payload: Record<string, unknown> = { id, months, expectedUpdatedAt };
       if (note !== undefined) payload.note = note;

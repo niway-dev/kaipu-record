@@ -13,6 +13,16 @@ const ALLOWED_ROUTES: ReadonlyMap<string, "GET" | "POST"> = new Map([
   ["/api/admin-kit/features/set-state", "POST"],
   ["/api/admin-kit/features/grant", "POST"],
   ["/api/admin-kit/features/revoke", "POST"],
+  ["/api/admin-kit/people/config", "GET"],
+  ["/api/admin-kit/people/list", "GET"],
+  ["/api/admin-kit/people/profile", "GET"],
+  ["/api/admin-kit/people/invitations", "GET"],
+  ["/api/admin-kit/people/sessions", "GET"],
+  ["/api/admin-kit/people/set-status", "POST"],
+  ["/api/admin-kit/people/invitations/create", "POST"],
+  ["/api/admin-kit/people/invitations/revoke", "POST"],
+  ["/api/admin-kit/people/sessions/revoke", "POST"],
+  ["/api/admin-kit/people/sessions/revoke-all", "POST"],
 ]);
 
 const TIMEOUT_MS = 5_000;
