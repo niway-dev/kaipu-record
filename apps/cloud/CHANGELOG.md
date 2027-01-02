@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/niway-dev/kaipu-record/compare/cloud-v0.3.0...cloud-v0.4.0) (2027-01-02)
+
+
+### Features
+
+* **cloud:** mount Admin Kit Convex component (1.5.0) and read flags directly ([#920](https://github.com/niway-dev/kaipu-record/issues/920)) ([8dc0117](https://github.com/niway-dev/kaipu-record/commit/8dc0117045c8efeb3d33e85e4fc14e7839afbbc4))
+
 ## [0.3.0](https://github.com/niway-dev/kaipu-record/compare/cloud-v0.2.0...cloud-v0.3.0) (2026-12-31)
 
 
