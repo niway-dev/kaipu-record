@@ -28,20 +28,12 @@ function toUserRef(user: { id: string; email: string; name: string }): IdentityU
 const people = convexIdentity<AdminKitCtx>({
   getUser: async () => null,
   async findUserById(ctx, id) {
-    try {
-      const user = await findUserById(ctx, id);
-      return user ? { id: user._id, email: user.email, name: user.name } : null;
-    } catch {
-      return null;
-    }
+    const user = await findUserById(ctx, id);
+    return user ? { id: user._id, email: user.email, name: user.name } : null;
   },
   async findUserByEmail(ctx, email) {
-    try {
-      const user = await findByEmail(ctx, email);
-      return user ? toUserRef(user) : null;
-    } catch {
-      return null;
-    }
+    const user = await findByEmail(ctx, email);
+    return user ? toUserRef(user) : null;
   },
   async findUsersByIds(ctx, ids) {
     try {
