@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.0](https://github.com/niway-dev/kaipu-record/compare/ops-v1.2.0...ops-v1.3.0) (2027-01-02)
+
+
+### Features
+
+* **ops:** add the cloud-uploads and library-sweep switches ([#918](https://github.com/niway-dev/kaipu-record/issues/918)) ([7665fea](https://github.com/niway-dev/kaipu-record/commit/7665feace34733871f88964b4c940ef1a421146d))
+* **ops:** simplify ops to stateless Access-gated Admin Kit proxy and remove D1 ([#921](https://github.com/niway-dev/kaipu-record/issues/921)) ([f928939](https://github.com/niway-dev/kaipu-record/commit/f92893993b1f412a03aaaf1880059d86e52701af))
+
 ## [1.2.0](https://github.com/niway-dev/kaipu-record/compare/ops-v1.1.0...ops-v1.2.0) (2026-12-31)
 
 
