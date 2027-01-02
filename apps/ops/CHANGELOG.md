@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.0](https://github.com/niway-dev/kaipu-record/compare/ops-v1.3.0...ops-v1.4.0) (2027-01-02)
+
+
+### Features
+
+* **ops:** turn on tags, segments, notes, export and deletion in People ([#925](https://github.com/niway-dev/kaipu-record/issues/925)) ([83ad8f3](https://github.com/niway-dev/kaipu-record/commit/83ad8f3eb7d6b8b1ca2b43172fed02b9bffd1a86))
+* **ops:** use Admin Kit's People for accounts and invitations ([#924](https://github.com/niway-dev/kaipu-record/issues/924)) ([6433cde](https://github.com/niway-dev/kaipu-record/commit/6433cde21b2fe7f6f5b63b43a66173040cc0a3f4))
+
 ## [1.3.0](https://github.com/niway-dev/kaipu-record/compare/ops-v1.2.0...ops-v1.3.0) (2027-01-02)
 
 
