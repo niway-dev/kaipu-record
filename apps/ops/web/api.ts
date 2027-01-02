@@ -34,15 +34,9 @@ export function describeSessionFailure(error: unknown): { message: string; canSi
       };
     }
     if (error.status === 503) {
-      if (error.code === "not_configured" || error.code === "access_not_configured") {
+      if (error.code === "access_not_configured") {
         return {
           message: `Kaipu ops is not configured: ${error.detail || "the Worker settings are incomplete"}.`,
-          canSignOut: false,
-        };
-      }
-      if (error.code === "auth_unavailable") {
-        return {
-          message: "Kaipu ops auth is unavailable. Reload the page to try again.",
           canSignOut: false,
         };
       }
@@ -58,12 +52,7 @@ export function describeSessionFailure(error: unknown): { message: string; canSi
 export async function openSession(): Promise<Operator> {
   let res: Response;
   try {
-    res = await fetch("/api/auth/cf-access/session", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: "{}",
-      credentials: "same-origin",
-    });
+    res = await fetch("/api/ops/session", { credentials: "same-origin" });
   } catch {
     throw new SessionError(0);
   }
@@ -81,13 +70,7 @@ export async function openSession(): Promise<Operator> {
   return { email };
 }
 
-export async function signOut(): Promise<void> {
-  // Sign-out order: see features/ops-panel.md.
-  await fetch("/api/auth/sign-out", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: "{}",
-    credentials: "same-origin",
-  }).catch(() => undefined);
+export function signOut(): void {
+  // Access owns the session now: see features/ops-panel.md.
   location.assign("/cdn-cgi/access/logout");
 }

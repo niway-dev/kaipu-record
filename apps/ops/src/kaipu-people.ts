@@ -1,6 +1,4 @@
-import { KitError } from "niway-admin-kit";
 import type { IdentityUserRef } from "niway-admin-kit";
-import type { betterAuthHost } from "niway-admin-kit/adapters/better-auth";
 import { isLoopbackHttpOrigin } from "./access";
 import { opsApiSecret } from "./ops-secret";
 
@@ -287,7 +285,7 @@ const toFound = (body: unknown) => ({ found: toBoolean(field(body, "found")) });
  * The origin of a bare `https` one, or of a loopback `http` one. A path, query, fragment or user
  * would change where the secret goes, so null.
  */
-function bareOrigin(address: string): string | null {
+export function bareOrigin(address: string): string | null {
   if (!URL.canParse(address)) return null;
   const url = new URL(address);
   if (url.protocol !== "https:" && !isLoopbackHttpOrigin(address)) return null;
@@ -370,45 +368,5 @@ export function kaipuUsersClient(env: KaipuUsersEnv): KaipuUsers | undefined {
     revokePlan: ({ id, expectedUpdatedAt }) =>
       ask("people.revokePlan", { id, expectedUpdatedAt }, toRevokeResult),
     planHistory: (id) => ask("people.planHistory", { id }, toPlanHistory),
-  };
-}
-
-type Host = typeof betterAuthHost;
-
-const logFailure = (what: string, error: unknown) =>
-  console.error(`ops: user ${what} failed`, error instanceof Error ? error.name : "error");
-
-/**
- * The operator signs in from ops' own database; the people a flag is for are Kaipu accounts, so
- * only the lookups change. Without the link nobody is found.
- */
-export function kaipuPeople(users: KaipuUsers | undefined, host: Host): Host {
-  const findByIds = async (ids: readonly string[]) => (users ? users.findByIds(ids) : []);
-  return {
-    ...host,
-    findUserByEmail: async (_ctx, email) => (await users?.findByEmail(email)) ?? null,
-    findUserById: async (_ctx, id) => (await findByIds([id]))[0] ?? null,
-    // The list must still open, and "Remove" still work, when the API cannot name the people in it.
-    findUsersByIds: (_ctx, ids) =>
-      findByIds(ids).catch((error: unknown) => {
-        logFailure("lookup", error);
-        return [];
-      }),
-    // Always replaced: the host's own search would offer ops' operators. Undefined hides the picker.
-    searchUsers:
-      users &&
-      (async (_ctx, query, limit) => {
-        try {
-          return (await users.search(query)).slice(0, limit);
-        } catch (error) {
-          logFailure("search", error);
-          // A `KitError` reaches the picker as words; an empty list would read as "nobody".
-          throw new KitError(
-            "BAD_REQUEST",
-            "USER_LOOKUP_FAILED",
-            "Kaipu could not be searched. Try again.",
-          );
-        }
-      }),
   };
 }

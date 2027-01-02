@@ -1,9 +1,8 @@
-import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { exportJWK, generateKeyPair } from "jose";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig(async () => {
-  const migrations = await readD1Migrations("./migrations");
   const access = await generateKeyPair("RS256", { extractable: true });
   const attacker = await generateKeyPair("RS256", { extractable: true });
   const publicJwk = {
@@ -18,12 +17,10 @@ export default defineConfig(async () => {
         wrangler: { configPath: "./wrangler.jsonc" },
         miniflare: {
           bindings: {
-            TEST_MIGRATIONS: migrations,
             // The link to the API, which test/fake-api.ts answers.
             KAIPU_API_URL: "https://api.test",
             OPS_API_SECRET: "test-ops-api-secret-0123456789abcdef",
-            BETTER_AUTH_SECRET: "test-secret-0123456789abcdef0123456789abcdef",
-            BETTER_AUTH_URL: "http://localhost:8787",
+            OPS_ORIGIN: "http://localhost:8787",
             ACCESS_TEAM_DOMAIN: "https://test.cloudflareaccess.com",
             ACCESS_AUD: "test-aud",
             ACCESS_JWKS_JSON: JSON.stringify({ keys: [publicJwk] }),
@@ -36,7 +33,7 @@ export default defineConfig(async () => {
     ],
     test: {
       include: ["test/**/*.test.ts"],
-      setupFiles: ["./test/apply-migrations.ts", "./test/fake-api.ts"],
+      setupFiles: ["./test/fake-api.ts"],
     },
   };
 });

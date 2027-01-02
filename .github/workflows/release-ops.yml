@@ -1,6 +1,6 @@
 name: Release Ops
 
-# Deploys the ops panel (admin-kit features add-on on its own D1) to its Cloudflare Worker.
+# Deploys the stateless ops panel (Cloudflare Access-gated Admin Kit proxy) to its Cloudflare Worker.
 # Trigger: push an `ops-v*` tag (e.g. `ops-v1.2.0`) so ops versions
 # independently from desktop, web and api.
 # Secrets and owner pre-requisites: apps/ops/README.md.
@@ -77,7 +77,6 @@ jobs:
       - name: Guard deployment configuration
         working-directory: apps/ops
         env:
-          OPS_BETTER_AUTH_SECRET: ${{ secrets.OPS_BETTER_AUTH_SECRET }}
           ACCESS_TEAM_DOMAIN: ${{ secrets.ACCESS_TEAM_DOMAIN }}
           ACCESS_AUD: ${{ secrets.ACCESS_AUD }}
           OPERATOR_EMAILS: ${{ secrets.OPERATOR_EMAILS }}
@@ -132,13 +131,8 @@ jobs:
           const failures = [];
           const serialized = JSON.stringify(config);
 
-          for (const placeholder of [
-            "00000000-0000-0000-0000-000000000000",
-            "REPLACE_ME",
-          ]) {
-            if (serialized.includes(placeholder)) {
-              failures.push(`wrangler.jsonc still contains placeholder ${placeholder}; create kaipu-ops and put its database_id in place`);
-            }
+          if (serialized.includes("REPLACE_ME")) {
+            failures.push("wrangler.jsonc still contains placeholder REPLACE_ME");
           }
 
           if (serialized.includes("ACCESS_JWKS_JSON")) {
@@ -147,22 +141,14 @@ jobs:
             );
           }
 
-          const database = Array.isArray(config.d1_databases) ? config.d1_databases[0] : undefined;
-          if (!database || database.binding !== "DB" || database.database_name !== "kaipu-ops") {
-            failures.push('wrangler.jsonc needs d1_databases[0] with binding "DB" and database_name "kaipu-ops"');
-          }
-          const databaseId = database?.database_id;
-          if (typeof databaseId !== "string" || !databaseId.trim()) {
-            failures.push("d1_databases[0].database_id is missing or empty");
-          }
           if (config.workers_dev !== false) {
             failures.push("workers_dev must be exactly false");
           }
           if (config.preview_urls !== false) {
             failures.push("preview_urls must be exactly false");
           }
-          if (!config.vars || config.vars.BETTER_AUTH_URL !== "https://ops.kaipu.app") {
-            failures.push('vars.BETTER_AUTH_URL must be "https://ops.kaipu.app"');
+          if (!config.vars || config.vars.OPS_ORIGIN !== "https://ops.kaipu.app") {
+            failures.push('vars.OPS_ORIGIN must be "https://ops.kaipu.app"');
           }
 
           // A bare origin: a path, query, fragment or user would change where the secret goes.
@@ -187,14 +173,12 @@ jobs:
           }
 
           const secrets = {
-            OPS_BETTER_AUTH_SECRET: process.env.OPS_BETTER_AUTH_SECRET ?? "",
             ACCESS_TEAM_DOMAIN: process.env.ACCESS_TEAM_DOMAIN ?? "",
             ACCESS_AUD: process.env.ACCESS_AUD ?? "",
             OPERATOR_EMAILS: process.env.OPERATOR_EMAILS ?? "",
             OPS_API_SECRET: process.env.OPS_API_SECRET ?? "",
           };
           const githubSecret = {
-            OPS_BETTER_AUTH_SECRET: "OPS_BETTER_AUTH_SECRET",
             ACCESS_TEAM_DOMAIN: "ACCESS_TEAM_DOMAIN",
             ACCESS_AUD: "ACCESS_AUD",
             OPERATOR_EMAILS: "OPERATOR_EMAILS",
@@ -203,14 +187,8 @@ jobs:
           for (const [name, value] of Object.entries(secrets)) {
             if (!value.trim()) failures.push(`GitHub production secret ${githubSecret[name]} is empty`);
           }
-          if (secrets.OPS_BETTER_AUTH_SECRET.trim() && secrets.OPS_BETTER_AUTH_SECRET.trim().length < 32) {
-            failures.push("GitHub production secret OPS_BETTER_AUTH_SECRET must be at least 32 characters");
-          }
           if (secrets.OPS_API_SECRET.trim() && secrets.OPS_API_SECRET.trim().length < 32) {
             failures.push("GitHub production secret CLOUD_OPS_API_SECRET must be at least 32 characters");
-          }
-          if (secrets.OPS_API_SECRET.trim() && secrets.OPS_API_SECRET.trim() === secrets.OPS_BETTER_AUTH_SECRET.trim()) {
-            failures.push("GitHub production secrets CLOUD_OPS_API_SECRET and OPS_BETTER_AUTH_SECRET must differ");
           }
 
           if (failures.length > 0) {
@@ -234,7 +212,6 @@ jobs:
       - name: Write Worker secrets file
         working-directory: apps/ops
         env:
-          OPS_BETTER_AUTH_SECRET: ${{ secrets.OPS_BETTER_AUTH_SECRET }}
           ACCESS_TEAM_DOMAIN: ${{ secrets.ACCESS_TEAM_DOMAIN }}
           ACCESS_AUD: ${{ secrets.ACCESS_AUD }}
           OPERATOR_EMAILS: ${{ secrets.OPERATOR_EMAILS }}
@@ -242,18 +219,11 @@ jobs:
         run: |
           umask 077
           jq -n \
-            --arg BETTER_AUTH_SECRET "$OPS_BETTER_AUTH_SECRET" \
             --arg ACCESS_TEAM_DOMAIN "$ACCESS_TEAM_DOMAIN" \
             --arg ACCESS_AUD "$ACCESS_AUD" \
             --arg OPERATOR_EMAILS "$OPERATOR_EMAILS" \
             --arg OPS_API_SECRET "$OPS_API_SECRET" \
             '$ARGS.named | with_entries(select(.value != ""))' > worker-secrets.json
-
-      - name: Apply D1 migrations
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bash scripts/migrate-ops-d1.sh
 
       - name: Deploy to Cloudflare Workers
         env:

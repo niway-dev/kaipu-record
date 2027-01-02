@@ -8,15 +8,12 @@
     "build": "vite build",
     "check-types": "bun ../../scripts/tsc7.ts --noEmit",
     "test": "vite build && vitest run",
-    "db:migrate:local": "wrangler d1 migrations apply kaipu-ops --local",
-    "gen:auth-sql": "bun scripts/gen-auth-sql.ts",
     "wrangler:types": "wrangler types"
   },
   "dependencies": {
-    "better-auth": "catalog:",
     "hono": "catalog:",
     "jose": "^6.2.12",
-    "niway-admin-kit": "1.2.0",
+    "niway-admin-kit": "1.5.0",
     "react": "19.2.3",
     "react-dom": "19.2.3"
   },

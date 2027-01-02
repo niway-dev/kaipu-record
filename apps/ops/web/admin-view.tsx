@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { AdminPanel, createAdminKitClient } from "niway-admin-kit/admin";
+import { AdminPanel } from "niway-admin-kit/admin";
 import type { AdminSection } from "niway-admin-kit/admin";
+import { createAdminKitClient } from "niway-admin-kit/client";
 import "niway-admin-kit/admin.css";
 import { pathForSection, sectionFromPath } from "./panel-section";
 import type { PanelSection } from "./panel-section";
 import { PeopleSection } from "./people-section";
 
-const client = createAdminKitClient();
+const client = createAdminKitClient({ basePath: "/api/admin-kit" });
 
 const sections: readonly AdminSection<"people">[] = [
   { id: "people", title: "People", icon: "users", render: () => <PeopleSection /> },
