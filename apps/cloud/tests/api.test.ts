@@ -228,12 +228,12 @@ describe("account routes", () => {
     expect(await signInStatus(t, "gia@example.com", "another-long-password-2")).toBe(200);
   });
 
-  it("publishes no flags until ops is linked", async () => {
+  it("publishes no decisions until ops saves a switch", async () => {
     const t = deployment();
 
     const response = await api(t, "/flags");
 
     expect(response.status).toBe(200);
-    expect(await data(response)).toEqual({ available: false, flags: {} });
+    expect(await data(response)).toEqual({ available: true, flags: {} });
   });
 });

@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 
-import { internal } from "./_generated/api";
+import { components, internal } from "./_generated/api";
 import type { MutationCtx } from "./_generated/server";
 import { internalMutation } from "./_generated/server";
 import { logEvent } from "./lib/events";
@@ -99,6 +99,12 @@ export const deleteRows = internalMutation({
  */
 export async function deleteUserData(ctx: MutationCtx, userId: string): Promise<void> {
   const { rows, more } = await deleteBatch(ctx, userId);
+  // Feature grants live in the Admin Kit component; a deleted account must not keep them.
+  await ctx.runMutation(components.adminKit.store.write, {
+    op: "deleteWhere",
+    model: "featureGrant",
+    where: [{ field: "userId", value: userId }],
+  });
   if (more) await ctx.scheduler.runAfter(0, internal.users.deleteRows, { userId });
   await ctx.db.insert("cloudPurge", {
     userId,

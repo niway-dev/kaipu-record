@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { components } from "../convex/_generated/api";
 import { createAuth } from "../convex/auth";
 import {
   browser,
@@ -128,5 +129,49 @@ describe("deleting a user", () => {
       ts: expect.any(String),
     });
     expect(network.logs.join("\n")).not.toContain("ada@example.com");
+  });
+
+  it("removes the user's feature grants from the Admin Kit component", async () => {
+    const t = deployment();
+    await signUp(browser(t), "ada@example.com");
+    await signUp(browser(t), "grace@example.com");
+    const ada = (await userByEmail(t, "ada@example.com"))._id;
+    const grace = (await userByEmail(t, "grace@example.com"))._id;
+    const now = Date.now();
+    await t.run(async (ctx) => {
+      for (const [userId, key] of [
+        [ada, "synced-workspaces"],
+        [ada, "workspace-directory"],
+        [grace, "synced-workspaces"],
+      ] as const) {
+        await ctx.runMutation(components.adminKit.store.write, {
+          op: "create",
+          model: "featureGrant",
+          data: {
+            userId,
+            key,
+            source: "granted",
+            decidedBy: "ops",
+            createdAt: now,
+          },
+        });
+      }
+    });
+
+    await t.run(async (ctx) => {
+      const context = await createAuth(ctx).$context;
+      await context.internalAdapter.deleteUser(ada);
+    });
+
+    const remaining = (await t.run((ctx) =>
+      ctx.runQuery(components.adminKit.store.read, {
+        op: "findMany",
+        model: "featureGrant",
+        query: {},
+      }),
+    )) as Array<{ userId: string; key: string }>;
+    expect(remaining.map(({ userId, key }) => ({ userId, key }))).toEqual([
+      { userId: grace, key: "synced-workspaces" },
+    ]);
   });
 });

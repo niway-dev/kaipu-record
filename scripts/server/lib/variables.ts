@@ -38,7 +38,6 @@ export const CLOUD_VARIABLES: Record<string, Variable> = {
   PLANS_ENFORCED: { plain: true },
   STORAGE_QUOTA_ENFORCED: { plain: true },
   OPS_API_SECRET: {},
-  OPS_URL: { plain: true },
   WEB_PROXY_SECRET: {},
   // The server reads R2_ENDPOINT, which is made from this one.
   R2_ACCOUNT_ID: { required: true },
@@ -48,7 +47,10 @@ export const CLOUD_VARIABLES: Record<string, Variable> = {
 };
 
 /** Retired names. Why: deployment/secrets-layout.md, Decisions. */
-export const RETIRED_VARIABLES = ["SIGNUP_ALLOWED_EMAILS"];
+export const RETIRED_VARIABLES = ["SIGNUP_ALLOWED_EMAILS", "OPS_URL"];
+
+/** Retired names that were GitHub variables rather than secrets. */
+export const RETIRED_PLAIN = new Set(["OPS_URL"]);
 
 /** The name in the GitHub `production` environment. Why: deployment/secrets-layout.md, Decisions. */
 export const githubName = (name: string): string => `CLOUD_${name}`;
@@ -147,8 +149,12 @@ export const inviteCommand = (convexFlag: string): string =>
 
 export function describeRetired(context: Context, remove: string[], convexFlag: string): void {
   for (const name of remove.filter((name) => RETIRED_VARIABLES.includes(name))) {
-    context.log(
-      `${name} was removed: its addresses are not carried over. Invite them: ${inviteCommand(convexFlag)}`,
-    );
+    if (name === "SIGNUP_ALLOWED_EMAILS") {
+      context.log(
+        `${name} was removed: its addresses are not carried over. Invite them: ${inviteCommand(convexFlag)}`,
+      );
+    } else {
+      context.log(`${name} was removed.`);
+    }
   }
 }

@@ -22,7 +22,7 @@ async function currentUserId({ ctx, headers }: ApiContext): Promise<string | und
 
 export const flagsRouter = impl.router({
   read: impl.read.handler(async ({ context }) => ({
-    data: await readOpsFlags(() => currentUserId(context)),
+    data: await readOpsFlags(context.ctx, () => currentUserId(context)),
     error: null,
   })),
 });

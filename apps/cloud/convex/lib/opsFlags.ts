@@ -1,54 +1,69 @@
 /**
- * The ops panel's switches, read over HTTP. Every failure answers "no decision", so an ops outage
- * never turns a flag on.
+ * The ops panel's switches, read directly from the Admin Kit component. Every failure answers
+ * "no decision", so a read error never turns a flag on.
  */
-import { opsFlagDecisionsSchema, type OpsFlags } from "@kaipu/domain/schemas";
+import type { OpsFlagDecision, OpsFlags } from "@kaipu/domain/schemas";
+import { createConvexComponentStore } from "niway-admin-kit-convex";
 
-import { getOpsLink } from "./env";
+import { components } from "../_generated/api";
+import type { ActionCtx } from "../_generated/server";
+import { featureRegistry } from "./featureRegistry";
 
-export const OPS_FLAGS_TIMEOUT_MS = 1_500;
+const KEYS = Object.keys(featureRegistry);
 
-async function fetchDecisions(url: URL, secret: string, signal: AbortSignal) {
-  const response = await fetch(url, {
-    headers: { authorization: `Bearer ${secret}` },
-    // A redirect is a wrong address or a sign-in page, never an answer.
-    redirect: "manual",
-    signal,
-  });
-  if (response.status !== 200) throw new Error(`status ${response.status}`);
-  return opsFlagDecisionsSchema.parse(await response.json());
+interface FeatureStateRow {
+  key: string;
+  mode: string;
+}
+
+interface FeatureGrantRow {
+  key: string;
+  source: string;
 }
 
 /**
- * `userId` adds that person's grants; `undefined` asks as signed out. It is a function so that a
- * server with no ops panel never reads a session, and a session that cannot be read answers
- * "no decision" too.
+ * What ops decided for one Kaipu user (`userId`) or for a signed-out caller (`undefined`). On and
+ * Off are for everyone; Targeted, or never saved, is `on` for the people picked in "Manage people"
+ * and left out for the rest, because ops does not decide for them. A grant applies first, so a
+ * saved On or Off wins over it.
  */
-export async function readOpsFlags(userId: () => Promise<string | undefined>): Promise<OpsFlags> {
+export async function readOpsFlags(
+  ctx: ActionCtx,
+  userId: () => Promise<string | undefined>,
+): Promise<OpsFlags> {
   const unavailable: OpsFlags = { available: false, flags: {} };
-  const link = getOpsLink();
-  if (!link) return unavailable;
-
-  const abort = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const url = new URL("/internal/flag-decisions", link.origin);
     const user = await userId();
-    if (user) url.searchParams.set("userId", user);
-    // A race as well as the signal: the answer is late whether or not the runtime cancels it.
-    const late = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
-        abort.abort();
-        reject(new Error("timeout"));
-      }, OPS_FLAGS_TIMEOUT_MS);
-    });
-    const flags = await Promise.race([fetchDecisions(url, link.secret, abort.signal), late]);
+    const store = createConvexComponentStore<ActionCtx>(components.adminKit);
+    const [states, grants] = await Promise.all([
+      store.store<FeatureStateRow>(ctx, "featureState").findMany({
+        where: [{ field: "key", operator: "in", value: KEYS }],
+        limit: KEYS.length,
+      }),
+      user === undefined
+        ? Promise.resolve([])
+        : store.store<FeatureGrantRow>(ctx, "featureGrant").findMany({
+            where: [
+              { field: "userId", value: user },
+              { field: "key", operator: "in", value: KEYS },
+            ],
+            limit: KEYS.length,
+          }),
+    ]);
+    const flags: Record<string, OpsFlagDecision> = {};
+    const apply = (key: string, mode: string) => {
+      if (!Object.hasOwn(featureRegistry, key)) return;
+      if (mode === "on" || mode === "off") flags[key] = mode;
+    };
+    // Grants first, so a saved On or Off wins over them.
+    for (const grant of grants) {
+      if (grant.source === "granted") apply(grant.key, "on");
+    }
+    for (const state of states) apply(state.key, state.mode);
     return { available: true, flags };
   } catch (error) {
-    // The class only: a fetch error's message can carry the URL, and the URL carries the user id.
-    console.error("flags: ops read failed", error instanceof Error ? error.name : "error");
+    // The class only: a failure must not log an account id or a secret.
+    console.error("flags: read failed", error instanceof Error ? error.name : "error");
     return unavailable;
-  } finally {
-    clearTimeout(timer);
   }
 }
