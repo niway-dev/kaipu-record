@@ -1,6 +1,6 @@
 /**
- * The ops panel's switches, read directly from the Admin Kit component. Every failure answers
- * "no decision", so a read error never turns a flag on.
+ * Reads the ops switches from the Admin Kit component for `GET /api/v1/flags`; `available` is
+ * false only when the read or session lookup fails. See features/ops-panel.md.
  */
 import type { OpsFlagDecision, OpsFlags } from "@kaipu/domain/schemas";
 import { createConvexComponentStore } from "niway-admin-kit-convex";
@@ -21,12 +21,6 @@ interface FeatureGrantRow {
   source: string;
 }
 
-/**
- * What ops decided for one Kaipu user (`userId`) or for a signed-out caller (`undefined`). On and
- * Off are for everyone; Targeted, or never saved, is `on` for the people picked in "Manage people"
- * and left out for the rest, because ops does not decide for them. A grant applies first, so a
- * saved On or Off wins over it.
- */
 export async function readOpsFlags(
   ctx: ActionCtx,
   userId: () => Promise<string | undefined>,

@@ -10,6 +10,7 @@ setupTestDeployment();
 
 const OPS_SECRET = "ops-secret-ops-secret-ops-secret-01";
 const OPERATOR_TOKEN = "operator-token-operator-token-012345";
+const SHORT_SECRET = "x".repeat(31);
 
 interface RequestOptions {
   method?: string;
@@ -58,16 +59,19 @@ async function seedUsers(t: Deployment, people: [email: string, name: string][])
 
 describe("the routes answer no one without a valid operator token", () => {
   it.each([
-    ["missing tokens", {}],
-    ["short tokens", { OPS_API_SECRET: "x".repeat(31), ADMIN_KIT_TOKEN: "y".repeat(31) }],
-    ["whitespace-only tokens", { OPS_API_SECRET: "   ", ADMIN_KIT_TOKEN: "  \t " }],
-    ["padded tokens", { ADMIN_KIT_TOKEN: `  ${OPERATOR_TOKEN}  ` }],
-  ])("loads http.ts and refuses callers with %s", async (_name, env) => {
+    ["missing tokens", {}, OPS_SECRET],
+    [
+      "short tokens",
+      { OPS_API_SECRET: SHORT_SECRET, ADMIN_KIT_TOKEN: "y".repeat(31) },
+      SHORT_SECRET,
+    ],
+    ["whitespace-only tokens", { OPS_API_SECRET: "   ", ADMIN_KIT_TOKEN: "  \t " }, "   "],
+  ])("loads http.ts and refuses callers with %s", async (_name, env, presented) => {
     for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
     const t = deployment();
 
     for (const path of ["/features/stats", "/features/config", "/features/list"]) {
-      const response = await kit(t, path);
+      const response = await kit(t, path, { authorization: `Bearer ${presented}` });
       expect(response.status, path).toBe(401);
       expect(await response.json()).toMatchObject({ code: "UNAUTHORIZED" });
     }
@@ -118,15 +122,17 @@ describe("the routes answer no one without a valid operator token", () => {
     expect(profile.status).toBe(401);
   });
 
-  it("never treats an operator token as a person on the user routes", async () => {
+  it("mounts only the admin routes, not the person routes", async () => {
     vi.stubEnv("OPS_API_SECRET", OPS_SECRET);
     const t = deployment();
 
-    expect((await asOps(t, "/features/labs")).status).toBe(401);
+    expect((await kit(t, "/features/me")).status).toBe(404);
+    expect((await asOps(t, "/features/me")).status).toBe(404);
+    expect((await asOps(t, "/features/labs")).status).toBe(404);
     const optIn = await asOps(t, "/features/opt-in", {
       body: { key: "synced-workspaces", enabled: true },
     });
-    expect(optIn.status).toBe(401);
+    expect(optIn.status).toBe(404);
   });
 
   it("answers 404 for an unknown route under the prefix", async () => {

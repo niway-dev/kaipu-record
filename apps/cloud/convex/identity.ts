@@ -1,11 +1,4 @@
-/**
- * Who is calling the Admin Kit routes under `/api/admin-kit/*`.
- *
- * Tokens are built per request from the deployment variables: a missing, short or padded token
- * never breaks `http.ts` loading, and never matches an account. The `convexIdentity` half looks
- * people up only: no Better Auth session or `ADMIN_USER_IDS` entry grants admin on the global
- * operator routes, keeping them separate from desktop Admin Mode.
- */
+/** Identity for `/api/admin-kit/*`: per-request operator tokens and directory lookups. See features/ops-panel.md. */
 import { KitError, type IdentityPort, type IdentityUserRef } from "niway-admin-kit";
 import { tokenIdentity, type IdentityToken } from "niway-admin-kit/adapters/token";
 import { convexIdentity, type ConvexKitCtx } from "niway-admin-kit-convex";
@@ -33,7 +26,6 @@ function toUserRef(user: { id: string; email: string; name: string }): IdentityU
 }
 
 const people = convexIdentity<AdminKitCtx>({
-  // Lookups only: no session provider turns a caller into an admin here.
   getUser: async () => null,
   async findUserById(ctx, id) {
     try {
@@ -61,7 +53,6 @@ const people = convexIdentity<AdminKitCtx>({
       }
       return users;
     } catch {
-      // The grants list still opens when a directory lookup fails: names come back empty.
       return [];
     }
   },
@@ -93,11 +84,9 @@ export const identity: IdentityPort<AdminKitCtx> = {
         tokens: entries,
         request: (current) => current.request,
       });
-      const user = await provider.getUser(ctx, options);
-      if (user) return user;
+      return (await provider.getUser(ctx, options)) ?? (await people.getUser(ctx, options));
     } catch {
-      // An unusable token value matches nobody; it never fails the request or the router.
+      return null;
     }
-    return people.getUser(ctx, options);
   },
 };

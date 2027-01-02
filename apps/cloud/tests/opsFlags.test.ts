@@ -12,7 +12,6 @@ setupTestDeployment();
 const NONE = { available: false, flags: {} };
 
 beforeEach(() => {
-  vi.stubEnv("OPS_URL", "https://ops.example.test/");
   vi.stubEnv("OPS_API_SECRET", "");
 });
 
@@ -54,6 +53,7 @@ describe("flags read directly from the component", () => {
     await saveState(t, "cloud-uploads", "targeted");
     await saveState(t, "not-a-flag", "on");
 
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
     const response = await api(t, "/flags");
 
     expect(await data(response)).toEqual({
@@ -61,6 +61,7 @@ describe("flags read directly from the component", () => {
       flags: { "synced-workspaces": "on", "workspace-directory": "off" },
     });
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(network.logs.join("\n")).not.toContain("flags: read failed");
   });
 

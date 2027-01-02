@@ -26,17 +26,16 @@ authComponent.registerRoutes(http, createAuth);
 
 http.route({ path: SERVER_DISCOVERY_PATH, method: "GET", handler: discovery });
 
-// Admin Kit routes under `/api/admin-kit/*`. Tokens and the signing secret are read per request,
-// so a fresh deployment with no token still loads this router. Every features route is mounted;
-// the user routes need a person, which the identity never resolves from a session, and the
-// operator routes need an admin token.
+// Admin Kit feature routes under `/api/admin-kit/*`: only the admin routes are mounted, so every
+// route requires an operator token. See features/ops-panel.md.
 const adminKitHost = convexHost<AdminKitCtx>({
   store: createConvexComponentStore<AdminKitCtx>(components.adminKit),
   identity,
   secret: () => getAdminKitSecret() ?? getOpsSecret() ?? "",
 });
+const features = featuresDefinition({ host: adminKitHost, registry: featureRegistry });
 mountConvexHttpRoutes(http, {
-  addons: [featuresDefinition({ host: adminKitHost, registry: featureRegistry })],
+  addons: [{ ...features, routes: features.routes.filter((route) => route.auth === "admin") }],
   runtime: {
     identity: adminKitHost,
     admin: roleAdminCheck(),
