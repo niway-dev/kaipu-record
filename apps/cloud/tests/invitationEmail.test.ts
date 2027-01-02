@@ -112,6 +112,28 @@ describe("invitation email", () => {
     );
   });
 
+  it("is tried again when the provider refuses it for pace", async () => {
+    network.emailRateLimited = 2;
+    const t = deployment();
+    await invite(t, "new@example.com");
+    await sendAll(t);
+    expect(recipients()).toEqual(["new@example.com"]);
+    expect(events().map(({ name }) => name)).toEqual([
+      "auth.email.failed",
+      "auth.email.failed",
+      "auth.email.sent",
+    ]);
+  });
+
+  it("gives up after five retries", async () => {
+    network.emailRateLimited = 100;
+    const t = deployment();
+    await invite(t, "new@example.com");
+    await sendAll(t);
+    expect(events()).toHaveLength(6);
+    expect(recipients()).toEqual([]);
+  });
+
   it("schedules nothing on a server with no email provider", async () => {
     vi.stubEnv("EMAIL_PROVIDER", "none");
     const t = deployment();

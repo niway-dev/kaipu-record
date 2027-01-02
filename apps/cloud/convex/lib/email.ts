@@ -41,13 +41,13 @@ function dateLabel(at: number, locale: EmailLocale): string {
 }
 
 /** Like the auth emails: a failure is logged and never reaches the caller. */
-export function sendAccountEmail(
+export async function sendAccountEmail(
   env: Env,
   user: { id: string; email: string },
   locale: EmailLocale,
   message: AccountEmail,
 ): Promise<void> {
-  return deliver(env, { userId: user.id }, message.template, (service) =>
+  await deliver(env, { userId: user.id }, message.template, (service) =>
     message.template === "account-deleted"
       ? service.sendEmail(EMAIL_TEMPLATE_VALUES.ACCOUNT_DELETED, user.email, { locale })
       : service.sendEmail(EMAIL_TEMPLATE_VALUES.ACCOUNT_DELETION_SCHEDULED, user.email, {
@@ -58,13 +58,13 @@ export function sendAccountEmail(
   );
 }
 
-export function sendAuthEmail(
+export async function sendAuthEmail(
   env: Env,
   user: { id: string; email: string },
   locale: EmailLocale,
   message: AuthEmail,
 ): Promise<void> {
-  return deliver(env, { userId: user.id }, message.template, (service) =>
+  await deliver(env, { userId: user.id }, message.template, (service) =>
     message.template === "verify-email"
       ? service.sendEmail(EMAIL_TEMPLATE_VALUES.VERIFY_EMAIL, user.email, {
           locale,
@@ -77,11 +77,14 @@ export function sendAuthEmail(
   );
 }
 
-/** Carries every language at once: an invited person has chosen none yet. */
+/**
+ * Carries every language at once: an invited person has chosen none yet. Answers the provider's
+ * code when it refused, so the caller can try again.
+ */
 export function sendInvitationEmail(
   env: Env,
   invitation: { id: string; email: string },
-): Promise<void> {
+): Promise<string | null> {
   return deliver(env, { invitationId: invitation.id }, "invitation", (service) =>
     service.sendEmail(EMAIL_TEMPLATE_VALUES.INVITATION, invitation.email, {
       email: invitation.email,
@@ -95,10 +98,10 @@ async function deliver(
   recipient: EmailRecipient,
   template: string,
   send: (service: EmailService) => Promise<unknown>,
-): Promise<void> {
+): Promise<string | null> {
   if (!env.email) {
     logEvent({ name: "auth.email.skipped", template, ...recipient });
-    return;
+    return null;
   }
   try {
     const service = new EmailService(
@@ -108,13 +111,13 @@ async function deliver(
     );
     await send(service);
     logEvent({ name: "auth.email.sent", template, ...recipient });
+    return null;
   } catch (err) {
     logEvent({ name: "auth.email.failed", template, ...recipient });
     // The provider's code says whether to fix the key, the sender or the pace. The human detail
     // stays out: it can quote the recipient.
-    console.error("email provider refused the message", {
-      template,
-      code: err instanceof EmailSendError ? err.failure.code : "unknown",
-    });
+    const code = err instanceof EmailSendError ? err.failure.code : "unknown";
+    console.error("email provider refused the message", { template, code });
+    return code;
   }
 }

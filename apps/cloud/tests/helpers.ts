@@ -46,6 +46,8 @@ export const network = {
   google: { sub: "g", email: "g@example.com", email_verified: true, name: "G" } as Google,
   emails: [] as SentEmail[],
   emailFails: false,
+  /** How many of the next sends Resend refuses for going too fast. */
+  emailRateLimited: 0,
   logs: [] as string[],
 };
 
@@ -59,6 +61,7 @@ export function setupTestDeployment(env: Record<string, string> = {}) {
   beforeEach(() => {
     network.emails = [];
     network.emailFails = false;
+    network.emailRateLimited = 0;
     network.logs = [];
     // Vitest sets `TEST`, which turns Better Auth's origin checks off just as NODE_ENV=test does.
     for (const [name, value] of Object.entries({ TEST: "", ...BASE_ENV, ...env })) {
@@ -81,6 +84,13 @@ export function setupTestDeployment(env: Record<string, string> = {}) {
         });
       }
       if (url === "https://api.resend.com/emails") {
+        if (network.emailRateLimited > 0) {
+          network.emailRateLimited--;
+          return Response.json(
+            { name: "rate_limit_exceeded", message: "too many requests", statusCode: 429 },
+            { status: 429 },
+          );
+        }
         if (network.emailFails) {
           return Response.json(
             { name: "invalid_from_address", message: "refused", statusCode: 422 },
