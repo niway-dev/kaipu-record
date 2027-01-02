@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/niway-dev/kaipu-record/compare/cloud-v0.5.0...cloud-v0.6.0) (2027-01-02)
+
+
+### Features
+
+* **cloud:** email each new invitation its sign-up link ([#929](https://github.com/niway-dev/kaipu-record/issues/929)) ([b560981](https://github.com/niway-dev/kaipu-record/commit/b560981c1524cdff7c1b25e86e561a53d34ebe8d))
+
 ## [0.5.0](https://github.com/niway-dev/kaipu-record/compare/cloud-v0.4.0...cloud-v0.5.0) (2027-01-02)
 
 
