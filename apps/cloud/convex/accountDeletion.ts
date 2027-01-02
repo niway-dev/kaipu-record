@@ -137,6 +137,22 @@ export const finalize = internalMutation({
   },
 });
 
+/** An operator's delete: at once, with no grace period and no email. Safe to repeat. */
+export const deleteNow = internalMutation({
+  args: { userId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { userId }) => {
+    const user = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+      model: "user",
+      where: [{ field: "_id", value: userId }],
+    });
+    if (!user) return null;
+    const auth = await createAuth(ctx).$context;
+    await auth.internalAdapter.deleteUser(userId);
+    return null;
+  },
+});
+
 export const finalizeDue = internalAction({
   args: {},
   returns: v.null(),

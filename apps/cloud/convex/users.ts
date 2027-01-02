@@ -4,6 +4,7 @@ import { components, internal } from "./_generated/api";
 import type { MutationCtx } from "./_generated/server";
 import { internalMutation } from "./_generated/server";
 import { logEvent } from "./lib/events";
+import { forgetPerson } from "./lib/people";
 
 /** Rows removed per table and per transaction, well under Convex's per-mutation limits. */
 const BATCH = 500;
@@ -103,8 +104,8 @@ export async function deleteUserData(
   email: string,
 ): Promise<void> {
   const { rows, more } = await deleteBatch(ctx, userId);
-  // Feature grants and the invitation live in the Admin Kit component; a deleted account must
-  // not keep them.
+  // These live in the Admin Kit component, which has no foreign keys: see features/ops-panel.md.
+  await forgetPerson(ctx, userId);
   await ctx.runMutation(components.adminKit.store.write, {
     op: "deleteWhere",
     model: "featureGrant",

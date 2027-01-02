@@ -1,7 +1,7 @@
 ---
 title: Account deletion
 description: "Deleting a Kaipu Cloud account: a seven-day grace period, restore, and what is removed when it ends."
-lastVerified: 2026-12-30
+lastVerified: 2027-01-02
 paths:
   - apps/cloud/convex/accountDeletion.ts
   - apps/cloud/convex/lib/api/account.ts
@@ -40,11 +40,16 @@ rows and queues the storage purge.
 
 A server with no email provider skips both emails and behaves the same otherwise.
 
+An operator can also delete an account from the [ops panel](/features/ops-panel/). That one is
+immediate: `deleteNow` runs the same delete trigger, with no grace period, no Restore and no email.
+Repeating it on an account that is gone does nothing.
+
 ## Decisions
 
 - **Deletion waits seven days and can be undone.** A mistake or a stolen session is recoverable,
   and the cloud files are the only copy some users have. Rejected: deleting at once. Reopen when:
-  a legal or store requirement asks for immediate deletion.
+  a legal or store requirement asks for immediate deletion. An operator's delete does not wait:
+  see the [ops panel decisions](/features/ops-panel/#decisions).
 - **The password is proved by signing in from the page; the route only asks for a recent
   sign-in.** One rule covers password and Google-only accounts. Rejected: sending the password to
   the deletion route. Reopen when: a client other than our web app offers deletion.

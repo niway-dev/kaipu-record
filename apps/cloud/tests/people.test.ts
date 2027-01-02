@@ -91,6 +91,16 @@ describe("who may call", () => {
       ["/invitations/revoke", { ids: ["x"] }],
       ["/sessions/revoke", { userId: "x", sessionId: "y" }],
       ["/sessions/revoke-all", { userId: "x" }],
+      ["/tags"],
+      ["/tags/create", { name: "x" }],
+      ["/segments"],
+      ["/notes?userId=x"],
+      ["/notes/create", { userId: "x", body: "y" }],
+      ["/account?userId=x"],
+      ["/export", { userId: "x" }],
+      ["/export/download", { token: "x" }],
+      ["/deletions"],
+      ["/delete", { userId: "x", email: "y" }],
     ];
     for (const [path, body] of paths) {
       expect((await request(t, path, body, "Bearer wrong")).status, path).toBe(401);
@@ -234,6 +244,10 @@ describe("what the panel is told", () => {
       canRevokeAllSessions: true,
       maxBatchSize: 50,
       actions: [],
+      tagsEnabled: true,
+      notesEnabled: true,
+      canExport: true,
+      canDelete: true,
     });
     expect(closed.counts).toMatchObject({
       totalUsers: 5,
@@ -241,9 +255,8 @@ describe("what the panel is told", () => {
       inactiveUsers: null,
       blockedUsers: 1,
     });
-    // The component publishes no table for these, so the panel must not offer them.
-    expect(closed).not.toHaveProperty("tagsEnabled");
-    expect(closed).not.toHaveProperty("notesEnabled");
+    // Sign-up takes no code yet, so the panel must not hand any out.
+    expect(closed).not.toHaveProperty("inviteCodesEnabled");
 
     vi.stubEnv("SIGNUP_MODE", "open");
     expect((await ok(t, "/config")).invitationMode).toBe("open");
@@ -447,6 +460,153 @@ describe("one person", () => {
   });
 });
 
+describe("tags, segments and notes", () => {
+  it("filters the accounts by tag and keeps a segment of them", async () => {
+    const t = deployment();
+    const [bea, ana] = await seed(t, PEOPLE);
+    const tag = await ok(t, "/tags/create", { name: "Beta" });
+
+    await ok(t, "/tags/assign", { tagIds: [tag.id], userIds: [bea, ana] });
+    await ok(t, "/segments/create", { name: "Testers", tagIds: [tag.id] });
+
+    expect(emailsOf(await list(t, { tags: tag.id })).sort()).toEqual([
+      "ana@example.com",
+      "bea@example.com",
+    ]);
+    const { userIds } = await ok(t, `/segments/targets?tags=${tag.id}`);
+    expect(userIds.sort()).toEqual([ana, bea].sort());
+    expect((await ok(t, "/segments")).segments).toMatchObject([{ name: "Testers" }]);
+  });
+
+  it("keeps notes about one person, and refuses an edit over a newer version", async () => {
+    const t = deployment();
+    const [bea, ana] = await seed(t, PEOPLE);
+    const note = await ok(t, "/notes/create", { userId: bea, body: "Asked for a refund" });
+    const edit = { userId: bea, id: note.id, version: note.version, body: "Refunded" };
+
+    await ok(t, "/notes/update", edit);
+
+    expect((await request(t, "/notes/update", edit)).status).toBe(409);
+    expect((await ok(t, `/notes?userId=${bea}`)).notes).toMatchObject([{ body: "Refunded" }]);
+    expect((await ok(t, `/notes?userId=${ana}`)).total).toBe(0);
+  });
+});
+
+describe("exporting and deleting an account", () => {
+  /** Ada signed up by invitation; she and Grace have a tag and a note each. */
+  async function twoPeople(t: Deployment) {
+    await ok(t, "/invitations/create", { emails: ["ada@example.com"] });
+    const ada = await signedIn(t, "ada@example.com");
+    const grace = await signedIn(t, "grace@example.com");
+    const tag = await ok(t, "/tags/create", { name: "Beta" });
+    const userIds = [ada.userId, grace.userId];
+    await ok(t, "/tags/assign", { tagIds: [tag.id], userIds });
+    for (const userId of userIds) await ok(t, "/notes/create", { userId, body: "A private note" });
+    return { ada, grace, tagId: tag.id as string };
+  }
+
+  const kitRows = (t: Deployment, model: string) =>
+    t.run((ctx) =>
+      ctx.runQuery(components.adminKit.store.read, { op: "findMany", model, query: {} }),
+    ) as Promise<{ userId: string }[]>;
+
+  const expectOnlyGraceLeft = async (t: Deployment, graceId: string) => {
+    for (const model of ["peopleUserTag", "peopleNote"]) {
+      expect(
+        (await kitRows(t, model)).map((row) => row.userId),
+        model,
+      ).toEqual([graceId]);
+    }
+    expect(await kitRows(t, "peopleInvitation")).toEqual([]);
+  };
+
+  it("exports what Kaipu and the kit hold, with no note, token or password", async () => {
+    const t = deployment();
+    const { ada } = await twoPeople(t);
+    const [session] = await sessionsOf(t, ada.userId);
+
+    const prepared = await ok(t, "/export", { userId: ada.userId });
+    const archive = await ok(t, "/export/download", { token: prepared.token });
+
+    expect(archive.complete).toBe(true);
+    const records = Object.fromEntries(
+      archive.modules.map((module: { id: string; records: unknown }) => [
+        module.id,
+        module.records,
+      ]),
+    );
+    expect(records.account).toMatchObject({
+      email: "ada@example.com",
+      host: {
+        plan: null,
+        storage: { usedBytes: 0 },
+        signInMethods: [{ method: "credential" }],
+        sessions: [{ id: session!._id }],
+      },
+    });
+    expect(records.people).toMatchObject({
+      tags: ["Beta"],
+      invitations: [{ email: "ada@example.com", status: "accepted" }],
+    });
+    const text = JSON.stringify(archive);
+    for (const secret of ["A private note", session!.token, "password"]) {
+      expect(text).not.toContain(secret);
+    }
+  });
+
+  it("deletes the account at once, with everything kept about it, and repeats safely", async () => {
+    const t = deployment();
+    const { ada, grace } = await twoPeople(t);
+    const target = { userId: ada.userId, email: "ada@example.com" };
+
+    expect(await ok(t, "/delete", target)).toMatchObject({ status: "completed", review: [] });
+
+    expect(emailsOf(await list(t))).toEqual(["grace@example.com"]);
+    await expectOnlyGraceLeft(t, grace.userId);
+    expect(await sessionsOf(t, ada.userId)).toEqual([]);
+    await t.run(async (ctx) => {
+      expect(await ctx.db.query("cloudPurge").collect()).toMatchObject([{ userId: ada.userId }]);
+      // The kit blocks first. That block must not keep the address out for good.
+      expect(await ctx.db.query("accessRules").collect()).toEqual([]);
+    });
+    expect(await ok(t, "/delete", target)).toMatchObject({ status: "completed" });
+    expect((await ok(t, "/deletions")).deletions).toEqual([]);
+  });
+
+  it("refuses a wrong email, an administrator, and any token but the ops panel's", async () => {
+    const t = deployment();
+    const { ada } = await twoPeople(t);
+    const target = { userId: ada.userId, email: "ada@example.com" };
+    const refusal = async (body: object, authorization?: string) => {
+      const response = await request(t, "/delete", body, authorization);
+      return [response.status, ((await response.json()) as { code: string }).code];
+    };
+
+    expect(await refusal({ ...target, email: "grace@example.com" })).toEqual([
+      409,
+      "EMAIL_MISMATCH",
+    ]);
+    const command = "command-token-command-token-command-1";
+    vi.stubEnv("ADMIN_KIT_TOKEN", command);
+    expect(await refusal(target, `Bearer ${command}`)).toEqual([403, "CONFIRMATION_REQUIRED"]);
+    vi.stubEnv("ADMIN_USER_IDS", ada.userId);
+    expect(await refusal(target)).toEqual([403, "PROTECTED_ACCOUNT"]);
+
+    expect((await list(t)).users).toMatchObject([{ status: "active" }, { status: "active" }]);
+  });
+
+  it("forgets the tags, notes and invitation of an account deleted outside the panel", async () => {
+    const t = deployment();
+    const { ada, grace } = await twoPeople(t);
+    const { createAuth } = await import("../convex/auth");
+    await t.run(async (ctx) => {
+      const context = await createAuth(ctx).$context;
+      await context.internalAdapter.deleteUser(ada.userId);
+    });
+    await expectOnlyGraceLeft(t, grace.userId);
+  });
+});
+
 it("logs no email, name, reason or secret", async () => {
   const t = deployment();
   const [, ana] = await seed(t, PEOPLE);
@@ -455,6 +615,8 @@ it("logs no email, name, reason or secret", async () => {
   await ok(t, "/invitations/create", { emails: ["ana@example.com", "new@example.com"] });
   await ok(t, `/profile?userId=${ana}`);
   await ok(t, `/sessions?userId=${ana}`);
+  await ok(t, "/notes/create", { userId: ana, body: "A secret note" });
+  await ok(t, "/delete", { userId: ana, email: "ana@example.com" });
   await request(t, "/list", undefined, "Bearer nope");
 
   const logs = network.logs.join("\n");
@@ -464,6 +626,7 @@ it("logs no email, name, reason or secret", async () => {
     "new@example.com",
     "Ana Torres",
     "private reason",
+    "secret note",
   ]) {
     expect(logs).not.toContain(text);
   }

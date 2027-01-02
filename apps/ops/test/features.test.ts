@@ -64,6 +64,82 @@ const ALLOWED_ROUTES: ProxyRoute[] = [
     path: "/api/admin-kit/people/sessions/revoke-all",
     body: { userId: "kaipu-ana" },
   },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/tags/create",
+    body: { name: "Beta" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/tags/rename",
+    body: { id: "tag-1", name: "Beta" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/tags/delete",
+    body: { id: "tag-1" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/tags/assign",
+    body: { tagIds: ["tag-1"], userIds: ["kaipu-ana"] },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/tags/unassign",
+    body: { tagIds: ["tag-1"], userIds: ["kaipu-ana"] },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/segments/create",
+    body: { name: "Testers", tagIds: ["tag-1"] },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/segments/update",
+    body: { id: "segment-1", name: "Testers", tagIds: [] },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/segments/delete",
+    body: { id: "segment-1" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/notes/create",
+    body: { userId: "kaipu-ana", body: "Hi" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/notes/update",
+    body: { userId: "kaipu-ana", id: "note-1", version: 1, body: "Hi" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/notes/delete",
+    body: { userId: "kaipu-ana", id: "note-1", version: 1 },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/export",
+    body: { userId: "kaipu-ana" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/export/download",
+    body: { token: "download" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin-kit/people/delete",
+    body: { userId: "kaipu-ana", email: "ana@example.com" },
+  },
+  { method: "GET", path: "/api/admin-kit/people/tags" },
+  { method: "GET", path: "/api/admin-kit/people/segments" },
+  { method: "GET", path: "/api/admin-kit/people/segments/targets", query: "?tags=tag-1" },
+  { method: "GET", path: "/api/admin-kit/people/notes", query: "?userId=kaipu-ana" },
+  { method: "GET", path: "/api/admin-kit/people/account", query: "?userId=kaipu-ana" },
+  { method: "GET", path: "/api/admin-kit/people/deletions" },
 ];
 
 type CallOptions = Parameters<typeof call>[1];
@@ -115,7 +191,7 @@ describe("/api/admin-kit/* proxy", () => {
       });
 
       it("forwards the operator's request to the API with the server secret", async () => {
-        const res = await proxyCall(route, { jwt: await accessJwt(OPERATOR) });
+        const res = await proxyCall(route, { jwt: await accessJwt(OPERATOR, { age: 0 }) });
         expect(res.status).toBe(200);
         expect(res.headers.get("cache-control")).toBe("no-store");
         expectSecurityHeaders(res);
@@ -143,9 +219,7 @@ describe("/api/admin-kit/* proxy", () => {
       "/api/admin-kit/waitlist/config",
       "/api/admin-kit/early-access/config",
       "/api/admin-kit/people/run-action",
-      "/api/admin-kit/people/notes",
-      "/api/admin-kit/people/tags",
-      "/api/admin-kit/people/delete",
+      "/api/admin-kit/people/invite-codes",
       "/api/admin-kit/people/unknown",
       "/api/admin-kit/people",
       "/api/admin-kit/banners/config",
@@ -340,6 +414,38 @@ describe("/api/admin-kit/* proxy", () => {
       expect(res.headers.get("set-cookie"), name).toBeNull();
       expect(res.headers.get("location"), name).toBeNull();
     }
+  });
+
+  it("passes on a refusal the operator can act on", async () => {
+    const jwt = await accessJwt(OPERATOR);
+    const refusal = { code: "DOWNLOAD_EXPIRED", message: "This download has expired." };
+    adminKit.answer = async () => Response.json(refusal, { status: 403 });
+    const res = await call("/api/admin-kit/people/export/download", {
+      method: "POST",
+      body: { token: "old" },
+      jwt,
+      headers: { origin: ORIGIN },
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual(refusal);
+  });
+
+  it("deletes an account only within 10 minutes of the operator's sign-in", async () => {
+    const remove = async (age: number) =>
+      call("/api/admin-kit/people/delete", {
+        method: "POST",
+        body: { userId: "kaipu-ana", email: "ana@example.com" },
+        jwt: await accessJwt(OPERATOR, { age }),
+        headers: { origin: ORIGIN },
+      });
+
+    const late = await remove(11 * 60);
+    expect(late.status).toBe(403);
+    expect(await late.json()).toMatchObject({ code: "CONFIRMATION_REQUIRED" });
+    expect(adminKit.asked).toEqual([]);
+
+    expect((await remove(9 * 60)).status).toBe(200);
+    expect(adminKit.asked).toHaveLength(1);
   });
 
   it("maps a network error to 502 api_failed", async () => {

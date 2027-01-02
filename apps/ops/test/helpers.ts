@@ -21,6 +21,8 @@ type JwtOptions = {
   forged?: boolean;
   expiresIn?: number;
   noExp?: boolean;
+  /** Seconds since the sign-in. */
+  age?: number;
 };
 
 export async function accessJwt(email: string | null, o: JwtOptions = {}): Promise<string> {
@@ -33,7 +35,7 @@ export async function accessJwt(email: string | null, o: JwtOptions = {}): Promi
     .setProtectedHeader({ alg: "RS256", kid: "test" })
     .setIssuer(o.iss ?? testEnv.ACCESS_TEAM_DOMAIN)
     .setAudience(o.aud ?? testEnv.ACCESS_AUD)
-    .setIssuedAt(now - 3600);
+    .setIssuedAt(now - (o.age ?? 3600));
   if (!o.noExp) jwt.setExpirationTime(now + (o.expiresIn ?? 3600));
   return jwt.sign(key);
 }

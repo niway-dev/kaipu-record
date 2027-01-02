@@ -6,6 +6,7 @@ import { KitError, type DirectoryUser, type UserDirectoryPort } from "niway-admi
 
 import { components, internal } from "../_generated/api";
 import type { AdminKitCtx } from "../identity";
+import { personFacts } from "./personFacts";
 import { normalizeEmail } from "./signupGate";
 import { findRawByIds, MAX_IDS, type UserDoc } from "./userDirectory";
 
@@ -17,6 +18,8 @@ export const SCAN_PAGE_SIZE = 500;
  */
 export const SCAN_DEADLINE_MS = 3_000;
 const SESSION_PAGE_SIZE = 200;
+/** What an account export carries of each. */
+const EXPORT_ROWS = 100;
 
 type AccountDoc = UserDoc & { emailVerified?: boolean };
 type SessionDoc = {
@@ -129,6 +132,32 @@ export function deviceLabel(userAgent: string | null | undefined): string | null
   return [first(BROWSERS), first(SYSTEMS)].filter(Boolean).join(" · ") || null;
 }
 
+async function listUserSessions(ctx: AdminKitCtx, userId: string, { limit }: { limit: number }) {
+  const now = Date.now();
+  const live: SessionDoc[] = [];
+  let cursor: string | null = null;
+  let isDone = false;
+  while (!isDone && live.length <= limit) {
+    const result = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
+      model: "session",
+      where: [{ field: "userId", value: userId }],
+      sortBy: { field: "createdAt", direction: "desc" },
+      paginationOpts: { cursor, numItems: SESSION_PAGE_SIZE },
+    })) as Page<SessionDoc>;
+    live.push(...result.page.filter((session) => session.expiresAt > now));
+    ({ isDone, continueCursor: cursor } = result);
+  }
+  return {
+    sessions: live.slice(0, limit).map((session) => ({
+      id: session._id,
+      device: deviceLabel(session.userAgent),
+      createdAt: new Date(session.createdAt),
+      expiresAt: new Date(session.expiresAt),
+    })),
+    truncated: live.length > limit,
+  };
+}
+
 export const peopleDirectory: UserDirectoryPort<AdminKitCtx> = {
   /**
    * A search reads the accounts in email order until the page is full, because a Convex search
@@ -206,31 +235,7 @@ export const peopleDirectory: UserDirectoryPort<AdminKitCtx> = {
     if (!found) throw new KitError("NOT_FOUND", "USER_NOT_FOUND", "That account no longer exists");
   },
 
-  async listUserSessions(ctx, userId, { limit }) {
-    const now = Date.now();
-    const live: SessionDoc[] = [];
-    let cursor: string | null = null;
-    let isDone = false;
-    while (!isDone && live.length <= limit) {
-      const result = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
-        model: "session",
-        where: [{ field: "userId", value: userId }],
-        sortBy: { field: "createdAt", direction: "desc" },
-        paginationOpts: { cursor, numItems: SESSION_PAGE_SIZE },
-      })) as Page<SessionDoc>;
-      live.push(...result.page.filter((session) => session.expiresAt > now));
-      ({ isDone, continueCursor: cursor } = result);
-    }
-    return {
-      sessions: live.slice(0, limit).map((session) => ({
-        id: session._id,
-        device: deviceLabel(session.userAgent),
-        createdAt: new Date(session.createdAt),
-        expiresAt: new Date(session.expiresAt),
-      })),
-      truncated: live.length > limit,
-    };
-  },
+  listUserSessions,
 
   async revokeUserSession(ctx, { userId, sessionId }) {
     const ended = (await ctx.runMutation(components.betterAuth.adapter.deleteOne, {
@@ -247,5 +252,34 @@ export const peopleDirectory: UserDirectoryPort<AdminKitCtx> = {
 
   async revokeAllUserSessions(ctx, userId) {
     await ctx.runMutation(internal.accessRules.endSessions, { userId });
+  },
+
+  async deleteUser(ctx, { userId }) {
+    await ctx.runMutation(internal.accountDeletion.deleteNow, { userId });
+  },
+
+  /** Kaipu's own part of an account export. Recordings stay out: the person can download them. */
+  async exportUserData(ctx, userId) {
+    const [[facts], methods, sessions] = await Promise.all([
+      personFacts(ctx, [userId]),
+      ctx.runQuery(components.betterAuth.adapter.findMany, {
+        model: "account",
+        where: [{ field: "userId", value: userId }],
+        paginationOpts: { cursor: null, numItems: EXPORT_ROWS },
+      }) as Promise<Page<{ providerId: string; createdAt: number }>>,
+      listUserSessions(ctx, userId, { limit: EXPORT_ROWS }),
+    ]);
+    return {
+      records: {
+        plan: facts!.subscription,
+        storage: facts!.storage,
+        signInMethods: methods.page.map(({ providerId, createdAt }) => ({
+          method: providerId,
+          createdAt: new Date(createdAt),
+        })),
+        sessions: sessions.sessions,
+      },
+      truncated: sessions.truncated || !methods.isDone,
+    };
   },
 };
