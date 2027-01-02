@@ -321,16 +321,23 @@ describe("/api/admin-kit/* proxy", () => {
   it("aborts an upstream call after 5 seconds", async () => {
     const jwt = await accessJwt(OPERATOR);
     let aborted = false;
-    adminKit.answer = (_url, init) =>
-      new Promise((_resolve, reject) => {
+    let markReached: () => void = () => {};
+    const reached = new Promise<void>((resolve) => {
+      markReached = resolve;
+    });
+    adminKit.answer = (_url, init) => {
+      markReached();
+      return new Promise((_resolve, reject) => {
         init.signal?.addEventListener("abort", () => {
           aborted = true;
           reject(new DOMException("Aborted", "AbortError"));
         });
       });
+    };
     vi.useFakeTimers();
     try {
       const pending = call("/api/admin-kit/features/list", { jwt });
+      await reached;
       await vi.advanceTimersByTimeAsync(4_999);
       expect(aborted).toBe(false);
       await vi.advanceTimersByTimeAsync(1);

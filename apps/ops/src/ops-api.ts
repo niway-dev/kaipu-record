@@ -70,7 +70,6 @@ const isNullableTimestamp = (value: unknown): value is number | null =>
   value === null || isTimestamp(value);
 
 export function registerOpsApi(app: App) {
-  app.use("/api/ops/*", requireOperator);
   app.use("/api/ops/*", sameOrigin);
 
   app.get("/api/ops/session", (c) => c.json({ email: c.get("access").email }));

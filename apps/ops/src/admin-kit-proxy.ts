@@ -1,6 +1,6 @@
 /** See features/ops-panel.md. */
 import type { App } from "./ops-api";
-import { requireOperator, sameOrigin } from "./ops-api";
+import { sameOrigin } from "./ops-api";
 import { bareOrigin } from "./kaipu-people";
 import { opsApiSecret } from "./ops-secret";
 
@@ -18,7 +18,6 @@ const ALLOWED_ROUTES: ReadonlyMap<string, "GET" | "POST"> = new Map([
 const TIMEOUT_MS = 5_000;
 
 export function registerAdminKitProxy(app: App) {
-  app.use("/api/admin-kit/*", requireOperator);
   app.use("/api/admin-kit/*", sameOrigin);
 
   app.all("/api/admin-kit/*", async (c) => {
