@@ -19,6 +19,7 @@ import type * as cloud_sweeps from "../cloud/sweeps.js";
 import type * as crons from "../crons.js";
 import type * as http from "../http.js";
 import type * as identity from "../identity.js";
+import type * as invitations from "../invitations.js";
 import type * as lib_accountLinking from "../lib/accountLinking.js";
 import type * as lib_api_account from "../lib/api/account.js";
 import type * as lib_api_cloud from "../lib/api/cloud.js";
@@ -75,6 +76,7 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   http: typeof http;
   identity: typeof identity;
+  invitations: typeof invitations;
   "lib/accountLinking": typeof lib_accountLinking;
   "lib/api/account": typeof lib_api_account;
   "lib/api/cloud": typeof lib_api_cloud;

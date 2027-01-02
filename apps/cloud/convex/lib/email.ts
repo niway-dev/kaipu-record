@@ -6,7 +6,7 @@ import { EmailSendError, EmailService, ResendEmailProvider } from "@kaipu/infra-
 import { EMAIL_TEMPLATE_VALUES, type EmailLocale } from "@kaipu/infra-email";
 
 import type { Env } from "./env";
-import { logEvent } from "./events";
+import { logEvent, type EmailRecipient } from "./events";
 
 export function buildVerifyUrl(siteUrl: string, token: string): string {
   const callback = encodeURIComponent(`${siteUrl}/auth/email-verified`);
@@ -16,6 +16,8 @@ export function buildVerifyUrl(siteUrl: string, token: string): string {
 export function buildResetUrl(siteUrl: string, token: string): string {
   return `${siteUrl}/auth/reset-password?token=${encodeURIComponent(token)}`;
 }
+
+export const buildSignUpUrl = (siteUrl: string): string => `${siteUrl}/auth/signup`;
 
 export function emailLocale(request: Request | undefined): EmailLocale {
   const header = request?.headers.get("accept-language") ?? "";
@@ -39,13 +41,13 @@ function dateLabel(at: number, locale: EmailLocale): string {
 }
 
 /** Like the auth emails: a failure is logged and never reaches the caller. */
-export function sendAccountEmail(
+export async function sendAccountEmail(
   env: Env,
   user: { id: string; email: string },
   locale: EmailLocale,
   message: AccountEmail,
 ): Promise<void> {
-  return deliver(env, user.id, message.template, (service) =>
+  await deliver(env, { userId: user.id }, message.template, (service) =>
     message.template === "account-deleted"
       ? service.sendEmail(EMAIL_TEMPLATE_VALUES.ACCOUNT_DELETED, user.email, { locale })
       : service.sendEmail(EMAIL_TEMPLATE_VALUES.ACCOUNT_DELETION_SCHEDULED, user.email, {
@@ -56,13 +58,13 @@ export function sendAccountEmail(
   );
 }
 
-export function sendAuthEmail(
+export async function sendAuthEmail(
   env: Env,
   user: { id: string; email: string },
   locale: EmailLocale,
   message: AuthEmail,
 ): Promise<void> {
-  return deliver(env, user.id, message.template, (service) =>
+  await deliver(env, { userId: user.id }, message.template, (service) =>
     message.template === "verify-email"
       ? service.sendEmail(EMAIL_TEMPLATE_VALUES.VERIFY_EMAIL, user.email, {
           locale,
@@ -75,15 +77,31 @@ export function sendAuthEmail(
   );
 }
 
+/**
+ * Carries every language at once: an invited person has chosen none yet. Answers the provider's
+ * code when it refused, so the caller can try again.
+ */
+export function sendInvitationEmail(
+  env: Env,
+  invitation: { id: string; email: string },
+): Promise<string | null> {
+  return deliver(env, { invitationId: invitation.id }, "invitation", (service) =>
+    service.sendEmail(EMAIL_TEMPLATE_VALUES.INVITATION, invitation.email, {
+      email: invitation.email,
+      signUpUrl: buildSignUpUrl(env.siteUrl),
+    }),
+  );
+}
+
 async function deliver(
   env: Env,
-  userId: string,
+  recipient: EmailRecipient,
   template: string,
   send: (service: EmailService) => Promise<unknown>,
-): Promise<void> {
+): Promise<string | null> {
   if (!env.email) {
-    logEvent({ name: "auth.email.skipped", template, userId });
-    return;
+    logEvent({ name: "auth.email.skipped", template, ...recipient });
+    return null;
   }
   try {
     const service = new EmailService(
@@ -92,14 +110,14 @@ async function deliver(
       env.email.replyTo ? { replyTo: env.email.replyTo } : {},
     );
     await send(service);
-    logEvent({ name: "auth.email.sent", template, userId });
+    logEvent({ name: "auth.email.sent", template, ...recipient });
+    return null;
   } catch (err) {
-    logEvent({ name: "auth.email.failed", template, userId });
+    logEvent({ name: "auth.email.failed", template, ...recipient });
     // The provider's code says whether to fix the key, the sender or the pace. The human detail
     // stays out: it can quote the recipient.
-    console.error("email provider refused the message", {
-      template,
-      code: err instanceof EmailSendError ? err.failure.code : "unknown",
-    });
+    const code = err instanceof EmailSendError ? err.failure.code : "unknown";
+    console.error("email provider refused the message", { template, code });
+    return code;
   }
 }

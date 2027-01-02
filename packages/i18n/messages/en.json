@@ -3241,7 +3241,13 @@
     "deletedSubject": "Your Kaipu account was deleted",
     "deletedPreview": "Your Kaipu account and its cloud files were deleted.",
     "deletedHeading": "Your account was deleted",
-    "deletedBody": "Your account was deleted. Your Kaipu Cloud files are being removed from our storage. You can create a new account at any time."
+    "deletedBody": "Your account was deleted. Your Kaipu Cloud files are being removed from our storage. You can create a new account at any time.",
+    "inviteSubject": "You're invited to Kaipu",
+    "invitePreview": "Create your Kaipu account with this email address.",
+    "inviteHeading": "You're invited to Kaipu",
+    "inviteBody": "Kaipu keeps your screen recordings and screenshots ready to edit, find and share. To accept the invitation, create your account with this address: {email}",
+    "inviteButton": "Create my account",
+    "inviteIgnore": "If you weren't expecting this invitation, you can ignore this email."
   },
   "seo": {
     "siteTitle": "Kaipu — Screen recordings and screenshots, kept on your Mac",

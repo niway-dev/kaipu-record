@@ -49,9 +49,9 @@ The commands check the local tools and tell you what to install; they install no
 
 Create your account right away at `<address>/auth/signup`. With no ops panel, invite more people
 from `apps/cloud` with `npx convex run --prod accessRules:invite '{"emails":["a@b.com"]}'`
-(drop `--prod` on a development deployment). In a desktop build with server profiles, add the
-address under Settings → Server. For Google, register `<address>/api/auth/callback/google` as a
-redirect URI.
+(drop `--prod` on a development deployment). With Resend each one is emailed the sign-up link. In a
+desktop build with server profiles, add the address under Settings → Server. For Google, register
+`<address>/api/auth/callback/google` as a redirect URI.
 
 `server:status` checks that the deployment answers, that the required variables are there (by name),
 that the R2 keys work, that discovery, health and the web app are served, and that the server runs
