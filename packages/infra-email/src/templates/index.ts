@@ -2,6 +2,7 @@ import { AccountDeletedEmail } from "./account-deleted";
 import { AccountDeletionScheduledEmail } from "./account-deletion-scheduled";
 import { ExpansionApprovedEmail } from "./expansion-approved";
 import { emailT } from "./i18n";
+import { InvitationEmail, invitationSubject } from "./invitation";
 import { ResetPasswordEmail } from "./reset-password";
 import { EMAIL_TEMPLATE_VALUES, type EmailTemplate, type TemplateDataMap } from "./types";
 import { VerifyEmail } from "./verify-email";
@@ -31,6 +32,10 @@ export const EmailTemplateMap: {
   [EMAIL_TEMPLATE_VALUES.ACCOUNT_DELETED]: {
     subject: (d) => emailT(d.locale)("deletedSubject"),
     component: AccountDeletedEmail,
+  },
+  [EMAIL_TEMPLATE_VALUES.INVITATION]: {
+    subject: invitationSubject,
+    component: InvitationEmail,
   },
 };
 

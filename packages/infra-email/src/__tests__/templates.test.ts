@@ -27,6 +27,15 @@ describe("email templates", () => {
     expect(entry.subject(data)).toContain("password");
   });
 
+  it("renders the invitation in both languages at once", async () => {
+    const entry = EmailTemplateMap[EMAIL_TEMPLATE_VALUES.INVITATION];
+    const data = { email: "new@example.com", signUpUrl: "https://kaipu.app/auth/signup" };
+    expect(entry.subject(data)).toBe("You're invited to Kaipu / Te invitaron a Kaipu");
+    const html = await render(entry.component(data));
+    expect(html.match(/href="https:\/\/kaipu\.app\/auth\/signup"/g)).toHaveLength(2);
+    expect(html).toContain('lang="es"');
+  });
+
   it("renders the expansion-approved email with the capacity", async () => {
     const entry = EmailTemplateMap[EMAIL_TEMPLATE_VALUES.EXPANSION_APPROVED];
     const data = { locale: "es" as const, capacityLabel: "1 GB", openUrl: "https://kaipu.app" };

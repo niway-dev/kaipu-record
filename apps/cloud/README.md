@@ -129,6 +129,7 @@ Deleting an account also removes its feature grants and its invitation from the 
 
 - **Sign-up is closed by default.** Invite addresses with
   `npx convex run accessRules:invite '{"emails":["you@example.com"]}'`, or set `SIGNUP_MODE=open`.
+  With `EMAIL_PROVIDER=resend` each new invitation is emailed with the sign-up link.
 - **With `EMAIL_PROVIDER=none` nobody proves who owns an address.** Whoever signs up first with an
   invited address gets it, so invite your own address and create your account right away. There is
   no password reset either.

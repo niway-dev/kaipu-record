@@ -7,8 +7,9 @@ import { peopleDefinition, type PeopleDefinition } from "niway-admin-kit/people/
 import { convexHost, createConvexComponentStore } from "niway-admin-kit-convex";
 
 import { components, internal } from "../_generated/api";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
 import { identity, type AdminKitCtx } from "../identity";
+import { buildSignUpUrl } from "./email";
 import { getAdminKitSecret, getEnv, getOpsSecret } from "./env";
 import { peopleDirectory } from "./peopleDirectory";
 import { personFacts, type PersonFacts } from "./personFacts";
@@ -90,10 +91,41 @@ const definition: PeopleDefinition<AdminKitCtx, PersonFacts> = peopleDefinition<
   },
 });
 
+/** Resend accepts two requests a second on its lowest limit. */
+export const INVITATION_EMAIL_SPACING_MS = 600;
+
+/**
+ * One scheduled email per new invitation. Sending them here would outlast the panel's 5 s timeout
+ * on a full batch, and a command runs in a mutation, which cannot call the network.
+ */
+async function emailInvitations(
+  ctx: Pick<ActionCtx | MutationCtx, "scheduler">,
+  created: readonly { id: string }[],
+): Promise<void> {
+  if (!getEnv().email) return;
+  await Promise.all(
+    created.map(({ id }, index) =>
+      ctx.scheduler.runAfter(index * INVITATION_EMAIL_SPACING_MS, internal.invitations.sendEmail, {
+        invitationId: id,
+      }),
+    ),
+  );
+}
+
 export const people = {
   ...definition,
-  routes: definition.routes.map((route) =>
-    route.id === "peopleConfig"
+  routes: definition.routes.map((route) => {
+    if (route.id === "peopleInvite") {
+      return {
+        ...route,
+        async handler(args: Parameters<typeof definition.route.peopleInvite.handler>[0]) {
+          const result = await definition.route.peopleInvite.handler(args);
+          await emailInvitations(args.ctx, result.created);
+          return result;
+        },
+      };
+    }
+    return route.id === "peopleConfig"
       ? {
           ...route,
           // Per request: a deployment's variables cannot be read while the routes load.
@@ -102,12 +134,12 @@ export const people = {
             return {
               ...(await definition.route.peopleConfig.handler(args)),
               invitationMode: signup.mode === "open" ? "open" : "invite-only",
-              signUpUrl: `${siteUrl}/auth/signup`,
+              signUpUrl: buildSignUpUrl(siteUrl),
             };
           },
         }
-      : route,
-  ),
+      : route;
+  }),
 };
 
 /** The add-on's calls need only `runQuery` and `runMutation`, and run in the caller's transaction. */
@@ -127,5 +159,8 @@ export const forgetPerson = (ctx: MutationCtx, userId: string): Promise<void> =>
   definition.api.purgeUser(kitCtx(ctx), { userId });
 
 /** Invites from a command, with no operator to record. */
-export const inviteByCommand = (ctx: MutationCtx, emails: string[]) =>
-  definition.service.invite(kitCtx(ctx), emails, { id: "command", email: "" });
+export async function inviteByCommand(ctx: MutationCtx, emails: string[]) {
+  const result = await definition.service.invite(kitCtx(ctx), emails, { id: "command", email: "" });
+  await emailInvitations(ctx, result.created);
+  return result;
+}

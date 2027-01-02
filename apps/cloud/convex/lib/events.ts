@@ -8,8 +8,13 @@ export type AuthEvent =
   | { name: "auth.link.unverified_credential_dropped"; userId: string }
   | { name: "auth.link.email_verified_by_google"; userId: string }
   | { name: "auth.link.refused"; userId: string; reason: string }
-  | { name: "auth.email.sent" | "auth.email.failed"; template: string; userId: string }
-  | { name: "auth.email.skipped"; template: string; userId: string };
+  | ({
+      name: "auth.email.sent" | "auth.email.failed" | "auth.email.skipped";
+      template: string;
+    } & EmailRecipient);
+
+/** Who an email is for: an account, or an invitation that has no account yet. */
+export type EmailRecipient = { userId: string } | { invitationId: string };
 
 export type UserEvent =
   | { name: "user.deleted"; userId: string; rows: number }

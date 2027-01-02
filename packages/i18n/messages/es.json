@@ -3241,7 +3241,13 @@
     "deletedSubject": "Tu cuenta de Kaipu fue eliminada",
     "deletedPreview": "Tu cuenta de Kaipu y sus archivos en la nube fueron eliminados.",
     "deletedHeading": "Tu cuenta fue eliminada",
-    "deletedBody": "Tu cuenta fue eliminada. Tus archivos de Kaipu Cloud se están borrando de nuestro almacenamiento. Puedes crear una cuenta nueva cuando quieras."
+    "deletedBody": "Tu cuenta fue eliminada. Tus archivos de Kaipu Cloud se están borrando de nuestro almacenamiento. Puedes crear una cuenta nueva cuando quieras.",
+    "inviteSubject": "Te invitaron a Kaipu",
+    "invitePreview": "Crea tu cuenta de Kaipu con esta dirección de correo.",
+    "inviteHeading": "Te invitaron a Kaipu",
+    "inviteBody": "Kaipu guarda tus grabaciones de pantalla y capturas, listas para editarlas, encontrarlas y compartirlas. Para aceptar la invitación, crea tu cuenta con esta dirección: {email}",
+    "inviteButton": "Crear mi cuenta",
+    "inviteIgnore": "Si no esperabas esta invitación, puedes ignorar este correo."
   },
   "seo": {
     "siteTitle": "Kaipu — Grabaciones y capturas de pantalla en tu Mac",
