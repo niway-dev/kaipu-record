@@ -1,7 +1,7 @@
 ---
 title: CI/CD pipelines — releases & deploys
 description: How desktop, web, ops and cloud are versioned, tagged and deployed to Cloudflare from GitHub Actions, and which Environments hold the secrets.
-lastVerified: 2026-12-31
+lastVerified: 2027-01-02
 paths:
   - .github/workflows/release-desktop.yml
   - .github/workflows/release-web.yml
@@ -12,7 +12,6 @@ paths:
   - .github/dependabot.yml
   - scripts/deploy-worker.sh
   - scripts/wrangler-pinned.sh
-  - scripts/migrate-ops-d1.sh
   - apps/web-hono/wrangler.jsonc
   - apps/server-hono/wrangler.jsonc
   - apps/ops/wrangler.jsonc
@@ -27,7 +26,7 @@ is no `production` branch. Each release workflow also has a `workflow_dispatch` 
 | --------- | ---------------- | --------------------- | ------------------------------------------------------ |
 | Desktop   | `desktop-v*.*.*` | `release-desktop.yml` | macOS, Windows, Linux builds → R2 + one GitHub Release |
 | Web       | `web-v*.*.*`     | `release-web.yml`     | Worker `kaipu-web` → `kaipu.app` and `www.kaipu.app`   |
-| Ops       | `ops-v*.*.*`     | `release-ops.yml`     | Worker `kaipu-ops` + D1 `kaipu-ops` → `ops.kaipu.app`  |
+| Ops       | `ops-v*.*.*`     | `release-ops.yml`     | Worker `kaipu-ops` → `ops.kaipu.app`                   |
 | Cloud     | `cloud-v*.*.*`   | `release-cloud.yml`   | Convex production deployment of `apps/cloud`           |
 
 ## How it works
@@ -38,12 +37,12 @@ is no `production` branch. Each release workflow also has a `workflow_dispatch` 
 3. Web and ops write `worker-secrets.json`, then run `scripts/deploy-worker.sh <app>`, which
    calls `wrangler deploy --secrets-file` via `scripts/wrangler-pinned.sh` (wrangler 4.148.0): code
    and secrets go live as one version. Web sets `VITE_PUBLIC_DOWNLOAD_URL=https://updates.kaipu.app`.
-   Ops first runs a config guard (rejects placeholder `database_id`, `ACCESS_JWKS_JSON`, missing
-   `ops.kaipu.app` route, or empty required secrets), maps `OPS_BETTER_AUTH_SECRET` to
-   `BETTER_AUTH_SECRET` alongside `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `OPERATOR_EMAILS`, and
-   applies `apps/ops/migrations` via `scripts/migrate-ops-d1.sh` (setup in [ops panel](/features/ops-panel/)).
-   Cloud sets its variables and deploys with `CONVEX_DEPLOY_KEY`
-   ([Infisical → GitHub → Convex](/deployment/secrets-layout/)).
+   Ops first runs a config guard (rejects `REPLACE_ME`, `ACCESS_JWKS_JSON`, missing `ops.kaipu.app`
+   route, `workers_dev`/`preview_urls` not false, wrong `vars.OPS_ORIGIN`, non-bare-https
+   `vars.KAIPU_API_URL`, or empty/short required secrets), writes `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`,
+   `OPERATOR_EMAILS` and `OPS_API_SECRET` (from `CLOUD_OPS_API_SECRET`), and deploys the stateless
+   Worker with no migrations (setup in [ops panel](/features/ops-panel/)). Cloud sets its variables
+   and deploys with `CONVEX_DEPLOY_KEY` ([Infisical → GitHub → Convex](/deployment/secrets-layout/)).
 4. Desktop builds per OS and publishes once to the `kaipu-bucket` R2 bucket behind
    `updates.kaipu.app`. macOS signing is in [macOS build signing](/deployment/macos-build-signing/).
 5. After a desktop release, recount the UI catalog manually:
@@ -86,8 +85,10 @@ The repository is public, so GitHub Environments are the boundary around secrets
 - **One deploy script, dry-run on the release candidate:** `cloudflare/wrangler-action` resolves
   wrangler with `npx` inside the app, so `server-hono`'s 4.63.0 shadowed the pin (`api-v0.5.0`).
   _Rejected:_ the action for deploys. _Reopen when:_ the workspace wrangler has `--secrets-file`.
-- **Ops uses its own four Worker secrets:** `release-ops.yml` never shares `server-hono`'s
-  `BETTER_AUTH_SECRET`. _Rejected:_ shared auth secrets. _Reopen when:_ ops merges into the API Worker.
+- **Ops uses its own Access secrets and the shared link secret:** `release-ops.yml` writes
+  `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OPERATOR_EMAILS` and `OPS_API_SECRET` (from
+  `CLOUD_OPS_API_SECRET`), never `server-hono`'s or Cloud's `BETTER_AUTH_SECRET`. _Rejected:_ shared
+  auth secrets or a local ops session secret. _Reopen when:_ ops merges into the API Worker.
 - **Dependabot keeps the action pins current,** in one grouped PR a week after a 7-day cooldown: GitHub
   raises no alert for an action pinned to a SHA, so that PR is the only sign that a pin is old.
   _Rejected:_ Renovate, a second bot for the same result. _Reopen when:_ Dependabot stops updating pins.

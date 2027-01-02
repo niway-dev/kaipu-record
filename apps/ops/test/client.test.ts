@@ -1,31 +1,37 @@
-import { describe, expect, it } from "vitest";
-import { describeSessionFailure, SessionError } from "../web/api";
-import { findOrCreateUser } from "../src/cf-access-plugin";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { describeSessionFailure, openSession, SessionError } from "../web/api";
 
-describe("findOrCreateUser", () => {
-  it("re-reads after a failed create and continues with the existing user", async () => {
-    const existing = { id: "user-1", email: "operator@example.com" };
-    let reads = 0;
-    const result = await findOrCreateUser(
-      async () => (++reads === 1 ? null : existing),
-      async () => {
-        throw new Error("UNIQUE constraint failed: user.email");
-      },
+describe("openSession", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("reads the operator email from GET /api/ops/session", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json({ email: "operator@example.com" }));
+    await expect(openSession()).resolves.toEqual({ email: "operator@example.com" });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/api/ops/session",
+      expect.objectContaining({ credentials: "same-origin" }),
     );
-    expect(result).toEqual(existing);
-    expect(reads).toBe(2);
+    expect(fetchSpy.mock.calls[0]?.[1]).not.toHaveProperty("method");
   });
 
-  it("rethrows the create error when the re-read still finds no user", async () => {
-    const failure = new Error("UNIQUE constraint failed: user.email");
-    await expect(
-      findOrCreateUser(
-        async () => null,
-        async () => {
-          throw failure;
-        },
-      ),
-    ).rejects.toBe(failure);
+  it("keeps the refused email for the stylized refusal page", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ error: "forbidden", email: "stranger@example.com" }, { status: 403 }),
+    );
+    const error = await openSession().catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(SessionError);
+    expect(error).toMatchObject({
+      status: 403,
+      email: "stranger@example.com",
+      code: "forbidden",
+    });
+  });
+
+  it("turns a network failure into a session failure", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("offline"));
+    await expect(openSession()).rejects.toMatchObject({ status: 0 });
   });
 });
 
@@ -39,21 +45,13 @@ describe("describeSessionFailure", () => {
       message: "Kaipu ops is not configured: Access is not configured.",
       canSignOut: false,
     });
-    expect(
-      describeSessionFailure(
-        new SessionError(503, undefined, "BETTER_AUTH_SECRET is short", "not_configured"),
-      ),
-    ).toEqual({
-      message: "Kaipu ops is not configured: BETTER_AUTH_SECRET is short.",
-      canSignOut: false,
-    });
   });
 
-  it("does not call an auth outage unconfigured", () => {
+  it("does not call a generic outage unconfigured", () => {
     const result = describeSessionFailure(
-      new SessionError(503, undefined, "The auth service is unavailable", "auth_unavailable"),
+      new SessionError(503, undefined, "The service is unavailable", "unavailable"),
     );
-    expect(result.message).toBe("Kaipu ops auth is unavailable. Reload the page to try again.");
+    expect(result.message).toBe("Kaipu ops is unavailable: The service is unavailable.");
     expect(result.message).not.toContain("not configured");
   });
 

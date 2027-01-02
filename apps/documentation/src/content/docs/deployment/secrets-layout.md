@@ -1,7 +1,7 @@
 ---
 title: "Secrets layout — folders and tags"
 description: How Infisical secrets are organised, with folders by what a leak allows and tags by consumer, and how scripts and releases get them.
-lastVerified: 2026-12-30
+lastVerified: 2027-01-02
 paths:
   - scripts/env-pull.sh
   - scripts/with-env.sh
@@ -64,12 +64,13 @@ Values are changed only in Infisical. `scripts/server/lib/variables.ts` lists th
   `https://kaipu.app`, plus `WEB_PROXY_SECRET`. Release cloud, web, then desktop, one right after
   the other: between cloud and web, sign-in works nowhere.
 
-`apps/ops` has four GitHub `production` secrets of its own, shared with no API value:
-`OPS_BETTER_AUTH_SECRET` (written as `BETTER_AUTH_SECRET`), `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and
-`OPERATOR_EMAILS`; its link secret `CLOUD_OPS_API_SECRET` is written by `env:push prod`. Locally
-copy `apps/ops/.env.example` and run `cd apps/ops && bun scripts/dev-access-token.ts owner@example.com`
-for a dev Access key ([ops panel](/features/ops-panel/)). Outside Infisical: `RELEASE_PLEASE_TOKEN`
-(GitHub only) and optional `AUTH_EMAIL_FROM`, `VITE_PUBLIC_WEB_URL`, `KAIPU_DISABLE_SCREEN_CAPTURE`.
+`apps/ops` has three GitHub `production` secrets of its own, shared with no API value:
+`ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `OPERATOR_EMAILS`; its link secret `CLOUD_OPS_API_SECRET` is
+written by `env:push prod` from Infisical `OPS_API_SECRET` (tag `cloud`). It has no Better Auth or D1
+secret any more. Locally copy `apps/ops/.env.example` and run
+`cd apps/ops && bun scripts/dev-access-token.ts owner@example.com` for a dev Access key
+([ops panel](/features/ops-panel/)). Outside Infisical: `RELEASE_PLEASE_TOKEN` (GitHub only) and
+optional `AUTH_EMAIL_FROM`, `VITE_PUBLIC_WEB_URL`, `KAIPU_DISABLE_SCREEN_CAPTURE`.
 
 ## Decisions
 
@@ -86,7 +87,8 @@ for a dev Access key ([ops panel](/features/ops-panel/)). Outside Infisical: `RE
 - **`ADMIN_USER_IDS` is in `/public`:** knowing who has Admin mode grants nothing without
   authenticating as them ([Admin mode](/features/admin-mode/)). _Rejected:_ `/auth`. Write access
   still grants admin, governed by permissions rather than folders. (`CONSOLE_ADMIN_USER_IDS`,
-  `OPERATOR_ACCESS_EMAIL` and API-side Access values were removed when ops moved to its own D1.)
+  `OPERATOR_ACCESS_EMAIL`, API-side Access values and `OPS_URL` were removed; flags now live in
+  `components.adminKit` and ops is stateless.)
 - **`GOOGLE_CLIENT_ID` is public, `GOOGLE_CLIENT_SECRET` is in `/auth`:** see [Google OAuth](/deployment/google-oauth/).
 - **Convex holds copies, set by each deploy:** one source to change and audit, and a new deployment
   is rebuilt from it. _Rejected:_ values set once on Convex by hand, which drift from Infisical. _Reopen when:_ Infisical syncs to Convex itself.

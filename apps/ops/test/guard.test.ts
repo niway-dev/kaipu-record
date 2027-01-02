@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { accessJwt, call, expectSecurityHeaders, OPERATOR } from "./helpers";
+import { accessJwt, call, expectSecurityHeaders, OPERATOR, STRANGER } from "./helpers";
+import { adminKit, api } from "./fake-api";
 
 const GUARDED: [string, "GET" | "POST"][] = [
-  ["/api/auth/cf-access/session", "POST"],
-  ["/api/auth/features/config", "GET"],
-  ["/api/auth/features/list", "GET"],
-  ["/api/auth/get-session", "GET"],
+  ["/api/ops/session", "GET"],
+  ["/api/ops/invites", "GET"],
+  ["/api/admin-kit/features/config", "GET"],
+  ["/api/admin-kit/features/set-state", "POST"],
   ["/api/anything", "GET"],
+  ["/internal/flag-decisions", "GET"],
   ["/", "GET"],
   ["/assets/index.js", "GET"],
 ];
@@ -44,7 +46,7 @@ describe("Access JWT guard", () => {
 
   const PANEL = { fetch: async () => new Response("<html>panel</html>") } as unknown as Fetcher;
 
-  it("ignores the injected JWKS when BETTER_AUTH_URL is not a loopback http origin", async () => {
+  it("ignores the injected JWKS when OPS_ORIGIN is not a loopback http origin", async () => {
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async () => Response.json({ keys: [] }));
@@ -55,7 +57,7 @@ describe("Access JWT guard", () => {
     ]) {
       const res = await call("/", {
         jwt: await accessJwt(OPERATOR),
-        env: { ASSETS: PANEL, BETTER_AUTH_URL: url },
+        env: { ASSETS: PANEL, OPS_ORIGIN: url },
       });
       expect(res.status, url).toBe(401);
     }
@@ -70,7 +72,7 @@ describe("Access JWT guard", () => {
     for (const url of ["http://localhost", "http://127.0.0.1:9999", "http://localhost:8787"]) {
       const res = await call("/", {
         jwt: await accessJwt(OPERATOR),
-        env: { ASSETS: PANEL, BETTER_AUTH_URL: url },
+        env: { ASSETS: PANEL, OPS_ORIGIN: url },
       });
       expect(res.status, url).toBe(200);
     }
@@ -91,6 +93,46 @@ describe("Access JWT guard", () => {
     expectSecurityHeaders(res);
   });
 
+  it("serves static assets to a signed-in non-operator so the page can show the refusal", async () => {
+    const ASSETS = {
+      fetch: async () => new Response("<html>panel</html>"),
+    } as unknown as Fetcher;
+    const res = await call("/", { jwt: await accessJwt(STRANGER), env: { ASSETS } });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("<html>panel</html>");
+    expectSecurityHeaders(res);
+  });
+
+  it("refuses every /api/* route to a signed-in non-operator with their email", async () => {
+    const ASSETS = { fetch: async () => new Response("x") } as unknown as Fetcher;
+    const jwt = await accessJwt(STRANGER);
+    for (const [method, path] of [
+      ["GET", "/api/ops/session"],
+      ["GET", "/api/ops/invites"],
+      ["POST", "/api/ops/invites"],
+      ["GET", "/api/admin-kit/features/config"],
+      ["POST", "/api/admin-kit/features/set-state"],
+      ["GET", "/api/admin-kit/waitlist/config"],
+      ["GET", "/api/nope"],
+    ] as const) {
+      const res = await call(path, {
+        method,
+        jwt,
+        env: { ASSETS },
+        headers: { origin: "http://localhost:8787" },
+      });
+      expect(res.status, `${method} ${path}`).toBe(403);
+      expect(await res.json(), `${method} ${path}`).toEqual({
+        error: "forbidden",
+        email: STRANGER,
+      });
+      expect(res.headers.get("cache-control"), path).toBe("no-store");
+      expectSecurityHeaders(res);
+    }
+    expect(api.asked).toEqual([]);
+    expect(adminKit.asked).toEqual([]);
+  });
+
   it("does not serve assets for an unknown /api path to a valid JWT as if it were the panel", async () => {
     let called = false;
     const ASSETS = {
@@ -101,6 +143,20 @@ describe("Access JWT guard", () => {
     expect(called).toBe(false);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expectSecurityHeaders(res);
+  });
+
+  it("no longer has a special /internal/flag-decisions route", async () => {
+    let called = false;
+    const ASSETS = {
+      fetch: async () => ((called = true), new Response("<html>panel</html>")),
+    } as unknown as Fetcher;
+    const res = await call("/internal/flag-decisions", {
+      jwt: await accessJwt(OPERATOR),
+      env: { ASSETS },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("<html>panel</html>");
+    expect(called).toBe(true);
   });
 
   it("keeps /healthz public and free of data", async () => {
@@ -125,7 +181,7 @@ describe("Access JWT guard", () => {
       { ACCESS_AUD: "   " },
       { ACCESS_TEAM_DOMAIN: "https://team.cloudflareaccess.com/REPLACE_ME" },
     ]) {
-      const res = await call("/api/auth/features/config", { jwt, env: override });
+      const res = await call("/api/ops/session", { jwt, env: override });
       expect(res.status, JSON.stringify(override)).toBe(503);
       expect(await res.json()).toEqual({
         error: "access_not_configured",

@@ -1,55 +1,34 @@
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { isOperatorEmail } from "./access";
 import type { AccessClaims } from "./access";
-import { isAuthConfigured, makeAuth } from "./auth";
 import { KaipuApiError, kaipuUsersClient } from "./kaipu-people";
 import type { Env } from "./worker";
 import { isValidEmail } from "../shared/email";
 
-type AppEnv = { Bindings: Env; Variables: { access: AccessClaims } };
-type App = Hono<AppEnv>;
+export type AppEnv = { Bindings: Env; Variables: { access: AccessClaims } };
+export type App = Hono<AppEnv>;
 
 const MAX_INVITES = 50;
 
-const sameEmail = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const requireOperator: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (!isAuthConfigured(c.env)) {
-    return c.json(
-      {
-        error: "not_configured",
-        message: "BETTER_AUTH_SECRET is missing or shorter than 32 characters",
-      },
-      503,
-    );
-  }
-  let email: string;
-  try {
-    const session = await makeAuth(c.env).api.getSession({ headers: c.req.raw.headers });
-    if (!session) return c.json({ error: "session_required" }, 401);
-    email = session.user.email;
-  } catch (error) {
-    console.error("ops: auth request failed", error instanceof Error ? error.name : "error");
-    return c.json({ error: "auth_unavailable", message: "The auth service is unavailable" }, 503);
-  }
-  if (!isOperatorEmail(c.env, email) || !sameEmail(email, c.get("access").email)) {
-    return c.json({ error: "forbidden" }, 403);
-  }
+export const requireOperator: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const email = c.get("access").email;
+  if (!isOperatorEmail(c.env, email)) return c.json({ error: "forbidden", email }, 403);
   return next();
 };
 
-/** Cookie writes must come from an origin we serve. */
-const sameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
+/** Writes must come from an origin we serve. */
+export const sameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
   const method = c.req.method;
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return next();
   const origin = c.req.header("origin");
   const allowed = new Set([new URL(c.req.url).origin]);
   try {
-    allowed.add(new URL(c.env.BETTER_AUTH_URL).origin);
+    allowed.add(new URL(c.env.OPS_ORIGIN).origin);
   } catch {
-    // An unusable BETTER_AUTH_URL leaves only the request's own origin.
+    // An unusable OPS_ORIGIN leaves only the request's own origin.
   }
   if (!origin || !allowed.has(origin)) return c.json({ error: "bad_origin" }, 403);
   return next();
@@ -93,6 +72,8 @@ const isNullableTimestamp = (value: unknown): value is number | null =>
 export function registerOpsApi(app: App) {
   app.use("/api/ops/*", requireOperator);
   app.use("/api/ops/*", sameOrigin);
+
+  app.get("/api/ops/session", (c) => c.json({ email: c.get("access").email }));
 
   app.get("/api/ops/invites", async (c) => {
     const users = kaipuUsersClient(c.env);

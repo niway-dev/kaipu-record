@@ -4,7 +4,7 @@ import type { JWTPayload } from "jose";
 export type AccessEnv = {
   ACCESS_TEAM_DOMAIN: string;
   ACCESS_AUD: string;
-  BETTER_AUTH_URL?: string;
+  OPS_ORIGIN?: string;
   ACCESS_JWKS_JSON?: string;
 };
 
@@ -55,11 +55,11 @@ let warnedInjectedIgnored = false;
 function keySetFor(env: AccessEnv, issuer: string): KeySet | null {
   let injected = env.ACCESS_JWKS_JSON?.trim();
   // Loopback-only override: see features/ops-panel.md.
-  if (injected && !isLoopbackHttpOrigin(env.BETTER_AUTH_URL)) {
+  if (injected && !isLoopbackHttpOrigin(env.OPS_ORIGIN)) {
     if (!warnedInjectedIgnored) {
       warnedInjectedIgnored = true;
       console.warn(
-        "ops: ACCESS_JWKS_JSON is set but BETTER_AUTH_URL is not a loopback http origin; ignoring it",
+        "ops: ACCESS_JWKS_JSON is set but OPS_ORIGIN is not a loopback http origin; ignoring it",
       );
     }
     injected = undefined;

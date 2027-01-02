@@ -7,7 +7,6 @@ import type { Env } from "../src/worker";
 type TestEnv = Env & {
   TEST_ACCESS_PRIVATE_JWK: string;
   TEST_ATTACKER_PRIVATE_JWK: string;
-  TEST_MIGRATIONS: { name: string; queries: string[] }[];
 };
 export const testEnv = env as unknown as TestEnv;
 
@@ -39,7 +38,7 @@ export async function accessJwt(email: string | null, o: JwtOptions = {}): Promi
   return jwt.sign(key);
 }
 
-type CallOptions = Omit<RequestInit, "body"> & {
+type CallOptions = Omit<RequestInit, "body" | "headers"> & {
   body?: unknown;
   jwt?: string;
   cookie?: string;
@@ -62,27 +61,6 @@ export async function call(path: string, o: CallOptions = {}): Promise<Response>
   const request = new Request(`${ORIGIN}${path}`, { ...init, headers: h, body: payload });
   const ctx = createExecutionContext();
   return app.fetch(request, Object.assign({}, testEnv, envOverride) as Env, ctx);
-}
-
-export function cookiesOf(res: Response): string {
-  return res.headers
-    .getSetCookie()
-    .map((c) => c.split(";")[0])
-    .join("; ");
-}
-
-export async function resetDb() {
-  for (const table of [
-    "featureGrant",
-    "featureState",
-    "rateLimit",
-    "session",
-    "account",
-    "verification",
-    "user",
-  ]) {
-    await testEnv.DB.prepare(`delete from "${table}"`).run();
-  }
 }
 
 export const SECURITY_HEADERS = {
