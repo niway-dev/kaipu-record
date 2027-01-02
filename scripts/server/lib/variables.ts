@@ -14,7 +14,12 @@ import { quoted } from "./convex";
 export type Values = Record<string, string>;
 
 /** Held by another service too. The server ignores a short one, which would turn its link off. */
-const SHARED_SECRETS = ["OPS_API_SECRET", "WEB_PROXY_SECRET"];
+const SHARED_SECRETS = [
+  "OPS_API_SECRET",
+  "WEB_PROXY_SECRET",
+  "ADMIN_KIT_TOKEN",
+  "ADMIN_KIT_SECRET",
+];
 
 interface Variable {
   required?: boolean;
@@ -39,6 +44,8 @@ export const CLOUD_VARIABLES: Record<string, Variable> = {
   STORAGE_QUOTA_ENFORCED: { plain: true },
   OPS_API_SECRET: {},
   WEB_PROXY_SECRET: {},
+  ADMIN_KIT_TOKEN: {},
+  ADMIN_KIT_SECRET: {},
   // The server reads R2_ENDPOINT, which is made from this one.
   R2_ACCOUNT_ID: { required: true },
   R2_BUCKET: { required: true },

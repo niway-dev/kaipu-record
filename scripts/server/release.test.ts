@@ -187,7 +187,7 @@ describe("valuesProblem", () => {
     expect(process.env.BETTER_AUTH_SECRET).not.toBe(VALUES.BETTER_AUTH_SECRET);
   });
 
-  it.each(["OPS_API_SECRET", "WEB_PROXY_SECRET"])(
+  it.each(["OPS_API_SECRET", "WEB_PROXY_SECRET", "ADMIN_KIT_TOKEN", "ADMIN_KIT_SECRET"])(
     "refuses a %s too short for the server to use",
     (name) => {
       const problem = valuesProblem({ ...VALUES, [name]: "a".repeat(31) });
