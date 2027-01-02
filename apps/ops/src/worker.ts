@@ -42,8 +42,7 @@ app.use("*", async (c, next) => {
     if (!isAccessConfigured(c.env)) {
       return c.json({ error: "access_not_configured", message: "Access is not configured" }, 503);
     }
-    // Static assets only require a valid JWT: signed-in non-operators still get the panel HTML,
-    // which shows the styled refusal page and its sign-out link. See features/ops-panel.md.
+    // See features/ops-panel.md.
     const claims = await verifyAccessJwt(c.env, c.req.raw);
     if (!claims) return c.json({ error: "access_jwt_required" }, 401);
     c.set("access", claims);
@@ -53,7 +52,6 @@ app.use("*", async (c, next) => {
 
 app.get("/healthz", (c) => c.json({ ok: true }));
 
-// Every API route, Admin Kit proxy included, requires an operator email.
 app.use("/api/*", requireOperator);
 
 registerOpsApi(app);

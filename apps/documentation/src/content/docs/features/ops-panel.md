@@ -75,7 +75,7 @@ paths:
 ## Gotchas
 
 - **Never set `ACCESS_JWKS_JSON` in production.** It replaces Access's real keys; the Worker ignores it (with one warning) unless `OPS_ORIGIN` is a loopback http origin.
-- **Release Cloud before Ops:** Cloud owns `components.adminKit`, `/api/admin-kit/features/*` and the matching `OPS_API_SECRET`. Releasing Ops first leaves the panel showing `api_not_linked`/502 until Cloud is live.
+- **Release Cloud before Ops:** Cloud owns `components.adminKit`, `/api/admin-kit/features/*` and the matching `OPS_API_SECRET`. Releasing Ops first hits Cloud's 404 `/api/` fallback, so the panel treats `features` as absent and hides it until Cloud is live.
 - **Adding an Admin Kit feature route or add-on means editing Cloud's `http.ts` and Ops' proxy allowlist together.** The panel probes other add-ons (`waitlist`, `early-access`, `people`, `banners`, `feedback`); Ops answers 404 for them, which keeps them hidden. `features/me`, `features/labs` and `features/opt-in` are not mounted in Cloud.
 - **Admin Kit audits through the shared secret as `token:ops`:** an optional `ADMIN_KIT_TOKEN` on Cloud is for CLI use only; Ops always presents `OPS_API_SECRET`.
 - **`OPS_ORIGIN` controls both write-origin checks and the loopback JWKS guard;** `KAIPU_API_URL` must be a bare https origin (http only on localhost).

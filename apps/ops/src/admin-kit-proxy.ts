@@ -1,10 +1,9 @@
-/** Same-origin proxy to Admin Kit's admin routes in Kaipu Cloud (`apps/cloud`). */
+/** See features/ops-panel.md. */
 import type { App } from "./ops-api";
 import { requireOperator, sameOrigin } from "./ops-api";
 import { bareOrigin } from "./kaipu-people";
 import { opsApiSecret } from "./ops-secret";
 
-/** The `features` admin routes mounted by `apps/cloud/convex/http.ts`. */
 const ALLOWED_ROUTES: ReadonlyMap<string, "GET" | "POST"> = new Map([
   ["/api/admin-kit/features/config", "GET"],
   ["/api/admin-kit/features/list", "GET"],
@@ -23,7 +22,6 @@ export function registerAdminKitProxy(app: App) {
   app.use("/api/admin-kit/*", sameOrigin);
 
   app.all("/api/admin-kit/*", async (c) => {
-    // Raw method and pathname: Hono's router can normalise or decode parts of its own path.
     const method = c.req.method;
     const url = new URL(c.req.url);
     const pathname = url.pathname;
@@ -57,15 +55,26 @@ export function registerAdminKitProxy(app: App) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     let response: Response;
+    let responseBody: ArrayBuffer;
     try {
       response = await fetch(`${origin}${pathname}${url.search}`, {
         method,
         headers,
         ...(body === undefined ? {} : { body }),
-        // The bearer secret goes to this address and no other one.
         redirect: "manual",
         signal: controller.signal,
       });
+      if (
+        response.status === 0 ||
+        response.status === 401 ||
+        response.status === 403 ||
+        (response.status >= 300 && response.status < 400)
+      ) {
+        void response.body?.cancel();
+        console.error(`ops: admin-kit proxy upstream answered ${response.status}`);
+        return c.json({ error: "api_failed" }, 502);
+      }
+      responseBody = await response.arrayBuffer();
     } catch (error) {
       console.error("ops: admin-kit proxy failed", error instanceof Error ? error.name : "error");
       return c.json({ error: "api_failed" }, 502);
@@ -73,19 +82,9 @@ export function registerAdminKitProxy(app: App) {
       clearTimeout(timer);
     }
 
-    if (
-      response.status === 0 ||
-      response.status === 401 ||
-      response.status === 403 ||
-      (response.status >= 300 && response.status < 400)
-    ) {
-      console.error(`ops: admin-kit proxy upstream answered ${response.status}`);
-      return c.json({ error: "api_failed" }, 502);
-    }
-
     const responseHeaders = new Headers(response.headers);
     responseHeaders.delete("set-cookie");
-    return new Response(response.body, {
+    return new Response(responseBody, {
       status: response.status,
       statusText: response.statusText,
       headers: responseHeaders,
